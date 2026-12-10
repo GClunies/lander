@@ -1,0 +1,29 @@
+scripts/architecture-allowlist.json
+  s_dec743e9f6789d::t_b897aa1bae2ebd 1
+tests/telemetry/tracker/before.ts
+  s_dec743e9f6789d::t_22565d5376dda0 2
+tests/telemetry/tracker/fake-linear.ts
+  s_dec743e9f6789d::t_f5caac7ac03eca 2
+tests/telemetry/tracker/issues.test.ts
+  s_dec743e9f6789d::t_10ac93b77d4dd0 3-7,9
+tests/telemetry/tracker/linear.test.ts
+  s_dec743e9f6789d::t_585fc6294757a7 3
+tests/tui/tracker.test.ts
+  s_dec743e9f6789d::t_33e3a059446258 7,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "79d90cc8a10c9e56fd6a2f8d040638c37b7ee259",
+  "prompts": {},
+  "sessions": {
+    "s_dec743e9f6789d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_dec743e9f6789d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
