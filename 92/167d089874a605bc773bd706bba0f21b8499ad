@@ -1,0 +1,96 @@
+.github/workflows/ci.yml
+  h_54e5c83907823d 30-31
+AGENTS.md
+  h_54e5c83907823d 32-54
+GLOSSARY.md
+  h_54e5c83907823d 15-23
+README.md
+  h_54e5c83907823d 17-18
+docs/architecture-intent/configuration.md
+  h_54e5c83907823d 1-6
+docs/architecture-intent/structure.md
+  h_54e5c83907823d 1-6
+docs/configuration.md
+  h_54e5c83907823d 1-149
+docs/product-intent/configuration.md
+  h_54e5c83907823d 1-7
+knip.json
+  h_54e5c83907823d 4-5
+package.json
+  h_54e5c83907823d 8,10
+scripts/architecture-allowlist.json
+  h_54e5c83907823d 1
+scripts/build.ts
+  h_54e5c83907823d 2-4,8-13,16
+scripts/check-architecture.ts
+  h_54e5c83907823d 1-154
+scripts/check-boundaries.ts
+  h_54e5c83907823d 1,37-39,46
+scripts/check-slop.ts
+  h_54e5c83907823d 1-137
+scripts/check-terminology.ts
+  h_54e5c83907823d 1-55
+scripts/sources.ts
+  h_54e5c83907823d 1-62
+src/cli/main.ts
+  h_54e5c83907823d 1-2,4-13
+src/core/README.md
+  h_54e5c83907823d 4-5
+src/core/config/field.ts
+  h_54e5c83907823d 1-116
+src/core/config/kind.ts
+  h_54e5c83907823d 1-28
+src/core/config/kinds.ts
+  h_54e5c83907823d 1-12
+src/core/config/kinds/live/branch.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/live/command.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/live/deployment.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/live/workflow.ts
+  h_54e5c83907823d 1-14
+src/core/config/kinds/promote/command.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/promote/none.ts
+  h_54e5c83907823d 1-10
+src/core/config/kinds/promote/pull-request.ts
+  h_54e5c83907823d 1-14
+src/core/config/kinds/promote/workflow.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/qa/command.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/qa/instructions.ts
+  h_54e5c83907823d 1-11
+src/core/config/kinds/qa/skill.ts
+  h_54e5c83907823d 1-11
+src/core/config/load.ts
+  h_54e5c83907823d 1-34
+src/core/config/repo-file.ts
+  h_54e5c83907823d 1-55
+src/core/config/user-file.ts
+  h_54e5c83907823d 1-95
+tests/check-architecture.test.ts
+  h_54e5c83907823d 1-90
+tests/check-slop.test.ts
+  h_54e5c83907823d 1-93
+tests/check-terminology.test.ts
+  h_54e5c83907823d 1-58
+tests/config.test.ts
+  h_54e5c83907823d 1-304
+tests/tui/config.test.ts
+  h_54e5c83907823d 1-86
+tests/tui/empty-board.test.ts
+  h_54e5c83907823d 3-5,31-32,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92167d089874a605bc773bd706bba0f21b8499ad",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
