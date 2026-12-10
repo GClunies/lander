@@ -12,11 +12,14 @@ type SomeGates = { [G in Gate]?: Mode };
 /** The defaults of the Brief, for a gate that no table sets. */
 const defaults = { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" } as const;
 
+const configAt = { file: "config.toml", key: "" };
+
 /** Parses the `[gates]` table of config.toml and the gate keys of a .lander.toml, as TOML gives them. */
 function parse(gates: Record<string, unknown>, lander: Record<string, unknown>) {
-  const user = userFile.parse({ gates }, { file: "config.toml", key: "" });
-  return { user: user.gates, repo: repoFile.parse({ rungs: [], ...lander }, { file: ".lander.toml", key: "" }) };
+  return { user: userFile.parse({ gates }, configAt).gates, repo: repoFile.parse({ rungs: [], ...lander }, { file: ".lander.toml", key: "" }) };
 }
+
+const noAsks = parse({}, {}).repo;
 
 function gates(table: Record<string, unknown>, repo: string, lander: Record<string, unknown>) {
   const parsed = parse(table, lander);
@@ -56,13 +59,12 @@ function tableOf(tables: Record<string, SomeGates>, key: string): SomeGates | un
 }
 
 test("with no table, merge is auto and each other gate is ask", () => {
-  expect(gatesOf(userFile.parse({}, { file: "config.toml", key: "" }).gates, "crexi/data", parse({}, {}).repo)).toEqual(defaults);
+  expect(gatesOf(userFile.parse({}, configAt).gates, "crexi/data", noAsks)).toEqual(defaults);
 });
 
 test('with [gates."crexi/*"] merge = "ask" and no table for crexi/data, crexi/data gets merge = "ask" and each other gate from [gates]', () => {
-  const table = Bun.TOML.parse('[gates]\npost_review = "auto"\n[gates."crexi/*"]\nmerge = "ask"\n');
-  const gatesTable = "gates" in table && typeof table.gates === "object" && table.gates !== null ? { ...table.gates } : {};
-  expect(gates(gatesTable, "crexi/data", {})).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto" });
+  const { gates: user } = userFile.parse(Bun.TOML.parse('[gates]\npost_review = "auto"\n[gates."crexi/*"]\nmerge = "ask"\n'), configAt);
+  expect(gatesOf(user, "crexi/data", noAsks)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto" });
 });
 
 test("the same input gives the same result", () => {

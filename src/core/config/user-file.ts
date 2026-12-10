@@ -25,7 +25,6 @@ export type HarnessName = Parsed<typeof harnessName>;
 /** The command of each harness when `config.toml` gives none: the program of the harness, with no flag. */
 export const defaultCommand: Record<HarnessName, string> = { flywheel: "flywheel", claude: "claude", openai: "codex" };
 
-// Lander starts a harness with its command as the user wrote it. No code reads a flag out of it or adds a flag to it.
 const command = text('a command that starts the harness, for example "claude --model fable"');
 
 const skill = optional(text('the name of a skill, for example "grilling"'));

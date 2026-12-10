@@ -3,7 +3,7 @@ import { type At, ConfigError, type Field, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { defaultCommand, type HarnessName, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its folder, with the rungs and the merge mode of its `.lander.toml`. */
+/** A Repo of the user: its folder, with the rungs and the gate keys of its `.lander.toml`. */
 type Repo = { path: string } & RepoSettings;
 
 /** The configuration of Lander. Each key has its value or its default. */

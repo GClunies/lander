@@ -48,7 +48,7 @@ test("the binary reads each kind of each part", async () => {
     'qa = { kind = "skill", skill = "qa" }',
   ];
   const folder = await home({ config: `${oneRepo}[[repos]]\npath = "<home>/second"\n`, repo: `${rungs.join("\n")}\n` });
-  // The second Repo uses the last kind. Each kind parses, so the one error is the bad merge mode of the second Repo.
+  // The second Repo uses the last kind. Each kind parses, so the one error is the bad merge gate of the second Repo.
   await Bun.write(join(folder, "second", ".lander.toml"), 'merge = "maybe"\n[[rungs]]\nname = "prod"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "command", command = "./promote.sh" }\n');
   expect(run(lander, folder).stderr).toBe('<home>/second/.lander.toml: merge must be "ask", because only config.toml can set a gate to "auto".\n');
 });

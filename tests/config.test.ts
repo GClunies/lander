@@ -169,11 +169,10 @@ test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an aut
 
 test("the gates example in docs/configuration.md gives the Repos of work more stops than personal Repos", () => {
   const { gates } = userFile.parse(Bun.TOML.parse(docsExample("Work gates and personal gates")), { file: "config.toml", key: "" });
-  const none = noRepoGates;
-  expect(gatesOf(gates, "octocat/dotfiles", none)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask" });
-  expect(gatesOf(gates, "crexi/web", none)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" });
-  expect(gatesOf(gates, "crexi/data", none)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" });
-  expect(gatesOf(gates, "crexi/data", { ...none, merge: "ask" }).merge).toBe("ask");
+  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", { ...noRepoGates, merge: "ask" }).merge).toBe("ask");
 });
 
 /** Loads a Repo with one dev rung, with the given parts and a default for each other part. */
