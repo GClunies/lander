@@ -1,0 +1,23 @@
+src/telemetry/README.md
+  s_8ecbfa29bcd92c::t_afd6c82a8f9bf3 32
+src/telemetry/supervise.ts
+  s_8ecbfa29bcd92c::t_915f853a14f28b 17-18,29-33,38,40-53
+tests/telemetry/auto.test.ts
+  s_8ecbfa29bcd92c::t_172dd931f530cd 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e14d6d76e76a92da2d04f4e46fcb7514d700281",
+  "prompts": {},
+  "sessions": {
+    "s_8ecbfa29bcd92c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_8ecbfa29bcd92c",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
