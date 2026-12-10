@@ -1,0 +1,95 @@
+import { z } from "zod";
+
+// The shapes of the GitHub responses that telemetry reads. A shape keeps only the fields that telemetry uses, and
+// it checks each one, so the code after the parse trusts the data. A shape does not transform the data, so a
+// recording of the parsed responses is also a response that GitHub can give.
+
+const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const time = z.iso.datetime();
+/** An account as the REST API gives it. The type tells a person from a bot. */
+const user = z.object({ login: z.string(), type: z.enum(["User", "Bot"]) });
+const ciStatus = z.enum(["queued", "in_progress", "completed", "waiting", "requested", "pending"]);
+const ciConclusion = z.enum(["success", "failure", "neutral", "cancelled", "skipped", "timed_out", "action_required", "stale", "startup_failure"]).nullable();
+/** The progress of a check run or a workflow run. */
+export type CiProgress = { status: z.output<typeof ciStatus>; conclusion: z.output<typeof ciConclusion> };
+
+const pullFields = { html_url: z.string(), state: z.enum(["open", "closed"]), head: z.object({ sha }) };
+export const pull = z.discriminatedUnion("merged", [
+  z.object({ ...pullFields, merged: z.literal(true), merge_commit_sha: sha }),
+  z.object({ ...pullFields, merged: z.literal(false) }),
+]);
+
+export const gitCommit = z.object({ committer: z.object({ date: time }) });
+
+export const checkRuns = z.object({
+  check_runs: z.array(z.object({ id: z.number(), name: z.string(), status: ciStatus, conclusion: ciConclusion, html_url: z.string() })),
+});
+
+/** Only its author sees a pending review, and it has no submit time. */
+export const reviews = z.array(
+  z.union([
+    z.object({
+      node_id: z.string(),
+      user,
+      state: z.enum(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]),
+      submitted_at: time,
+      html_url: z.string(),
+    }),
+    z.object({ state: z.literal("PENDING") }),
+  ]),
+);
+
+export const issueComments = z.array(
+  z.object({ node_id: z.string(), user, body: z.string(), created_at: time, updated_at: time, html_url: z.string() }),
+);
+
+export const threadsQuery = `query ($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100) {
+        nodes {
+          id
+          isResolved
+          comments(first: 100) {
+            nodes { id url body createdAt updatedAt author { login __typename } }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+/** The GraphQL API gives the login of a bot with no "[bot]" at its end. */
+const author = z.object({ login: z.string(), __typename: z.enum(["User", "Bot"]) });
+const threadComment = z.object({ id: z.string(), url: z.string(), body: z.string(), createdAt: time, updatedAt: time, author });
+export const threads = z.object({
+  repository: z.object({
+    pullRequest: z.object({
+      reviewThreads: z.object({
+        nodes: z.array(z.object({ id: z.string(), isResolved: z.boolean(), comments: z.object({ nodes: z.tuple([threadComment], threadComment) }) })),
+      }),
+    }),
+  }),
+});
+
+export const workflowRuns = z.object({
+  workflow_runs: z.array(
+    z.object({
+      id: z.number(),
+      path: z.string(),
+      head_branch: z.string(),
+      head_sha: sha,
+      status: ciStatus,
+      conclusion: ciConclusion,
+      run_attempt: z.number(),
+      html_url: z.string(),
+    }),
+  ),
+});
+
+export const deployments = z.array(z.object({ id: z.number(), sha, environment: z.string() }));
+
+/** The statuses of a deployment, the newest first. */
+export const deploymentStatuses = z.array(
+  z.object({ node_id: z.string(), state: z.enum(["queued", "pending", "in_progress", "success", "failure", "error", "inactive"]) }),
+);

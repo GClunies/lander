@@ -3,18 +3,17 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import schema from "./schema.sql" with { type: "text" };
 
+/** The migrations of schema.sql, in order. Each one ends with the line that raises `PRAGMA user_version` to its number. */
+const migrations = schema.split(/(?<=^PRAGMA user_version = \d+;\n)/m);
+
+/** Opens the database, and runs each migration that the database does not have yet. */
 export function openDatabase(path: string): Database {
   const db = new Database(path, { strict: true });
   db.exec("PRAGMA foreign_keys = ON");
   // The board reads the file while telemetry writes it, so a read waits for a write to end.
   db.exec("PRAGMA busy_timeout = 5000");
   const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  if (version === 0) {
-    db.transaction(() => {
-      db.exec(schema);
-      db.exec("PRAGMA user_version = 1");
-    })();
-  }
+  for (const migration of migrations.slice(version)) db.transaction(() => db.exec(migration))();
   return db;
 }
 

@@ -156,3 +156,26 @@ CREATE TABLE delivery (
   mission_id INTEGER NOT NULL REFERENCES mission (id),
   PRIMARY KEY (signal_id, mission_id)
 ) STRICT;
+
+PRAGMA user_version = 1;
+
+CREATE TABLE workflow_run (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  github_repo TEXT NOT NULL,
+  workflow TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'passed', 'failed'))
+) STRICT;
+
+CREATE TABLE github_deployment (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  github_repo TEXT NOT NULL,
+  environment TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'pending', 'in_progress', 'success', 'failure', 'error', 'inactive'))
+) STRICT;
+
+PRAGMA user_version = 2;

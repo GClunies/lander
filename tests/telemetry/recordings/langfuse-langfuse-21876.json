@@ -1,0 +1,1256 @@
+{
+  "GET /repos/langfuse/langfuse/actions/runs?head_sha=5d5a27a28d8331acc33d43871679b0c13b092f7a&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48598945255,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48598945255"
+      },
+      {
+        "id": 48598943410,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48598943410"
+      },
+      {
+        "id": 48597574302,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48597574302"
+      },
+      {
+        "id": 48597495926,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48597495926"
+      },
+      {
+        "id": 48597013769,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48597013769"
+      },
+      {
+        "id": 48597015244,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48597015244"
+      },
+      {
+        "id": 48596460952,
+        "path": ".github/workflows/cla-assistant.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48596460952"
+      },
+      {
+        "id": 48596460842,
+        "path": ".github/workflows/rebase-security-pr.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48596460842"
+      },
+      {
+        "id": 48595672235,
+        "path": ".github/workflows/cla-assistant.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48595672235"
+      },
+      {
+        "id": 48595672245,
+        "path": ".github/workflows/rebase-security-pr.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48595672245"
+      },
+      {
+        "id": 48595617996,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48595617996"
+      },
+      {
+        "id": 48595616083,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48595616083"
+      },
+      {
+        "id": 48594897939,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48594897939"
+      },
+      {
+        "id": 48594897020,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48594897020"
+      },
+      {
+        "id": 48593972715,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593972715"
+      },
+      {
+        "id": 48593972011,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593972011"
+      },
+      {
+        "id": 48593435768,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593435768"
+      },
+      {
+        "id": 48593435149,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593435149"
+      },
+      {
+        "id": 48593090893,
+        "path": ".github/workflows/rebase-security-pr.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593090893"
+      },
+      {
+        "id": 48593090832,
+        "path": ".github/workflows/cla-assistant.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48593090832"
+      },
+      {
+        "id": 48592096839,
+        "path": ".github/workflows/warm-caches.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096839"
+      },
+      {
+        "id": 48592096820,
+        "path": ".github/workflows/pipeline.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096820"
+      },
+      {
+        "id": 48592096799,
+        "path": ".github/workflows/licencecheck.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096799"
+      },
+      {
+        "id": 48592096780,
+        "path": ".github/workflows/codespell.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096780"
+      },
+      {
+        "id": 48592096921,
+        "path": ".github/workflows/snyk-worker.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096921"
+      },
+      {
+        "id": 48592096772,
+        "path": ".github/workflows/snyk-web.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096772"
+      },
+      {
+        "id": 48592096917,
+        "path": ".github/workflows/zizmor.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096917"
+      },
+      {
+        "id": 48592096818,
+        "path": ".github/workflows/storybook-preview.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096818"
+      },
+      {
+        "id": 48592096990,
+        "path": ".github/workflows/codeql.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592096990"
+      },
+      {
+        "id": 48592097118,
+        "path": ".github/workflows/deploy.yml",
+        "head_branch": "main",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592097118"
+      },
+      {
+        "id": 48591039918,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "gh-readonly-queue/main/pr-21876-ddf499ca7aaa7bbdc0874147fed256594fa95853",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48591039918"
+      },
+      {
+        "id": 48591039838,
+        "path": ".github/workflows/zizmor.yml",
+        "head_branch": "gh-readonly-queue/main/pr-21876-ddf499ca7aaa7bbdc0874147fed256594fa95853",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48591039838"
+      },
+      {
+        "id": 48591039610,
+        "path": ".github/workflows/licencecheck.yml",
+        "head_branch": "gh-readonly-queue/main/pr-21876-ddf499ca7aaa7bbdc0874147fed256594fa95853",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48591039610"
+      },
+      {
+        "id": 48591040091,
+        "path": ".github/workflows/pipeline.yml",
+        "head_branch": "gh-readonly-queue/main/pr-21876-ddf499ca7aaa7bbdc0874147fed256594fa95853",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48591040091"
+      },
+      {
+        "id": 48591039660,
+        "path": ".github/workflows/codespell.yml",
+        "head_branch": "gh-readonly-queue/main/pr-21876-ddf499ca7aaa7bbdc0874147fed256594fa95853",
+        "head_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48591039660"
+      }
+    ]
+  },
+  "GET /repos/langfuse/langfuse/actions/runs?head_sha=adb2f1e95aa0a4aaee085cfd099eff2a8c375bec&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592108558,
+        "path": ".github/workflows/preview-deactivate.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592108558"
+      },
+      {
+        "id": 48590793921,
+        "path": ".github/workflows/validate-pr-title.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590793921"
+      },
+      {
+        "id": 48590793947,
+        "path": ".github/workflows/label-cursor-prs.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590793947"
+      },
+      {
+        "id": 48590794096,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "startup_failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590794096"
+      },
+      {
+        "id": 48590770176,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "startup_failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590770176"
+      },
+      {
+        "id": 48590770754,
+        "path": ".github/workflows/validate-pr-title.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590770754"
+      },
+      {
+        "id": 48590770807,
+        "path": ".github/workflows/label-cursor-prs.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590770807"
+      },
+      {
+        "id": 48590716020,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "startup_failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590716020"
+      },
+      {
+        "id": 48590715552,
+        "path": ".github/workflows/claude-code-security-review.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590715552"
+      },
+      {
+        "id": 48590715716,
+        "path": ".github/workflows/semgrep.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590715716"
+      },
+      {
+        "id": 48587064616,
+        "path": ".github/workflows/storybook-preview.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587064616"
+      },
+      {
+        "id": 48587021943,
+        "path": ".github/workflows/codeql.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587021943"
+      },
+      {
+        "id": 48587022129,
+        "path": ".github/workflows/pipeline.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129"
+      },
+      {
+        "id": 48587022458,
+        "path": ".github/workflows/api-spec-preview.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022458"
+      },
+      {
+        "id": 48587022806,
+        "path": ".github/workflows/claude-code-security-review.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022806"
+      },
+      {
+        "id": 48587022331,
+        "path": ".github/workflows/preview-build.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022331"
+      },
+      {
+        "id": 48587022192,
+        "path": ".github/workflows/licencecheck.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022192"
+      },
+      {
+        "id": 48587022200,
+        "path": ".github/workflows/semgrep.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022200"
+      },
+      {
+        "id": 48587022112,
+        "path": ".github/workflows/codespell.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022112"
+      },
+      {
+        "id": 48587021719,
+        "path": ".github/workflows/cla-gate.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "startup_failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587021719"
+      },
+      {
+        "id": 48587022047,
+        "path": ".github/workflows/preview-autolabel.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022047"
+      },
+      {
+        "id": 48587022135,
+        "path": ".github/workflows/validate-pr-title.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022135"
+      },
+      {
+        "id": 48587022276,
+        "path": ".github/workflows/label-cursor-prs.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022276"
+      },
+      {
+        "id": 48587022097,
+        "path": ".github/workflows/zizmor.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022097"
+      },
+      {
+        "id": 48587022512,
+        "path": ".github/workflows/storybook-preview.yml",
+        "head_branch": "cursor/remove-bold-virtual-model-route-06e5",
+        "head_sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022512"
+      }
+    ]
+  },
+  "GET /repos/langfuse/langfuse/commits/adb2f1e95aa0a4aaee085cfd099eff2a8c375bec/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149314572090,
+        "name": "Delete preview deployment records",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48592108558/job/149314572090"
+      },
+      {
+        "id": 149310005244,
+        "name": "ai-review-gate",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149310005244"
+      },
+      {
+        "id": 149309849166,
+        "name": "Apply cursor label",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590793947/job/149309849166"
+      },
+      {
+        "id": 149309817320,
+        "name": "validate-pr-title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590793921/job/149309817320"
+      },
+      {
+        "id": 149309731345,
+        "name": "validate-pr-title",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590770754/job/149309731345"
+      },
+      {
+        "id": 149309730998,
+        "name": "Apply cursor label",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590770807/job/149309730998"
+      },
+      {
+        "id": 149309630038,
+        "name": "Cursor Bugbot",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149309630038"
+      },
+      {
+        "id": 149309577648,
+        "name": "Claude Code Review",
+        "status": "completed",
+        "conclusion": "neutral",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149309577648"
+      },
+      {
+        "id": 149309532994,
+        "name": "Security scan",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590715716/job/149309532994"
+      },
+      {
+        "id": 149309531953,
+        "name": "Security review",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48590715552/job/149309531953"
+      },
+      {
+        "id": 149309522183,
+        "name": "Cursor Automation: Langfuse: Create Linear Issue for Community PRs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149309522183"
+      },
+      {
+        "id": 149300027484,
+        "name": "notify-docker-image-release",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149300027484"
+      },
+      {
+        "id": 149300025608,
+        "name": "publish-docker-image-release",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149300025608"
+      },
+      {
+        "id": 149300025124,
+        "name": "notify-ci-failure",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149300025124"
+      },
+      {
+        "id": 149300024334,
+        "name": "build-docker-image-release",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149300024334"
+      },
+      {
+        "id": 149299867777,
+        "name": "all-ci-passed",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149299867777"
+      },
+      {
+        "id": 149296674707,
+        "name": "CodeQL",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149296674707"
+      },
+      {
+        "id": 149296622056,
+        "name": "notify_failure",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022192/job/149296622056"
+      },
+      {
+        "id": 149296452904,
+        "name": "tests-ai-gateway-guardrail-rules",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296452904"
+      },
+      {
+        "id": 149296452539,
+        "name": "test-worker-llm-connections (node26, pg15)",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296452539"
+      },
+      {
+        "id": 149296449630,
+        "name": "Deploy Storybook preview",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587064616/job/149296449630"
+      },
+      {
+        "id": 149296449321,
+        "name": "test-ai-gateway-e2e",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296449321"
+      },
+      {
+        "id": 149296397061,
+        "name": "Resolve tags and mark building",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022331/job/149296397061"
+      },
+      {
+        "id": 149296396818,
+        "name": "Deploy API spec preview",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022458/job/149296396818"
+      },
+      {
+        "id": 149296382565,
+        "name": "Build and push ${{ matrix.target }}",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022331/job/149296382565"
+      },
+      {
+        "id": 149296282896,
+        "name": "Security review",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022806/job/149296282896"
+      },
+      {
+        "id": 149296282570,
+        "name": "Report preview result",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022331/job/149296282570"
+      },
+      {
+        "id": 149296281196,
+        "name": "Build and push ai-gateway",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022331/job/149296281196"
+      },
+      {
+        "id": 149296281073,
+        "name": "pre-job",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296281073"
+      },
+      {
+        "id": 149296280996,
+        "name": "validate-v3-release-tag",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296280996"
+      },
+      {
+        "id": 149296280358,
+        "name": "Deploy Storybook preview",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022512/job/149296280358"
+      },
+      {
+        "id": 149296279161,
+        "name": "tests-worker (node26, pg15, mode-azure)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296279161"
+      },
+      {
+        "id": 149296278991,
+        "name": "tests-worker (node26, pg15, mode)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278991"
+      },
+      {
+        "id": 149296278878,
+        "name": "tests-fips (worker)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278878"
+      },
+      {
+        "id": 149296278808,
+        "name": "test-docker-build (web)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278808"
+      },
+      {
+        "id": 149296278788,
+        "name": "tests-worker (node26, pg15, mode-redis-cluster)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278788"
+      },
+      {
+        "id": 149296278761,
+        "name": "e2e-tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278761"
+      },
+      {
+        "id": 149296278757,
+        "name": "tests-shared",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278757"
+      },
+      {
+        "id": 149296278727,
+        "name": "tests-web-client",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278727"
+      },
+      {
+        "id": 149296278708,
+        "name": "build-storybook",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278708"
+      },
+      {
+        "id": 149296278693,
+        "name": "test-docker-build (worker)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278693"
+      },
+      {
+        "id": 149296278691,
+        "name": "e2e-server-tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278691"
+      },
+      {
+        "id": 149296278675,
+        "name": "tests-fips (web)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278675"
+      },
+      {
+        "id": 149296278596,
+        "name": "knip",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278596"
+      },
+      {
+        "id": 149296278591,
+        "name": "tests-web (node26, pg15, mode-azure, otel-worker-shadow=false)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278591"
+      },
+      {
+        "id": 149296278495,
+        "name": "tests-web (node26, pg15, mode-redis-cluster, otel-worker-shadow=true)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278495"
+      },
+      {
+        "id": 149296278470,
+        "name": "tests-web (node26, pg15, mode, otel-worker-shadow=true)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278470"
+      },
+      {
+        "id": 149296278457,
+        "name": "tests-ai-gateway",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278457"
+      },
+      {
+        "id": 149296278433,
+        "name": "format-check",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278433"
+      },
+      {
+        "id": 149296278423,
+        "name": "typecheck and native checks",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278423"
+      },
+      {
+        "id": 149296278407,
+        "name": "lint",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278407"
+      },
+      {
+        "id": 149296278394,
+        "name": "tests-storybook",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278394"
+      },
+      {
+        "id": 149296278373,
+        "name": "tests-in-app-agent-sandbox-runtime",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278373"
+      },
+      {
+        "id": 149296278303,
+        "name": "tests-eslint-plugin",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296278303"
+      },
+      {
+        "id": 149296277100,
+        "name": "llm-connections-filter",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022129/job/149296277100"
+      },
+      {
+        "id": 149296276930,
+        "name": "Check for spelling errors",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022112/job/149296276930"
+      },
+      {
+        "id": 149296276486,
+        "name": "validate-pr-title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022135/job/149296276486"
+      },
+      {
+        "id": 149296276426,
+        "name": "rust_license_check",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022192/job/149296276426"
+      },
+      {
+        "id": 149296276412,
+        "name": "Security scan",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022200/job/149296276412"
+      },
+      {
+        "id": 149296276386,
+        "name": "license_check",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022192/job/149296276386"
+      },
+      {
+        "id": 149296275861,
+        "name": "Apply cursor label",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022276/job/149296275861"
+      },
+      {
+        "id": 149296274618,
+        "name": "Analyze (actions)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587021943/job/149296274618"
+      },
+      {
+        "id": 149296274608,
+        "name": "Analyze (rust)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587021943/job/149296274608"
+      },
+      {
+        "id": 149296274448,
+        "name": "Check GitHub Actions security",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022097/job/149296274448"
+      },
+      {
+        "id": 149296274079,
+        "name": "Analyze (javascript-typescript)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587021943/job/149296274079"
+      },
+      {
+        "id": 149296273848,
+        "name": "Auto-label related previews",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/langfuse/langfuse/actions/runs/48587022047/job/149296273848"
+      },
+      {
+        "id": 149296255331,
+        "name": "Proof",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/langfuse/langfuse/runs/149296255331"
+      }
+    ]
+  },
+  "GET /repos/langfuse/langfuse/deployments/8446902318/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsqeCGA",
+      "state": "success"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446902331/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsqdOEA",
+      "state": "success"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906670/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrWuDQ",
+      "state": "success"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906672/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrRe_g",
+      "state": "inactive"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906675/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrRdOw",
+      "state": "inactive"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906677/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrXJ9Q",
+      "state": "inactive"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906681/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrRd1A",
+      "state": "inactive"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments/8446906685/statuses?per_page=1": [
+    {
+      "node_id": "DES_kwDOJku7Qs8AAAAFsrRebA",
+      "state": "inactive"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments?sha=5d5a27a28d8331acc33d43871679b0c13b092f7a&per_page=100": [
+    {
+      "id": 8446906685,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446906681,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446906677,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446906675,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446906672,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446906670,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "staging"
+    },
+    {
+      "id": 8446902331,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "snyk"
+    },
+    {
+      "id": 8446902318,
+      "sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+      "environment": "snyk"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/deployments?sha=adb2f1e95aa0a4aaee085cfd099eff2a8c375bec&per_page=100": [],
+  "GET /repos/langfuse/langfuse/git/commits/adb2f1e95aa0a4aaee085cfd099eff2a8c375bec": {
+    "committer": {
+      "date": "2026-12-10T15:58:52Z"
+    }
+  },
+  "GET /repos/langfuse/langfuse/issues/21876/comments?per_page=100": [
+    {
+      "node_id": "IC_kwDOJku7Qs8AAAABxIZKpQ",
+      "user": {
+        "login": "github-actions[bot]",
+        "type": "Bot"
+      },
+      "body": "<!-- storybook-preview -->\nStorybook preview: [pr-21876 storybook preview](https://pr-21876-storybook.langfuse.vercel.app)\n\nUpdated at: 2026-12-10T16:03:04.461Z\nCommit: adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+      "created_at": "2026-12-10T16:03:06Z",
+      "updated_at": "2026-12-10T16:03:06Z",
+      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592102565"
+    },
+    {
+      "node_id": "IC_kwDOJku7Qs8AAAABxIy4Bw",
+      "user": {
+        "login": "chatgpt-codex-connector[bot]",
+        "type": "Bot"
+      },
+      "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"adb2f1e95aa0a4aaee085cfd099eff2a8c375bec\",\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-10T16:18:23.633285Z\">2026-12-10T16:18:23.633285Z</relative-time> | `adb2f1e` | Draft marked ready |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+      "created_at": "2026-12-10T16:17:00Z",
+      "updated_at": "2026-12-10T16:18:24Z",
+      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592523783"
+    },
+    {
+      "node_id": "IC_kwDOJku7Qs8AAAABxI0o2w",
+      "user": {
+        "login": "langfuse-ai-gate-approver[bot]",
+        "type": "Bot"
+      },
+      "body": "<!-- ai-gate:approver-status -->\n### AI review gate — auto-approved\n\n`adb2f1e95aa0` is approved by `langfuse-ai-gate-approver[bot]`, an automated identity, not a human. The approval stands on the required AI review: Cursor Bugbot concluded green on this commit and the AI review gate is SUCCESS (its own comment has the verdict), and the change touches no path that requires a human reviewer. It covers this diff only: after a push that changes it, the approver evaluates the new head and approves it only if it is green.\n\nConfiguration: the repository's `.github/ai-gate.yml` on the base branch (the defaults without one).\n\n**History** (latest 5 heads, newest first)\n- `adb2f1e95aa0` approved — green: Cursor Bugbot",
+      "created_at": "2026-12-10T16:17:58Z",
+      "updated_at": "2026-12-10T16:17:58Z",
+      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592552667"
+    }
+  ],
+  "GET /repos/langfuse/langfuse/pulls/21876": {
+    "html_url": "https://github.com/langfuse/langfuse/pull/21876",
+    "state": "closed",
+    "head": {
+      "sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec"
+    },
+    "merged": true,
+    "merge_commit_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a"
+  },
+  "GET /repos/langfuse/langfuse/pulls/21876/reviews?per_page=100": [
+    {
+      "node_id": "PRR_kwDOJku7Qs8AAAABdoq0xA",
+      "user": {
+        "login": "langfuse-ai-gate-approver[bot]",
+        "type": "Bot"
+      },
+      "state": "APPROVED",
+      "submitted_at": "2026-12-10T16:17:57Z",
+      "html_url": "https://github.com/langfuse/langfuse/pull/21876#pullrequestreview-6283769028"
+    },
+    {
+      "node_id": "PRR_kwDOJku7Qs8AAAABdosLsg",
+      "user": {
+        "login": "claude[bot]",
+        "type": "Bot"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T16:19:09Z",
+      "html_url": "https://github.com/langfuse/langfuse/pull/21876#pullrequestreview-6283791282"
+    }
+  ],
+  "POST /graphql {\"owner\":\"langfuse\",\"name\":\"langfuse\",\"number\":21876}": {
+    "data": {
+      "repository": {
+        "pullRequest": {
+          "reviewThreads": {
+            "nodes": []
+          }
+        }
+      }
+    }
+  }
+}

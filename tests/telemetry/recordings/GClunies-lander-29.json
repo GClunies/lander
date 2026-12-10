@@ -1,0 +1,89 @@
+{
+  "GET /repos/GClunies/lander/actions/runs?head_sha=0787d90c5bd8f4b1316f5a9a9e03a83ce1188498&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592765179,
+        "path": ".github/workflows/ci.yml",
+        "head_branch": "main",
+        "head_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592765179"
+      }
+    ]
+  },
+  "GET /repos/GClunies/lander/actions/runs?head_sha=da7a11b05b4b023d2af0e92578ff7b4438a3ae0f&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592630494,
+        "path": ".github/workflows/ci.yml",
+        "head_branch": "feat/data-model",
+        "head_sha": "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592630494"
+      }
+    ]
+  },
+  "GET /repos/GClunies/lander/commits/da7a11b05b4b023d2af0e92578ff7b4438a3ae0f/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149316458406,
+        "name": "checks",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592630494/job/149316458406"
+      },
+      {
+        "id": 149316457835,
+        "name": "title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592630494/job/149316457835"
+      }
+    ]
+  },
+  "GET /repos/GClunies/lander/deployments?sha=0787d90c5bd8f4b1316f5a9a9e03a83ce1188498&per_page=100": [],
+  "GET /repos/GClunies/lander/deployments?sha=da7a11b05b4b023d2af0e92578ff7b4438a3ae0f&per_page=100": [],
+  "GET /repos/GClunies/lander/git/commits/da7a11b05b4b023d2af0e92578ff7b4438a3ae0f": {
+    "committer": {
+      "date": "2026-12-10T16:25:27Z"
+    }
+  },
+  "GET /repos/GClunies/lander/issues/29/comments?per_page=100": [
+    {
+      "node_id": "IC_kwDOWNlZO88AAAABxGvNng",
+      "user": {
+        "login": "GClunies",
+        "type": "User"
+      },
+      "body": "Verification for the two commits. Each block runs the six Checks of the Brief. The last lines of each output follow each command.\n\n### cb76318 feat(core): add the SQLite schema and its migration\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 106 installs across 193 packages (no changes) [95.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 14 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 31 pass\n 0 fail\n 49 expect() calls\nRan 31 tests across 5 files. [630.00ms]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1421.00ms]\n```\n\n### 0fd7abc feat(core): add the stage function with property tests\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 108 installs across 195 packages (no changes) [48.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 18 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 60 pass\n 0 fail\n 4518 expect() calls\nRan 60 tests across 6 files. [1.59s]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1158.00ms]\n```\n\n### Mutation probe\n\nI changed one line at a time and ran `bun test tests/core/stage.test.ts`:\n\n| Change | Failing tests |\n|---|---|\n| landed without QA | 3 |\n| oldest PR decides | 3 |\n| checks of any commit | 1 |\n| rungs unsorted | 2 |\n| deployment of any commit | 4 |\n| closed blockers block | 1 |\n| qa of any commit | 3 |\n| loader, blocker PRs of the wrong payload | 1 |\n| loader, no deployments | 1 |\n| loader, checks of all PRs | 0 |\n\nThe last change reads the check runs of every PR. The stage filters them by PR, so the stage does not change.\n\n### Compiled binary\n\nA scratch entry imported `openDatabase`, built with `Bun.build({ compile })` and the re-sign step of `scripts/build.ts`, and printed `{ tables: 18 } { user_version: 1 }`.\n",
+      "created_at": "2026-12-10T15:04:08Z",
+      "updated_at": "2026-12-10T15:04:08Z",
+      "html_url": "https://github.com/GClunies/lander/pull/29#issuecomment-7590366622"
+    }
+  ],
+  "GET /repos/GClunies/lander/pulls/29": {
+    "html_url": "https://github.com/GClunies/lander/pull/29",
+    "state": "closed",
+    "head": {
+      "sha": "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f"
+    },
+    "merged": true,
+    "merge_commit_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498"
+  },
+  "GET /repos/GClunies/lander/pulls/29/reviews?per_page=100": [],
+  "POST /graphql {\"owner\":\"GClunies\",\"name\":\"lander\",\"number\":29}": {
+    "data": {
+      "repository": {
+        "pullRequest": {
+          "reviewThreads": {
+            "nodes": []
+          }
+        }
+      }
+    }
+  }
+}
