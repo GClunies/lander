@@ -1,0 +1,25 @@
+README.md
+  s_6b7b9b074e9182::t_3eb6bd20356c62 17-18
+src/cli/main.ts
+  s_6b7b9b074e9182::t_55d9f674b71da7 1-2,4-13
+tests/tui/config.test.ts
+  s_6b7b9b074e9182::t_cdacafe2db77dc 1-86
+tests/tui/empty-board.test.ts
+  s_6b7b9b074e9182::t_bf882d3980738d 3-5,31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "266e98101c7f9026714ae8e1179067193b99e9db",
+  "prompts": {},
+  "sessions": {
+    "s_6b7b9b074e9182": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6b7b9b074e9182",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
