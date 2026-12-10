@@ -3,7 +3,7 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface QaKinds {
-    /** The QA probe loads the skill. With no skill, it loads the QA skill of the harness, or it gets a generic direction. */
+    /** The mission gets the skill for the QA. With no skill, it gets the QA skill of the harness, or a generic direction. */
     skill: { skill: string | undefined };
   }
 }

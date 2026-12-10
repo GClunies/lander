@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import type { MissionRow } from "./mission.ts";
 
 type Settings = Pick<Config["review_queue"], "rules" | "only_matching">;
@@ -36,9 +35,6 @@ export type ReviewQueue = { pullRequests: Candidate[]; mission: MissionRow | und
 
 /** A mission that reviews one PR, with the time of its start. */
 type ReviewMission = MissionRow & { github_repo: string; number: number; started_at: number };
-
-/** A new review mission. The session, the block, and the folder are the `Mission` of the harness contract. */
-type NewReview = { repo: string; harness: HarnessName; session: string; block: string; folder: AbsolutePath; started_at: number; github_repo: string; number: number };
 
 /** GitHub matches logins and the names of teams in any case. */
 function same(a: string, b: string): boolean {
@@ -119,7 +115,7 @@ export function lastReviewMission(db: Database): ReviewMission | undefined {
     db
       .query<ReviewMission, []>(
         `SELECT mission.id, mission.harness, mission.start, mission.session, mission.block, mission.folder, mission.started_at, review_mission.github_repo, review_mission.number,
-          'the review of ' || review_mission.github_repo || '#' || review_mission.number AS label
+          'Review of ' || review_mission.github_repo || '#' || review_mission.number AS label
         FROM review_mission JOIN mission ON mission.id = review_mission.mission_id ORDER BY mission.id DESC LIMIT 1`,
       )
       .get() ?? undefined
@@ -143,19 +139,4 @@ export function skipPullRequest(db: Database, pr: Pick<Candidate, "github_repo" 
   db.query<never, { github_repo: string; number: number; skipped_at: number }>(
     "INSERT INTO review_skip (github_repo, number, skipped_at) VALUES ($github_repo, $number, $skipped_at) ON CONFLICT (github_repo, number) DO UPDATE SET skipped_at = excluded.skipped_at",
   ).run({ github_repo: pr.github_repo, number: pr.number, skipped_at: now });
-}
-
-/** Writes a review mission and its PR in one transaction, and gives the ID of the mission. The user starts each review, so it is manual. A Repo with no row gets one. */
-export function recordReview(db: Database, { repo, github_repo, number, ...mission }: NewReview): number {
-  return db.transaction(() => {
-    db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(repo);
-    const { lastInsertRowid } = db
-      .query<never, Omit<NewReview, "github_repo" | "number">>(
-        "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, 'manual', $session, $block, $folder, $started_at)",
-      )
-      .run({ repo, ...mission });
-    const id = Number(lastInsertRowid);
-    db.query<never, [number, string, number]>("INSERT INTO review_mission (mission_id, github_repo, number) VALUES (?, ?, ?)").run(id, github_repo, number);
-    return id;
-  })();
 }

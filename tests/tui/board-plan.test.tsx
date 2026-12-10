@@ -59,7 +59,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
 
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
-  expect(focused).toEqual([readMissions(db).find(({ id }) => id === 2)?.block ?? ""]);
+  expect(focused).toEqual([readMissions(db, control.config).find(({ id }) => id === 2)?.block ?? ""]);
 
   // The plan mission writes a new Issue to the Tracker, telemetry reads it in another process, and the board draws it with no key.
   const telemetry = openDatabase(userDatabaseFile(world.home));

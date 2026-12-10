@@ -1,10 +1,11 @@
 import type { Config } from "../../core/config/load.ts";
 import { gatesOf } from "../../core/config/gates.ts";
 import type { SkillName } from "../../core/config/user-file.ts";
-import { type Candidate, lastReviewMission, recordReview } from "../../core/review-queue.ts";
+import { type Candidate, lastReviewMission } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
 import type { Mission, RexBlockId } from "../../harness/contract.ts";
-import { type Control, missionOf, repoNamed, stopOnFaults, worktree } from "../mission.ts";
+import { launch } from "../launch.ts";
+import { type Control, missionOf, repoNamed } from "../mission.ts";
 import { parallelRule, writingPreference } from "../prompt.ts";
 
 type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
@@ -39,18 +40,17 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
  * it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A fault of the checks of `lander doctor` stops the start.
  */
 export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<{ id: number; mission: Mission }> {
-  const started_at = control.now();
   const repo = repoNamed(control.config, pr.repo);
-  await stopOnFaults(control, repo);
-  const harness = control.config.mission.harness;
-  const { command, review_skill, writing_skill } = control.config.harness[harness];
-  const folder = await worktree(control.home, repo, `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}`, ["--detach"]);
+  const ask = waitsForYes(control.config, pr);
   const before = lastReviewMission(control.db);
-  const prompt = firstPrompt(pr, writing_skill, waitsForYes(control.config, pr));
-  const mission = await control.adapterFor(harness).start({ command, folder, prompt, ...(review_skill === undefined ? {} : { skill: review_skill }) });
-  const id = recordReview(control.db, { repo: repo.name, harness, ...mission, started_at, github_repo: pr.github_repo, number: pr.number });
+  const place = { kind: "detached", name: `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}` } as const;
+  const started = await launch(control, repo, place, "manual", (settings) => ({
+    skill: settings.review_skill,
+    prompt: firstPrompt(pr, settings.writing_skill, ask),
+    subject: { kind: "review", github_repo: pr.github_repo, number: pr.number },
+  }));
   if (before !== undefined) await close(missionOf(before).block);
-  return { id, mission };
+  return started;
 }
 
 /**

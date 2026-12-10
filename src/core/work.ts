@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
-import { autoQueue, type MissionRow, readMissions } from "./mission.ts";
-import { type PlanRow, readPlans } from "./plan.ts";
+import { autoQueue, type MissionRow, type PlanRow, readMissions, readPlans } from "./mission.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
@@ -104,7 +103,7 @@ export function readWork(db: Database, config: Config): Work {
       .all()
       .map((request) => ({ ...request, stage: gated(db, config, stage(readPayloadRows(db, request.id))) })),
     blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
-    missions: readMissions(db),
+    missions: readMissions(db, config),
     plans,
   };
 }

@@ -1,16 +1,8 @@
 import { recordReadyFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { autoQueue, forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
-import { type Contact, type Control, missionOf, resumeMission, startMission, watchContact } from "./mission.ts";
+import { type Contact, type Control, missionOf, permits, prepareMission, resumeMission, watchMissions } from "./mission.ts";
 import { isQuiet, type Notification } from "./notify.ts";
-
-/** The watch of one tab of a mission: the last contact, and whether a delivery runs. */
-type Watch = { block: string; contact: Contact | undefined; delivering: boolean; stop: () => void };
-
-/** A delivery is possible only while the session is working or idle, as the harness contract states. */
-function permits(contact: Contact | undefined): boolean {
-  return contact?.kind === "working" || contact?.kind === "idle";
-}
 
 /**
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
@@ -26,43 +18,46 @@ export function superviseMissions(
   warn: (message: string) => void,
   notify: ((notification: Notification) => Promise<void>) | undefined,
 ): { reconcile(): void; stop(): void } {
-  const { db } = control;
-  const watches = new Map<number, Watch>();
+  const { db, config } = control;
+  /** The missions whose delivery runs. */
+  const delivering = new Set<number>();
   /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
   const resumed = new Set<number>();
   /**
    * Whether an auto start runs, and the Issues of the auto starts that failed. A failed start gets no second try while this process
-   * runs. One auto start runs at a time, because `git worktree add` fails when another one adds a worktree to the same repo.
+   * runs. One auto start runs at a time, because a start writes the `mission` row that counts its slot only after its tab opens.
    */
   let starting = false;
   const failed = new Set<number>();
 
   function startAutoMissions(): void {
-    const { mission } = control.config;
+    const { mission } = config;
     if (mission.auto_start_label === undefined || starting) return;
     const { ready, running } = autoQueue(db, mission.auto_start_label);
     const issue = ready.find(({ id }) => !failed.has(id));
     if (issue === undefined || running >= mission.max_auto_missions) return;
     starting = true;
-    startMission(control, { kind: "issue", reference: issue.url }, "auto").then(
-      () => {
-        starting = false;
-        reconcile();
-      },
-      (error: unknown) => {
-        starting = false;
-        failed.add(issue.id);
-        warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
-      },
-    );
+    prepareMission(control, { kind: "issue", reference: issue.url }, "auto")
+      .then((prepared) => prepared.start())
+      .then(
+        () => {
+          starting = false;
+          reconcile();
+        },
+        (error: unknown) => {
+          starting = false;
+          failed.add(issue.id);
+          warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
+        },
+      );
   }
 
   /** Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two times. */
-  async function deliver(row: MissionRow, watch: Watch): Promise<void> {
-    if (watch.delivering) return;
-    watch.delivering = true;
+  async function deliver(row: MissionRow): Promise<void> {
+    if (delivering.has(row.id)) return;
+    delivering.add(row.id);
     try {
-      for (let signals = undeliveredSignals(db, row.id); signals.length > 0 && permits(watch.contact); signals = undeliveredSignals(db, row.id)) {
+      for (let signals = undeliveredSignals(db, row.id); signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
         recordDeliveries(db, row.id, signals);
         try {
           await control.adapterFor(row.harness).deliver(missionOf(row), signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
@@ -73,14 +68,14 @@ export function superviseMissions(
         }
       }
     } finally {
-      watch.delivering = false;
+      delivering.delete(row.id);
     }
   }
 
-  async function resume(row: MissionRow, watched: Watch): Promise<void> {
-    if (!control.config.mission.auto_resume || resumed.has(row.id) || watches.get(row.id) !== watched) return;
+  async function resume(row: MissionRow): Promise<void> {
+    if (!config.mission.auto_resume || resumed.has(row.id)) return;
     // The mission can be in a final stage now, or another process resumed it in a new tab.
-    const now = readMissions(db).find(({ id }) => id === row.id);
+    const now = readMissions(db, config).find(({ id }) => id === row.id);
     if (now?.block !== row.block) return;
     resumed.add(row.id);
     try {
@@ -94,50 +89,28 @@ export function superviseMissions(
 
   /** The notification of a stop: the mission, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
   function notifyStop(row: MissionRow, reason: string): void {
-    if (notify === undefined || isQuiet(control.config.notifications.quiet_time, control.now())) return;
+    if (notify === undefined || isQuiet(config.notifications.quiet_time, control.now())) return;
     const message = `${row.label}. The harness reports: ${reason}. Press t on the board, or run: rex block focus ${row.block}`;
     notify({ title: `Lander: mission ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of mission ${row.id} failed. ${String(error)}`));
   }
 
-  function watch(row: MissionRow): Watch {
-    const watched: Watch = { block: row.block, contact: undefined, delivering: false, stop: () => undefined };
-    const onContact = (contact: Contact) => {
-      // One stop is one run of needs_user statuses, so the stop gets one notification.
-      if (contact.kind === "needs_user" && watched.contact?.kind !== "needs_user") notifyStop(row, contact.reason);
-      watched.contact = contact;
-      if (contact.kind === "lost") void resume(row, watched);
-      else if (permits(contact)) void deliver(row, watched);
-    };
-    watched.stop = watchContact(control.adapterFor(row.harness), missionOf(row), onContact, (error) => warn(error.message));
-    return watched;
+  function onContact(row: MissionRow, contact: Contact, before: Contact | undefined): void {
+    // One stop is one run of needs_user statuses, so the stop gets one notification.
+    if (contact.kind === "needs_user" && before?.kind !== "needs_user") notifyStop(row, contact.reason);
+    if (contact.kind === "lost") void resume(row);
+    else if (permits(contact)) void deliver(row);
   }
 
+  const watches = watchMissions(control.adapterFor, onContact, (error) => warn(error.message));
+
   function reconcile(): void {
-    recordReadyFacts(db, control.config, control.now);
-    recordPromoteFacts(db, control.config, control.now);
-    const missions = readMissions(db);
-    for (const row of missions) {
-      const known = watches.get(row.id);
-      if (known?.block === row.block) {
-        if (permits(known.contact)) void deliver(row, known);
-        continue;
-      }
-      known?.stop();
-      watches.set(row.id, watch(row));
-    }
-    for (const [id, known] of watches) {
-      if (missions.some((row) => row.id === id)) continue;
-      known.stop();
-      watches.delete(id);
-    }
+    recordReadyFacts(db, config, control.now);
+    recordPromoteFacts(db, config, control.now);
+    const missions = readMissions(db, config);
+    watches.update(missions);
+    for (const row of missions) if (permits(watches.contacts().get(row.id))) void deliver(row);
     startAutoMissions();
   }
 
-  return {
-    reconcile,
-    stop() {
-      for (const known of watches.values()) known.stop();
-      watches.clear();
-    },
-  };
+  return { reconcile, stop: () => watches.stop() };
 }

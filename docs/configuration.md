@@ -71,7 +71,7 @@ linear = ["DATA"]
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
 | `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the harness plans in its own way. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
-| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the QA probe gets a generic direction. |
+| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the mission gets a generic direction, and the harness decides how to check the change. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of a mission. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
@@ -212,9 +212,9 @@ A strategy is a table with a `kind` key and the keys of that kind.
 | `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | The mission opens a promotion PR from the branch `from` to the branch `to`. An open promotion PR carries each new commit of `from`, so the mission opens no second one. |
 | `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | The mission starts the workflow. |
 | `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | The mission runs the command. |
-| `qa` | `{ kind = "skill", skill = "qa" }` | The QA probe loads the skill. With no `skill` key, it loads the QA skill of the harness. If the config names no QA skill, the probe gets a generic direction. |
-| `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The QA probe runs the command. |
-| `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The QA probe follows the instructions in the file. |
+| `qa` | `{ kind = "skill", skill = "qa" }` | The mission gets the skill. With no `skill` key, it gets the QA skill of the harness. If the config names no QA skill, the mission gets a generic direction. |
+| `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The mission gets the command. |
+| `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The mission gets the instructions in the file. |
 
 Lander does no promotion itself. The first prompt of each mission states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the mission when a commit can go to a rung, and the mission does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each payload whose merge commit it carries.
 

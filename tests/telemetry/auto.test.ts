@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene } from "./scene.ts";
+import { scene, startMission } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {

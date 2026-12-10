@@ -40,6 +40,12 @@ export async function ghToken(): Promise<string> {
   return run.stdout.toString().trim();
 }
 
+/** The owner and the name of a GitHub repository "owner/name". The config checks the form of each name. */
+export function ownerAndName(githubRepo: string): { owner: string; name: string } {
+  const slash = githubRepo.indexOf("/");
+  return { owner: githubRepo.slice(0, slash), name: githubRepo.slice(slash + 1) };
+}
+
 /**
  * The time before which GitHub accepts no request, from the headers of a response, or 0. The rules come from
  * https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api.

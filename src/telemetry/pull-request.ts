@@ -1,19 +1,18 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import { readyAfterMerge } from "../core/project.ts";
+import { ciPhrases, type CiState } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
-import { type GitHub, GitHubError } from "./github.ts";
+import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
 import * as shapes from "./shapes.ts";
 import type { PullRequestRef } from "./tracker/tracker.ts";
 
 /** The row of a PR that telemetry follows. */
 type PullRequest = { id: number; github_repo: string; number: number; head_sha: string; merge_sha: string | null };
-type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
+/** What one poll of telemetry needs: the database, the GitHub client, the way to warn, and the clock. */
+export type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
 /** One change that telemetry saw: the ID of the change, the sentence that the mission gets, and a link. */
 type Change = { source_id: string; fact: string; url: string };
-
-const ciPhrases = { queued: "is queued", running: "is running", passed: "passed", failed: "failed" } as const;
-type CiState = keyof typeof ciPhrases;
 
 /** The account type that GitHub gives tells a person from a bot. */
 const authorKinds = { User: "person", Bot: "bot" } as const;
@@ -206,8 +205,7 @@ function upsertText(poll: Poll, pr: PullRequest, text: Text, thread: string | nu
 
 /** Writes the texts of the PR, its review threads, and the checks that GitHub requires before its merge. A required check stays required after a new push. */
 async function conversation(poll: Poll, pr: PullRequest): Promise<void> {
-  const slash = pr.github_repo.indexOf("/");
-  const variables = { owner: pr.github_repo.slice(0, slash), name: pr.github_repo.slice(slash + 1), number: pr.number };
+  const variables = { ...ownerAndName(pr.github_repo), number: pr.number };
   const { pullRequest } = (await poll.github.graphql(shapes.conversationQuery, variables, shapes.conversation)).repository;
   const upsertThread = poll.db.query<never, { source_id: string; pull_request_id: number; resolved: number }>(
     "INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ($source_id, $pull_request_id, $resolved) ON CONFLICT (source_id) DO UPDATE SET resolved = excluded.resolved WHERE resolved IS NOT excluded.resolved",

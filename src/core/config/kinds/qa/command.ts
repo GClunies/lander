@@ -3,7 +3,7 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface QaKinds {
-    /** The QA probe runs the command. */
+    /** The mission gets the command for the QA. */
     command: { command: string };
   }
 }

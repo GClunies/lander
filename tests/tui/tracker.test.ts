@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
-import { githubBefore } from "../telemetry/before.ts";
+import { githubBefore } from "../telemetry/tracker/before.ts";
 import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
-import { noLinear } from "../telemetry/fake-linear.ts";
+import { noLinear } from "../telemetry/tracker/fake-linear.ts";
 import { openScreen } from "./screen.ts";
 
 const rowOf = (lines: string[], key: string) => lines.find((line) => line.startsWith(`      ${key} `))?.trimEnd();

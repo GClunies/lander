@@ -25,7 +25,7 @@ async function board(toml = "") {
 }
 
 test("shift+enter on a Project line asks for a yes with the count of Issues, another key starts nothing, and y starts one mission that shows the stage of each payload", async () => {
-  const { db, starts, setup, waitFor } = await board();
+  const { db, control, starts, setup, waitFor } = await board();
   await waitFor((lines) => lines[2]?.includes("Billing") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
@@ -51,7 +51,7 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
     "      #14  Mission for one payload                             planned · no mission yet",
   ]);
   expect(starts).toHaveLength(1);
-  expect(readMissions(db).map(({ id }) => id)).toEqual([1]);
+  expect(readMissions(db, control.config).map(({ id }) => id)).toEqual([1]);
   setup.renderer.destroy();
 });
 
