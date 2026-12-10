@@ -1,0 +1,23 @@
+GLOSSARY.md
+  s_852903a7b1aa09::t_8afe33dbaa77cf 18
+scripts/check-terminology.ts
+  s_852903a7b1aa09::t_8e5d7b9ecad308 6-7,10-18,42
+tests/check-terminology.test.ts
+  s_852903a7b1aa09::t_7831561cd60730 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21d569c342c4f9f83a45c5856188ae1b7392c5cd",
+  "prompts": {},
+  "sessions": {
+    "s_852903a7b1aa09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_852903a7b1aa09",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
