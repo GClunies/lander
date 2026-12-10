@@ -8,6 +8,7 @@ import type { Control } from "./mission.ts";
 import { pollPullRequests } from "./pull-request.ts";
 import { notifyMacOS } from "./notify.ts";
 import { pollReviewQueue } from "./review/poll.ts";
+import { pollRungs } from "./rungs.ts";
 import { superviseMissions } from "./supervise.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
@@ -53,7 +54,7 @@ async function claim(socket: string) {
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
- * first the Issues of each Repo of the config, and then the PRs. It delivers each new signal to its mission, and it reads the
+ * first the Issues of each Repo of the config, then the PRs, and then the rungs of each merged payload. It delivers each new signal to its mission, and it reads the
  * missions again after each poll and after each commit of another process, for example a mission start on the board. One
  * process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
  */
@@ -77,6 +78,7 @@ export async function runTelemetry(control: Control): Promise<void> {
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
       await pollReviewQueue(db, github, config.review_queue, config.repos.flatMap((repo) => repo.github), warn);
+      await pollRungs(db, github, config, warn, Date.now);
       missions.reconcile();
       await Bun.sleep(interval);
     } catch (error) {

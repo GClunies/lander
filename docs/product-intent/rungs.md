@@ -1,0 +1,24 @@
+# Rungs
+
+- `PROD-RUNGS-001` Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config, and a Repo with `rungs = []` has no `rung` row.
+- `PROD-RUNGS-002` After the merge of the newest change PR or fix PR of a payload, its merge commit climbs the rungs of the Repo in order, and the board shows `merged · waiting for <rung>` until the commit is live on the first rung.
+- `PROD-RUNGS-003` Telemetry checks the `live` strategies of a rung for a merge commit only while the commit waits for that rung: after the merge for the first rung, and after a QA pass on the rung before it for each other rung.
+- `PROD-RUNGS-004` When each `live` strategy of the rung holds for the merge commit, telemetry writes one `deployment` row, the board shows `QA · live on <rung>, waiting for the QA report`, and the mission gets the fact `the merge commit <commit> of PR <number> is live on <rung>`.
+- `PROD-RUNGS-005` A `branch` strategy holds when the branch contains the commit.
+- `PROD-RUNGS-006` A `workflow` strategy holds when the newest run of the workflow on the branch that passed contains the commit.
+- `PROD-RUNGS-007` A `deployment` strategy holds when the newest GitHub deployment to the environment that succeeded contains the commit.
+- `PROD-RUNGS-008` A `command` strategy holds when the command exits with 0 in the folder of the Repo in 60 seconds or less, with the commit as its last argument.
+- `PROD-RUNGS-009` With `promote = { kind = "none" }`, Lander and the mission do nothing, and the merge commit waits for the `live` strategies of the rung.
+- `PROD-RUNGS-010` The first prompt states the promotion that the team prefers for each rung whose `promote` kind is not `none`: a promotion PR from one branch to another, a run of a named workflow, or a run of a command.
+- `PROD-RUNGS-011` When a merge commit can go to a rung whose `promote` kind is not `none`, telemetry delivers the fact `the merge commit <commit> of PR <number> can go to <rung>` one time, and the mission does the promotion.
+- `PROD-RUNGS-012` Each open PR from the branch `from` to the branch `to` of a rung with the kind `pull_request` is a promotion PR: a `pull_request` row with the role `promotion` and that rung.
+- `PROD-RUNGS-013` Telemetry links a promotion PR to each payload whose merge commit is in the commits of the PR with a `promotion_payload` row, and the mission of the payload gets the fact `promotion PR <number> to <rung> carries PR <number>`.
+- `PROD-RUNGS-014` An open promotion PR carries each new merge commit of its branch `from`, so the mission joins it and opens no second one.
+- `PROD-RUNGS-015` Telemetry polls a promotion PR for its CI, its reviews, its threads, its texts, and its merge as it polls a change PR, and it delivers each signal of the PR to the mission of each payload that the PR carries.
+- `PROD-RUNGS-016` Telemetry delivers the ready fact of a promotion PR only when each payload that the PR carries can go to the rung of the PR.
+- `PROD-RUNGS-017` With `promote_prod = "ask"` and the kind `pull_request`, an approval of the promotion PR on GitHub is the yes of the user, so its ready fact waits for an approval, and the board shows `waiting for an approval of promotion PR <number>`.
+- `PROD-RUNGS-018` With `promote_prod = "ask"` and the kind `workflow` or `command`, a merge commit that can go to prod shows `press y to allow the promotion to prod`, and telemetry delivers its fact only after `y` on the board writes the yes of the user.
+- `PROD-RUNGS-019` The gate `promote_prod` stops only a promotion to prod, so a promotion to dev or to staging waits for no yes.
+- `PROD-RUNGS-020` The yes of the user, the fact that a commit can go to a rung, and the ready fact of a promotion PR change no stage, and only a `deployment` row puts a merge commit on a rung.
+- `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged payload as `no QA rungs`.
+- `PROD-RUNGS-022` The detail pane of an Issue lists each promotion PR that carries its payload, with the signals of that PR.

@@ -202,7 +202,7 @@ export async function prepareMission(control: Control, target: Target, start: St
     start: () =>
       launch(control, repo, { kind: "branch", name: branchOf(assignment, control.now()) }, start, (settings, probes) => ({
         skill: settings.work_skill,
-        prompt: firstPrompt(repo.name, assignment, probes.subagents, settings),
+        prompt: firstPrompt(repo.name, assignment, probes.subagents, settings, repo.rungs),
         subject: { kind: "payloads", payloads: payloadsOf(assignment) },
       })),
   };

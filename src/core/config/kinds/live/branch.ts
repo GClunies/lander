@@ -8,4 +8,4 @@ declare module "../../kind.ts" {
   }
 }
 
-export default defineKind("live", "branch", { branch: text('a branch name, for example "develop"') });
+export default defineKind("live", "branch", { branch: text('a branch name, for example "develop"') }, { holds: ({ branch }, commit, facts) => facts.contains(branch, commit) });

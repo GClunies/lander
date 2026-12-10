@@ -2,6 +2,8 @@
 
 This audit checks the code on `main` at commit `2a6a4fd` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Each finding names its files, the rule that it breaks, and the fix.
 
+Issue #20 merged the rungs at commit `f69bae9` during this audit. This PR merges that commit and keeps each fix, and the checks below ran again at the head of this PR.
+
 Audit 1 is `docs/audits/audit-1.md`. This audit checks the same points again. It also checks for a stage prompt in the mission code, a feature that copies the harness, a Rex tab for a probe, and each Constraint of the Brief about harnesses.
 
 ## Method
@@ -128,7 +130,7 @@ The fallback row "probes" said: "The prompt of the mission tells each probe to m
 |---|---|
 | Rule | The Brief, "A PR I would reject", 3: no payload is final before QA passes on the last rung. E2: the rungs have two possible owners, `.lander.toml` and the `rung` table. |
 | Fix | Issue #20 (Rungs) makes the rows from the `live` strategies, and Issue #22 (QA) writes `qa_run`. #20 must pick one owner of the rungs of a Repo. |
-| Status | Open. Another agent builds #20 now. This PR does not change `rows.ts` or `stage.ts`. |
+| Status | Fixed on `main` by Issue #20 at `f69bae9`: telemetry writes a `rung` row for each rung of `.lander.toml`, and a `deployment` row when each `live` strategy holds. `qa_run` waits for Issue #22. Until then a payload that is live on a rung stays in the stage `qa`, which is not final. |
 
 ### B12. The tab columns of `mission` can be empty for a state that only a test makes
 
@@ -156,7 +158,7 @@ A manual start and an auto start of the same Issue can both see that the Issue h
 
 "Ready" is the stage of a PR that waits only for its merge (`src/core/stage.ts`, `PROD-MERGE-001`), and a payload that no Issue blocks (`src/core/project.ts`, `PROD-PROJECT-MISSION-007`). "Live" is a part of a rung, the proof that a commit is on the rung, and the stage after a QA pass on a rung (Audit 1, A11). A payload in the stage `qa` is live on its rung in the first meaning, and its reason says so.
 
-The Brief uses "ready" for Issues of a Project, and "live" for the part of a rung. It names neither stage. My recommendation: rename the stage `ready` to `mergeable`, and the stage `live` to `qa-passed`, next to `qa-failed`. A stage is in the approved data model, so this PR renames nothing. The user decides. Issue #20 builds the stages of the rungs now, so the rename is cheapest before #20 merges.
+The Brief uses "ready" for Issues of a Project, and "live" for the part of a rung. It names neither stage. My recommendation: rename the stage `ready` to `mergeable`, and the stage `live` to `qa-passed`, next to `qa-failed`. A stage is in the approved data model, so this PR renames nothing. The user decides. Issue #20 made the second meaning stronger: telemetry now sends the fact "the merge commit abc1234 of PR 12 is live on dev" while the stage of the payload is `qa`, and the stage `live` comes only after the QA pass.
 
 ### Telemetry keeps the last status, the auto resume, and the notified stop in memory
 

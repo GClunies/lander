@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
 import { autoQueue, type MissionRow, type PlanRow, readMissions, readPlans } from "./mission.ts";
+import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
 
@@ -43,15 +44,21 @@ export type Work = {
   plans: PlanRow[];
 };
 
-/** The PRs of the payload of one Issue, and the signals of the Issue and of its PRs. */
+/** The PRs of the payload of one Issue with the promotion PRs that carry it, and the signals of the Issue and of these PRs. */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
 };
 
-/** The SQL that selects the change PRs and the fix PRs of an Issue. `issueId` is the SQL of the ID of the Issue. */
+/** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
 function pullRequestsOf(issueId: string): string {
-  return `SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.issue_id = ${issueId}`;
+  return `SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.issue_id = ${issueId}
+    UNION SELECT promotion_payload.pull_request_id FROM promotion_payload JOIN payload ON payload.id = promotion_payload.payload_id WHERE payload.issue_id = ${issueId}`;
+}
+
+/** The stage of the rows with the merge gate and the gate `promote_prod` of the Repo. */
+function gated(db: Database, config: Config, result: Stage): Stage {
+  return withPromoteGate(db, config, withMergeGate(db, config, result));
 }
 
 /** The stage of each Issue that waits for an auto slot: each Issue of the queue after the free slots. */
@@ -66,7 +73,7 @@ const planning: Stage = { kind: "planned", reason: "planning" };
 
 /**
  * The planned work. An Issue that a plan mission plans shows the reason `planning`, an Issue that waits for an auto slot shows that
- * reason, and so does a ready PR that waits for the yes of the user.
+ * reason, and so does a ready PR or a promotion to prod that waits for the yes of the user.
  */
 export function readWork(db: Database, config: Config): Work {
   const waiting = waitingForSlots(db, config.mission);
@@ -85,7 +92,7 @@ export function readWork(db: Database, config: Config): Work {
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => {
       const plan_id = planOf.get(issue.id) ?? null;
-      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? withMergeGate(db, config, stage(readIssueRows(db, issue.id)))) : planning };
+      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id)))) : planning };
     }),
     requests: db
       .query<Omit<RequestWork, "stage">, []>(
@@ -94,7 +101,7 @@ export function readWork(db: Database, config: Config): Work {
         FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.request IS NOT NULL ORDER BY payload.id`,
       )
       .all()
-      .map((request) => ({ ...request, stage: withMergeGate(db, config, stage(readPayloadRows(db, request.id))) })),
+      .map((request) => ({ ...request, stage: gated(db, config, stage(readPayloadRows(db, request.id))) })),
     blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
     missions: readMissions(db, config),
     plans,
@@ -120,7 +127,7 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   return {
     pullRequests: db
       .query<IssueDetail["pullRequests"][number], [number]>(
-        "SELECT number, 'https://github.com/' || github_repo || '/pull/' || number AS url, state FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.issue_id = ? ORDER BY opened_at DESC, pull_request.id DESC",
+        `SELECT number, 'https://github.com/' || github_repo || '/pull/' || number AS url, state FROM pull_request WHERE id IN (${pullRequestsOf("?1")}) ORDER BY opened_at DESC, id DESC`,
       )
       .all(issueId),
     signals: db

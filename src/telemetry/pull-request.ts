@@ -85,7 +85,7 @@ function pullState(number: number, pull: z.output<typeof shapes.pull>): { state:
 }
 
 /** The state of a PR in GitHub, with the commit time of its head, and the change that this state is. */
-async function readPull(github: GitHub, githubRepo: string, number: number) {
+export async function readPull(github: GitHub, githubRepo: string, number: number) {
   const pull = await github.get(`/repos/${githubRepo}/pulls/${number}`, shapes.pull);
   const commit = await github.get(`/repos/${githubRepo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
   const { state, merge_sha, fact } = pullState(number, pull);
@@ -177,13 +177,16 @@ function authorOf({ author }: Text): string {
 /**
  * Writes a text of the PR: its body, a comment on it, or a comment in the review thread `thread`, which is the GitHub ID of the
  * thread. A text that the account of the gh CLI wrote after the start of the mission of the payload of the PR is a text of that
- * mission, because the mission uses the same sign-in.
+ * mission, because the mission uses the same sign-in. On a promotion PR, it is a text of the newest such mission of a payload that the PR carries.
  */
 function upsertText(poll: Poll, pr: PullRequest, text: Text, thread: string | null): number {
   return poll.db
     .query<never, { source_id: string; pr: number; on_pull_request: number | null; thread: string | null; by_user: number; author: string; author_kind: string; body: string; posted_at: number }>(
       `INSERT INTO comment (source_id, pull_request_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ($source_id, $on_pull_request, (SELECT id FROM thread WHERE source_id = $thread),
-        (SELECT mission.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id JOIN mission ON mission.id = payload.mission_id WHERE $by_user AND pull_request.id = $pr AND mission.started_at <= $posted_at),
+        (SELECT mission.id FROM payload JOIN mission ON mission.id = payload.mission_id
+          WHERE $by_user AND mission.started_at <= $posted_at
+            AND payload.id IN (SELECT payload_id FROM pull_request WHERE id = $pr UNION SELECT payload_id FROM promotion_payload WHERE pull_request_id = $pr)
+          ORDER BY mission.started_at DESC, mission.id DESC LIMIT 1),
         $author, $author_kind, $body, $posted_at)
       ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
     )

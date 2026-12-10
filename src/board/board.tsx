@@ -4,6 +4,7 @@ import { ConfigError } from "../core/config/field.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
+import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
@@ -13,9 +14,9 @@ import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
+import { edited, type Key, nameOf } from "./keys.ts";
 import { groupOf, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
-type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 /** The detail pane shows an Issue, a Project, or the last texts of a mission. */
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
 /** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
@@ -35,19 +36,6 @@ type BoardProps = { configFile: string; control: Control; focus: (block: RexBloc
 const colors: Record<Color | "plain", string> = { plain: "#ffffff", dim: "#8a8a8a", good: "#87c38a", bad: "#e5787a" };
 const band = "#1d4a4f";
 const popup = "#141414";
-
-/** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */
-function nameOf(key: Key): string {
-  if (key.shift && key.name === "return") return "shift+return";
-  return key.shift && /^[a-z]$/.test(key.name) ? key.name.toUpperCase() : key.name;
-}
-
-/** The text after a key of a text input: backspace removes the last character, and a key with one character adds it. */
-function edited(text: string, key: Key): string {
-  if (key.name === "backspace") return text.slice(0, -1);
-  if (!key.ctrl && !key.meta && [...key.sequence].length === 1 && key.sequence >= " ") return text + key.sequence;
-  return text;
-}
 
 function Row(props: { line: Line }) {
   return (
@@ -271,6 +259,13 @@ export function Board(props: BoardProps) {
     setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "dim" } : { text: `You said yes to the merge of PR ${number}.` });
     reload();
   };
+  /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the mission. */
+  const promote = () => {
+    const payload = selectedPayload();
+    const rung = payload === undefined ? undefined : sayPromoteYes(db, props.control.config, payload.stage, Date.now());
+    setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "dim" } : { text: `You said yes to the promotion to ${rung}.` });
+    reload();
+  };
   const showTexts = () => {
     const missionId = selectedPayload()?.mission_id;
     if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "dim" });
@@ -374,7 +369,7 @@ export function Board(props: BoardProps) {
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue, and load the next PR", list: skip },
-    { keys: ["y"], label: "y", does: "say yes to the draft review, so the review mission posts it", list: approveDraft },
+    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" ? approveDraft() : promote()) },
     { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
