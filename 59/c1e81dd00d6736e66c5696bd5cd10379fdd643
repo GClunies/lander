@@ -1,0 +1,85 @@
+bun.lock
+  s_5eb6557f2ec05a::t_68fb2a4517baca 8,87-88,99-100,335-336
+docs/architecture-intent/tracker.md
+  s_5eb6557f2ec05a::t_903f118a77bdc4 1-7
+docs/configuration.md
+  s_5eb6557f2ec05a::t_3df0fba6cd742a 46-47,64-68
+docs/data-model.md
+  s_5eb6557f2ec05a::t_2fe27ffaa4a61e 20
+docs/product-intent/tracker.md
+  s_5eb6557f2ec05a::t_9b6b6e9f1ca52d 1-4
+package.json
+  s_5eb6557f2ec05a::t_6a4d42ee400465 13-14,17
+scripts/record-issues.ts
+  s_5eb6557f2ec05a::t_1cee428d25ba85 1-81
+src/cli/main.ts
+  s_5eb6557f2ec05a::t_12c851d22234b7 9,13,16
+src/core/config/load.ts
+  s_5eb6557f2ec05a::t_5321bddc4d16aa 6-7,16-17
+src/core/config/user-file.ts
+  s_5eb6557f2ec05a::t_c26952c6918ec6 2,4,54-102,144
+src/telemetry/README.md
+  s_5eb6557f2ec05a::t_a28281b313d747 7-22,28-33
+src/telemetry/github-issues.ts
+  s_5eb6557f2ec05a::t_3a94df8abd745c 1-84
+src/telemetry/github.ts
+  s_5eb6557f2ec05a::t_04548465e4e192 26
+src/telemetry/issues.ts
+  s_5eb6557f2ec05a::t_c20dde778076b5 1-180
+src/telemetry/linear-issues.ts
+  s_5eb6557f2ec05a::t_f539fd49f7b77d 1-98
+src/telemetry/linear.ts
+  s_5eb6557f2ec05a::t_7ea32cd2f527ae 1-76
+src/telemetry/pull-request.ts
+  s_5eb6557f2ec05a::t_4a721e8a015f96 6,70-81,83,86,89-108
+src/telemetry/shapes.ts
+  s_5eb6557f2ec05a::t_55e53c0f16ce38 16
+src/telemetry/telemetry.ts
+  s_5eb6557f2ec05a::t_3a4b15a1c2ae0e 4,6-7,36-38,40,47,49,52
+src/telemetry/tracker.ts
+  s_5eb6557f2ec05a::t_d7b577f843b635 1-52
+tests/config.test.ts
+  s_5eb6557f2ec05a::t_99b2a57c53fd9e 4,67,99,131,227-246
+tests/telemetry/before.ts
+  s_5eb6557f2ec05a::t_efc2384eb2eb24 1-29
+tests/telemetry/fake-github.ts
+  s_5eb6557f2ec05a::t_e62dd18751a73c 48
+tests/telemetry/fake-linear.ts
+  s_5eb6557f2ec05a::t_15366abbaf0c47 1-31
+tests/telemetry/issues.test.ts
+  s_5eb6557f2ec05a::t_76e410e0c9b1bc 1-165
+tests/telemetry/linear.test.ts
+  s_5eb6557f2ec05a::t_0dafcd5a0e247b 1-40
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_5eb6557f2ec05a::t_9202974e12b144 70
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_5eb6557f2ec05a::t_f14db8134de724 1130
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_5eb6557f2ec05a::t_7fa1626b36cbaf 600
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  s_5eb6557f2ec05a::t_f80de37f6aa9da 1-948
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_5eb6557f2ec05a::t_b0ee5f90d62a2c 1216
+tests/telemetry/recordings/linear-DATA-issues.json
+  s_5eb6557f2ec05a::t_c9607c6fc9292f 1-2733
+tests/tui/telemetry.test.ts
+  s_5eb6557f2ec05a::t_b451a3f7f9db37 27,37
+tests/tui/tracker.test.ts
+  s_5eb6557f2ec05a::t_9fbe641cf82bd9 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59c1e81dd00d6736e66c5696bd5cd10379fdd643",
+  "prompts": {},
+  "sessions": {
+    "s_5eb6557f2ec05a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b6ffadb0-f56f-40b1-87b3-4070704f8fe5",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
