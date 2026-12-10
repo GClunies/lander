@@ -29,6 +29,29 @@ Then do these steps:
 3. Give the PR and each commit a title of the form `<type>(<scope>): <subject>`. CI checks the PR title.
 4. Open one PR for each Issue.
 
+## The checks
+
+Run each check at the time in its row. Run all of them again before a PR.
+
+| Command | What it checks | When to run it |
+|---|---|---|
+| `bun run lint` | The types, oxlint, and knip. It also fails on each word under "Words to avoid" in `GLOSSARY.md`. Then `scripts/check-slop.ts` runs the anti-slop rules on each TypeScript file that changed against `origin/main`. | After each change. |
+| `bun run check:boundaries` | The rules of `docs/architecture-intent/boundaries.md`. | After you change an import. |
+| `bun run check:architecture` | Module cycles, shallow modules, long files, and wide folders. The rules are in `docs/architecture-intent/structure.md`. | After you add, move, or split a file, or change an import. |
+| `bun run test` | The tests outside `tests/tui`. | After each change. |
+| `bun run test:tui` | The built binary in a headless terminal. | After a change that the user can see on the board. |
+
+`scripts/architecture-allowlist.json` holds each known finding of `check:architecture`, with its reason. The check fails on a finding that is not in the list. It also fails on an entry that matches no finding.
+
+- If `check:architecture` reports a new finding, fix the design.
+- If the fix makes the design worse, add the finding to the list with a reason.
+- If you fix a known finding, remove its entry.
+
+The anti-slop lint checks each whole file that changed. The message of each finding gives the reason and the fix.
+
+- If the lint reports old code in a file that you changed, fix that code too.
+- If `origin/main` is old, run `git fetch origin main` before `bun run lint`.
+
 ## Constraints
 
 - Use Rex primitives and the built-in features of each harness. Do not build a harness feature in Lander.
