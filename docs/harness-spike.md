@@ -1,6 +1,6 @@
 # Harness spike record
 
-This record shows how Flywheel, Claude, and OpenAI do each operation of the harness contract. "OpenAI" is the Codex CLI. Every output in this record comes from a run on the Mac of the user on 2026-12-10. The record ends with a proposed contract. The contract freezes when the user approves the PR of this record.
+This record shows how Flywheel, Claude, and OpenAI do each operation of the harness contract. "OpenAI" is the Codex CLI. Every output in this record comes from a run on the Mac of the user on 2026-12-10. The record ends with a proposed contract, after the evidence. The contract freezes when the user approves the PR of this record.
 
 ## How to read this record
 
@@ -43,7 +43,7 @@ The Zed packages moved to the `@agentclientprotocol` scope. `npm view @zed-indus
 
 ## The operations
 
-Each cell gives the command or protocol message and the output of the run. The E numbers point to the evidence sections below.
+Each cell gives the command or protocol message and the output of the run. The E numbers point to the evidence sections.
 
 | Operation | Flywheel | Claude | OpenAI (Codex CLI) |
 |---|---|---|---|
@@ -160,79 +160,6 @@ Both ways give a fresh context on all three harnesses. The recommendation is a n
 - No state of the earlier review stays in the process.
 
 The cost is about 2 to 3 s of start time and one tab open and one tab close. The tab count stays at one, because the old tab closes.
-
-## Proposed contract
-
-```ts
-// Values that a harness owns. The core stores them and never reads inside them.
-type SessionId = string & { readonly __brand: "SessionId" }; // Flywheel chat ID, Claude session UUID, Codex thread ID
-type RexBlockId = string & { readonly __brand: "RexBlockId" };
-type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
-type SkillName = string & { readonly __brand: "SkillName" };
-
-type Mission = { readonly session: SessionId; readonly block: RexBlockId };
-
-type StartRequest = {
-  readonly folder: AbsolutePath;
-  readonly prompt: string;
-  readonly skill?: SkillName;
-};
-
-type Status =
-  | { readonly kind: "working" }
-  | { readonly kind: "idle" }
-  | { readonly kind: "needs_user"; readonly reason: "permission" | "question" | "auth" };
-
-type ProbeSupport =
-  | { readonly subagents: false }
-  | { readonly subagents: true; readonly worktrees: "per_subagent" | "on_request" };
-
-interface HarnessAdapter {
-  // Opens a Rex tab in folder, sends the first prompt, and returns when the harness has a session ID.
-  start(request: StartRequest): Promise<Mission>;
-  // Opens a new Rex tab on an earlier session, with its history.
-  resume(session: SessionId, folder: AbsolutePath): Promise<Mission>;
-  // Gives one fact to the session. It works while the session is working or idle.
-  deliver(mission: Mission, fact: string): Promise<void>;
-  // Yields each change of status. It ends when the program of the tab exits (Rex child_exited).
-  status(mission: Mission): AsyncIterable<Status>;
-  // Answers one read-only question with no tab.
-  ask(folder: AbsolutePath, question: string): Promise<string>;
-  // A fixed fact about the harness.
-  probes(): ProbeSupport;
-}
-```
-
-How each adapter does each operation, from the runs:
-
-| Operation | Flywheel | Claude | Codex |
-|---|---|---|---|
-| start | Tab with `flywheel`. Chat ID from `chat.tree.created`. First prompt over ACP `session/load` and `session/prompt`. | Tab with `claude --session-id <new uuid> '<prompt>'`. | Tab with `codex -C <folder> '<prompt>'`. Thread ID from ACP `session/list` for the folder. |
-| resume | See the fallbacks. | Tab with `claude --resume <id>`. | Tab with `codex resume <id>`. |
-| deliver | ACP `session/prompt` from a new `flywheel --headless` process, which stays until `end_turn`. | `com.superlogical.terminal.write` | `codex queue --thread <id> --message <fact>` |
-| status | `chat.turn.started`, `chat.turn.stopped`, and `agent_input.requested` facts from `flywheel events search` | OSC 7501, from `program_status_changed` | OSC 7501, from `program_status_changed` |
-| ask | `flywheel --headless --task` with the write tools turned off | `claude -p --tools Read,Grep,Glob --no-session-persistence --output-format json` | `codex exec -s read-only --ephemeral --json`, with stdin closed |
-| probes | `{ subagents: true, worktrees: "on_request" }` | `{ subagents: true, worktrees: "per_subagent" }` | `{ subagents: true, worktrees: "on_request" }` |
-
-The OSC 7501 states map to `Status` as follows. The states `idle` and `done` map to idle. The state `working` maps to working. The state `blocked` maps to needs_user with the `kind` of the record. The runs gave the `blocked` kind `permission` for Claude and Codex, and an `agent_input.requested` question for Flywheel.
-
-Each point where one harness needs a fallback:
-
-| Point | Harness | Fallback | Run |
-|---|---|---|---|
-| status | Flywheel | Flywheel sends no OSC 7501. The adapter polls the typed facts of `flywheel events search --session <id> --json`: `chat.turn.started` is working, `chat.turn.stopped` is idle, and `agent_input.requested` is needs_user with reason question. ACP updates do not mark the end of a turn that the TUI started. | E10, E12 |
-| resume | Flywheel | The TUI cannot open a chat by ID: `Unknown option: --resume`. ACP `session/resume` and `session/load` restore the chat with no tab. A resume in a tab needs a Flywheel flag, or the user picks the chat with ctrl+s in the TUI. The user must choose one. | E4, E8 |
-| resume after a Rex restart | Flywheel, Codex | Neither sends OSC 7577, so Rex cannot bring them back. The board shows lost contact, and the user resumes with the stored ID. | E5 |
-| resume after a Rex restart | Claude | The OSC 7577 record comes from the SessionStart hook of Rex, which `rex skill setup` installs. The adapter does not depend on the record, because it sets the ID with `--session-id`. | E5, E6 |
-| start, session ID | Codex | Codex has no flag that sets the thread ID. After the first prompt, ACP `session/list` with the `cwd` of the folder gives the thread. An ACP thread with no turn cannot open in the TUI: `ERROR: No saved session found with ID 01a26061-8d44-7460-a6b2-ba8c56f2d77c.` | E9 |
-| start, skill | all | The adapter puts the skill in the first prompt: `/<skill>` for Claude, `$<skill>` for Codex, and "Run the <skill> skill." for Flywheel. | E6, E14 |
-| start, new folder | Claude, Codex | A folder that the harness does not trust opens a trust dialog. Status is needs_user with reason permission. In Claude, the default choice is `❯ No, exit`, so Enter exits Claude. The adapter types nothing into the dialog. The user answers in the tab. | E5 |
-| deliver | Claude | ACP forks the session, so the adapter types into the tab with `com.superlogical.terminal.write`. Text typed while Claude works goes into the turn that runs: both prompts showed in one turn, and Claude replied `⏺ two`. | E10, E11 |
-| deliver while working | Flywheel | A second `session/prompt` on the same ACP connection gave `{"code":-32600,"message":"A prompt is already running in this session"}`. A prompt from a second process went into the turn that ran. Both clients got `two` and `end_turn`. | E11 |
-| ask, read-only | Flywheel | `--disable-tool process` gave `Headless task error: Unknown active first-party tool: process`. The `mcp__runtime__process` tool stays in the task. | E13 |
-| ask | Codex | `codex exec` printed `Reading additional input from stdin...`, so the adapter closes stdin. | E13 |
-| probes | Flywheel, Codex | Subagents share the folder by default. The prompt of the mission tells each probe to make its own git worktree. Lander adds no code for it. | E14 |
-| environment | Claude | The adapter starts each program with the environment of a Rex tab. Another `CLAUDE_CONFIG_DIR` or Code Mode setting hides the session. | E9, E10 |
 
 ## Evidence
 
@@ -808,3 +735,76 @@ Flywheel in a new tab: • unknown
 ```
 
 The OSC 7577 command of the Claude tab was `claude --resume 0c2d962e-19b3-4af2-abf4-c5617c922103 --model sonnet` before `/clear` and `claude --resume 3c295672-561e-497c-9857-a049f8d511ae --model sonnet` after it. The Flywheel footer said `ctrl+s 3 sessions` before `/clear` and `ctrl+s 4 sessions` after the next turn. The times come from the event stream. Each time is the first `idle` record minus the `rex window new` call: 2771 − 598 ms for Claude, and 3711 − 916 ms for Codex.
+
+## Proposed contract
+
+```ts
+// Values that a harness owns. The core stores them and never reads inside them.
+type SessionId = string & { readonly __brand: "SessionId" }; // Flywheel chat ID, Claude session UUID, Codex thread ID
+type RexBlockId = string & { readonly __brand: "RexBlockId" };
+type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
+type SkillName = string & { readonly __brand: "SkillName" };
+
+type Mission = { readonly session: SessionId; readonly block: RexBlockId };
+
+type StartRequest = {
+  readonly folder: AbsolutePath;
+  readonly prompt: string;
+  readonly skill?: SkillName;
+};
+
+type Status =
+  | { readonly kind: "working" }
+  | { readonly kind: "idle" }
+  | { readonly kind: "needs_user"; readonly reason: "permission" | "question" | "auth" };
+
+type ProbeSupport =
+  | { readonly subagents: false }
+  | { readonly subagents: true; readonly worktrees: "per_subagent" | "on_request" };
+
+interface HarnessAdapter {
+  // Opens a Rex tab in folder, sends the first prompt, and returns when the harness has a session ID.
+  start(request: StartRequest): Promise<Mission>;
+  // Opens a new Rex tab on an earlier session, with its history.
+  resume(session: SessionId, folder: AbsolutePath): Promise<Mission>;
+  // Gives one fact to the session. It works while the session is working or idle.
+  deliver(mission: Mission, fact: string): Promise<void>;
+  // Yields each change of status. It ends when the program of the tab exits (Rex child_exited).
+  status(mission: Mission): AsyncIterable<Status>;
+  // Answers one read-only question with no tab.
+  ask(folder: AbsolutePath, question: string): Promise<string>;
+  // A fixed fact about the harness.
+  probes(): ProbeSupport;
+}
+```
+
+How each adapter does each operation, from the runs:
+
+| Operation | Flywheel | Claude | Codex |
+|---|---|---|---|
+| start | Tab with `flywheel`. Chat ID from `chat.tree.created`. First prompt over ACP `session/load` and `session/prompt`. | Tab with `claude --session-id <new uuid> '<prompt>'`. | Tab with `codex -C <folder> '<prompt>'`. Thread ID from ACP `session/list` for the folder. |
+| resume | See the fallbacks. | Tab with `claude --resume <id>`. | Tab with `codex resume <id>`. |
+| deliver | ACP `session/prompt` from a new `flywheel --headless` process, which stays until `end_turn`. | `com.superlogical.terminal.write` | `codex queue --thread <id> --message <fact>` |
+| status | `chat.turn.started`, `chat.turn.stopped`, and `agent_input.requested` facts from `flywheel events search` | OSC 7501, from `program_status_changed` | OSC 7501, from `program_status_changed` |
+| ask | `flywheel --headless --task` with the write tools turned off | `claude -p --tools Read,Grep,Glob --no-session-persistence --output-format json` | `codex exec -s read-only --ephemeral --json`, with stdin closed |
+| probes | `{ subagents: true, worktrees: "on_request" }` | `{ subagents: true, worktrees: "per_subagent" }` | `{ subagents: true, worktrees: "on_request" }` |
+
+The OSC 7501 states map to `Status` as follows. The states `idle` and `done` map to idle. The state `working` maps to working. The state `blocked` maps to needs_user with the `kind` of the record. The runs gave the `blocked` kind `permission` for Claude and Codex, and an `agent_input.requested` question for Flywheel.
+
+Each point where one harness needs a fallback:
+
+| Point | Harness | Fallback | Run |
+|---|---|---|---|
+| status | Flywheel | Flywheel sends no OSC 7501. The adapter polls the typed facts of `flywheel events search --session <id> --json`: `chat.turn.started` is working, `chat.turn.stopped` is idle, and `agent_input.requested` is needs_user with reason question. ACP updates do not mark the end of a turn that the TUI started. | E10, E12 |
+| resume | Flywheel | The TUI cannot open a chat by ID: `Unknown option: --resume`. ACP `session/resume` and `session/load` restore the chat with no tab. A resume in a tab needs a Flywheel flag, or the user picks the chat with ctrl+s in the TUI. The user must choose one. | E4, E8 |
+| resume after a Rex restart | Flywheel, Codex | Neither sends OSC 7577, so Rex cannot bring them back. The board shows lost contact, and the user resumes with the stored ID. | E5 |
+| resume after a Rex restart | Claude | The OSC 7577 record comes from the SessionStart hook of Rex, which `rex skill setup` installs. The adapter does not depend on the record, because it sets the ID with `--session-id`. | E5, E6 |
+| start, session ID | Codex | Codex has no flag that sets the thread ID. After the first prompt, ACP `session/list` with the `cwd` of the folder gives the thread. An ACP thread with no turn cannot open in the TUI: `ERROR: No saved session found with ID 01a26061-8d44-7460-a6b2-ba8c56f2d77c.` | E9 |
+| start, skill | all | The adapter puts the skill in the first prompt: `/<skill>` for Claude, `$<skill>` for Codex, and "Run the <skill> skill." for Flywheel. | E6, E14 |
+| start, new folder | Claude, Codex | A folder that the harness does not trust opens a trust dialog. Status is needs_user with reason permission. In Claude, the default choice is `❯ No, exit`, so Enter exits Claude. The adapter types nothing into the dialog. The user answers in the tab. | E5 |
+| deliver | Claude | ACP forks the session, so the adapter types into the tab with `com.superlogical.terminal.write`. Text typed while Claude works goes into the turn that runs: both prompts showed in one turn, and Claude replied `⏺ two`. | E10, E11 |
+| deliver while working | Flywheel | A second `session/prompt` on the same ACP connection gave `{"code":-32600,"message":"A prompt is already running in this session"}`. A prompt from a second process went into the turn that ran. Both clients got `two` and `end_turn`. | E11 |
+| ask, read-only | Flywheel | `--disable-tool process` gave `Headless task error: Unknown active first-party tool: process`. The `mcp__runtime__process` tool stays in the task. | E13 |
+| ask | Codex | `codex exec` printed `Reading additional input from stdin...`, so the adapter closes stdin. | E13 |
+| probes | Flywheel, Codex | Subagents share the folder by default. The prompt of the mission tells each probe to make its own git worktree. Lander adds no code for it. | E14 |
+| environment | Claude | The adapter starts each program with the environment of a Rex tab. Another `CLAUDE_CONFIG_DIR` or Code Mode setting hides the session. | E9, E10 |
