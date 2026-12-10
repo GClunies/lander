@@ -1,8 +1,7 @@
+import { rungNames } from "../rows.ts";
 import { child, choice, type Field, fail, isTable, list, type Parsed, quoted, table, withDefault } from "./field.ts";
 import type { KindName, Part, Strategy } from "./kind.ts";
 import { kinds } from "./kinds.ts";
-
-const rungNames = ["dev", "staging", "prod"] as const;
 
 /** A table with a `kind` key, parsed by the kind module of that part and that kind. */
 function strategy<P extends Part>(part: P, defaultKind?: KindName<P>): Field<Strategy<P>> {

@@ -1,17 +1,10 @@
 /** Where a value sits: the file, and the key in the TOML of that file, for example `rungs[0].live[1].branch`. */
 export type At = { file: string; key: string };
 
-/** The one error of a bad config file. It names the file, the key, and the correct form. */
+/** The one error of a bad config file. Its message names the file, the key, and the correct form. */
 export class ConfigError extends Error {
-  readonly file: string;
-  readonly key: string;
-  readonly form: string;
-
   constructor(at: At, form: string) {
     super(`${at.file}: ${at.key} must be ${form}.`);
-    this.file = at.file;
-    this.key = at.key;
-    this.form = form;
   }
 }
 
