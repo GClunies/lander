@@ -4,6 +4,7 @@ import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import { type Control, missionOf, startMission } from "../../src/telemetry/mission.ts";
+import type { Notification } from "../../src/telemetry/notify.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene } from "./scene.ts";
 
@@ -22,7 +23,11 @@ async function supervised(change: (control: Control) => Control = (control) => c
     [id],
   );
   const warnings: string[] = [];
-  const telemetry = superviseMissions(change(world.control), (message) => warnings.push(message));
+  const notifications: Notification[] = [];
+  const notify = async (notification: Notification) => {
+    notifications.push(notification);
+  };
+  const telemetry = superviseMissions(change(world.control), (message) => warnings.push(message), notify);
   const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
     recordSignal(world.db, {
       source_id: source,
@@ -43,7 +48,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
   // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
   telemetry.reconcile();
   await Bun.sleep(20);
-  return { ...world, id, mission, telemetry, warnings, signal, facts, delivered, block, current };
+  return { ...world, id, mission, telemetry, warnings, notifications, signal, facts, delivered, block, current };
 }
 
 test("telemetry delivers each new signal of the payload one time, as a fact with a link, and writes a delivery row", async () => {
@@ -147,5 +152,35 @@ test("a resume that fails leaves the mission lost, with a warning", async () => 
   await until(() => warnings.length === 1);
   expect(warnings).toEqual([`Lander could not resume mission 1, so the board shows lost contact. Error: The fake harness has no session ${mission.session}.`]);
   expect(block()).toBe(mission.block);
+  telemetry.stop();
+});
+
+const quiet = '[notifications]\nquiet_time = "22:00-07:00"\n';
+const at = (hour: number, minute: number) => (control: Control) => ({ ...control, now: () => new Date(2026, 11, 10, hour, minute).getTime() });
+
+test("a mission that needs the user sends one notification for each stop, with the mission, the reason of the harness, and the way to its tab", async () => {
+  const { fake, mission, telemetry, notifications } = await supervised(at(12, 0), quiet);
+  fake.report(mission, { kind: "needs_user", reason: "permission" });
+  fake.report(mission, { kind: "needs_user", reason: "question" });
+  await Bun.sleep(30);
+  expect(notifications).toEqual([
+    {
+      title: "Lander: mission 1 needs you",
+      message: `#14 Mission for one payload. The harness reports: permission. Press t on the board, or run: rex block focus ${mission.block}`,
+    },
+  ]);
+
+  fake.report(mission, { kind: "working" });
+  fake.report(mission, { kind: "needs_user", reason: "question" });
+  await until(() => notifications.length === 2);
+  expect(notifications[1]?.message).toStartWith("#14 Mission for one payload. The harness reports: question.");
+  telemetry.stop();
+});
+
+test("a mission that needs the user in the quiet time sends no notification", async () => {
+  const { fake, mission, telemetry, notifications } = await supervised(at(23, 30), quiet);
+  fake.report(mission, { kind: "needs_user", reason: "permission" });
+  await Bun.sleep(50);
+  expect(notifications).toEqual([]);
   telemetry.stop();
 });

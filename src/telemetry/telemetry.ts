@@ -4,6 +4,7 @@ import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
 import type { Control } from "./mission.ts";
 import { pollPullRequests } from "./pull-request.ts";
+import { notifyMacOS } from "./notify.ts";
 import { superviseMissions } from "./supervise.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
@@ -46,7 +47,8 @@ export async function runTelemetry(control: Control): Promise<void> {
   const github = connectGitHub(ghToken, fetch, Date.now);
   const warn = (message: string) => console.warn(`warning: ${message}`);
   console.log(`Telemetry runs. It polls GitHub every ${interval / 1000} seconds.`);
-  const missions = superviseMissions(control, warn);
+  const notify = { macos: notifyMacOS, none: undefined }[control.config.notifications.channel];
+  const missions = superviseMissions(control, warn, notify);
   missions.reconcile();
   watchDatabase(db, missions.reconcile);
   for (;;) {

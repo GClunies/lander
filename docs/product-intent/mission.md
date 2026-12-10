@@ -20,3 +20,5 @@
 - `PROD-MISSION-018` When the resume fails, or the mission is lost a second time, the mission stays lost, and the board shows lost contact.
 - `PROD-MISSION-019` With `auto_resume = false`, telemetry does not resume a lost mission.
 - `PROD-MISSION-020` `t` on a mission with lost contact resumes it in a new tab with the history of its session, and then moves the focus to that tab.
+- `PROD-MISSION-021` When a mission starts to need the user, telemetry sends one notification with the mission, the reason that the harness gave, and the way to its tab, and it sends no second notification until the mission works or is idle again.
+- `PROD-MISSION-022` Telemetry sends the notification to the channel of `notifications.channel`, sends none with `"none"`, and sends none in the `quiet_time` of the config.

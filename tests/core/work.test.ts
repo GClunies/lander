@@ -80,7 +80,7 @@ test("the work has each payload with no Issue, with its stage and its mission, a
     { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, mission_id: 3 },
   ]);
   // Mission 1 has no tab, as a mission from before migration 4, and the payload of mission 3 is in a final stage.
-  expect<unknown>(work.missions).toEqual([{ id: 2, harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2" }]);
+  expect<unknown>(work.missions).toEqual([{ id: 2, harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README" }]);
 });
 
 test("an Issue with no signal has no time of change", () => {

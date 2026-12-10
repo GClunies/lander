@@ -1,5 +1,6 @@
 import { forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
 import { type Contact, type Control, missionOf, resumeMission, watchContact } from "./mission.ts";
+import { isQuiet, type Notification } from "./notify.ts";
 
 /** The watch of one tab of a mission: the last contact, and whether a delivery runs. */
 type Watch = { block: string; contact: Contact | undefined; delivering: boolean; stop: () => void };
@@ -12,9 +13,14 @@ function permits(contact: Contact | undefined): boolean {
 /**
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
  * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
- * `auto_resume` is false. `reconcile` reads the missions and the signals again.
+ * `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
+ * time is in the quiet time. `reconcile` reads the missions and the signals again.
  */
-export function superviseMissions(control: Control, warn: (message: string) => void): { reconcile(): void; stop(): void } {
+export function superviseMissions(
+  control: Control,
+  warn: (message: string) => void,
+  notify: ((notification: Notification) => Promise<void>) | undefined,
+): { reconcile(): void; stop(): void } {
   const { db } = control;
   const watches = new Map<number, Watch>();
   /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
@@ -55,9 +61,18 @@ export function superviseMissions(control: Control, warn: (message: string) => v
     reconcile();
   }
 
+  /** The notification of a stop: the mission, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
+  function notifyStop(row: MissionRow, reason: string): void {
+    if (notify === undefined || isQuiet(control.config.notifications.quiet_time, control.now())) return;
+    const message = `${row.label}. The harness reports: ${reason}. Press t on the board, or run: rex block focus ${row.block}`;
+    notify({ title: `Lander: mission ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of mission ${row.id} failed. ${String(error)}`));
+  }
+
   function watch(row: MissionRow): Watch {
     const watched: Watch = { block: row.block, contact: undefined, delivering: false, stop: () => undefined };
     const onContact = (contact: Contact) => {
+      // One stop is one run of needs_user statuses, so the stop gets one notification.
+      if (contact.kind === "needs_user" && watched.contact?.kind !== "needs_user") notifyStop(row, contact.reason);
       watched.contact = contact;
       if (contact.kind === "lost") void resume(row, watched);
       else if (permits(contact)) void deliver(row, watched);

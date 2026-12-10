@@ -9,8 +9,11 @@ export type Start = "manual" | "auto";
 /** An Issue that a mission can execute, with the name of its Repo, and the mission that has it, if one has it. */
 export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; mission_id: number | null };
 
-/** A mission that runs: it has a tab, and a payload that is not in a final stage. The session, the block, and the folder are the `Mission` of the harness contract. */
-export type MissionRow = { id: number; harness: HarnessName; session: string; block: string; folder: AbsolutePath };
+/**
+ * A mission that runs: it has a tab, and a payload that is not in a final stage. The session, the block, and the folder are the `Mission`
+ * of the harness contract. The label is the key and the title of the Issue of its payload, or the request of a payload with no Issue.
+ */
+export type MissionRow = { id: number; harness: HarnessName; session: string; block: string; folder: AbsolutePath; label: string };
 
 /** A new mission and its one payload: an Issue, or a request with no Issue. The session, the block, and the folder are the `Mission` of the harness contract. */
 type NewMission = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number } & (
@@ -31,7 +34,11 @@ export function findIssues(db: Database, reference: string): IssueRow[] {
 export function readMissions(db: Database): MissionRow[] {
   const payloads = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?");
   return db
-    .query<MissionRow, []>("SELECT id, harness, session, block, folder FROM mission WHERE session IS NOT NULL ORDER BY id")
+    .query<MissionRow, []>(
+      `SELECT id, harness, session, block, folder,
+        (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1) AS label
+      FROM mission WHERE session IS NOT NULL ORDER BY id`,
+    )
     .all()
     .filter((mission) => payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
 }
