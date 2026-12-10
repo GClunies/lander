@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Recording } from "./fake-github.ts";
+import type { Recording } from "../fake-github.ts";
 
 // The responses of a Tracker at another time. `bun run record:issues` also records the closed Issues that block an open
 // Issue. Before they closed, the Tracker gave them as open, so a test can show the time before they closed. A test can

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { connectLinear, type Linear } from "../../src/telemetry/tracker/linear.ts";
+import { connectLinear, type Linear } from "../../../src/telemetry/tracker/linear.ts";
 
 const body = z.object({ variables: z.record(z.string(), z.unknown()) });
 

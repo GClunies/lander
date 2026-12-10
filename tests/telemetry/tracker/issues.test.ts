@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
-import { checkConfig } from "../../src/core/config/load.ts";
-import { openDatabase } from "../../src/core/database.ts";
-import { autoQueue } from "../../src/core/mission.ts";
-import { readWork } from "../../src/core/work.ts";
-import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
+import { checkConfig } from "../../../src/core/config/load.ts";
+import { openDatabase } from "../../../src/core/database.ts";
+import { autoQueue } from "../../../src/core/mission.ts";
+import { readWork } from "../../../src/core/work.ts";
+import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubLabeled, linearBefore } from "./before.ts";
-import { fakeGitHub, recording } from "./fake-github.ts";
+import { fakeGitHub, recording } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY id").all().map((s) => s.fact);
