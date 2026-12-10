@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import type { TrackerName } from "../../core/config/user-file.ts";
 import { readPayloadRows } from "../../core/rows.ts";
 import { recordSignal } from "../../core/signal.ts";
 import { stage } from "../../core/stage.ts";
 import { type GitHub, GitHubError } from "../github.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
-import type { Tracker } from "./tracker.ts";
 
 /** The one write of Lander to a Tracker: each Tracker closes an Issue as done, by the ID of the Issue in the Tracker. */
-export type Closers = Record<Tracker["name"], (sourceId: string) => Promise<void>>;
+export type Closers = Record<TrackerName, (sourceId: string) => Promise<void>>;
 
 // The fields come from https://docs.github.com/en/graphql/reference/mutations#closeissue.
 const closeIssue = "mutation ($id: ID!) { closeIssue(input: { issueId: $id, stateReason: COMPLETED }) { issue { state } } }";
@@ -36,7 +36,7 @@ export function connectClosers(github: GitHub, linear: Linear): Closers {
 }
 
 /** An open Issue with a payload, with the ID of the Issue in its Tracker. */
-type OpenIssue = { payload_id: number; issue_id: number; tracker: Tracker["name"]; source_id: string; key: string; url: string };
+type OpenIssue = { payload_id: number; issue_id: number; tracker: TrackerName; source_id: string; key: string; url: string };
 
 /**
  * Closes the Issue of each landed payload that its Tracker did not close, one time: a signal records the close, so an Issue that the

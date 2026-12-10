@@ -102,9 +102,8 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
 /**
  * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
  * and the QA that the team prefers for each rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that
- * the user prefers. A Project
- * mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when `subagents`, the
- * `probes` fact of the harness, is false. The prompt states no stage and no method.
+ * the user prefers. A Project mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when
+ * `subagents`, the `probes` fact of the harness, is false. The prompt states no stage and no method.
  */
 export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the payloads one at a time."]), "Open no Rex tab for a subagent."] : [];
