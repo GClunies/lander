@@ -2,6 +2,14 @@
 
 Lander is a terminal program that plans and executes software work with agents. These rules come from the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Read the Brief before you build an Issue. Its Decisions are binding.
 
+## How to work in this repo
+
+Lander is an agentic software factory, and this repo works like one. The user gave this rule on 2026-12-10.
+
+- Do the work, fix each problem that you find, and go to the next Issue when a gate passes.
+- Merge a PR when its CI is green and its review is done. Do not ask the user for the merge. Use `gh pr merge <number> --squash --delete-branch`.
+- This rule is for merges in this repo. The other rules of the user for destructive actions stay.
+
 ## Before a change
 
 - Load the `pstack:poteto-mode` skill before you start an Issue.
