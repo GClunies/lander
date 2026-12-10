@@ -96,7 +96,7 @@ export function readWork(db: Database, config: Config): Work {
       .all()
       .map((request) => ({ ...request, stage: withMergeGate(db, config, stage(readPayloadRows(db, request.id))) })),
     blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
-    missions: readMissions(db),
+    missions: readMissions(db, config),
     plans,
   };
 }

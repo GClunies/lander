@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { sayYes } from "../../src/core/merge.ts";
 import { readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, startMission } from "../telemetry/scene.ts";
 
 const readyFact = "PR 12 is ready to merge: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/12";
 

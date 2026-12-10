@@ -1,0 +1,7 @@
+# Mission
+
+- `ARCH-MISSION-001` `launch` in `src/telemetry/launch.ts` is the one start of each kind of mission: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the mission.
+- `ARCH-MISSION-002` `recordMission` in `src/core/mission.ts` writes the `mission` row and the rows of its subject in one transaction: the `payload` rows, the `plan` row, or the `review_mission` row.
+- `ARCH-MISSION-003` `readMissions` in `src/core/mission.ts` gives each mission that runs, of each kind, so the board and telemetry watch, notify, and resume each kind with one code path.
+- `ARCH-MISSION-005` `prepareMission` reads the target of a start one time, so the question of the gate `start_project` and the start have the same payloads.
+- `ARCH-MISSION-006` `watchMissions` in `src/telemetry/mission.ts` is the one watch of the status of the missions that run, for the board and for telemetry.

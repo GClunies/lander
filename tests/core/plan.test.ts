@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { readMissions } from "../../src/core/mission.ts";
 import { readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import { type PlanTarget, startPlan } from "../../src/telemetry/plan.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, startMission } from "../telemetry/scene.ts";
 
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
@@ -77,7 +76,7 @@ test("the plan of a Project gives its Issues in the Repo and states the blocked-
 test("a plan mission runs until a later mission executes its Issue, or an Issue of its Project in its Repo", async () => {
   const { db, control } = await scene();
   db.exec(billing);
-  const running = () => readMissions(db).map(({ id, label }) => ({ id, label }));
+  const running = () => readMissions(db, control.config).map(({ id, label }) => ({ id, label }));
   const issues = () =>
     readWork(db, control.config).issues.map(({ key, stage, mission_id, plan_id }) => ({ key, stage: `${stage.kind} · ${stage.reason}`, mission_id, plan_id }));
 

@@ -1,14 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
-import type { AbsolutePath, HarnessName } from "../core/config/user-file.ts";
-import { dataFolder } from "../core/database.ts";
-import { findIssues, type MissionRow, moveMission, type NewPayload, recordMission, type Start } from "../core/mission.ts";
+import type { HarnessName } from "../core/config/user-file.ts";
+import { findIssues, type MissionRow, moveMission, type NewPayload, type Start } from "../core/mission.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
+import { launch } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 
 type Repo = Config["repos"][number];
@@ -37,6 +35,11 @@ export type Target =
 
 /** What Lander knows of a mission now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
 export type Contact = Status | { readonly kind: "lost" };
+
+/** Whether Lander can give a fact to the mission: the harness contract delivers only while the session is working or idle. */
+export function permits(contact: Contact | undefined): boolean {
+  return contact?.kind === "working" || contact?.kind === "idle";
+}
 
 /** The Repo of the config with the name. A name that the config does not have throws an error. */
 export function repoNamed(config: Config, name: string): Repo {
@@ -74,12 +77,6 @@ function assignmentOf(control: Control, target: Target): { repo: Repo; assignmen
   return { repo: repoNamed(config, issue.repo), assignment: { kind: "issue", issue } };
 }
 
-/** Stops a start before it makes anything when the checks of `lander doctor` find a fault for the Repo. */
-export async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
-  const faults = await control.faultsOf(repo);
-  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
-}
-
 /** A part of a branch name: the lowercase letters and digits of the text, with a hyphen between words. */
 function slug(text: string): string {
   return text
@@ -109,16 +106,6 @@ function payloadsOf(assignment: Assignment): NewPayload[] {
     case "project":
       return assignment.issues.map(({ id }) => ({ issue_id: id, request: null }));
   }
-}
-
-/** The worktree `name` of a mission in the data folder, made from the HEAD of the Repo with the options of `git worktree add`. */
-export async function worktree(home: string, repo: Repo, name: string, options: readonly string[]): Promise<AbsolutePath> {
-  const folder = join(dataFolder(home), "worktrees", repo.name, name) as AbsolutePath;
-  // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
-  if (existsSync(folder)) return folder;
-  const made = await Bun.$`git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
-  if (made.exitCode !== 0) throw new Error(`git could not make the worktree ${folder}: ${made.stderr.toString().trim()}`);
-  return folder;
 }
 
 /** The `Mission` of the harness contract in a row. The row holds the values that the adapter gave. */
@@ -156,33 +143,69 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
 }
 
 /**
- * The question that Lander asks before a start when a gate waits for the yes of the user: for a Project, when the gate
- * `start_project` of its Repo is "ask". It gives undefined when the start needs no yes, and it throws the reason when the target cannot start.
+ * Watches the contact of each mission of a list. `update` starts a watch for each new mission and for a mission in a new tab, and stops
+ * the watch of each mission that left the list. `onContact` gets each contact of a mission with the contact before it, and `contacts`
+ * gives the last contact of each mission of the list.
  */
-export function startQuestion(control: Control, target: Target): string | undefined {
-  if (target.kind !== "project") return undefined;
-  const { repo, assignment } = projectOf(control, target);
-  if (gateOf(control.config.gates, repo, "start_project") === "auto") return undefined;
-  return `Start one mission for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?`;
+export function watchMissions(
+  adapterFor: Control["adapterFor"],
+  onContact: (row: MissionRow, contact: Contact, before: Contact | undefined) => void,
+  onError: (error: Error) => void,
+): { update(rows: readonly MissionRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): void } {
+  const watches = new Map<number, { block: string; contact: Contact | undefined; stop: () => void }>();
+  const unwatch = (id: number) => {
+    watches.get(id)?.stop();
+    watches.delete(id);
+  };
+  return {
+    update(rows) {
+      for (const row of rows) {
+        if (watches.get(row.id)?.block === row.block) continue;
+        unwatch(row.id);
+        const watch: { block: string; contact: Contact | undefined; stop: () => void } = { block: row.block, contact: undefined, stop: () => undefined };
+        watches.set(row.id, watch);
+        watch.stop = watchContact(
+          adapterFor(row.harness),
+          missionOf(row),
+          (contact) => {
+            const before = watch.contact;
+            watch.contact = contact;
+            onContact(row, contact, before);
+          },
+          onError,
+        );
+      }
+      for (const id of watches.keys()) if (!rows.some((row) => row.id === id)) unwatch(id);
+    },
+    contacts: () => new Map([...watches].flatMap(([id, { contact }]) => (contact === undefined ? [] : [[id, contact]]))),
+    stop() {
+      for (const id of watches.keys()) unwatch(id);
+    },
+  };
 }
 
+/** A start of a mission: the question that Lander asks first when a gate waits for the yes of the user, and the start. */
+export type PreparedStart = { readonly question: string | undefined; start(): Promise<{ id: number; mission: Mission }> };
+
 /**
- * Starts a mission for the target: a worktree on a new branch, one Rex tab with the harness of the config, and its first prompt.
- * Then it writes one `mission` row and one `payload` row for each payload. The work skill of the harness goes to the contract when
- * the config names one. A fault of the checks of `lander doctor` for the Repo stops the start before it makes anything.
+ * Prepares the start of a mission for the target. It reads the target one time, so the question and the start have the same payloads.
+ * For a Project whose Repo has the gate `start_project` "ask", the question states the count of Issues, and the caller asks it before
+ * the start. It fails with the reason when the target cannot start. The start makes a worktree on a new branch, opens one Rex tab with
+ * the harness of the config, the first prompt, and the work skill of the harness when the config names one, and then writes one
+ * `mission` row and one `payload` row for each payload.
  */
-export async function startMission(control: Control, target: Target, start: Start): Promise<{ id: number; mission: Mission }> {
-  const started_at = control.now();
+export async function prepareMission(control: Control, target: Target, start: Start): Promise<PreparedStart> {
   const { repo, assignment } = assignmentOf(control, target);
-  await stopOnFaults(control, repo);
-  const harness = control.config.mission.harness;
-  const { command, work_skill, writing_skill } = control.config.harness[harness];
-  const adapter = control.adapterFor(harness);
-  const branch = branchOf(assignment, started_at);
-  const folder = await worktree(control.home, repo, branch, ["-b", `lander/${branch}`]);
-  const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, writing_skill });
-  const mission = await adapter.start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
-  return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, payloads: payloadsOf(assignment) }), mission };
+  const asks = assignment.kind === "project" && gateOf(control.config.gates, repo, "start_project") === "ask";
+  return {
+    question: asks ? `Start one mission for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,
+    start: () =>
+      launch(control, repo, { kind: "branch", name: branchOf(assignment, control.now()) }, start, (settings, probes) => ({
+        skill: settings.work_skill,
+        prompt: firstPrompt(repo.name, assignment, probes.subagents, settings),
+        subject: { kind: "payloads", payloads: payloadsOf(assignment) },
+      })),
+  };
 }
 
 /**

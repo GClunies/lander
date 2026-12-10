@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
-import type { Control } from "../../src/telemetry/mission.ts";
+import type { Start } from "../../src/core/mission.ts";
+import { type Control, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
@@ -51,6 +52,11 @@ export async function billing(toml = "", links = true) {
   `);
   if (links) world.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 21)");
   return world;
+}
+
+/** Starts a mission for the target with no question, as after a yes of the user. */
+export async function startMission(control: Control, target: Target, start: Start) {
+  return (await prepareMission(control, target, start)).start();
 }
 
 /** The control with a harness whose `probes` state that it has subagents with a worktree each. */

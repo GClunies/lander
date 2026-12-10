@@ -76,7 +76,7 @@ const rule = `── Chat ${"─".repeat(width - 8)}`;
 
 test("a question goes to ask of the chat harness with the rows and stages, the board works while the answer loads, and the answer shows", async () => {
   const toml = '[chat]\nharness = "claude"\ncommand = "claude --permission-mode plan"\nheight_percent = 50\n';
-  const { setup, db, repo, starts, calls, harnesses, askedAt, waitFor } = await board(toml, 16);
+  const { setup, db, control, repo, starts, calls, harnesses, askedAt, waitFor } = await board(toml, 16);
   const first = await waitFor((lines) => lines[3]?.includes("#14") === true);
   // 50 percent of 16 lines: the rule, six lines for the answer, and the input line, above the footer.
   expect(first.slice(7)).toEqual([rule, "", "", "", "", "", "", "  tab ask about the planned work", listFooter]);
@@ -111,7 +111,7 @@ test("a question goes to ask of the chat harness with the rows and stages, the b
   // The chat only answers: no other operation reached the harness, and no mission started.
   expect(calls).toEqual(["ask"]);
   expect(starts).toEqual([]);
-  expect(readMissions(db)).toEqual([]);
+  expect(readMissions(db, control.config)).toEqual([]);
   setup.renderer.destroy();
 });
 

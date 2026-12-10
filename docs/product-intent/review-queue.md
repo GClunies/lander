@@ -13,3 +13,4 @@
 - `PROD-REVIEW-QUEUE-011` `s` skips the PR on the line, so it goes to the end of the queue and the next PR loads.
 - `PROD-REVIEW-QUEUE-012` With `enabled = false`, telemetry reads no PR for review, and the board shows no queue.
 - `PROD-REVIEW-QUEUE-013` `t` on the line goes to the tab of the review mission, and resumes a lost review mission first.
+- `PROD-REVIEW-QUEUE-014` The review mission of the PR on the line gets the notification of a stop and the resume of a lost mission as each mission does, and the notification names the PR.

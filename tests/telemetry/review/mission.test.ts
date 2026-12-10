@@ -1,8 +1,13 @@
+import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import { giveYes, startReview } from "../../../src/telemetry/review/mission.ts";
+import { readMissions } from "../../../src/core/mission.ts";
 import { lastReviewMission } from "../../../src/core/review-queue.ts";
+import type { Control } from "../../../src/telemetry/mission.ts";
+import type { Notification } from "../../../src/telemetry/notify.ts";
+import { superviseMissions } from "../../../src/telemetry/supervise.ts";
 import { scene } from "../scene.ts";
 import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
 
@@ -110,4 +115,67 @@ test("a fault of lander doctor, or a PR of a Repo that is not in the config, sto
   expect(await failure(startReview(control, { ...pr, repo: "web" }, close))).toBe("config.toml has no Repo with the name web. The name of a Repo is the last part of its path.");
   expect(starts).toEqual([]);
   expect(db.query("SELECT id FROM mission").all()).toEqual([]);
+});
+
+/** The PRs 12 and 13 of acme/data ask the user for a review, so the queue shows PR 12 first. */
+function queue(db: Database): void {
+  db.exec(`
+    INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES
+      ('acme/data', 12, 'Fix the totals', 'mona', 'https://github.com/acme/data/pull/12', 1, 1, 0, '[]', '[]'),
+      ('acme/data', 13, 'Add the export', 'mona', 'https://github.com/acme/data/pull/13', 2, 1, 0, '[]', '[]');
+  `);
+}
+
+async function until(done: () => boolean): Promise<void> {
+  for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
+    if (Date.now() > deadline) throw new Error("The condition did not hold in 5 seconds.");
+  }
+}
+
+/** Telemetry that supervises the missions of the scene, and the notifications that it sends. */
+function supervised(control: Control) {
+  const notifications: Notification[] = [];
+  const telemetry = superviseMissions(control, () => undefined, async (notification) => {
+    notifications.push(notification);
+  });
+  return { telemetry, notifications };
+}
+
+test("telemetry sends one notification for the review mission of the PR on the line, and resumes it one time", async () => {
+  const { db, fake, control, close } = await reviews();
+  queue(db);
+  const { telemetry, notifications } = supervised(control);
+  const { id, mission } = await startReview(control, pr, close);
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  fake.report(mission, { kind: "needs_user", reason: "question" });
+  await until(() => notifications.length === 1);
+  expect(notifications).toEqual([
+    { title: `Lander: mission ${id} needs you`, message: `Review of acme/data#12. The harness reports: question. Press t on the board, or run: rex block focus ${mission.block}` },
+  ]);
+
+  fake.exit(mission);
+  await until(() => readMissions(db, control.config).some((row) => row.id === id && row.block !== mission.block));
+  telemetry.stop();
+});
+
+test("telemetry does not watch or resume the review before the newest one, because the newest review closed its tab", async () => {
+  const { db, fake, control, close } = await reviews();
+  queue(db);
+  const { telemetry, notifications } = supervised(control);
+  const first = await startReview(control, pr, close);
+  const second = await startReview(control, { ...pr, number: 13, title: "Add the export" }, close);
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect(readMissions(db, control.config).map((row) => row.id)).toEqual([second.id]);
+
+  fake.report(first.mission, { kind: "needs_user", reason: "question" });
+  fake.exit(first.mission);
+  await Bun.sleep(50);
+  expect(notifications).toEqual([]);
+  expect(db.query("SELECT id, block FROM mission ORDER BY id").all()).toEqual([
+    { id: first.id, block: first.mission.block },
+    { id: second.id, block: second.mission.block },
+  ]);
+  telemetry.stop();
 });

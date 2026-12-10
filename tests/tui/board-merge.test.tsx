@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
-import { startMission } from "../../src/telemetry/mission.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, startMission } from "../telemetry/scene.ts";
 
 test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');

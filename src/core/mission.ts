@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
+import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName, TrackerName } from "./config/user-file.ts";
+import { readReviewQueue } from "./review-queue.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { isBlocked, isFinal, stage } from "./stage.ts";
 
@@ -10,9 +12,9 @@ export type Start = "manual" | "auto";
 export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: string; title: string; body: string; url: string; mission_id: number | null };
 
 /**
- * A mission that runs: it has a tab, and a payload that is not in a final stage, or it is a plan mission that runs. The session, the
- * block, and the folder are the `Mission` of the harness contract. The label is the key and the title of the Issue of its payload, the
- * request of a payload with no Issue, or what a plan mission plans.
+ * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, or it is the review mission of the
+ * PR that the review queue shows. The session, the block, and the folder are the `Mission` of the harness contract. The label is the key
+ * and the title of the Issue of its payload, the request of a payload with no Issue, what a plan mission plans, or the PR of a review.
  */
 export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
 
@@ -20,16 +22,20 @@ export type MissionRow = { id: number; harness: HarnessName; start: Start; sessi
 export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
 /** A new mission in its Repo. The session, the block, and the folder are the `Mission` of the harness contract. */
-type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
+export type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
 
 /** A payload of a new mission: an Issue, or a request with no Issue. */
 export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
 
-/** A new mission and its payloads. */
-type NewMission = NewTab & { payloads: readonly NewPayload[] };
-
-/** A new plan mission and what it plans: one Issue, or one Project in the Repo of the mission. */
-type NewPlanMission = NewTab & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
+/**
+ * What a new mission works on: its payloads, the Issue or the Project in its Repo that it plans, or the PR of another person that it
+ * reviews. A plan mission and a review mission have no payload, because they open no PR of their own.
+ */
+export type Subject =
+  | { readonly kind: "payloads"; readonly payloads: readonly NewPayload[] }
+  | { readonly kind: "plan"; readonly issue_id: number; readonly project_id: null }
+  | { readonly kind: "plan"; readonly issue_id: null; readonly project_id: number }
+  | { readonly kind: "review"; readonly github_repo: string; readonly number: number };
 
 /** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
 export function findIssues(db: Database, reference: string): IssueRow[] {
@@ -56,8 +62,8 @@ export function readPlans(db: Database): PlanRow[] {
     .all();
 }
 
-/** The missions that run, oldest first. A mission from before migration 4 has no tab, so it is not in the list. */
-export function readMissions(db: Database): MissionRow[] {
+/** The missions with a payload that is not in a final stage, and the plan missions that run. A mission from before migration 4 has no tab. */
+function missionsWithWork(db: Database): MissionRow[] {
   const payloads = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?");
   const plans = new Set(readPlans(db).map((plan) => plan.mission_id));
   return db
@@ -73,6 +79,15 @@ export function readMissions(db: Database): MissionRow[] {
 }
 
 /**
+ * The missions that run, oldest first: each mission with a payload that is not in a final stage, each plan mission that runs, and the
+ * review mission of the PR that the review queue shows. A review closes the tab of the review before it, so only one review mission runs.
+ */
+export function readMissions(db: Database, config: Pick<Config, "review_queue" | "repos">): MissionRow[] {
+  const review = config.review_queue.enabled ? readReviewQueue(db, config.review_queue, config.repos).mission : undefined;
+  return [...missionsWithWork(db), ...(review === undefined ? [] : [review])].toSorted((a, b) => a.id - b.id);
+}
+
+/**
  * The queue of auto missions: the open Issues with the label that no mission has and no Issue blocks, oldest first, and the count of the
  * auto missions that run. A lost auto mission runs until its payload is in a final stage, so it counts.
  */
@@ -83,7 +98,7 @@ export function autoQueue(db: Database, label: string): { ready: { id: number; u
     )
     .all(label)
     .filter(({ id }) => !isBlocked(readIssueRows(db, id)));
-  return { ready, running: readMissions(db).filter((mission) => mission.start === "auto").length };
+  return { ready, running: missionsWithWork(db).filter((mission) => mission.start === "auto").length };
 }
 
 /** A signal for a mission: the fact and its link. */
@@ -132,32 +147,29 @@ export function moveMission(db: Database, id: number, from: string, to: { sessio
   );
 }
 
-/** Writes the mission row, and gives its ID. A Repo with no row gets one. */
-function insertMission(db: Database, mission: NewTab): number {
-  db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(mission.repo);
-  const { lastInsertRowid } = db
-    .query<never, NewTab>(
-      "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
-    )
-    .run(mission);
-  return Number(lastInsertRowid);
-}
-
-/** Writes the mission and its payloads in one transaction, and gives the ID of the mission. */
-export function recordMission(db: Database, { payloads, ...mission }: NewMission): number {
+/** Writes the mission and the rows of its subject in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
+export function recordMission(db: Database, tab: NewTab, subject: Subject): number {
   return db.transaction(() => {
-    const id = insertMission(db, mission);
-    const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)");
-    for (const { issue_id, request } of payloads) insert.run(id, issue_id, request);
-    return id;
-  })();
-}
-
-/** Writes the plan mission and its `plan` row in one transaction, and gives the ID of the mission. A plan mission has no payload. */
-export function recordPlanMission(db: Database, { issue_id, project_id, ...mission }: NewPlanMission): number {
-  return db.transaction(() => {
-    const id = insertMission(db, mission);
-    db.query<never, [number, number | null, number | null]>("INSERT INTO plan (mission_id, issue_id, project_id) VALUES (?, ?, ?)").run(id, issue_id, project_id);
+    db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
+    const { lastInsertRowid } = db
+      .query<never, NewTab>(
+        "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
+      )
+      .run(tab);
+    const id = Number(lastInsertRowid);
+    switch (subject.kind) {
+      case "payloads": {
+        const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)");
+        for (const { issue_id, request } of subject.payloads) insert.run(id, issue_id, request);
+        break;
+      }
+      case "plan":
+        db.query<never, [number, number | null, number | null]>("INSERT INTO plan (mission_id, issue_id, project_id) VALUES (?, ?, ?)").run(id, subject.issue_id, subject.project_id);
+        break;
+      case "review":
+        db.query<never, [number, string, number]>("INSERT INTO review_mission (mission_id, github_repo, number) VALUES (?, ?, ?)").run(id, subject.github_repo, subject.number);
+        break;
+    }
     return id;
   })();
 }
