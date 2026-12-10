@@ -56,9 +56,11 @@ type PayloadRow = { id: number; mission_id: number; issue_id: number | null };
 
 const pullRequestColumns = "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.state, pull_request.merge_sha";
 
-export function readPayloadRows(db: Database, payloadId: number): PayloadRows | undefined {
+/** Reads the rows of the payload, which must exist. */
+export function readPayloadRows(db: Database, payloadId: number): PayloadRows {
   const payload = db.query<PayloadRow, [number]>("SELECT id, mission_id, issue_id FROM payload WHERE id = ?").get(payloadId);
-  return payload === null ? undefined : rowsOf(db, payload);
+  if (payload === null) throw new Error(`No payload has the ID ${payloadId}.`);
+  return rowsOf(db, payload);
 }
 
 /** The rows that decide the stage of an Issue: the rows of its payload, or only its blockers while no mission has the Issue. */
