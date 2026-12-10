@@ -7,6 +7,8 @@ import {
   type Expression,
   type Function as FunctionNode,
   type ParamPattern,
+  type TSAsExpression,
+  type TSTypeAssertion,
 } from "oxc-parser";
 import { topLevelFunctions } from "./sources.ts";
 
@@ -78,6 +80,9 @@ function slop(file: string, text: string): Finding[] {
     const promised = type?.type === "TSTypeReference" && type.typeName.type === "Identifier" && type.typeName.name === "Promise" ? type.typeArguments?.params[0] : type;
     if (promised?.type === "TSUnknownKeyword") report("unknown-return", node);
   };
+  const chained = (node: TSAsExpression | TSTypeAssertion) => {
+    if (node.expression.type === "TSAsExpression" || node.expression.type === "TSTypeAssertion") report("chained-type-assertion", node);
+  };
 
   for (const { node } of topLevelFunctions(program)) if (forwards(node)) report("forwarding-function", node);
   new Visitor({
@@ -92,12 +97,8 @@ function slop(file: string, text: string): Finding[] {
       const catches = call.callee.type === "MemberExpression" && !call.callee.computed && call.callee.property.type === "Identifier" && call.callee.property.name === "catch";
       if (catches && callback?.body?.type === "BlockStatement" && callback.body.body.length === 0 && !commented(callback)) report("swallowed-error", call);
     },
-    TSAsExpression(node) {
-      if (node.expression.type === "TSAsExpression" || node.expression.type === "TSTypeAssertion") report("chained-type-assertion", node);
-    },
-    TSTypeAssertion(node) {
-      if (node.expression.type === "TSAsExpression" || node.expression.type === "TSTypeAssertion") report("chained-type-assertion", node);
-    },
+    TSAsExpression: chained,
+    TSTypeAssertion: chained,
     TSAnyKeyword(node) {
       report("explicit-any", node);
     },
@@ -118,17 +119,19 @@ const files = [
 ]
   .filter((file) => /\.tsx?$/.test(file))
   .sort();
-const findings = await Promise.all(
-  files.map(async (file) => {
-    const text = await Bun.file(file).text();
-    return slop(file, text)
-      .sort((a, b) => a.offset - b.offset)
-      .map(({ rule, offset }) => `${file}:${text.slice(0, offset).split("\n").length} ${rule}: ${messages[rule]}`);
-  }),
-);
+const findings = (
+  await Promise.all(
+    files.map(async (file) => {
+      const text = await Bun.file(file).text();
+      return slop(file, text)
+        .sort((a, b) => a.offset - b.offset)
+        .map(({ rule, offset }) => `${file}:${text.slice(0, offset).split("\n").length} ${rule}: ${messages[rule]}`);
+    }),
+  )
+).flat();
 
-if (findings.flat().length > 0) {
-  console.error(findings.flat().join("\n"));
+if (findings.length > 0) {
+  console.error(findings.join("\n"));
   process.exit(1);
 }
 console.log(`Checked ${files.length} TypeScript files that changed against ${base}. No slop.`);

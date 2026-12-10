@@ -11,7 +11,7 @@ export type Import = {
 
 export type Source = { file: string; text: string; program: Program; module: EcmaScriptModule; imports: Import[] };
 
-export type TopLevelFunction = { name: string; node: FunctionNode | ArrowFunctionExpression };
+type TopLevelFunction = { name: string; node: FunctionNode | ArrowFunctionExpression };
 
 export async function readSources(root: string): Promise<Source[]> {
   const files = await Array.fromAsync(new Bun.Glob("{src,scripts,tests}/**/*.{ts,tsx}").scan({ cwd: root }));

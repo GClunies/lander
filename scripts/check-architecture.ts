@@ -79,8 +79,9 @@ function shallowModules(sources: Source[]): Finding[] {
   }
   const shown = new Map<string, Set<string>>();
   for (const { file, target, typeOnly, names } of sources.flatMap((source) => source.imports)) {
-    const used = target === undefined ? undefined : files.get(target);
-    if (target === undefined || used === undefined || typeOnly) continue;
+    if (target === undefined || typeOnly) continue;
+    const used = files.get(target);
+    if (used === undefined) continue;
     const functions = (names === "all" ? [...used.exports.keys()] : names).flatMap((name) => {
       const local = used.exports.get(name);
       return local !== undefined && used.functions.has(local) ? [`${target}#${local}`] : [];
