@@ -4,7 +4,7 @@ The background process that polls GitHub and Linear, stores each signal in SQLit
 
 `lander telemetry` starts the process. The process listens on `~/.local/share/lander/telemetry.sock`, so only one process runs. A second start prints "Telemetry runs already." and stops. The process writes to `~/.local/share/lander/lander.db`.
 
-Each minute, telemetry reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload.
+Each minute, telemetry reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
 
 ## Issues
 
@@ -16,8 +16,9 @@ The folder `tracker` holds the reads of both Trackers:
 - `github-issues.ts` reads the open Issues of a GitHub repository with the GraphQL API: the labels, the native blocked-by links, the first Project of the Issue, and the PRs that close the Issue.
 - `linear.ts` is the client of Linear. It uses the Linear SDK with the API key that `linear auth token` gives, so telemetry uses the sign-in of the user. After Linear says that a rate limit is used up, the client sends no request until the reset.
 - `linear-issues.ts` reads the open Issues of a Linear team: the labels, the blocking relations, the Project, and the GitHub PRs that Linear attaches to the Issue.
-- `issues.ts` writes a `repo` row for each Repo, and a `project`, `issue`, and `blocked_by` row for each fact. The `issue` row holds the names of the labels of the Issue, so `auto_start_label` finds the Issue. An Issue that was open, and that its source no longer gives as open, closed or moved, so telemetry reads it again by its ID.
-- A PR links to its Issue only by typed data: the closing reference of GitHub, or a PR attachment of Linear with the link kind `closes`. If the Issue has a payload, telemetry writes the PR as a change PR of the payload, and then follows the PR.
+- `issues.ts` writes a `repo` row for each Repo, and a `project`, `issue`, and `blocked_by` row for each fact. The `issue` row holds the names of the labels of the Issue, so `auto_start_label` finds the Issue. An Issue that was open, and that its source no longer gives as open, closed or moved, so telemetry reads it again by its ID. Telemetry also reads a closed Issue again while its payload is not in a final stage, so a fix PR links to it.
+- A PR links to its Issue only by typed data: the closing reference of GitHub, or a PR attachment of Linear with the link kind `closes`. If the Issue has a payload, telemetry writes the PR as a PR of the payload, and then follows the PR. The PR is a fix PR when the payload has a merged PR already, else a change PR.
+- `close.ts` closes the Issue of each landed payload that GitHub or Linear did not close, one time. It is the one write of Lander to a Tracker. A signal records each close, so an Issue that the user opens again stays open.
 
 Each row that changed gets one `signal` row, so a poll that sees no change writes nothing. A blocker that has no row blocks nothing: it is in no source of the config, or it closed before telemetry saw it.
 
@@ -42,7 +43,7 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 
 `launch.ts` is the one start of each kind of mission. It runs `missionFaults` of `doctor.ts`, and a fault stops the start before it makes anything. Then it makes the folder, starts the harness of `mission.harness` through the harness contract, and writes the `mission` row and the rows of its subject. Each `git worktree add` holds the lock of its Repo with `lockf`, so the board, `lander mission start`, and telemetry never add two worktrees to one repo at the same time.
 
-`mission.ts` prepares the start of a mission for an Issue, a request, or a Project, with the first prompt of `prompt.ts`. A Project mission has one payload for each open Issue of the Project that no mission has. When the gate `start_project` of the Repo is `"ask"`, `prepareMission` gives the question that the board and `lander mission start` ask before the start. `watchMissions` watches the status of each mission that runs, for the board and for telemetry.
+`mission.ts` prepares the start of a mission for an Issue, a request, or a Project, with the first prompt of `prompt.ts`, which states the promotion and the QA that the team prefers on each rung, and the QA report that Lander needs. A Project mission has one payload for each open Issue of the Project that no mission has. When the gate `start_project` of the Repo is `"ask"`, `prepareMission` gives the question that the board and `lander mission start` ask before the start. `watchMissions` watches the status of each mission that runs, for the board and for telemetry.
 
 `plan.ts` starts a plan mission. It opens the tab in the main checkout of the Repo with the plan skill of the harness, and writes the `mission` row and the `plan` row. A plan mission has no payload, so telemetry delivers no signal to it.
 

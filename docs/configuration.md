@@ -71,7 +71,7 @@ linear = ["DATA"]
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
 | `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the harness plans in its own way. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
-| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the mission gets a generic direction, and the harness decides how to check the change. |
+| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the mission chooses how to check the change. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of a mission. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
@@ -187,7 +187,7 @@ live = [
 promote = { kind = "pull_request", from = "develop", to = "main" }
 ```
 
-The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the mission opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind.
+The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the mission opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind, and the first prompt states the `qa_skill` of the harness for each rung.
 
 | Key | Example | Default | Value |
 |---|---|---|---|
@@ -212,11 +212,31 @@ A strategy is a table with a `kind` key and the keys of that kind.
 | `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | The mission opens a promotion PR from the branch `from` to the branch `to`. An open promotion PR carries each new commit of `from`, so the mission opens no second one. |
 | `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | The mission starts the workflow. |
 | `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | The mission runs the command. |
-| `qa` | `{ kind = "skill", skill = "qa" }` | The mission gets the skill. With no `skill` key, it gets the QA skill of the harness. If the config names no QA skill, the mission gets a generic direction. |
-| `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The mission gets the command. |
-| `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The mission gets the instructions in the file. |
+| `qa` | `{ kind = "skill", skill = "qa" }` | The team prefers the skill for QA. With no `skill` key, the team prefers the QA skill of the harness. If the config names no QA skill, the first prompt states no method, and the mission chooses how to check the change. |
+| `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The team prefers the command for QA. |
+| `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The team prefers the instructions in the file of the Repo for QA. |
 
 Lander does no promotion itself. The first prompt of each mission states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the mission when a commit can go to a rung, and the mission does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each payload whose merge commit it carries.
+
+### QA
+
+Lander requires the result of QA, not a method. The first prompt states the QA that the team prefers on each rung, from its `qa` part. The harness chooses how to run the QA. QA passes when the live change meets each acceptance criterion of its Issue on the rung, with no failure and no warning.
+
+When the merge commit is live on a rung, the mission reports the result:
+
+```sh
+lander qa report <issue> <rung> pass|fail < evidence.jsonl
+```
+
+`<issue>` is the key or the URL of the Issue of the payload. Put a key in quotes, for example `'#14'`, because `#` starts a comment in the shell. The evidence comes on stdin. Each line is one JSON object with a command that the QA ran and its output:
+
+```json
+{"command": "curl -fsS https://dev.example.com/health", "output": "ok"}
+```
+
+Lander writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each line. It refuses a report with no evidence. It also refuses a report for a rung where the merge commit is not live, or where it has a report already. The mission posts the evidence to the Issue with the writing skill.
+
+After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, the payload is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the mission opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
 
 ## Add a kind
 
@@ -240,4 +260,4 @@ The module adds its kind to the interface of its part: `LiveKinds`, `PromoteKind
 
 - A `live` kind gives `holds`. It tells whether the commit is on the rung. It reads GitHub and the Repo through `facts`.
 - A `promote` kind gives `preference`, the promotion that the team prefers, for the first prompt. With no promotion, it gives `undefined`. A kind whose promotion is a PR also gives `pullRequests`, the open PRs that promote to the rung.
-- A `qa` kind gives only its keys.
+- A `qa` kind gives `preference`, the QA that the team prefers, for the first prompt. It also gets the `qa_skill` of the harness. With no method, it gives `undefined`, and the mission chooses how to check the change.

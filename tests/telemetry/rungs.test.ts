@@ -176,7 +176,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
 
   world.deploys.develop?.unshift(merge);
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: next(dev), reason: "live on dev, waiting for the QA report" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
   expect(facts().some((fact) => fact.includes("can go to dev"))).toBe(false);
 
@@ -222,7 +222,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
   world.deploys.main?.unshift(promoted);
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa", rung: "prod", reason: "live on prod, waiting for the QA report" });
+  expect(stageOf()).toEqual({ kind: "qa", rung: "prod", climb: next(prod), reason: "live on prod, waiting for the QA report" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on prod: https://github.com/acme/data/pull/12"));
   expect(db.query("SELECT rung_id, commit_sha FROM deployment ORDER BY rung_id").all()).toEqual([
     { rung_id: 1, commit_sha: merge },
@@ -324,7 +324,7 @@ test("the deployment kind holds when the newest deployment to the environment th
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   statuses.set(1, "success");
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" } }, reason: "live on dev, waiting for the QA report" });
   expect(warnings).toEqual([]);
 });
 
@@ -339,7 +339,7 @@ test("the command kind holds when the command exits with 0 in the folder of the 
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   await Bun.write(`${folder}/live.txt`, `${sha("c")}\n${merge}\n`);
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" } }, reason: "live on dev, waiting for the QA report" });
   expect(warnings).toEqual([]);
 }, 20_000);
 

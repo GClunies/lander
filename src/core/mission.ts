@@ -46,6 +46,14 @@ export function findIssues(db: Database, reference: string): IssueRow[] {
     .all(reference);
 }
 
+/** The one Issue whose key or URL is the reference. No Issue, or two Issues with the key, throw the reason. */
+export function findIssue(db: Database, reference: string): IssueRow {
+  const [issue, ...others] = findIssues(db, reference);
+  if (issue === undefined) throw new Error(`No Issue has the key or the URL ${reference}.`);
+  if (others.length > 0) throw new Error(`${others.length + 1} Issues have the key ${reference}. Give the URL of one: ${[issue, ...others].map((i) => i.url).join(", ")}.`);
+  return issue;
+}
+
 /**
  * The plan missions that run, oldest first. A plan mission runs until a later mission executes the Issue that it plans, or an Issue of
  * the Project that it plans in its Repo. A later mission has a higher ID.

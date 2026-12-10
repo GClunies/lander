@@ -1,6 +1,6 @@
 # Rungs
 
-- `ARCH-RUNGS-001` A kind module in `src/core/config/kinds` gives what its kind does, so no other code lists the kinds or branches on a kind name: a live kind tells with `holds` whether a commit is on the rung, and a promote kind gives its `preference` and, for a promotion PR, the open PRs that promote.
+- `ARCH-RUNGS-001` A kind module in `src/core/config/kinds` gives what its kind does, so no other code lists the kinds or branches on a kind name: a live kind tells with `holds` whether a commit is on the rung, a promote kind gives its `preference` and, for a promotion PR, the open PRs that promote, and a qa kind gives its `preference` from its strategy and the `qa_skill` of the harness.
 - `ARCH-RUNGS-002` A kind reads GitHub and the Repo only through the `Facts` of `src/core/config/kind.ts`, and `src/telemetry/rungs.ts` gives them with one GitHub request at a time.
 - `ARCH-RUNGS-003` The stages `merged` and `live` give the merge commit, its PR, and the rung that the commit climbs to next, so telemetry and the board read the next rung from the function `stage`.
 - `ARCH-RUNGS-004` Only telemetry writes a `deployment` row, one time for a rung and a commit, when each `live` strategy of the rung holds for the commit.

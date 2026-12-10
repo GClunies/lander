@@ -111,8 +111,9 @@ async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullReques
 }
 
 /**
- * Writes a PR that a Tracker links to the Issue of a payload as a change PR of the payload, with its state from
- * GitHub, so that each poll follows the PR. A PR that has a row keeps its row.
+ * Writes a PR that a Tracker links to the Issue of a payload as a PR of the payload, with its state from GitHub, so that each poll
+ * follows the PR. It is a fix PR when the payload has a merged PR already, for example after a QA failure, and a change PR before that.
+ * A PR that has a row keeps its row.
  */
 export async function linkPullRequest(db: Database, github: GitHub, now: () => number, payloadId: number, ref: PullRequestRef): Promise<void> {
   const { opened_at, row, change } = await readPull(github, ref.github_repo, ref.number);
@@ -120,7 +121,9 @@ export async function linkPullRequest(db: Database, github: GitHub, now: () => n
   db.transaction(() => {
     const inserted = db
       .query<{ id: number }, typeof values>(
-        "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number, 'change', $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha) ON CONFLICT (github_repo, number) DO NOTHING RETURNING id",
+        `INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number,
+          CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE payload_id = $payload_id AND state = 'merged') THEN 'fix' ELSE 'change' END,
+          $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha) ON CONFLICT (github_repo, number) DO NOTHING RETURNING id`,
       )
       .get(values);
     if (inserted === null) return;
