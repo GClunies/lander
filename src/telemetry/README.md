@@ -11,10 +11,10 @@ Each minute, telemetry reads the Issues of each Repo of the config, and then eac
 `config.toml` gives the GitHub repositories and the Linear teams of each Repo. `docs/configuration.md` gives the keys.
 
 - `tracker.ts` holds `TrackerIssue`, the one shape of an Issue from GitHub or from Linear.
-- `github-issues.ts` reads the open Issues of a GitHub repository with the GraphQL API: the native blocked-by links, the first Project of the Issue, and the PRs that close the Issue.
+- `github-issues.ts` reads the open Issues of a GitHub repository with the GraphQL API: the labels, the native blocked-by links, the first Project of the Issue, and the PRs that close the Issue.
 - `linear.ts` is the client of Linear. It uses the Linear SDK with the API key that `linear auth token` gives, so telemetry uses the sign-in of the user. After Linear says that a rate limit is used up, the client sends no request until the reset.
-- `linear-issues.ts` reads the open Issues of a Linear team: the blocking relations, the Project, and the GitHub PRs that Linear attaches to the Issue.
-- `issues.ts` writes a `repo` row for each Repo, and a `project`, `issue`, and `blocked_by` row for each fact. An Issue that was open, and that its source no longer gives as open, closed or moved, so telemetry reads it again by its ID.
+- `linear-issues.ts` reads the open Issues of a Linear team: the labels, the blocking relations, the Project, and the GitHub PRs that Linear attaches to the Issue.
+- `issues.ts` writes a `repo` row for each Repo, and a `project`, `issue`, and `blocked_by` row for each fact. The `issue` row holds the names of the labels of the Issue, so `auto_start_label` finds the Issue. An Issue that was open, and that its source no longer gives as open, closed or moved, so telemetry reads it again by its ID.
 - A PR links to its Issue only by typed data: the closing reference of GitHub, or a PR attachment of Linear with the link kind `closes`. If the Issue has a payload, telemetry writes the PR as a change PR of the payload, and then follows the PR.
 
 Each row that changed gets one `signal` row, so a poll that sees no change writes nothing. A blocker that has no row blocks nothing: it is in no source of the config, or it closed before telemetry saw it.
@@ -49,4 +49,4 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 The tests use recorded responses in `tests/telemetry/recordings`. No test calls the network.
 
 - `bun run record:github <owner/name> <number>` records the responses of one PR.
-- `bun run record:issues github <owner/name>` and `bun run record:issues linear <team>` record the open Issues of one source, and the closed Issues that block them. A Linear recording has neutral text in place of each title, body, Project name, and Linear URL, because the Linear data of the user is private.
+- `bun run record:issues github <owner/name>` and `bun run record:issues linear <team>` record the open Issues of one source, and the closed Issues that block them. A Linear recording has neutral text in place of each title, body, label name, Project name, and Linear URL, because the Linear data of the user is private.

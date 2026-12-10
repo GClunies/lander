@@ -14,6 +14,8 @@ export type TrackerIssue = {
   state: "open" | "closed";
   /** The time of the last change of the Issue in the Tracker. */
   updated_at: string;
+  /** The names of the labels of the Issue, in the order of the Tracker. */
+  labels: string[];
   project: { source_id: string; title: string; url: string; updated_at: string } | null;
   /** The IDs in the Tracker of the Issues that block this Issue. */
   blockers: string[];
