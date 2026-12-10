@@ -48,7 +48,7 @@ const defaultHarnesses = {
 test("reads each key of the config.toml example in docs/configuration.md", async () => {
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
-  expect(await config).toEqual({
+  expect<unknown>(await config).toEqual({
     mission: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_missions: 3 },
     chat: { harness: "claude", command: "claude --model haiku --permission-mode plan", height_percent: 40 },
     harness: {
@@ -81,7 +81,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = await mkdtemp(join(tmpdir(), "lander-config-"));
-  expect(await loadConfig(join(root, "config.toml"))).toEqual({
+  expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
     mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
     chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
     harness: defaultHarnesses,
@@ -100,14 +100,14 @@ test("the chat harness is the mission harness when config.toml names no chat har
 test("the loader keeps each command as the user wrote it", async () => {
   const written = 'env TERM=xterm  claude --model fable "--append-system-prompt=a  b" ';
   const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n[chat]\ncommand = 'codex  -s read-only'\n` }).then((loaded) => loaded.config);
-  expect(config.harness.claude.command).toBe(written);
-  expect(config.chat.command).toBe("codex  -s read-only");
+  expect<string>(config.harness.claude.command).toBe(written);
+  expect<string>(config.chat.command).toBe("codex  -s read-only");
 });
 
 test("with no chat command, the chat uses the program of its harness, not the command of the harness table", async () => {
   const config = await load({ config: '[mission]\nharness = "openai"\n[harness.openai]\ncommand = "codex --model gpt-6"\n' }).then((loaded) => loaded.config);
-  expect(config.harness.openai.command).toBe("codex --model gpt-6");
-  expect(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
+  expect<string>(config.harness.openai.command).toBe("codex --model gpt-6");
+  expect<unknown>(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
 });
 
 test("max_auto_missions can have a value with no auto_start_label, and then no mission starts by itself", async () => {
@@ -122,12 +122,12 @@ test("enabled = false turns off the review queue", async () => {
 
 test("a skill key with no value gives the built-in behavior", async () => {
   const config = await load({ config: '[harness.claude]\nwork_skill = ""\n' }).then((loaded) => loaded.config);
-  expect(config.harness.claude).toEqual(defaultHarnesses.claude);
+  expect<unknown>(config.harness.claude).toEqual(defaultHarnesses.claude);
 });
 
 test("a Repo path that starts with ~/ is in the home folder", () => {
   const parsed = userFile.parse(Bun.TOML.parse('[[repos]]\npath = "~/repos/data"\n'), { file: "config.toml", key: "" });
-  expect(parsed.repos).toEqual([{ path: join(homedir(), "repos", "data") }]);
+  expect<unknown>(parsed.repos).toEqual([{ path: join(homedir(), "repos", "data") }]);
 });
 
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
@@ -158,7 +158,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect((await config).repos).toEqual([{ path: lander, rungs: [], ...noRepoGates }]);
+  expect<unknown>((await config).repos).toEqual([{ path: lander, rungs: [], ...noRepoGates }]);
 });
 
 test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {
