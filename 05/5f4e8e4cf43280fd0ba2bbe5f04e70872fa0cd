@@ -1,0 +1,69 @@
+docs/architecture-intent/chat.md
+  s_135c443d7f15ba::t_b2d558fb0652ca 1-4
+docs/architecture-intent/harness.md
+  s_135c443d7f15ba::t_af995a37b9e978 8
+docs/configuration.md
+  s_135c443d7f15ba::t_74876dad4d9ccb 93
+docs/product-intent/chat.md
+  s_135c443d7f15ba::t_2c31193a02f256 1-12
+src/board/README.md
+  s_135c443d7f15ba::t_14f07efef50963 3
+src/board/board.tsx
+  s_135c443d7f15ba::t_379d71f70391ae 10,17-23,122-127,135,275-300,317-320,338-343,349,388-389,406-410,420
+src/board/chat.ts
+  s_135c443d7f15ba::t_c11c42068cab5b 1-90
+src/board/lines.ts
+  s_135c443d7f15ba::t_0237d59743b541 175,193-202,245
+src/board/tree.ts
+  s_135c443d7f15ba::t_cf28fbc1860d15 3-9,11-12,56,75-76,81
+src/core/config/user-file.ts
+  s_135c443d7f15ba::t_2ffd84f6dcc03c 182-184,191
+src/harness/README.md
+  s_135c443d7f15ba::t_d5fae9c8c07ef4 8
+src/harness/claude/index.ts
+  s_135c443d7f15ba::t_862a8d732822b3 47
+src/harness/command.ts
+  s_135c443d7f15ba::t_c6cdac9aab73fb 14-18,23-29
+src/harness/contract.ts
+  s_135c443d7f15ba::t_d1b320752af39d 35-36
+src/harness/flywheel/index.ts
+  s_135c443d7f15ba::t_2f9858598916b8 99
+src/harness/openai/index.ts
+  s_135c443d7f15ba::t_6081040a773b77 56
+src/telemetry/mission.ts
+  s_135c443d7f15ba::t_38b7c8e40d83ee 41,196
+tests/harness/command.test.ts
+  s_135c443d7f15ba::t_5a55e17b9ee17e 2-4,18-38
+tests/tui/board-chat.test.tsx
+  s_135c443d7f15ba::t_2421432f46345b 1-178
+tests/tui/board-mission.test.tsx
+  s_135c443d7f15ba::t_cc80e79ff7d70a 88
+tests/tui/board-plan.test.tsx
+  s_135c443d7f15ba::t_671780fe0fc13b 27-28,43,58
+tests/tui/board-project.test.tsx
+  s_135c443d7f15ba::t_b20309d4b707ca 9
+tests/tui/board.test.ts
+  s_135c443d7f15ba::t_d46a455dd28c2e 78-79,88,189-195,212-213,215,217,219
+tests/tui/config-menu.test.ts
+  s_135c443d7f15ba::t_b1cf5cb3d770d5 39,58-60
+tests/tui/empty-board.test.ts
+  s_135c443d7f15ba::t_cf0b3cf744afcd 16-20
+tests/tui/tracker.test.ts
+  s_135c443d7f15ba::t_440bab57947f98 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "055f4e8e4cf43280fd0ba2bbe5f04e70872fa0cd",
+  "prompts": {},
+  "sessions": {
+    "s_135c443d7f15ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_135c443d7f15ba",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
