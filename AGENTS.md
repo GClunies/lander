@@ -44,6 +44,7 @@ Then do these steps:
 - `docs/product-intent` and `docs/architecture-intent` hold the rules of Lander, each with a stable ID.
 - Each value has one source of truth. Add no status field and no second store.
 - Parse data from GitHub, Linear, Rex, and a harness one time, at the boundary, into typed shapes. Be strict inside.
+- The first prompt of each mission tells it to split the work into as many parallel parts as possible. Lander states no rule about when a mission uses subagents.
 - Add no code for a state that only a test can create.
 - A moved module leaves no re-export and no shim.
 - Stop for the approval of the user on the PR of the spike, which freezes the harness contract, and on the PR of the data model, which freezes the schema.

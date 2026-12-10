@@ -17,7 +17,9 @@ test("passes when each import follows the rules", async () => {
     "src/core/model.ts": "export const model = 1;",
     "src/harness/claude/adapter.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };',
     "src/board/board.tsx": 'import { model } from "../core/model.ts";\nexport { model };',
-    "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/claude/adapter.ts";',
+    "src/harness/registry.ts": 'import "./claude/adapter.ts";',
+    "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/registry.ts";',
+    "tests/claude.test.ts": 'import "../src/harness/claude/adapter.ts";',
     "tests/board.test.ts": 'import "../src/board/board.tsx";',
   });
   expect(result).toEqual({ exitCode: 0, errors: "" });
@@ -30,6 +32,8 @@ test.each([
   ["a dynamic import of a harness package", "src/telemetry/poll.ts", 'const sdk = await import("openai");', "ARCH-BOUNDARIES-001"],
   ["a re-export of a harness package", "src/harness/contract.ts", 'export * from "@agentclientprotocol/claude-agent-acp";', "ARCH-BOUNDARIES-001"],
   ["a file of a harness outside the repo", "src/harness/claude/adapter.ts", 'import "../../../../flywheel/src/acp.ts";', "ARCH-BOUNDARIES-001"],
+  ["a file of an adapter outside src/harness", "src/cli/main.ts", 'import "../harness/claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
+  ["a file of an adapter in another adapter", "src/harness/openai/adapter.ts", 'import "../claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
   ["a higher layer from a lower layer", "src/core/model.ts", 'import "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
   ["a type from a higher layer", "src/telemetry/poll.ts", 'import type { Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
 ])("fails on %s", async (_, path, source, ruleId) => {

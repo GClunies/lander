@@ -17,8 +17,12 @@ const rules: Rule[] = [
     id: "ARCH-BOUNDARIES-001",
     description: "Only code in src/harness/<name> imports the SDK or the files of the harness <name>.",
     match: ({ file, specifier, target }) =>
-      !target?.startsWith("src/") &&
-      harnesses.some(({ name, pattern }) => pattern.test(specifier) && !file.startsWith(`src/harness/${name}/`)),
+      harnesses.some(({ name, pattern }) => {
+        const adapter = `src/harness/${name}/`;
+        if (file.startsWith(adapter)) return false;
+        if (!target?.startsWith("src/")) return pattern.test(specifier);
+        return target.startsWith(adapter) && file.startsWith("src/") && !/^src\/harness\/[^/]+$/.test(file);
+      }),
   },
   {
     id: "ARCH-BOUNDARIES-003",
