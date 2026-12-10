@@ -1,9 +1,11 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
+import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 
 const brief = [
@@ -64,11 +66,48 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
     second.close();
   } finally {
     rmSync(path, { force: true });
   }
+});
+
+test("a database of version 1 keeps its rows, its missions started manual, and its Issues have no labels", () => {
+  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
+  try {
+    const first = new Database(path);
+    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
+    first.exec(`
+      INSERT INTO repo (id, name) VALUES (1, 'lander');
+      INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#33', 'Configuration 2', '', 'https://github.com/GClunies/lander/issues/33', 'open');
+      INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
+    `);
+    first.close();
+    const db = openDatabase(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
+    expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
+    db.close();
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
+
+test("a mission row records manual or auto, and an issue row holds its labels as a JSON array", () => {
+  const db = openDatabase(":memory:");
+  db.exec("INSERT INTO repo (id, name) VALUES (1, 'lander')");
+  db.run("INSERT INTO mission (repo_id, harness, start) VALUES (1, 'fake', 'auto')");
+  db.run(
+    "INSERT INTO issue (repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'i1', '#33', 't', '', 'u', 'open', ?)",
+    [JSON.stringify(["lander", "config"])],
+  );
+  expect(db.query("SELECT start FROM mission").all()).toEqual([{ start: "auto" }]);
+  expect(db.query("SELECT value FROM issue, json_each(issue.labels)").all()).toEqual([{ value: "lander" }, { value: "config" }]);
+  const refused = expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" });
+  expect(() => db.run("INSERT INTO mission (repo_id, harness, start) VALUES (1, 'fake', 'label')")).toThrow(refused);
+  expect(() => db.run("INSERT INTO issue (repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'i2', '#34', 't', '', 'u', 'open', 'lander')")).toThrow(refused);
+  expect(() => db.run("INSERT INTO issue (repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'i3', '#35', 't', '', 'u', 'open', '{}')")).toThrow(refused);
 });
 
 test("a second write of the same signal changes nothing", () => {

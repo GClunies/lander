@@ -156,3 +156,11 @@ CREATE TABLE delivery (
   mission_id INTEGER NOT NULL REFERENCES mission (id),
   PRIMARY KEY (signal_id, mission_id)
 ) STRICT;
+
+PRAGMA user_version = 1;
+
+ALTER TABLE mission ADD COLUMN start TEXT NOT NULL DEFAULT 'manual' CHECK (start IN ('manual', 'auto'));
+
+ALTER TABLE issue ADD COLUMN labels TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array');
+
+PRAGMA user_version = 2;

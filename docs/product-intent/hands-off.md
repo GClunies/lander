@@ -14,3 +14,4 @@
 - `PROD-HANDS-OFF-012` With no value for `auto_start_label`, no mission starts by itself.
 - `PROD-HANDS-OFF-013` If `auto_start_label` has a value and `max_auto_missions` has none, Lander does not start, and its one error names both keys.
 - `PROD-HANDS-OFF-014` With `auto_resume = true`, the default, Lander resumes a lost mission one time by itself, and `auto_resume = false` turns this off.
+- `PROD-HANDS-OFF-015` Each `mission` row records how the mission started, `manual` or `auto`, and only the `auto` missions count toward `max_auto_missions`.

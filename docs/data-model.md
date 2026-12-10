@@ -1,6 +1,6 @@
 # Data model
 
-SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. `openDatabase` in `src/core/database.ts` runs this migration when `PRAGMA user_version` is 0.
+SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. The file is a list of migrations. Each migration ends with the line that raises `PRAGMA user_version` to its number. `openDatabase` in `src/core/database.ts` runs each migration that the database does not have yet.
 
 The database of the user is `~/.local/share/lander/lander.db`. The board and telemetry use the file at the same time, so a connection waits up to 5 seconds for a write of another connection to end.
 
@@ -9,6 +9,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
+- `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 2 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 
 ## Tables
 
@@ -42,6 +43,7 @@ erDiagram
     TEXT body
     TEXT url
     TEXT state "open or closed, from the Tracker"
+    TEXT labels "a JSON array of the label names, from the Tracker"
   }
   repo ||--o{ issue : "repo_id"
   project |o--o{ issue : "project_id"
@@ -55,6 +57,7 @@ erDiagram
     INTEGER id PK
     INTEGER repo_id FK
     TEXT harness "the name of the adapter that runs the mission"
+    TEXT start "manual or auto: how the mission started"
   }
   repo ||--o{ mission : "repo_id"
   payload {
