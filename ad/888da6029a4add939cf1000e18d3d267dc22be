@@ -1,0 +1,19 @@
+scripts/check-boundaries.ts
+  s_e34f1b8d2c479f::t_3e047e8d26c009 1,8-13,20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ad888da6029a4add939cf1000e18d3d267dc22be",
+  "prompts": {},
+  "sessions": {
+    "s_e34f1b8d2c479f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e34f1b8d2c479f",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
