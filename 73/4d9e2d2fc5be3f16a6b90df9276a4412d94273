@@ -1,0 +1,19 @@
+src/board/board.tsx
+  s_f4ffd13fa6abb7::t_299353c526b6cf 77,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "734d9e2d2fc5be3f16a6b90df9276a4412d94273",
+  "prompts": {},
+  "sessions": {
+    "s_f4ffd13fa6abb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b67df4db-aaf4-4c0f-9884-c29b1b437419",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
