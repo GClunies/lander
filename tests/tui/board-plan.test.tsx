@@ -24,7 +24,8 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     focused.push(block);
   };
   const control = { ...world.control, db };
-  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={control} focus={focus} />, { width, height: 10, kittyKeyboard: true });
+  // 13 lines leave 7 lines for the list above the chat box.
+  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={control} focus={focus} />, { width, height: 13, kittyKeyboard: true });
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();
@@ -39,7 +40,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   setup.mockInput.pressKey("p");
   const project = await waitFor((lines) => lines[2]?.includes("idle") === true);
   expect(project[2]).toBe("▸   Billing · 0/1 landed · planning  ○ idle");
-  expect(project[9]).toBe("Plan mission 1 runs for Billing.");
+  expect(project[12]).toBe("Plan mission 1 runs for Billing.");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -54,7 +55,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     "    No Project · 0/1 landed",
     "▸     #14  Mission for one payload                             planned · planning        ○ idle",
   ]);
-  expect(issue[9]).toBe("Plan mission 2 runs for #14.");
+  expect(issue[12]).toBe("Plan mission 2 runs for #14.");
 
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);

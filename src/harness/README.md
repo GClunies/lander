@@ -5,7 +5,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `contract.ts` holds the interface `HarnessAdapter` and its types.
 - `registry.ts` gives the adapter of a harness name.
 - `adapters.ts` lists the registration of each adapter, and gives the adapter of a harness name.
-- `command.ts` runs the command of a harness in the interactive login shell of the user.
+- `command.ts` runs the command of a harness in the interactive login shell of the user. An abort kills each process of the session of the shell, because an interactive shell ignores SIGTERM.
 - `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.
 - `lines.ts` reads the output of a program line by line.
