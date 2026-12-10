@@ -18,6 +18,7 @@ test("passes when each import follows the rules", async () => {
     "src/harness/claude/adapter.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };',
     "src/board/board.tsx": 'import { render } from "@opentui/solid";\nimport { createSignal } from "solid-js";\nimport { model } from "../core/model.ts";\nexport { createSignal, model, render };',
     "src/harness/registry.ts": 'import "./claude/adapter.ts";',
+    "src/harness/claude/model.ts": 'export const model = "us.anthropic.claude-sonnet-5";',
     "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/registry.ts";',
     "tests/claude.test.ts": 'import "../src/harness/claude/adapter.ts";',
     "tests/board.test.ts": 'import "../src/board/board.tsx";',
@@ -49,4 +50,14 @@ test.each([
   const result = await check({ "src/board/board.tsx": "export type Board = 1;", [path]: source });
   expect(result.exitCode).toBe(1);
   expect(result.errors.trimEnd().split("\n")).toEqual([expect.stringMatching(new RegExp(`^${ruleId} ${path} imports `))]);
+});
+
+test.each([
+  ["a write to the settings of a harness", "src/harness/claude/adapter.ts", 'await Bun.write(`${Bun.env.HOME}/.claude/settings.json`, "{}");'],
+  ["a path in the state folder of a harness", "src/harness/flywheel/adapter.ts", 'const store = join(folder, ".flywheel", "flywheel.sqlite");'],
+  ["the variable that moves a configuration folder", "src/harness/openai/adapter.ts", "const home = Bun.env.CODEX_HOME;"],
+])("fails on %s, with one line", async (_, path, source) => {
+  const result = await check({ [path]: source });
+  expect(result.exitCode).toBe(1);
+  expect(result.errors.trimEnd().split("\n")).toEqual([expect.stringMatching(new RegExp(`^ARCH-BOUNDARIES-004 ${path} names `))]);
 });

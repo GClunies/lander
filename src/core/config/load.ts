@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
-import { type HarnessName, userFile } from "./user-file.ts";
+import { type AbsolutePath, type HarnessName, userFile } from "./user-file.ts";
 
 /** A Repo of the user: its folder, with the rungs and the merge mode of its `.lander.toml`. */
-type Repo = { path: string } & RepoSettings;
+type Repo = { path: AbsolutePath } & RepoSettings;
 
 /** The configuration of Lander. Each key has its value or its default. */
 export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness: HarnessName }; repos: Repo[] };

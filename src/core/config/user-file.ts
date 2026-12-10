@@ -21,14 +21,22 @@ import {
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
 
-const skill = optional(text('the name of a skill, for example "grilling"'));
+/** An absolute path of a folder of the Mac. */
+export type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
+/** The name of a skill of a harness, for example "grilling". */
+export type SkillName = string & { readonly __brand: "SkillName" };
+/** The command of a harness as the user wrote it in the config, for example "claude --model fable --permission-mode auto". */
+export type Command = string & { readonly __brand: "Command" };
+
+const skillName = text('the name of a skill, for example "grilling"');
+const skill = optional<Field<SkillName>>({ form: skillName.form, parse: (value, at) => skillName.parse(value, at) as SkillName });
 
 /** A folder of the Mac: an absolute path, or a path in the home folder. */
-const folder: Field<string> = {
+const folder: Field<AbsolutePath> = {
   form: 'an absolute path, or a path that starts with "~/", for example "~/repos/data"',
   parse(value, at) {
-    if (typeof value === "string" && value.startsWith("/")) return resolve(value);
-    if (typeof value === "string" && value.startsWith("~/")) return join(homedir(), value.slice(2));
+    if (typeof value === "string" && value.startsWith("/")) return resolve(value) as AbsolutePath;
+    if (typeof value === "string" && value.startsWith("~/")) return join(homedir(), value.slice(2)) as AbsolutePath;
     return fail(at, folder.form);
   },
 };
