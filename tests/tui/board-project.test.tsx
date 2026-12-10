@@ -6,7 +6,7 @@ import { readMissions } from "../../src/core/mission.ts";
 import { billing } from "../telemetry/scene.ts";
 
 const width = 100;
-const height = 10;
+const height = 14;
 
 /** The board of the Billing scene, drawn in this process with the fake harness. */
 async function board(toml = "") {

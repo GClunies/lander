@@ -38,6 +38,7 @@ export type Target =
 /** What Lander knows of a mission now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
 export type Contact = Status | { readonly kind: "lost" };
 
+/** The Repo of the config with the name. A name that the config does not have throws an error. */
 export function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
   if (repo === undefined) throw new Error(`config.toml has no Repo with the name ${name}. The name of a Repo is the last part of its path.`);

@@ -7,14 +7,20 @@ import { readIssueDetail, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
+import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
 import { groupOf, type Item, itemsOf, missionIdOf } from "./tree.ts";
 
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help, the config menu, and a question go back to the pane under them. `y` answers yes to the question. */
-type Mode = Pane | { kind: "help"; under: Pane } | { kind: "config"; under: Pane; menu: Menu } | { kind: "question"; under: Pane; text: string; yes: () => void };
+/** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
+type Mode =
+  | Pane
+  | { kind: "help"; under: Pane }
+  | { kind: "config"; under: Pane; menu: Menu }
+  | { kind: "chat"; under: Pane }
+  | { kind: "question"; under: Pane; text: string; yes: () => void };
 /** One key of the board, with its action in the list and in the detail pane. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
 /** A line of text for the footer, until the next key, for example the result of a mission start. */
@@ -113,6 +119,12 @@ export function Board(props: BoardProps) {
   const [filter, setFilter] = createSignal("");
   const [landed, setLanded] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
+  const [chatShown, setChatShown] = createSignal(true);
+  const [chatPercent, setChatPercent] = createSignal(props.control.config.chat.height_percent);
+  const [draft, setDraft] = createSignal("");
+  const [exchange, setExchange] = createSignal<Exchange>();
+  // The help lists each key in the room of the list and of the chat box.
+  const chatHeight = () => (chatShown() && mode().kind !== "help" ? chatRows(chatPercent(), size().height) : 0);
 
   const items = createMemo(() => itemsOf(data().work, { closed: closed(), filter: filter(), landed: landed() }));
   // A selected line that leaves the list gives the selection to the line at its place.
@@ -120,7 +132,7 @@ export function Board(props: BoardProps) {
     const found = items().findIndex((item) => item.id === selectedId());
     return found >= 0 ? found : Math.max(0, Math.min(last, items().length - 1));
   }, 0);
-  const height = () => Math.max(1, size().height - 2);
+  const height = () => Math.max(1, size().height - 2 - chatHeight());
   const top = createMemo<number>((last) => {
     const shown = Math.min(Math.max(last, index() - height() + 1), index());
     return Math.max(0, Math.min(shown, items().length - height()));
@@ -260,6 +272,32 @@ export function Board(props: BoardProps) {
     );
   };
 
+  const focusChat = () => {
+    const pane = mode();
+    if ("under" in pane) return;
+    setChatShown(true);
+    setMode({ kind: "chat", under: pane });
+  };
+  const showChat = () => setChatShown(!chatShown());
+  const taller = () => setChatPercent((percent) => resized(percent, 1));
+  const shorter = () => setChatPercent((percent) => resized(percent, -1));
+  // The question that loads. A new question and the quit of the board stop its command.
+  let asking = new AbortController();
+  onCleanup(() => asking.abort());
+  /** Sends the question to the chat harness. A new question replaces the last one, so the answer of an older question does not show. */
+  const ask = () => {
+    const question = draft().trim();
+    if (question === "") return;
+    const sent: Exchange = { question, answer: { kind: "loading" } };
+    setDraft("");
+    setExchange(sent);
+    asking.abort();
+    asking = new AbortController();
+    askChat(props.control, data().work, contacts(), selected(), question, asking.signal).then((answer) =>
+      setExchange((shown) => (shown === sent ? { question, answer } : shown)),
+    );
+  };
+
   const bindings: Binding[] = [
     { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane down", list: () => move(1), detail: () => scroll(1) },
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane up", list: () => move(-1), detail: () => scroll(-1) },
@@ -276,6 +314,10 @@ export function Board(props: BoardProps) {
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
+    { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
+    { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
+    { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
+    { keys: ["-"], label: "-", does: "make the chat box shorter", list: shorter, detail: shorter },
   ];
 
   const typeFilter = (key: Key) => {
@@ -293,11 +335,18 @@ export function Board(props: BoardProps) {
     if (press.kind === "save") save(pane.menu, press.setting, press.text);
   };
 
+  const typeChat = (pane: Extract<Mode, { kind: "chat" }>, key: Key) => {
+    if (key.name === "tab") setMode(pane.under);
+    else if (key.name === "return") ask();
+    else setDraft(edited(draft(), key));
+  };
+
   useKeyboard((key) => {
     setNotice(undefined);
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
+    else if (pane.kind === "chat") typeChat(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
       if (nameOf(key) === "y") pane.yes();
@@ -336,6 +385,8 @@ export function Board(props: BoardProps) {
         return "Press a key to close the help.";
       case "config":
         return menuFooter(pane.menu);
+      case "chat":
+        return "enter ask · tab back to the board";
       case "question":
         return `${pane.text}  y yes · other key no`;
       case "detail":
@@ -352,6 +403,11 @@ export function Board(props: BoardProps) {
       <box flexDirection="column" flexGrow={1}>
         <Index each={body()}>{(line) => <Row line={line()} />}</Index>
       </box>
+      <Show when={chatHeight() > 0}>
+        <box flexDirection="column" height={chatHeight()}>
+          <Index each={chatLines(exchange(), draft(), mode().kind === "chat", size().width, chatHeight())}>{(line) => <Row line={line()} />}</Index>
+        </box>
+      </Show>
       <Row line={textLine(footer(), size().width, notice() === undefined ? "dim" : notice()?.color)} />
       <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} />}</Show>
     </box>

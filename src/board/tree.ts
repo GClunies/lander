@@ -1,11 +1,15 @@
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
-/** One line of the list: a Repo, a Project group under its Repo with the plan mission that runs for it there, an Issue, or a payload with no Issue. */
-export type Item =
-  | { kind: "repo"; id: string; name: string; count: number; open: boolean }
-  | { kind: "project"; id: string; projectId: number | null; repo: string; title: string; landed: number; total: number; plan: number | null; open: boolean }
+/**
+ * One line of the list: a Repo, a Project group under its Repo with the plan mission that runs for it there, an Issue, or a payload with
+ * no Issue. `repo` is the name of the Repo of the line.
+ */
+export type Item = { repo: string } & (
+  | { kind: "repo"; id: string; count: number; open: boolean }
+  | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; plan: number | null; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
-  | { kind: "request"; id: string; request: RequestWork };
+  | { kind: "request"; id: string; request: RequestWork }
+);
 
 /** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups. */
 export type View = { closed: ReadonlySet<string>; filter: string; landed: boolean };
@@ -49,7 +53,7 @@ export function itemsOf(work: Work, view: View): Item[] {
       const requests = work.requests.filter((request) => request.repo_id === repo.id);
       if (filter !== "" && !issues.some(matches) && !requests.some(matches)) return [];
       const id = `repo:${repo.id}`;
-      const line: Item = { kind: "repo", id, name: repo.name, count: issues.length, open: isOpen(id) };
+      const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, open: isOpen(id) };
       if (!line.open) return [line];
       const projectIds = [...new Set([...issues.map((issue) => issue.project_id), ...requests.map(() => null)])].toSorted(
         (a, b) => Number(a === null) - Number(b === null) || titleOf(a).localeCompare(titleOf(b)),
@@ -68,8 +72,8 @@ export function itemsOf(work: Work, view: View): Item[] {
           if (!head.open) return [head];
           return [
             head,
-            ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, issue })),
-            ...extra.map((request): Item => ({ kind: "request", id: `request:${request.id}`, request })),
+            ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, repo: repo.name, issue })),
+            ...extra.map((request): Item => ({ kind: "request", id: `request:${request.id}`, repo: repo.name, request })),
           ];
         }),
       ];

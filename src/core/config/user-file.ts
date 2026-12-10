@@ -179,13 +179,16 @@ const quietTime: Field<{ from: number; to: number }> = {
   },
 };
 
+/** The range of `chat.height_percent`. The keys of the board make the chat box taller and shorter in the same range. */
+export const chatPercents = { min: 10, max: 90 } as const;
+
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table({
   mission,
   chat: table({
     harness: optional(harnessName),
     command: optional(command),
-    height_percent: withDefault(integer(10, 90), 30),
+    height_percent: withDefault(integer(chatPercents.min, chatPercents.max), 30),
   }),
   harness: record(harnessName, (name) =>
     table({
