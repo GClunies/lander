@@ -21,6 +21,12 @@ import {
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
 
+/** The command of each harness when `config.toml` gives none: the program of the harness, with no flag. */
+export const defaultCommand: Record<HarnessName, string> = { flywheel: "flywheel", claude: "claude", openai: "codex" };
+
+// Lander starts a harness with its command as the user wrote it. No code reads a flag out of it or adds a flag to it.
+const command = text('a command that starts the harness, for example "claude --model fable"');
+
 const skill = optional(text('the name of a skill, for example "grilling"'));
 
 /** A folder of the Mac: an absolute path, or a path in the home folder. */
@@ -80,11 +86,18 @@ export const userFile = table({
   mission: table({ harness: withDefault(harnessName, "flywheel") }),
   chat: table({
     harness: optional(harnessName),
+    command: optional(command),
     height_percent: withDefault(integer(10, 90), 30),
   }),
-  harness: record(
-    harnessName,
-    table({ plan_skill: skill, work_skill: skill, qa_skill: skill, review_skill: skill, writing_skill: skill }),
+  harness: record(harnessName, (name) =>
+    table({
+      command: withDefault(command, defaultCommand[name]),
+      plan_skill: skill,
+      work_skill: skill,
+      qa_skill: skill,
+      review_skill: skill,
+      writing_skill: skill,
+    }),
   ),
   review_queue: table({
     enabled: withDefault(flag, true),

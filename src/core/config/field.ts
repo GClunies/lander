@@ -87,20 +87,21 @@ export function table<F extends Fields>(fields: F): Field<{ [K in keyof F]: Pars
   };
 }
 
-/** A table with one sub-table for each option of `keys`, for example one table for each harness. */
+/** A table with one sub-table for each option of `keys`, for example one table for each harness. `item` gives the check of the sub-table of one key. */
 export function record<K extends string, T>(
   keys: Field<K> & { options: readonly K[] },
-  item: Field<T>,
-): Field<Record<K, T>> & { keys: typeof keys; item: Field<T> } {
+  item: (key: K) => Field<T>,
+): Field<Record<K, T>> & { keys: typeof keys; items: Record<K, Field<T>> } {
   const form = `a table with the keys ${quoted(keys.options)}`;
+  const items = Object.fromEntries(keys.options.map((key) => [key, item(key)])) as Record<K, Field<T>>;
   return {
     form,
     keys,
-    item,
+    items,
     parse(value, at) {
       const raw = value === undefined ? {} : isTable(value) ? value : fail(at, form);
       for (const key of Object.keys(raw)) keys.parse(key, child(at, key));
-      const parsed = keys.options.map((key) => [key, item.parse(raw[key], child(at, key))]);
+      const parsed = keys.options.map((key) => [key, items[key].parse(raw[key], child(at, key))]);
       return Object.fromEntries(parsed) as Record<K, T>;
     },
   };

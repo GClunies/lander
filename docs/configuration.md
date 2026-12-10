@@ -22,14 +22,19 @@ harness = "flywheel"
 
 [chat]
 harness = "claude"
+command = "claude --model haiku --permission-mode plan"
 height_percent = 40
 
 [harness.flywheel]
+command = "flywheel"
 plan_skill = "grilling"
 work_skill = "pstack:poteto-mode"
 qa_skill = "qa"
 review_skill = "pr-review"
 writing_skill = "simple-english"
+
+[harness.claude]
+command = "claude --model fable --permission-mode auto"
 
 [review_queue]
 enabled = true
@@ -49,7 +54,9 @@ path = "~/repos/data"
 |---|---|---|---|
 | `mission.harness` | `harness = "claude"` | `"flywheel"` | The harness of each mission: `"flywheel"`, `"claude"`, or `"openai"`. |
 | `chat.harness` | `harness = "claude"` | The value of `mission.harness` | The harness that answers the board chat. |
+| `chat.command` | `command = "claude --model haiku --permission-mode plan"` | The program of the chat harness, for example `"claude"` | The command that answers the board chat. |
 | `chat.height_percent` | `height_percent = 40` | `30` | The default height of the chat box, as a percent of the board height. It is an integer from 10 to 90. |
+| `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
 | `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the mission uses the plan mode of the harness. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the QA probe gets a generic direction. |
@@ -60,6 +67,14 @@ path = "~/repos/data"
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
 | `repos` | `repos = [{ path = "~/repos/data" }]` | `[]` | The Repos of the user. |
 | `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. |
+
+### The command of a harness
+
+Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of a mission. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
+
+The chat has its own command, because the chat only answers questions. Make the chat command read-only, for example with `--permission-mode plan` for Claude. If `config.toml` has no `chat.command`, the chat uses the program of its harness with no flag. It does not use the command of `[harness.<name>]`.
+
+### Skills
 
 Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives the writing skill of Lander. To give a skill key no value, leave out the key, or set it to `""`.
 

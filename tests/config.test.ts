@@ -35,23 +35,29 @@ async function loadError(files: { config?: string; repo?: string }) {
 }
 
 const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
+const defaultHarnesses = {
+  flywheel: { command: "flywheel", ...noSkills },
+  claude: { command: "claude", ...noSkills },
+  openai: { command: "codex", ...noSkills },
+};
 
 test("reads each key of the config.toml example in docs/configuration.md", async () => {
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect(await config).toEqual({
     mission: { harness: "flywheel" },
-    chat: { harness: "claude", height_percent: 40 },
+    chat: { harness: "claude", command: "claude --model haiku --permission-mode plan", height_percent: 40 },
     harness: {
       flywheel: {
+        command: "flywheel",
         plan_skill: "grilling",
         work_skill: "pstack:poteto-mode",
         qa_skill: "qa",
         review_skill: "pr-review",
         writing_skill: "simple-english",
       },
-      claude: noSkills,
-      openai: noSkills,
+      claude: { command: "claude --model fable --permission-mode auto", ...noSkills },
+      openai: defaultHarnesses.openai,
     },
     review_queue: {
       enabled: true,
@@ -71,8 +77,8 @@ test("starts with the defaults when config.toml does not exist", async () => {
   const root = await mkdtemp(join(tmpdir(), "lander-config-"));
   expect(await loadConfig(join(root, "config.toml"))).toEqual({
     mission: { harness: "flywheel" },
-    chat: { harness: "flywheel", height_percent: 30 },
-    harness: { flywheel: noSkills, claude: noSkills, openai: noSkills },
+    chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
+    harness: defaultHarnesses,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
   });
@@ -83,6 +89,19 @@ test("the chat harness is the mission harness when config.toml names no chat har
   expect(config.chat.harness).toBe("openai");
 });
 
+test("the loader keeps each command as the user wrote it", async () => {
+  const written = 'env TERM=xterm  claude --model fable "--append-system-prompt=a  b" ';
+  const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n[chat]\ncommand = 'codex  -s read-only'\n` }).then((loaded) => loaded.config);
+  expect(config.harness.claude.command).toBe(written);
+  expect(config.chat.command).toBe("codex  -s read-only");
+});
+
+test("with no chat command, the chat uses the program of its harness, not the command of the harness table", async () => {
+  const config = await load({ config: '[mission]\nharness = "openai"\n[harness.openai]\ncommand = "codex --model gpt-6"\n' }).then((loaded) => loaded.config);
+  expect(config.harness.openai.command).toBe("codex --model gpt-6");
+  expect(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
+});
+
 test("enabled = false turns off the review queue", async () => {
   const config = await load({ config: "[review_queue]\nenabled = false\n" }).then((loaded) => loaded.config);
   expect(config.review_queue.enabled).toBe(false);
@@ -90,7 +109,7 @@ test("enabled = false turns off the review queue", async () => {
 
 test("a skill key with no value gives the built-in behavior", async () => {
   const config = await load({ config: '[harness.claude]\nwork_skill = ""\n' }).then((loaded) => loaded.config);
-  expect(config.harness.claude).toEqual(noSkills);
+  expect(config.harness.claude).toEqual(defaultHarnesses.claude);
 });
 
 test("a Repo path that starts with ~/ is in the home folder", () => {
@@ -196,7 +215,15 @@ test.each([
   {
     config: '[harness.flywheel]\nwork_skil = "x"\n',
     message:
-      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill".',
+      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "command", "plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill".',
+  },
+  {
+    config: '[harness.claude]\ncommand = " "\n',
+    message: '<root>/config.toml: harness.claude.command must be a command that starts the harness, for example "claude --model fable".',
+  },
+  {
+    config: "[chat]\ncommand = 5\n",
+    message: '<root>/config.toml: chat.command must be a command that starts the harness, for example "claude --model fable".',
   },
   {
     config: '[review_queue]\nenabled = "yes"\n',
@@ -283,7 +310,7 @@ test.each([
   expect(message).toStartWith(`${error.file}: ${error.key} must be `);
 });
 
-type Node = { form: string; fields?: Record<string, Node>; item?: Node; keys?: { options: readonly string[] } };
+type Node = { form: string; fields?: Record<string, Node>; item?: Node; items?: Record<string, Node>; keys?: { options: readonly string[] } };
 
 /** A pattern for each key of the definition: the key in a TOML example, as `key = ` or as a table `[key]`. */
 function examples(node: Node, name = ""): RegExp[] {
@@ -291,6 +318,7 @@ function examples(node: Node, name = ""): RegExp[] {
     ...Object.entries(node.fields ?? {}).flatMap(([key, inner]) => [new RegExp(`\\b${key}( = |\\])`), ...examples(inner, key)]),
     ...(node.keys?.options ?? []).map((option) => new RegExp(`\\[${name}\\.${option}\\]`)),
     ...(node.item === undefined ? [] : examples(node.item, name)),
+    ...Object.values(node.items ?? {}).flatMap((inner) => examples(inner, name)),
   ];
 }
 
