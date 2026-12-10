@@ -1,0 +1,97 @@
+bun.lock
+  s_a3f655f88f3a9f::t_46ed4e13502f80 9,90-91,102-103,338-339
+docs/architecture-intent/doctor.md
+  s_a3f655f88f3a9f::t_181c4b335a0f4d 5-6
+docs/architecture-intent/tracker.md
+  s_a3f655f88f3a9f::t_bde635430a630c 1-7
+docs/configuration.md
+  s_a3f655f88f3a9f::t_f3a1a3cde6f618 58-59,83-87
+docs/data-model.md
+  s_a3f655f88f3a9f::t_55f1c4d90db3c7 21
+docs/product-intent/tracker.md
+  s_a3f655f88f3a9f::t_31d818e4e6b3b6 1-4
+package.json
+  s_a3f655f88f3a9f::t_b3e5cd2a232c19 14-15,19
+scripts/pseudonyms.ts
+  s_a3f655f88f3a9f::t_dbcbfa99da6c30 1-26
+scripts/record-issues.ts
+  s_a3f655f88f3a9f::t_860bef2985a269 1-84
+src/cli/main.ts
+  s_a3f655f88f3a9f::t_bd05069fedc32e 14,18,21
+src/core/config/load.ts
+  s_a3f655f88f3a9f::t_85e0ab815c4f47 4,6-7,9,34,44-47
+src/core/config/user-file.ts
+  s_a3f655f88f3a9f::t_b9dc9fca413b77 2,4,69-117,210
+src/telemetry/README.md
+  s_a3f655f88f3a9f::t_de15018e2b1bbf 7-22,28-29,34,39-43,45-46
+src/telemetry/doctor.ts
+  s_a3f655f88f3a9f::t_fc31ce71c8cffe 4,7,22-30,35-41,88,91,107,120
+src/telemetry/github-issues.ts
+  s_a3f655f88f3a9f::t_2e60b68545e5eb 1-84
+src/telemetry/github.ts
+  s_a3f655f88f3a9f::t_173ec21fe8de80 26
+src/telemetry/issues.ts
+  s_a3f655f88f3a9f::t_7dce1a2781e15c 1-180
+src/telemetry/linear-issues.ts
+  s_a3f655f88f3a9f::t_295fa61c56104f 1-98
+src/telemetry/linear.ts
+  s_a3f655f88f3a9f::t_173beb6cac2a72 1-85
+src/telemetry/pull-request.ts
+  s_a3f655f88f3a9f::t_90a8cb731df688 6,70-81,83,86,89-108
+src/telemetry/shapes.ts
+  s_a3f655f88f3a9f::t_401e588bf65fb6 16
+src/telemetry/telemetry.ts
+  s_a3f655f88f3a9f::t_565e617d3d93be 4,6-7,52-54,56,63,65,68
+src/telemetry/tracker.ts
+  s_a3f655f88f3a9f::t_636e25cd0832f9 1-52
+tests/config.test.ts
+  s_a3f655f88f3a9f::t_1e33b988cfce75 4,78,130,161,274-293
+tests/telemetry/before.ts
+  s_a3f655f88f3a9f::t_6b621f5becd943 1-29
+tests/telemetry/doctor.test.ts
+  s_a3f655f88f3a9f::t_119372347faf21 5,12-15,61-88
+tests/telemetry/fake-github.ts
+  s_a3f655f88f3a9f::t_16b98038503bfb 48
+tests/telemetry/fake-linear.ts
+  s_a3f655f88f3a9f::t_053e805ecbbf93 1-31
+tests/telemetry/fake-mac.ts
+  s_a3f655f88f3a9f::t_3c374145f15c30 8,11
+tests/telemetry/issues.test.ts
+  s_a3f655f88f3a9f::t_4c56c3dc448ef1 1-165
+tests/telemetry/linear.test.ts
+  s_a3f655f88f3a9f::t_1ea2b015ab727e 1-40
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_a3f655f88f3a9f::t_b290095d6e3aee 70
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_a3f655f88f3a9f::t_7012a7e65c27d6 1130
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_a3f655f88f3a9f::t_5218f04f9f61c9 600
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  s_a3f655f88f3a9f::t_8996d73cd2034d 1-948
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_a3f655f88f3a9f::t_f18afd67355dd1 1216
+tests/telemetry/recordings/linear-DATA-issues.json
+  s_a3f655f88f3a9f::t_f041f66eadfd24 1-2733
+tests/tui/doctor.test.ts
+  s_a3f655f88f3a9f::t_5f01332f568553 45-55,93,95,100
+tests/tui/telemetry.test.ts
+  s_a3f655f88f3a9f::t_8056d6c1e87224 27,37
+tests/tui/tracker.test.ts
+  s_a3f655f88f3a9f::t_f87a0e91817962 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63b3298f52034c7bd481ece9b7c7dfa8ba43d88d",
+  "prompts": {},
+  "sessions": {
+    "s_a3f655f88f3a9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "53fe6979-dead-4f6b-9e8d-bf196a19c595",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
