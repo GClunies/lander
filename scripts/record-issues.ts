@@ -6,8 +6,9 @@
 // It records the open Issues of the source, and the Issues as they are now that block an open Issue and are closed, so
 // that a test can show a blocker open at an earlier time. For GitHub, it also records the responses of each PR that
 // closes one of these Issues. The recording keeps each response as its shape parsed it. Linear data of the user is
-// private, so a Linear recording has neutral text in place of each title, body, Project name, and Linear URL, and
-// made-up values in place of each UUID, Issue ID, and PR link.
+// private, so a Linear recording has neutral text in place of each title, body, label name, Project name, and Linear
+// URL, and made-up values in place of each UUID, Issue ID, and PR link.
+import { z } from "zod";
 import { openDatabase } from "../src/core/database.ts";
 import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
 import { githubIssues } from "../src/telemetry/github-issues.ts";
@@ -61,17 +62,26 @@ if (tracker === "github") {
 }
 
 const projects = new Map<string, number>();
+const labelNames = new Map<string, number>();
+const labels = z.object({ nodes: z.array(z.object({ name: z.string() })) });
 
-/** A JSON replacer that puts neutral text in place of each title, body, Project name, and Linear URL. */
+/** The number of a value in the order of its first use, from 1, so one value always gets the same number. */
+function numberOf(numbers: Map<string, number>, value: string): number {
+  const number = numbers.get(value) ?? numbers.size + 1;
+  numbers.set(value, number);
+  return number;
+}
+
+/** A JSON replacer that puts neutral text in place of each title, body, label name, Project name, and Linear URL. */
 function neutral(this: Record<string, unknown>, key: string, value: unknown) {
   if (typeof this.identifier === "string") {
     if (key === "title") return `Issue ${this.identifier}`;
     if (key === "description") return value === null ? null : "The body of the Issue.";
     if (key === "url") return `https://linear.app/acme/issue/${this.identifier}`;
+    if (key === "labels") return { nodes: labels.parse(value).nodes.map(({ name }) => ({ name: `Label ${numberOf(labelNames, name)}` })) };
   }
   if (typeof this.id === "string" && "name" in this && (key === "name" || key === "url")) {
-    const number = projects.get(this.id) ?? projects.size + 1;
-    projects.set(this.id, number);
+    const number = numberOf(projects, this.id);
     return key === "name" ? `Project ${number}` : `https://linear.app/acme/project/project-${number}`;
   }
   return value;

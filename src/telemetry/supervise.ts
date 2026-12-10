@@ -15,9 +15,9 @@ function permits(contact: Contact | undefined): boolean {
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
  * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
  * `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
- * time is in the quiet time. With an `auto_start_label`, it starts an auto mission for each Issue of the queue while fewer than
- * `max_auto_missions` auto missions run. `reconcile` writes the fact of each PR that is ready to merge, and reads the missions, the
- * signals, and the queue again. A yes of the user on the board commits a row, so the next `reconcile` writes the fact of that PR.
+ * time is in the quiet time. With an `auto_start_label`, it starts an auto mission for each Issue of the queue, one at a time, while
+ * fewer than `max_auto_missions` auto missions run. `reconcile` writes the fact of each PR that is ready to merge, and reads the missions,
+ * the signals, and the queue again. A yes of the user on the board commits a row, so the next `reconcile` writes the fact of that PR.
  */
 export function superviseMissions(
   control: Control,
@@ -28,29 +28,31 @@ export function superviseMissions(
   const watches = new Map<number, Watch>();
   /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
   const resumed = new Set<number>();
-  /** The Issues of the auto starts that run, and of the auto starts that failed. A failed start gets no second try while this process runs. */
-  const starting = new Set<number>();
+  /**
+   * Whether an auto start runs, and the Issues of the auto starts that failed. A failed start gets no second try while this process
+   * runs. One auto start runs at a time, because `git worktree add` fails when another one adds a worktree to the same repo.
+   */
+  let starting = false;
   const failed = new Set<number>();
 
   function startAutoMissions(): void {
     const { mission } = control.config;
-    if (mission.auto_start_label === undefined) return;
+    if (mission.auto_start_label === undefined || starting) return;
     const { ready, running } = autoQueue(db, mission.auto_start_label);
-    const free = Math.max(0, mission.max_auto_missions - running - starting.size);
-    for (const issue of ready.filter(({ id }) => !starting.has(id) && !failed.has(id)).slice(0, free)) {
-      starting.add(issue.id);
-      startMission(control, { kind: "issue", reference: issue.url }, "auto").then(
-        () => {
-          starting.delete(issue.id);
-          reconcile();
-        },
-        (error: unknown) => {
-          starting.delete(issue.id);
-          failed.add(issue.id);
-          warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
-        },
-      );
-    }
+    const issue = ready.find(({ id }) => !failed.has(id));
+    if (issue === undefined || running >= mission.max_auto_missions) return;
+    starting = true;
+    startMission(control, { kind: "issue", reference: issue.url }, "auto").then(
+      () => {
+        starting = false;
+        reconcile();
+      },
+      (error: unknown) => {
+        starting = false;
+        failed.add(issue.id);
+        warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
+      },
+    );
   }
 
   /** Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two times. */
