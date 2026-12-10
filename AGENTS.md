@@ -35,7 +35,7 @@ Run each check at the time in its row. Run all of them again before a PR.
 
 | Command | What it checks | When to run it |
 |---|---|---|
-| `bun run lint` | The types, oxlint, and knip. | After each change. |
+| `bun run lint` | The types, oxlint, and knip. It also fails on each word under "Words to avoid" in `GLOSSARY.md`. | After each change. |
 | `bun run check:boundaries` | The rules of `docs/architecture-intent/boundaries.md`. | After you change an import. |
 | `bun run check:architecture` | Module cycles, shallow modules, long files, and wide folders. The rules are in `docs/architecture-intent/structure.md`. | After you add, move, or split a file, or change an import. |
 | `bun run test` | The tests outside `tests/tui`. | After each change. |

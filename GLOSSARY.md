@@ -12,3 +12,12 @@ Code and docs use each word with the one meaning below.
 | rung | One environment of a Repo: dev, staging, or prod. |
 | signal | One change in GitHub or Linear that telemetry saw, for example a failed check on a PR. Only a signal moves a payload to its next stage. |
 | landed | The last stage of a payload. A payload is landed after its PR passes CI, gets its approvals, merges, deploys, and passes QA on each rung of its Repo. |
+
+## Words to avoid
+
+Code and docs outside this file do not use the words in the left column. `bun run lint` fails on each word, and on its plural.
+
+| Avoid | Write |
+|---|---|
+| worker | mission, or probe for a subagent of a mission |
+| task | payload |
