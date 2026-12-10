@@ -168,7 +168,7 @@ test(
 
     screen.press("?");
     const help = trimmed(await screen.waitFor((l) => l[1] === "Keys".padEnd(cols)));
-    expect(help.slice(1, 13)).toEqual([
+    expect(help.slice(1, 14)).toEqual([
       "Keys",
       "  j ↓    move down, or scroll the detail pane down",
       "  k ↑    move up, or scroll the detail pane up",
@@ -179,6 +179,7 @@ test(
       "  /      filter the Issues by ID and title. enter keeps the filter, esc clears it",
       "  d      show or hide the landed Issues",
       "  R      read the database again",
+      "  ,      open the config menu, to change the settings of config.toml",
       "  ?      show all keys",
       "  q      quit",
     ]);

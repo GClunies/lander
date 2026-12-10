@@ -8,12 +8,14 @@
     "lint": "tsc --noEmit && oxlint --deny-warnings && knip && bun scripts/check-terminology.ts && bun scripts/check-slop.ts",
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "check:architecture": "bun scripts/check-architecture.ts",
-    "test": "bun test --path-ignore-patterns='tests/tui/**'",
+    "test": "bun test --path-ignore-patterns='tests/tui/**' --path-ignore-patterns='tests/integration/**'",
     "test:tui": "bun run build && bun test tests/tui",
+    "test:flywheel": "bun test tests/integration/flywheel.test.ts",
     "record:github": "bun scripts/record-github.ts",
     "record:issues": "bun scripts/record-issues.ts"
   },
   "dependencies": {
+    "@decimalturn/toml-patch": "3.3.5",
     "@linear/sdk": "104.2.0",
     "@opentui/solid": "0.9.17",
     "solid-js": "1.9.20",

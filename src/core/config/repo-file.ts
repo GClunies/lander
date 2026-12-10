@@ -1,5 +1,6 @@
 import { rungNames } from "../rows.ts";
-import { child, choice, type Field, fail, isTable, list, type Parsed, quoted, table, withDefault } from "./field.ts";
+import { child, choice, type Field, fail, isTable, list, type Parsed, quoted, table } from "./field.ts";
+import { repoGates } from "./gates.ts";
 import type { KindName, Part, Strategy } from "./kind.ts";
 import { kinds } from "./kinds.ts";
 
@@ -45,10 +46,7 @@ const rungs: typeof rungList = {
   },
 };
 
-/** The keys of `.lander.toml` in a Repo. The team commits this file. */
-export const repoFile = table({
-  rungs,
-  merge: withDefault(choice(["github", "ask"]), "github"),
-});
+/** The keys of `.lander.toml` in a Repo: its rungs, and each gate that it sets to "ask". The team commits this file. */
+export const repoFile = table({ rungs, ...repoGates });
 
 export type RepoSettings = Parsed<typeof repoFile>;
