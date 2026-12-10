@@ -1,0 +1,26 @@
+{
+  "name": "lander",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.3.12",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "lint": "tsc --noEmit && oxlint --deny-warnings && knip",
+    "check:boundaries": "bun scripts/check-boundaries.ts",
+    "check:architecture": "echo 'check:architecture has no rules yet.'",
+    "test": "bun test --path-ignore-patterns='tests/tui/**'",
+    "test:tui": "bun run build && bun test tests/tui"
+  },
+  "dependencies": {
+    "@opentui/solid": "0.9.17",
+    "solid-js": "1.9.20"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.12",
+    "@xterm/headless": "6.0.0",
+    "knip": "6.55.0",
+    "oxc-parser": "0.161.0",
+    "oxlint": "1.97.0",
+    "typescript": "7.0.2"
+  }
+}
