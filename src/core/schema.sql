@@ -195,3 +195,12 @@ ALTER TABLE mission ADD COLUMN folder TEXT;
 ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (block IS NULL) AND (block IS NULL) = (folder IS NULL) AND (folder IS NULL) = (started_at IS NULL));
 
 PRAGMA user_version = 4;
+
+CREATE TABLE plan (
+  mission_id INTEGER NOT NULL UNIQUE REFERENCES mission (id),
+  issue_id INTEGER REFERENCES issue (id),
+  project_id INTEGER REFERENCES project (id),
+  CHECK ((issue_id IS NULL) <> (project_id IS NULL))
+) STRICT;
+
+PRAGMA user_version = 5;
