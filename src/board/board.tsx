@@ -6,7 +6,7 @@ import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
-import { type Contact, type Control, missionOf, resumeMission, startMission, watchContact } from "../telemetry/mission.ts";
+import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
@@ -16,8 +16,13 @@ import { groupOf, type Item, itemsOf, missionIdOf } from "./tree.ts";
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 /** The detail pane shows an Issue, a Project, or the last texts of a mission. */
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help, the config menu, and the chat go back to the pane under them. */
-type Mode = Pane | { kind: "help"; under: Pane } | { kind: "config"; under: Pane; menu: Menu } | { kind: "chat"; under: Pane };
+/** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
+type Mode =
+  | Pane
+  | { kind: "help"; under: Pane }
+  | { kind: "config"; under: Pane; menu: Menu }
+  | { kind: "chat"; under: Pane }
+  | { kind: "question"; under: Pane; text: string; yes: () => void };
 /** One key of the board, with its action in the list and in the detail pane. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
 /** A line of text for the footer, until the next key, for example the result of a mission start. */
@@ -153,18 +158,16 @@ export function Board(props: BoardProps) {
     const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
   };
-  const start = () => {
-    const item = selected();
-    if (item?.kind !== "issue" || item.issue.mission_id !== null || starting().has(item.id)) return;
-    const { key, url } = item.issue;
-    setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting a mission for ${key}…`, color: "dim" });
-    startMission(props.control, { kind: "issue", reference: url }, "manual")
+  /** Starts a mission for the target of the line `id`, and shows the result in the footer. `name` names the target. */
+  const launch = (id: string, name: string, target: Target) => {
+    setStarting(new Set([...starting(), id]));
+    setNotice({ text: `Starting a mission for ${name}…`, color: "dim" });
+    startMission(props.control, target, "manual")
       .then(({ id: mission }) => {
-        setNotice({ text: `Mission ${mission} runs for ${key}.` });
+        setNotice({ text: `Mission ${mission} runs for ${name}.` });
         reload();
       }, fail)
-      .finally(() => startEnded(item.id));
+      .finally(() => startEnded(id));
   };
   /** What a plan mission of the line plans, with its name for the footer: the Issue, or the Project in the Repo of its group. */
   const planOf = (item: Item | undefined): { target: PlanTarget; name: string } | undefined => {
@@ -186,6 +189,19 @@ export function Board(props: BoardProps) {
         reload();
       }, fail)
       .finally(() => startEnded(item.id));
+  };
+  /** Starts a mission for the selected Issue with no mission, or for the selected Project after a yes when its gate `start_project` asks. */
+  const start = () => {
+    const item = selected();
+    if (item === undefined || starting().has(item.id)) return;
+    if (item.kind === "issue" && item.issue.mission_id === null) launch(item.id, item.issue.key, { kind: "issue", reference: item.issue.url });
+    if (item.kind !== "project" || item.projectId === null) return;
+    const project = data().work.projects.find(({ id }) => id === item.projectId);
+    const target: Target = { kind: "project", reference: project?.url ?? "", repo: item.repo };
+    Promise.try(startQuestion, props.control, target).then((text) => {
+      if (text === undefined) launch(item.id, item.title, target);
+      else setMode({ kind: "question", under: { kind: "list" }, text, yes: () => launch(item.id, item.title, target) });
+    }, fail);
   };
   /** Moves the focus to the tab of the mission. A lost mission resumes in a new tab first, with the history of its session. */
   const goToTab = () => {
@@ -316,7 +332,7 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue", list: start },
+    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
     { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
@@ -354,6 +370,10 @@ export function Board(props: BoardProps) {
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
     else if (pane.kind === "chat") typeChat(pane, key);
+    else if (pane.kind === "question") {
+      setMode(pane.under);
+      if (nameOf(key) === "y") pane.yes();
+    }
     else if (pane.kind !== "help") bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind]?.();
     else if (nameOf(key) === "q") quit();
     else setMode(pane.under);
@@ -380,7 +400,7 @@ export function Board(props: BoardProps) {
   const footer = (): string => {
     const pane = mode();
     const shown = notice();
-    if (shown !== undefined && pane.kind !== "filter" && pane.kind !== "config") return shown.text;
+    if (shown !== undefined && pane.kind !== "filter" && pane.kind !== "config" && pane.kind !== "question") return shown.text;
     switch (pane.kind) {
       case "filter":
         return `/${filter()}▏  enter keep · esc clear`;
@@ -390,6 +410,8 @@ export function Board(props: BoardProps) {
         return menuFooter(pane.menu);
       case "chat":
         return "enter ask · tab back to the board";
+      case "question":
+        return `${pane.text}  y yes · other key no`;
       case "detail":
         return "j k scroll · esc close · ? all keys · q quit";
       case "list":

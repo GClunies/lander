@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
+import { readyAfterMerge } from "../core/project.ts";
 import { recordSignal } from "../core/signal.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import * as shapes from "./shapes.ts";
@@ -49,6 +50,23 @@ function signal(poll: Poll, pr: PullRequest, changes: number, change: Change): v
   if (changes > 0) recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: pr.id, issue_id: null });
 }
 
+/**
+ * Writes one signal for the Issue of each payload that the merge of the PR makes ready, so that its mission gets the fact.
+ * Call it in the transaction of the write of the merge. A PR merges one time, so the signal is written one time.
+ */
+function readySignals(db: Database, now: () => number, pullRequestId: number): void {
+  for (const issue of readyAfterMerge(db, pullRequestId)) {
+    recordSignal(db, {
+      source_id: `ready:${issue.id}:${pullRequestId}`,
+      observed_at: now(),
+      pull_request_id: null,
+      issue_id: issue.id,
+      fact: `${issue.key} is ready, because no Issue blocks it now`,
+      url: issue.url,
+    });
+  }
+}
+
 /** Calls `read` for each item, one at a time, because GitHub asks for no parallel requests. */
 async function inTurn<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = [];
@@ -88,6 +106,7 @@ async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullReques
       )
       .run({ ...row, id: pr.id });
     signal(poll, pr, changes, change);
+    if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
   })();
   return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha };
 }
@@ -105,7 +124,9 @@ export async function linkPullRequest(db: Database, github: GitHub, now: () => n
         "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number, 'change', $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha) ON CONFLICT (github_repo, number) DO NOTHING RETURNING id",
       )
       .get(values);
-    if (inserted !== null) recordSignal(db, { ...change, observed_at: now(), pull_request_id: inserted.id, issue_id: null });
+    if (inserted === null) return;
+    recordSignal(db, { ...change, observed_at: now(), pull_request_id: inserted.id, issue_id: null });
+    if (row.state === "merged") readySignals(db, now, inserted.id);
   })();
 }
 

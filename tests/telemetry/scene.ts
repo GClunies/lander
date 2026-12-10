@@ -38,3 +38,28 @@ export async function scene(toml = "", landerToml = "rungs = []\n") {
   const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], now: () => 1_000 };
   return { home, repo, db, fake, starts, control };
 }
+
+/** The Project Billing of the Repo data: #21 and #22, and #23, which #21 blocks when `links` is true. The scene also has #14, with no Project. */
+export async function billing(toml = "", links = true) {
+  const world = await scene(toml);
+  world.db.exec(`
+    INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p1', 'Billing', 'https://github.com/orgs/acme/projects/1');
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
+      (21, 1, 1, 'github', 'i21', '#21', 'Invoice table', 'Add the invoice table.', 'https://github.com/acme/data/issues/21', 'open'),
+      (22, 1, 1, 'github', 'i22', '#22', 'Invoice export', 'Export the invoices.', 'https://github.com/acme/data/issues/22', 'open'),
+      (23, 1, 1, 'github', 'i23', '#23', 'Invoice email', 'Mail each invoice.', 'https://github.com/acme/data/issues/23', 'open');
+  `);
+  if (links) world.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 21)");
+  return world;
+}
+
+/** The control with a harness whose `probes` state that it has subagents with a worktree each. */
+export function withSubagents(control: Control): Control {
+  return {
+    ...control,
+    adapterFor: (harness) => {
+      const adapter: HarnessAdapter = control.adapterFor(harness);
+      return { ...adapter, probes: () => ({ subagents: true, worktrees: "per_subagent" }) };
+    },
+  };
+}
