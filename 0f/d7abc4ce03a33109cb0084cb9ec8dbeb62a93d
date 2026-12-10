@@ -1,0 +1,33 @@
+docs/architecture-intent/data-model.md
+  s_5682c8310bbfb1::t_56025627b9e418 8-12
+src/core/stage.ts
+  s_5682c8310bbfb1::t_20a44983d5ffdb 1-70
+package.json
+  s_5682c8310bbfb1::t_acadd75cd898c8 21
+src/core/rows.ts
+  s_5682c8310bbfb1::t_567a16fb435411 1-89
+bun.lock
+  s_5682c8310bbfb1::t_c1ef00114e249b 14,315-316,363-364
+docs/data-model.md
+  s_5682c8310bbfb1::t_90338b38a816b6 168-186
+tests/core/fixtures.ts
+  s_5682c8310bbfb1::t_5faf2c0e4eaf1f 1-123
+tests/core/stage.test.ts
+  s_5682c8310bbfb1::t_e23718969d8783 1-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0fd7abc4ce03a33109cb0084cb9ec8dbeb62a93d",
+  "prompts": {},
+  "sessions": {
+    "s_5682c8310bbfb1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_5682c8310bbfb1",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
