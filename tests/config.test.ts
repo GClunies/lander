@@ -40,7 +40,7 @@ const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undef
 test("reads each key of the config.toml example in docs/configuration.md", async () => {
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
-  expect(await config).toEqual({
+  expect<unknown>(await config).toEqual({
     mission: { harness: "flywheel" },
     chat: { harness: "claude", height_percent: 40 },
     harness: {
@@ -70,7 +70,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = await mkdtemp(join(tmpdir(), "lander-config-"));
-  expect(await loadConfig(join(root, "config.toml"))).toEqual({
+  expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
     mission: { harness: "flywheel" },
     chat: { harness: "flywheel", height_percent: 30 },
     harness: { flywheel: noSkills, claude: noSkills, openai: noSkills },
@@ -96,7 +96,7 @@ test("a skill key with no value gives the built-in behavior", async () => {
 
 test("a Repo path that starts with ~/ is in the home folder", () => {
   const parsed = userFile.parse(Bun.TOML.parse('[[repos]]\npath = "~/repos/data"\n'), { file: "config.toml", key: "" });
-  expect(parsed.repos).toEqual([{ path: join(homedir(), "repos", "data") }]);
+  expect<unknown>(parsed.repos).toEqual([{ path: join(homedir(), "repos", "data") }]);
 });
 
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
@@ -128,7 +128,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect((await config).repos).toEqual([{ path: lander, rungs: [], merge: "github" }]);
+  expect<unknown>((await config).repos).toEqual([{ path: lander, rungs: [], merge: "github" }]);
 });
 
 test("merge = \"ask\" makes the merge wait for the user", async () => {
