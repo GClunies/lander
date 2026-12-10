@@ -3,17 +3,19 @@ import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup
 import { ConfigError } from "../core/config/field.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
-import { readIssueDetail, readWork } from "../core/work.ts";
+import { sayYes } from "../core/merge.ts";
+import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
-import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
+import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
 import { groupOf, type Item, itemsOf, missionIdOf } from "./tree.ts";
 
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
-type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project"; id: number }; offset: number };
+/** The detail pane shows an Issue, a Project, or the last texts of a mission. */
+type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
 /** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
 type Mode =
   | Pane
@@ -82,7 +84,7 @@ export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
-  const read = () => ({ work: readWork(db, props.control.config.mission), now: Date.now() });
+  const read = () => ({ work: readWork(db, props.control.config), now: Date.now() });
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));
@@ -143,6 +145,7 @@ export function Board(props: BoardProps) {
     if (shown.kind !== "detail") return [];
     const { work, now } = data();
     if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
+    if (shown.target.kind === "texts") return textsLines(shown.target.id, readMissionTexts(db, shown.target.id), now, size().width);
     const issue = work.issues.find((i) => i.id === shown.target.id);
     return issue === undefined ? [] : issueLines(issue, work, readIssueDetail(db, issue.id), now, size().width);
   });
@@ -216,6 +219,24 @@ export function Board(props: BoardProps) {
         return props.focus(mission.block);
       })
       .catch(fail);
+  };
+  /** The Issue or the request of the selected line, with its stage and its mission. */
+  const selectedPayload = () => {
+    const item = selected();
+    if (item?.kind === "issue") return item.issue;
+    return item?.kind === "request" ? item.request : undefined;
+  };
+  /** Writes the yes of the user to the merge of the ready PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
+  const yes = () => {
+    const payload = selectedPayload();
+    const number = payload === undefined ? undefined : sayYes(db, props.control.config, payload.stage, Date.now());
+    setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "dim" } : { text: `You said yes to the merge of PR ${number}.` });
+    reload();
+  };
+  const showTexts = () => {
+    const missionId = selectedPayload()?.mission_id;
+    if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "dim" });
+    else setMode({ kind: "detail", target: { kind: "texts", id: missionId }, offset: 0 });
   };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
@@ -318,6 +339,8 @@ export function Board(props: BoardProps) {
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
     { keys: ["-"], label: "-", does: "make the chat box shorter", list: shorter, detail: shorter },
+    { keys: ["m"], label: "m", does: "say yes to the merge of a ready PR, when its Repo asks for the yes", list: yes },
+    { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
   ];
 
   const typeFilter = (key: Key) => {

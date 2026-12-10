@@ -1176,41 +1176,6 @@
       "date": "2026-12-10T15:58:52Z"
     }
   },
-  "GET /repos/langfuse/langfuse/issues/21876/comments?per_page=100": [
-    {
-      "node_id": "IC_kwDOJku7Qs8AAAABxIZKpQ",
-      "user": {
-        "login": "github-actions[bot]",
-        "type": "Bot"
-      },
-      "body": "<!-- storybook-preview -->\nStorybook preview: [pr-21876 storybook preview](https://pr-21876-storybook.langfuse.vercel.app)\n\nUpdated at: 2026-12-10T16:03:04.461Z\nCommit: adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
-      "created_at": "2026-12-10T16:03:06Z",
-      "updated_at": "2026-12-10T16:03:06Z",
-      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592102565"
-    },
-    {
-      "node_id": "IC_kwDOJku7Qs8AAAABxIy4Bw",
-      "user": {
-        "login": "chatgpt-codex-connector[bot]",
-        "type": "Bot"
-      },
-      "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"adb2f1e95aa0a4aaee085cfd099eff2a8c375bec\",\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-10T16:18:23.633285Z\">2026-12-10T16:18:23.633285Z</relative-time> | `adb2f1e` | Draft marked ready |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
-      "created_at": "2026-12-10T16:17:00Z",
-      "updated_at": "2026-12-10T16:18:24Z",
-      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592523783"
-    },
-    {
-      "node_id": "IC_kwDOJku7Qs8AAAABxI0o2w",
-      "user": {
-        "login": "langfuse-ai-gate-approver[bot]",
-        "type": "Bot"
-      },
-      "body": "<!-- ai-gate:approver-status -->\n### AI review gate — auto-approved\n\n`adb2f1e95aa0` is approved by `langfuse-ai-gate-approver[bot]`, an automated identity, not a human. The approval stands on the required AI review: Cursor Bugbot concluded green on this commit and the AI review gate is SUCCESS (its own comment has the verdict), and the change touches no path that requires a human reviewer. It covers this diff only: after a push that changes it, the approver evaluates the new head and approves it only if it is green.\n\nConfiguration: the repository's `.github/ai-gate.yml` on the base branch (the defaults without one).\n\n**History** (latest 5 heads, newest first)\n- `adb2f1e95aa0` approved — green: Cursor Bugbot",
-      "created_at": "2026-12-10T16:17:58Z",
-      "updated_at": "2026-12-10T16:17:58Z",
-      "html_url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592552667"
-    }
-  ],
   "GET /repos/langfuse/langfuse/pulls/21876": {
     "html_url": "https://github.com/langfuse/langfuse/pull/21876",
     "created_at": "2026-12-10T15:59:23Z",
@@ -1247,8 +1212,406 @@
     "data": {
       "repository": {
         "pullRequest": {
+          "id": "PR_kwDOJku7Qs8AAAABVzVNJQ",
+          "body": "<!-- CURSOR_AGENT_PR_BODY_BEGIN -->\n## What does this PR do?\n\nRemoves the `font-bold` class from the virtual model `route:<slug>` identifier in the AI Gateway \"Model\" table cells while keeping monospace (`font-mono`) styling and the copy button:\n\n- `web/src/features/ai-gateway/components/GatewayModelsPage/components/GatewayVirtualModelsTab/components/GatewayVirtualModelsTable/GatewayVirtualModelsTable.tsx`\n- `web/src/features/ai-gateway/components/GatewayModelsPage/components/GatewayModelsTab/components/VirtualModelsReadOnlyTable/VirtualModelsReadOnlyTable.tsx`\n\nNo new tests were added because this only removes a CSS font-weight utility class with no behavioral or logic change; `GatewayVirtualModelsTable.stories.tsx` already covers the table component.\n\n## Type of change\n\n- [x] Bug fix (non-breaking change which fixes an issue)\n\n## Mandatory Tasks\n\n- [x] Make sure you have self-reviewed the code. A decent size PR without self-review might be rejected.\n\n## Checklist\n\n- [x] My code follows the style guidelines of this project (`pnpm run format`)\n- [x] My changes generate no new warnings (`pnpm run lint`)\n<!-- CURSOR_AGENT_PR_BODY_END -->\n\n<div><a href=\"https://cursor.com/agents/bc-9bdf9377-1701-5fbf-a802-2c54fdd506e5?cursor_ref=pr_footer&cursor_cta=open_in_web\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/open-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/open-in-web-light.png\"><img alt=\"Open in Web\" width=\"114\" height=\"28\" src=\"https://cursor.com/assets/images/open-in-web-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/background-agent?bcId=bc-9bdf9377-1701-5fbf-a802-2c54fdd506e5&cursor_ref=pr_footer&cursor_cta=open_in_cursor\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/open-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/open-in-cursor-light.png\"><img alt=\"Open in Cursor\" width=\"131\" height=\"28\" src=\"https://cursor.com/assets/images/open-in-cursor-dark.png\"></picture></a>&nbsp;</div>\n\n<!-- CURSOR_SUMMARY -->\n---\n\n> [!NOTE]\n> **Low Risk**\n> CSS-only change with no logic, data, or API impact.\n> \n> <sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit adb2f1e95aa0a4aaee085cfd099eff2a8c375bec. Bugbot is set up for automated code reviews on this repo. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n<!-- /CURSOR_SUMMARY -->",
+          "createdAt": "2026-12-10T15:59:23Z",
+          "viewerDidAuthor": false,
+          "author": {
+            "login": "wochinge",
+            "__typename": "User"
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "IC_kwDOJku7Qs8AAAABxIZKpQ",
+                "body": "<!-- storybook-preview -->\nStorybook preview: [pr-21876 storybook preview](https://pr-21876-storybook.langfuse.vercel.app)\n\nUpdated at: 2026-12-10T16:03:04.461Z\nCommit: adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+                "createdAt": "2026-12-10T16:03:06Z",
+                "viewerDidAuthor": false,
+                "author": {
+                  "login": "github-actions",
+                  "__typename": "Bot"
+                },
+                "url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592102565",
+                "updatedAt": "2026-12-10T16:03:06Z"
+              },
+              {
+                "id": "IC_kwDOJku7Qs8AAAABxIy4Bw",
+                "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"adb2f1e95aa0a4aaee085cfd099eff2a8c375bec\",\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-10T16:18:23.633285Z\">2026-12-10T16:18:23.633285Z</relative-time> | `adb2f1e` | Draft marked ready |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+                "createdAt": "2026-12-10T16:17:00Z",
+                "viewerDidAuthor": false,
+                "author": {
+                  "login": "chatgpt-codex-connector",
+                  "__typename": "Bot"
+                },
+                "url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592523783",
+                "updatedAt": "2026-12-10T16:18:24Z"
+              },
+              {
+                "id": "IC_kwDOJku7Qs8AAAABxI0o2w",
+                "body": "<!-- ai-gate:approver-status -->\n### AI review gate — auto-approved\n\n`adb2f1e95aa0` is approved by `langfuse-ai-gate-approver[bot]`, an automated identity, not a human. The approval stands on the required AI review: Cursor Bugbot concluded green on this commit and the AI review gate is SUCCESS (its own comment has the verdict), and the change touches no path that requires a human reviewer. It covers this diff only: after a push that changes it, the approver evaluates the new head and approves it only if it is green.\n\nConfiguration: the repository's `.github/ai-gate.yml` on the base branch (the defaults without one).\n\n**History** (latest 5 heads, newest first)\n- `adb2f1e95aa0` approved — green: Cursor Bugbot",
+                "createdAt": "2026-12-10T16:17:58Z",
+                "viewerDidAuthor": false,
+                "author": {
+                  "login": "langfuse-ai-gate-approver",
+                  "__typename": "Bot"
+                },
+                "url": "https://github.com/langfuse/langfuse/pull/21876#issuecomment-7592552667",
+                "updatedAt": "2026-12-10T16:17:58Z"
+              }
+            ]
+          },
           "reviewThreads": {
             "nodes": []
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "contexts": {
+                      "nodes": [
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Apply cursor label",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "validate-pr-title",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Deploy API spec preview",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Resolve tags and mark building",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "validate-v3-release-tag",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Security review",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Deploy Storybook preview",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Delete preview deployment records",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Check GitHub Actions security",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Analyze (javascript-typescript)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Check for spelling errors",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Apply cursor label",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Apply cursor label",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "license_check",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Auto-label related previews",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Security review",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Security scan",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Security scan",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "validate-pr-title",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "validate-pr-title",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Analyze (rust)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Analyze (actions)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build and push ${{ matrix.target }}",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "pre-job",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "rust_license_check",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build and push ai-gateway",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "notify_failure",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "llm-connections-filter",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Report preview result",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-ai-gateway",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "lint",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "typecheck and native checks",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "knip",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "format-check",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-eslint-plugin",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-in-app-agent-sandbox-runtime",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-storybook",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "build-storybook",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-shared",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "test-docker-build (web)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "test-docker-build (worker)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-web (node26, pg15, mode, otel-worker-shadow=true)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-web (node26, pg15, mode-azure, otel-worker-shadow=false)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-web (node26, pg15, mode-redis-cluster, otel-worker-shadow=true)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-web-client",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-worker (node26, pg15, mode)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-worker (node26, pg15, mode-azure)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-worker (node26, pg15, mode-redis-cluster)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-fips (web)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-fips (worker)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "e2e-tests",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "e2e-server-tests",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "tests-ai-gateway-guardrail-rules",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "test-worker-llm-connections (node26, pg15)",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "test-ai-gateway-e2e",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "all-ci-passed",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "notify-ci-failure",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "build-docker-image-release",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "publish-docker-image-release",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "notify-docker-image-release",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Claude Code Review",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Proof",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "StatusContext"
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "CodeQL",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Cursor Automation: Langfuse: Create Linear Issue for Community PRs",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Cursor Bugbot",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "ai-review-gate",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "StatusContext"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }

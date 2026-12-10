@@ -135,7 +135,7 @@ test(
   "a new key in the definition shows in the menu with no change to the menu",
   async () => {
     const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
-    await Bun.$`cp -R src scripts package.json tsconfig.json ${copy}`.cwd(repo);
+    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
     await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
     const definition = join(copy, "src", "core", "config", "user-file.ts");
     const anchor = "export const userFile = table({\n";

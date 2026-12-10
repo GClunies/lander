@@ -29,8 +29,10 @@ describe("a poll of GClunies/lander PR 29", async () => {
       { workflow: ".github/workflows/ci.yml", branch: "feat/data-model", commit_sha: "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f", state: "passed" },
       { workflow: ".github/workflows/ci.yml", branch: "main", commit_sha: "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498", state: "passed" },
     ]);
-    expect(db.query("SELECT author, author_kind, pull_request_id, thread_id FROM comment").all()).toEqual([
-      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null },
+    // The body of the PR and one comment on it. The mission of the seed has no start, so no text is a text of a mission.
+    expect(db.query("SELECT author, author_kind, pull_request_id, thread_id, mission_id FROM comment").all()).toEqual([
+      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, mission_id: null },
+      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, mission_id: null },
     ]);
   });
 
@@ -51,7 +53,7 @@ describe("a poll of GClunies/lander PR 29", async () => {
     const first = github.requests.length;
     await github.poll(db);
     const again = github.requests.slice(first);
-    expect(again.filter((r) => r.request.startsWith("GET")).map((r) => r.status)).toEqual(Array(9).fill(304));
+    expect(again.filter((r) => r.request.startsWith("GET")).map((r) => r.status)).toEqual(Array(8).fill(304));
     expect(again.filter((r) => r.request.startsWith("GET")).every((r) => r.headers["If-None-Match"] !== undefined)).toBe(true);
     expect(totalChanges(db)).toBe(before);
     expect(signals(db)).toHaveLength(6);
@@ -122,6 +124,46 @@ describe("reviews, threads, and comments", () => {
       { resolved: 0, author: "NullVoxPopuli", author_kind: "person" },
     ]);
   });
+});
+
+test("a text that the account of the gh CLI wrote after the start of the mission is a text of the mission", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const db = seed("GClunies/lander", 29);
+  // The PR opened at 15:03:41, and its one comment came at 15:04:08. The mission started between the two.
+  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
+  await fakeGitHub((request) => responses[request]).poll(db);
+  expect(db.query("SELECT author, posted_at, mission_id FROM comment ORDER BY posted_at").all()).toEqual([
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), mission_id: null },
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), mission_id: 1 },
+  ]);
+});
+
+test("a text of another account is no text of a mission", async () => {
+  const responses = await recording("emberjs-ember.js-21881");
+  const db = seed("emberjs/ember.js", 21881);
+  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = 0");
+  await fakeGitHub((request) => responses[request]).poll(db);
+  expect(db.query("SELECT count(*) AS n FROM comment").get()).toEqual({ n: 6 });
+  expect(db.query("SELECT count(*) AS n FROM comment WHERE mission_id IS NOT NULL").get()).toEqual({ n: 0 });
+});
+
+test("the checks that GitHub requires before the merge are the required checks of the PR", async () => {
+  const responses = await recording("emberjs-ember.js-21881");
+  const db = seed("emberjs/ember.js", 21881);
+  await fakeGitHub((request) => responses[request]).poll(db);
+  expect(db.query("SELECT name FROM required_check ORDER BY name").all()).toEqual(
+    [
+      "tests / Blueprint Tests",
+      "tests / Browser Tests (Firefox)",
+      "tests / Deprecations as errors",
+      "tests / Linting",
+      "tests / Node.js Tests",
+      "tests / Smoke tests (Full Ember Apps) (classic-basics)",
+      "tests / Smoke tests (Full Ember Apps) (embroiderVite-basics)",
+      "tests / Smoke tests (Full Ember Apps) (embroiderWebpack-basics)",
+      "tests / Type Checking (current version)",
+    ].map((name) => ({ name })),
+  );
 });
 
 test("a deployment of the merge commit has the state of its newest status", async () => {

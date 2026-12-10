@@ -79,7 +79,7 @@ test("a plan mission runs until a later mission executes its Issue, or an Issue 
   db.exec(billing);
   const running = () => readMissions(db).map(({ id, label }) => ({ id, label }));
   const issues = () =>
-    readWork(db, control.config.mission).issues.map(({ key, stage, mission_id, plan_id }) => ({ key, stage: `${stage.kind} · ${stage.reason}`, mission_id, plan_id }));
+    readWork(db, control.config).issues.map(({ key, stage, mission_id, plan_id }) => ({ key, stage: `${stage.kind} · ${stage.reason}`, mission_id, plan_id }));
 
   // A mission that started before the plan of the Project does not end it.
   await startMission(control, { kind: "issue", reference: "#15" }, "manual");
@@ -100,7 +100,7 @@ test("a plan mission runs until a later mission executes its Issue, or an Issue 
   // A later mission for an Issue of the Project in another Repo does not end it.
   db.run("INSERT INTO mission (repo_id, harness, session, block, folder, started_at) VALUES (2, 'flywheel', 'web-session', 'web-block', '/web', 1000)");
   db.run("INSERT INTO payload (mission_id, issue_id) VALUES (last_insert_rowid(), 4)");
-  expect(readWork(db, control.config.mission).plans).toEqual([
+  expect(readWork(db, control.config).plans).toEqual([
     { mission_id: 2, repo_id: 1, issue_id: 1, project_id: null },
     { mission_id: 3, repo_id: 1, issue_id: null, project_id: 1 },
   ]);
@@ -111,7 +111,7 @@ test("a plan mission runs until a later mission executes its Issue, or an Issue 
 
   await startMission(control, { kind: "issue", reference: "#16" }, "manual");
   expect(running().map(({ id }) => id)).toEqual([1, 4, 5, 6]);
-  expect(readWork(db, control.config.mission).plans).toEqual([]);
+  expect(readWork(db, control.config).plans).toEqual([]);
 });
 
 test("a plan start fails with the reason and opens no tab for work that has a mission or a plan mission, and for a reference that matches none or more than one", async () => {

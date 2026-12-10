@@ -10,15 +10,15 @@ import { fakeHarness } from "../harness/fake.ts";
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
 /**
- * A home folder with the Git repo `repos/data`, a config with that Repo and the TOML of the test, and a database with the Repo
+ * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo
  * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got.
  */
-export async function scene(toml = "") {
+export async function scene(toml = "", landerToml = "rungs = []\n") {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
   const repo = join(home, "repos", "data");
   await Bun.$`git init -q ${repo}`;
   await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
-  await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
+  await Bun.write(join(repo, ".lander.toml"), landerToml);
   const config = await checkConfig(join(home, ".config", "lander", "config.toml"), `${toml}\n[[repos]]\npath = "${repo}"\n`);
   const db = openDatabase(":memory:");
   db.exec(`

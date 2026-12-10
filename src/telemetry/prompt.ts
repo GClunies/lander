@@ -1,3 +1,6 @@
+import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
+import type { Config } from "../core/config/load.ts";
+import type { HarnessName } from "../core/config/user-file.ts";
 import type { IssueRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 
@@ -10,6 +13,23 @@ export type Assignment =
 const signalRule =
   "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+const reviewRule =
+  "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
+const mergeRule =
+  "Lander tells you when a PR is ready to merge: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is ready.";
+
+/** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
+type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "writing_skill">;
+
+/** The skills that the user prefers, as preferences. The harness decides how to use each one. The writing skill of Lander follows the prompt. */
+function preferences({ work_skill, writing_skill }: Skills): string[] {
+  const writing = writing_skill === undefined ? "the writing skill of Lander, at the end of this prompt" : `the skill \`${writing_skill}\``;
+  return [
+    ...(work_skill === undefined ? [] : [`For the work, the user prefers the skill \`${work_skill}\`.`]),
+    `For each PR title, PR body, thread reply, and Issue text, the user prefers ${writing}.`,
+    ...(writing_skill === undefined ? ["", writingSkill.trimEnd()] : []),
+  ];
+}
 
 /** The count of the Issues, for example "1 Issue" or "3 Issues". */
 export function issueCount(issues: readonly unknown[]): string {
@@ -42,11 +62,12 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
 }
 
 /**
- * The first prompt: the payloads, what done means, the rule of the signals, and the guidance on parallel parts. A Project
+ * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the guidance on
+ * parallel parts, and the skills that the user prefers. A Project
  * mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when `subagents`, the
  * `probes` fact of the harness, is false. The prompt states no stage and no method.
  */
-export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean): string {
+export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean, skills: Skills): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the payloads one at a time."]), "Open no Rex tab for a subagent."] : [];
-  return [...payloadLines(repo, assignment), "", signalRule, "", parallelRule, ...project].join("\n");
+  return [...payloadLines(repo, assignment), "", signalRule, "", reviewRule, "", mergeRule, "", parallelRule, ...project, "", ...preferences(skills)].join("\n");
 }
