@@ -1,0 +1,55 @@
+bun.lock
+  s_2a78ee0eb0cdc4::t_a65e4bfec689c8 8,81-82
+docs/configuration.md
+  s_2a78ee0eb0cdc4::t_d435776fd2437a 44,76
+docs/product-intent/config-menu.md
+  s_2a78ee0eb0cdc4::t_a59c4cc86267a7 1-13
+package.json
+  s_2a78ee0eb0cdc4::t_b83fd6b4d61f85 16
+src/board/README.md
+  s_2a78ee0eb0cdc4::t_8b7e2be25560fe 3
+src/board/board.tsx
+  s_2a78ee0eb0cdc4::t_e2b87a0b4f3a52 3-5,9,14-15,21,28-34,43-68,95,132-157,170,179-180,183-188,193,201-203,212-216,224-225,241,247-248
+src/board/lines.ts
+  s_2a78ee0eb0cdc4::t_6772e0e9f618bc 7,46,81
+src/board/menu.ts
+  s_2a78ee0eb0cdc4::t_3dc4d2447b1067 1-93
+src/cli/main.ts
+  s_2a78ee0eb0cdc4::t_65f97fa5969509 9-10,12,21
+src/core/README.md
+  s_2a78ee0eb0cdc4::t_50f7a6d4fe4f14 5
+src/core/config/field.ts
+  s_2a78ee0eb0cdc4::t_0af1b6cafa91c0 50,52
+src/core/config/load.ts
+  s_2a78ee0eb0cdc4::t_3abfe4928c0565 2,14-19,22-23,29-30,32-36,38,41-42
+src/core/config/settings.ts
+  s_2a78ee0eb0cdc4::t_1e03ef497798ef 1-106
+src/core/config/user-file.ts
+  s_2a78ee0eb0cdc4::t_69877fd60df499 118-125,127-128,152
+tests/config.test.ts
+  s_2a78ee0eb0cdc4::t_f44318d9c01a23 295-296,299-300
+tests/settings.test.ts
+  s_2a78ee0eb0cdc4::t_0e43f7204d8e6a 1-153
+tests/tui/board.test.ts
+  s_2a78ee0eb0cdc4::t_3f8f10f8d6734f 171,182
+tests/tui/config-menu.test.ts
+  s_2a78ee0eb0cdc4::t_923dec24e5a532 1-154
+tests/tui/screen.ts
+  s_2a78ee0eb0cdc4::t_9bf0af9e1a0805 6,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a8d28f4b6781c0abbcb6b8ac732ec2ae992e73a",
+  "prompts": {},
+  "sessions": {
+    "s_2a78ee0eb0cdc4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_2a78ee0eb0cdc4",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
