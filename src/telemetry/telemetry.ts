@@ -1,11 +1,13 @@
-import type { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Config } from "../core/config/load.ts";
+import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
 import { pollIssues } from "./issues.ts";
 import { connectLinear, linearToken } from "./linear.ts";
+import type { Control } from "./mission.ts";
 import { pollPullRequests } from "./pull-request.ts";
+import { notifyMacOS } from "./notify.ts";
+import { superviseMissions } from "./supervise.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
 const interval = 60_000;
@@ -49,11 +51,13 @@ async function claim(socket: string) {
 }
 
 /**
- * The `lander telemetry` process. It polls GitHub and Linear until it stops, and writes each fact and each signal to
- * the database: first the Issues of each Repo of the config, and then the PRs. One process runs for each database
- * file: it listens on the socket `telemetry.sock` next to the file.
+ * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
+ * first the Issues of each Repo of the config, and then the PRs. It delivers each new signal to its mission, and it reads the
+ * missions again after each poll and after each commit of another process, for example a mission start on the board. One
+ * process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
  */
-export async function runTelemetry(db: Database, config: Config): Promise<void> {
+export async function runTelemetry(control: Control): Promise<void> {
+  const { db, config } = control;
   const listener = await claim(socketOf(db.filename));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
@@ -63,10 +67,15 @@ export async function runTelemetry(db: Database, config: Config): Promise<void> 
   const linear = connectLinear(linearToken, Date.now);
   const warn = (message: string) => console.warn(`warning: ${message}`);
   console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
+  const notify = { macos: notifyMacOS, none: undefined }[config.notifications.channel];
+  const missions = superviseMissions(control, warn, notify);
+  missions.reconcile();
+  watchDatabase(db, missions.reconcile);
   for (;;) {
     try {
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
+      missions.reconcile();
       await Bun.sleep(interval);
     } catch (error) {
       if (!(error instanceof RateLimited)) throw error;

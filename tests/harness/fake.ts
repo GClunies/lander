@@ -11,6 +11,8 @@ type Tab = { latest: Link | undefined; settle(next: Link | undefined): void };
 type FakeHarness = HarnessAdapter & {
   /** Stops the program of the tab, as when the user closes the tab. */
   exit(mission: Mission): void;
+  /** Gives the tab a status, as the harness does, for example a permission prompt that waits for the user. */
+  report(mission: Mission, status: Status): void;
   /** The first prompt of the session, then each fact, in order. */
   prompts(session: SessionId): readonly string[];
 };
@@ -76,6 +78,7 @@ export function fakeHarness(): FakeHarness {
     ask: async ({ folder }, question) => `The fake harness got the question "${question}" in ${folder}.`,
     probes: () => ({ subagents: false }),
     exit: (mission) => report(current(mission).tab, undefined),
+    report: (mission, status) => report(current(mission).tab, status),
     prompts: (session) => prompts.get(session) ?? [],
   };
 }

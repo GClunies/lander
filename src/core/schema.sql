@@ -185,3 +185,13 @@ ALTER TABLE mission ADD COLUMN start TEXT NOT NULL DEFAULT 'manual' CHECK (start
 ALTER TABLE issue ADD COLUMN labels TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array');
 
 PRAGMA user_version = 3;
+
+ALTER TABLE mission ADD COLUMN session TEXT;
+
+ALTER TABLE mission ADD COLUMN block TEXT;
+
+ALTER TABLE mission ADD COLUMN folder TEXT;
+
+ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (block IS NULL) AND (block IS NULL) = (folder IS NULL) AND (folder IS NULL) = (started_at IS NULL));
+
+PRAGMA user_version = 4;

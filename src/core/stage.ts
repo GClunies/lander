@@ -4,6 +4,11 @@ export type Stage =
   | { kind: "planned" | "working" | "ci" | "in-review" | "merged" | "landed" | "no-qa-rungs"; reason: string }
   | { kind: "qa" | "qa-failed" | "live"; rung: RungName; reason: string };
 
+/** A payload in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
+export function isFinal({ kind }: Stage): boolean {
+  return kind === "landed" || kind === "no-qa-rungs";
+}
+
 /** The newest change PR or fix PR decides where the payload is, so a new fix PR starts the climb again. An Issue that no mission has is planned. */
 export function stage(rows: PayloadRows | UnstartedRows): Stage {
   if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", reason: "no mission yet" };
@@ -17,6 +22,11 @@ export function stage(rows: PayloadRows | UnstartedRows): Stage {
     case "merged":
       return climb(rows, pullRequest.merge_sha);
   }
+}
+
+/** Whether an open Issue with no merged PR blocks the Issue of the rows. */
+export function isBlocked(rows: UnstartedRows): boolean {
+  return blocked(rows) !== undefined;
 }
 
 function blocked({ blockers }: UnstartedRows): Stage | undefined {

@@ -1,0 +1,119 @@
+import type { Database } from "bun:sqlite";
+import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
+import { readIssueRows, readPayloadRows } from "./rows.ts";
+import { isBlocked, isFinal, stage } from "./stage.ts";
+
+/** How a mission started: `manual` with a key of the board or with `lander mission start`, or `auto` for an Issue with the label of `auto_start_label`. */
+export type Start = "manual" | "auto";
+
+/** An Issue that a mission can execute, with the name of its Repo, and the mission that has it, if one has it. */
+export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; mission_id: number | null };
+
+/**
+ * A mission that runs: it has a tab, and a payload that is not in a final stage. The session, the block, and the folder are the `Mission`
+ * of the harness contract. The label is the key and the title of the Issue of its payload, or the request of a payload with no Issue.
+ */
+export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
+
+/** A new mission and its one payload: an Issue, or a request with no Issue. The session, the block, and the folder are the `Mission` of the harness contract. */
+type NewMission = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number } & (
+  | { issue_id: number; request: null }
+  | { issue_id: null; request: string }
+);
+
+/** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
+export function findIssues(db: Database, reference: string): IssueRow[] {
+  return db
+    .query<IssueRow, [string]>(
+      "SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
+    )
+    .all(reference);
+}
+
+/** The missions that run, oldest first. A mission from before migration 4 has no tab, so it is not in the list. */
+export function readMissions(db: Database): MissionRow[] {
+  const payloads = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?");
+  return db
+    .query<MissionRow, []>(
+      `SELECT id, harness, start, session, block, folder,
+        (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1) AS label
+      FROM mission WHERE session IS NOT NULL ORDER BY id`,
+    )
+    .all()
+    .filter((mission) => payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
+}
+
+/**
+ * The queue of auto missions: the open Issues with the label that no mission has and no Issue blocks, oldest first, and the count of the
+ * auto missions that run. A lost auto mission runs until its payload is in a final stage, so it counts.
+ */
+export function autoQueue(db: Database, label: string): { ready: { id: number; url: string }[]; running: number } {
+  const ready = db
+    .query<{ id: number; url: string }, [string]>(
+      "SELECT id, url FROM issue WHERE state = 'open' AND EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE json_each.value = ?) AND NOT EXISTS (SELECT 1 FROM payload WHERE payload.issue_id = issue.id) ORDER BY id",
+    )
+    .all(label)
+    .filter(({ id }) => !isBlocked(readIssueRows(db, id)));
+  return { ready, running: readMissions(db).filter((mission) => mission.start === "auto").length };
+}
+
+/** A signal for a mission: the fact and its link. */
+export type SignalRow = { id: number; fact: string; url: string };
+
+/**
+ * The signals of the payloads of the mission that telemetry saw after the start and that the mission did not get, oldest first.
+ * A signal of a payload belongs to its Issue, to one of its PRs, or to a promotion PR that carries it.
+ */
+export function undeliveredSignals(db: Database, missionId: number): SignalRow[] {
+  return db
+    .query<SignalRow, [number]>(
+      `SELECT signal.id, signal.fact, signal.url FROM signal JOIN mission ON mission.id = ?1
+      WHERE signal.observed_at >= mission.started_at
+        AND (signal.issue_id IN (SELECT issue_id FROM payload WHERE mission_id = ?1)
+          OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.mission_id = ?1)
+          OR signal.pull_request_id IN (SELECT promotion_payload.pull_request_id FROM promotion_payload JOIN payload ON payload.id = promotion_payload.payload_id WHERE payload.mission_id = ?1))
+        AND NOT EXISTS (SELECT 1 FROM delivery WHERE delivery.signal_id = signal.id AND delivery.mission_id = ?1)
+      ORDER BY signal.observed_at, signal.id`,
+    )
+    .all(missionId);
+}
+
+/** Writes one `delivery` row for each signal. A signal that the mission got already makes the write fail, so no signal goes to a mission two times. */
+export function recordDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
+  const insert = db.query<never, [number, number]>("INSERT INTO delivery (signal_id, mission_id) VALUES (?, ?)");
+  db.transaction(() => {
+    for (const { id } of signals) insert.run(id, missionId);
+  })();
+}
+
+/** Removes the `delivery` rows of signals whose delivery failed, so that a later delivery gives them again. */
+export function forgetDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
+  const remove = db.query<never, [number, number]>("DELETE FROM delivery WHERE signal_id = ? AND mission_id = ?");
+  db.transaction(() => {
+    for (const { id } of signals) remove.run(id, missionId);
+  })();
+}
+
+/** Moves the mission from the tab `from` to the new tab of a resume. It changes nothing and gives false when the mission is in another tab already. */
+export function moveMission(db: Database, id: number, from: string, to: { session: string; block: string }): boolean {
+  return (
+    db
+      .query<never, { id: number; from: string; session: string; block: string }>("UPDATE mission SET session = $session, block = $block WHERE id = $id AND block = $from")
+      .run({ id, from, ...to }).changes === 1
+  );
+}
+
+/** Writes the mission and its payload in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
+export function recordMission(db: Database, { repo, issue_id, request, ...mission }: NewMission): number {
+  return db.transaction(() => {
+    db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(repo);
+    const { lastInsertRowid } = db
+      .query<never, Omit<NewMission, "issue_id" | "request">>(
+        "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
+      )
+      .run({ repo, ...mission });
+    const id = Number(lastInsertRowid);
+    db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)").run(id, issue_id, request);
+    return id;
+  })();
+}

@@ -17,9 +17,14 @@ export function openDatabase(path: string): Database {
   return db;
 }
 
-/** The database file of the user, `.local/share/lander/lander.db` in the home folder. */
+/** The folder of the data of Lander in the home folder: the database, and the worktree of each mission. */
+export function dataFolder(home: string): string {
+  return join(home, ".local", "share", "lander");
+}
+
+/** The database file of the user, `lander.db` in the data folder. */
 export function userDatabaseFile(home: string): string {
-  return join(home, ".local", "share", "lander", "lander.db");
+  return join(dataFolder(home), "lander.db");
 }
 
 /** Opens the database of the user. The first open makes the file and its folder. */

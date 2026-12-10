@@ -6,7 +6,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `registry.ts` gives the adapter of a harness name.
 - `adapters.ts` lists the registration of each adapter, and gives the adapter of a harness name.
 - `command.ts` runs the command of a harness in the interactive login shell of the user.
-- `rex.ts` runs the `rex` CLI, opens the tab of a mission, and tells when its program exits.
+- `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.
 - `lines.ts` reads the output of a program line by line.
 - `flywheel` is the Flywheel adapter. `docs/architecture-intent/flywheel.md` holds its rules.
@@ -24,7 +24,7 @@ The tests of the contract are in `tests/harness`:
 - `openai` holds the unit tests of the OpenAI adapter. They use messages that Codex sent in real runs.
 - `program-status.test.ts` checks the status that OSC 7501 records give. It uses records and events that Rex sent in real runs.
 
-`tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. Run `bun run test:flywheel` in a Rex tab. Each mission tab opens in the session of that tab. `bun run test` and CI do not run it.
+`tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. `tests/integration/mission.test.ts` runs one mission with it: the start, a delivered signal, and the resume after its tab closes. Run `bun run test:flywheel` in a Rex tab of a session of your own. Each mission tab opens in the session of that tab. `bun run test` and CI do not run them.
 
 `tests/integration/claude.test.ts` runs the contract suite against the installed `claude`. Run `bun run test:claude` in a Rex tab. Each test gets a new worktree of the repo `$TMPDIR/lander-claude-repo`. Before the first run, run `claude` in that repo and pick "Yes, I trust this folder".
 

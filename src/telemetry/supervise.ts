@@ -1,0 +1,135 @@
+import { autoQueue, forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
+import { type Contact, type Control, missionOf, resumeMission, startMission, watchContact } from "./mission.ts";
+import { isQuiet, type Notification } from "./notify.ts";
+
+/** The watch of one tab of a mission: the last contact, and whether a delivery runs. */
+type Watch = { block: string; contact: Contact | undefined; delivering: boolean; stop: () => void };
+
+/** A delivery is possible only while the session is working or idle, as the harness contract states. */
+function permits(contact: Contact | undefined): boolean {
+  return contact?.kind === "working" || contact?.kind === "idle";
+}
+
+/**
+ * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
+ * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
+ * `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
+ * time is in the quiet time. With an `auto_start_label`, it starts an auto mission for each Issue of the queue while fewer than
+ * `max_auto_missions` auto missions run. `reconcile` reads the missions, the signals, and the queue again.
+ */
+export function superviseMissions(
+  control: Control,
+  warn: (message: string) => void,
+  notify: ((notification: Notification) => Promise<void>) | undefined,
+): { reconcile(): void; stop(): void } {
+  const { db } = control;
+  const watches = new Map<number, Watch>();
+  /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
+  const resumed = new Set<number>();
+  /** The Issues of the auto starts that run, and of the auto starts that failed. A failed start gets no second try while this process runs. */
+  const starting = new Set<number>();
+  const failed = new Set<number>();
+
+  function startAutoMissions(): void {
+    const { mission } = control.config;
+    if (mission.auto_start_label === undefined) return;
+    const { ready, running } = autoQueue(db, mission.auto_start_label);
+    const free = Math.max(0, mission.max_auto_missions - running - starting.size);
+    for (const issue of ready.filter(({ id }) => !starting.has(id) && !failed.has(id)).slice(0, free)) {
+      starting.add(issue.id);
+      startMission(control, { kind: "issue", reference: issue.url }, "auto").then(
+        () => {
+          starting.delete(issue.id);
+          reconcile();
+        },
+        (error: unknown) => {
+          starting.delete(issue.id);
+          failed.add(issue.id);
+          warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
+        },
+      );
+    }
+  }
+
+  /** Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two times. */
+  async function deliver(row: MissionRow, watch: Watch): Promise<void> {
+    if (watch.delivering) return;
+    watch.delivering = true;
+    try {
+      for (let signals = undeliveredSignals(db, row.id); signals.length > 0 && permits(watch.contact); signals = undeliveredSignals(db, row.id)) {
+        recordDeliveries(db, row.id, signals);
+        try {
+          await control.adapterFor(row.harness).deliver(missionOf(row), signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
+        } catch (error) {
+          forgetDeliveries(db, row.id, signals);
+          warn(`The delivery to mission ${row.id} failed, and the next status of the mission tries again. ${String(error)}`);
+          return;
+        }
+      }
+    } finally {
+      watch.delivering = false;
+    }
+  }
+
+  async function resume(row: MissionRow, watched: Watch): Promise<void> {
+    if (!control.config.mission.auto_resume || resumed.has(row.id) || watches.get(row.id) !== watched) return;
+    // The mission can be in a final stage now, or another process resumed it in a new tab.
+    const now = readMissions(db).find(({ id }) => id === row.id);
+    if (now?.block !== row.block) return;
+    resumed.add(row.id);
+    try {
+      await resumeMission(control, now);
+    } catch (error) {
+      warn(`Lander could not resume mission ${row.id}, so the board shows lost contact. ${String(error)}`);
+      return;
+    }
+    reconcile();
+  }
+
+  /** The notification of a stop: the mission, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
+  function notifyStop(row: MissionRow, reason: string): void {
+    if (notify === undefined || isQuiet(control.config.notifications.quiet_time, control.now())) return;
+    const message = `${row.label}. The harness reports: ${reason}. Press t on the board, or run: rex block focus ${row.block}`;
+    notify({ title: `Lander: mission ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of mission ${row.id} failed. ${String(error)}`));
+  }
+
+  function watch(row: MissionRow): Watch {
+    const watched: Watch = { block: row.block, contact: undefined, delivering: false, stop: () => undefined };
+    const onContact = (contact: Contact) => {
+      // One stop is one run of needs_user statuses, so the stop gets one notification.
+      if (contact.kind === "needs_user" && watched.contact?.kind !== "needs_user") notifyStop(row, contact.reason);
+      watched.contact = contact;
+      if (contact.kind === "lost") void resume(row, watched);
+      else if (permits(contact)) void deliver(row, watched);
+    };
+    watched.stop = watchContact(control.adapterFor(row.harness), missionOf(row), onContact, (error) => warn(error.message));
+    return watched;
+  }
+
+  function reconcile(): void {
+    const missions = readMissions(db);
+    for (const row of missions) {
+      const known = watches.get(row.id);
+      if (known?.block === row.block) {
+        if (permits(known.contact)) void deliver(row, known);
+        continue;
+      }
+      known?.stop();
+      watches.set(row.id, watch(row));
+    }
+    for (const [id, known] of watches) {
+      if (missions.some((row) => row.id === id)) continue;
+      known.stop();
+      watches.delete(id);
+    }
+    startAutoMissions();
+  }
+
+  return {
+    reconcile,
+    stop() {
+      for (const known of watches.values()) known.stop();
+      watches.clear();
+    },
+  };
+}

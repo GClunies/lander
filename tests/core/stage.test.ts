@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
@@ -241,14 +242,26 @@ describe("stage", () => {
   });
 });
 
+/** Runs one property run in a transaction that rolls back, so each run starts from the empty database and the migrations run one time. */
+function inEmptyDatabase(db: Database, run: () => void): void {
+  db.exec("BEGIN");
+  try {
+    run();
+  } finally {
+    db.exec("ROLLBACK");
+  }
+}
+
 describe("readPayloadRows", () => {
   test("the rows of a payload in SQLite give the same stage as the rows themselves", () => {
+    const db = openDatabase(":memory:");
     fc.assert(
-      fc.property(payloadRows, (rows) => {
-        const db = openDatabase(":memory:");
-        seed(db, rows);
-        expect(stage(readPayloadRows(db, 1))).toEqual(stage(rows));
-      }),
+      fc.property(payloadRows, (rows) =>
+        inEmptyDatabase(db, () => {
+          seed(db, rows);
+          expect(stage(readPayloadRows(db, 1))).toEqual(stage(rows));
+        }),
+      ),
       { numRuns: 300 },
     );
   });
@@ -264,12 +277,14 @@ describe("readPayloadRows", () => {
 
 describe("readIssueRows", () => {
   test("the rows of an Issue with a payload give the stage of its payload", () => {
+    const db = openDatabase(":memory:");
     fc.assert(
-      fc.property(payloadRows, (rows) => {
-        const db = openDatabase(":memory:");
-        seed(db, rows);
-        expect(stage(readIssueRows(db, 1))).toEqual(stage(rows));
-      }),
+      fc.property(payloadRows, (rows) =>
+        inEmptyDatabase(db, () => {
+          seed(db, rows);
+          expect(stage(readIssueRows(db, 1))).toEqual(stage(rows));
+        }),
+      ),
       { numRuns: 300 },
     );
   });
