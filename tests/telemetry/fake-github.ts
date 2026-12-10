@@ -1,0 +1,49 @@
+import type { Database } from "bun:sqlite";
+import { openDatabase } from "../../src/core/database.ts";
+import type { RungName } from "../../src/core/rows.ts";
+import { connectGitHub } from "../../src/telemetry/github.ts";
+import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
+
+/** The responses that `bun run record:github` recorded for one PR, by request. */
+export type Recording = Record<string, unknown>;
+
+export async function recording(name: string): Promise<Recording> {
+  return Bun.file(`${import.meta.dir}/recordings/${name}.json`).json();
+}
+
+/** A database with one payload of a Repo with the given rungs, and one change PR of that payload. */
+export function seed(githubRepo: string, number: number, rungs: RungName[] = []): Database {
+  const db = openDatabase(":memory:");
+  db.run("INSERT INTO repo (id, name) VALUES (1, 'test')");
+  for (const name of rungs) db.run("INSERT INTO rung (repo_id, name) VALUES (1, ?)", [name]);
+  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
+  db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'test')");
+  db.run(
+    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, ?, ?, 'change', 1, 0, '', 0, 'open')",
+    [githubRepo, number],
+  );
+  return db;
+}
+
+/**
+ * A fake GitHub that answers each request with the response that `respond` gives. It gives each body an ETag, and it
+ * answers 304 to a request whose If-None-Match is that ETag. A request with no response gets 404.
+ */
+export function fakeGitHub(respond: (request: string) => unknown) {
+  const requests: { request: string; headers: Record<string, string>; status: number }[] = [];
+  const warnings: string[] = [];
+  const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
+    const { pathname, search } = new URL(url);
+    const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
+    const answer = respond(request);
+    const body = JSON.stringify(answer);
+    const etag = `"${Bun.hash(body).toString(16)}"`;
+    const status = answer === undefined ? 404 : init.headers["If-None-Match"] === etag ? 304 : 200;
+    requests.push({ request, headers: init.headers, status });
+    if (status === 404) return Response.json({ message: "Not Found" }, { status });
+    if (status === 304) return new Response(null, { status, headers: { etag } });
+    return new Response(body, { headers: { etag, "content-type": "application/json" } });
+  };
+  const github = connectGitHub(async () => "test-token", fetch, () => 0);
+  return { requests, warnings, poll: (db: Database) => pollPullRequests(db, github, (message) => warnings.push(message), () => 1) };
+}

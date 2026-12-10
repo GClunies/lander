@@ -1,0 +1,121 @@
+import { z } from "zod";
+
+/** A request to GitHub that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
+export class GitHubError extends Error {
+  readonly request: string;
+
+  constructor(request: string, problem: string) {
+    super(`${request}: ${problem}`);
+    this.request = request;
+  }
+}
+
+/** GitHub accepts no request before `until`, in milliseconds since the Unix epoch. */
+export class RateLimited extends Error {
+  readonly until: number;
+
+  constructor(until: number) {
+    super(`GitHub rate limit: telemetry waits until ${new Date(until).toISOString()}.`);
+    this.until = until;
+  }
+}
+
+/** The REST API and the GraphQL API of GitHub. Each call parses the response into its shape, or throws a GitHubError. */
+export type GitHub = {
+  get<S extends z.ZodType>(path: string, shape: S): Promise<z.output<S>>;
+  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number>, shape: S): Promise<z.output<S>>;
+};
+
+type Init = { method: "GET" | "POST"; headers: Record<string, string>; body?: string };
+type Fetch = (url: string, init: Init) => Promise<Response>;
+
+const api = "https://api.github.com";
+const minute = 60_000;
+const graphqlBody = z.union([z.object({ errors: z.array(z.object({ message: z.string() })).min(1) }), z.object({ data: z.unknown() })]);
+
+/** The token of the gh CLI, so that telemetry uses the sign-in of the user. */
+export async function ghToken(): Promise<string> {
+  const run = Bun.spawnSync(["gh", "auth", "token"]);
+  if (run.exitCode !== 0) throw new GitHubError("gh auth token", "telemetry uses the sign-in of the gh CLI. Run gh auth login.");
+  return run.stdout.toString().trim();
+}
+
+/**
+ * The time before which GitHub accepts no request, from the headers of a response, or 0. The rules come from
+ * https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api.
+ */
+function blockedUntil(response: Response, at: number): number {
+  const refused = response.status === 403 || response.status === 429;
+  const retryAfter = response.headers.get("retry-after");
+  if (refused && retryAfter !== null) return at + Number(retryAfter) * 1000;
+  if (response.headers.get("x-ratelimit-remaining") === "0") return Number(response.headers.get("x-ratelimit-reset")) * 1000;
+  if (response.status === 429) return at + minute;
+  return 0;
+}
+
+/**
+ * A client of GitHub for one caller that sends one request at a time. A GET sends the ETag of the last response to
+ * the same path, and a 304 response gives the body of that response again: GitHub does not count a 304 against the
+ * rate limit. After GitHub says that the rate limit is used up, each call throws RateLimited until the limit resets.
+ */
+export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: () => number): GitHub {
+  const cache = new Map<string, { etag: string; body: unknown }>();
+  let signIn: Promise<string> | undefined;
+  let waitUntil = 0;
+
+  async function authorization(): Promise<string> {
+    signIn ??= token();
+    try {
+      return `Bearer ${await signIn}`;
+    } catch (error) {
+      signIn = undefined;
+      throw error;
+    }
+  }
+
+  async function send<T>(request: string, url: string, init: Omit<Init, "headers">, parse: (body: unknown) => T): Promise<T> {
+    if (now() < waitUntil) throw new RateLimited(waitUntil);
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json", Authorization: await authorization(), "X-GitHub-Api-Version": "2022-11-28" };
+    const cached = init.method === "GET" ? cache.get(url) : undefined;
+    if (cached !== undefined) headers["If-None-Match"] = cached.etag;
+    const response = await fetch(url, { ...init, headers }).catch((error: unknown) => {
+      throw new GitHubError(request, `the request failed: ${String(error)}`);
+    });
+    const until = blockedUntil(response, now());
+    if (until > now()) waitUntil = until;
+    if (until > now() && !response.ok) throw new RateLimited(until);
+    if (response.status === 401) signIn = undefined;
+    let body: unknown;
+    if (response.status === 304 && cached !== undefined) body = cached.body;
+    else if (!response.ok) throw new GitHubError(request, `GitHub answered ${response.status}.`);
+    else {
+      body = await response.json().catch((error: unknown) => {
+        throw new GitHubError(request, `the body is not JSON: ${String(error)}`);
+      });
+      const etag = response.headers.get("etag");
+      if (init.method === "GET" && etag !== null) cache.set(url, { etag, body });
+    }
+    return parse(body);
+  }
+
+  return {
+    get(path, shape) {
+      const request = `GET ${path}`;
+      return send(request, `${api}${path}`, { method: "GET" }, (body) => fit(request, shape, body));
+    },
+    graphql(query, variables, shape) {
+      const request = `POST /graphql ${JSON.stringify(variables)}`;
+      return send(request, `${api}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }, (body) => {
+        const result = fit(request, graphqlBody, body);
+        if ("errors" in result) throw new GitHubError(request, result.errors.map((error) => error.message).join(" "));
+        return fit(request, shape, result.data);
+      });
+    },
+  };
+}
+
+function fit<S extends z.ZodType>(request: string, shape: S, body: unknown): z.output<S> {
+  const parsed = shape.safeParse(body);
+  if (!parsed.success) throw new GitHubError(request, `the response does not fit its shape.\n${z.prettifyError(parsed.error)}`);
+  return parsed.data;
+}

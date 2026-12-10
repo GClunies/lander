@@ -1,0 +1,722 @@
+{
+  "GET /repos/emberjs/ember.js/actions/runs?head_sha=a131e117f355854cad4b1f25e82b3309f59ef51b&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48588120373,
+        "path": ".github/workflows/package-size.yml",
+        "head_branch": "kg-add-error-view-outlet",
+        "head_sha": "a131e117f355854cad4b1f25e82b3309f59ef51b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120373"
+      },
+      {
+        "id": 48588120540,
+        "path": ".github/workflows/pr-title-lint.yml",
+        "head_branch": "kg-add-error-view-outlet",
+        "head_sha": "a131e117f355854cad4b1f25e82b3309f59ef51b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120540"
+      },
+      {
+        "id": 48588120364,
+        "path": ".github/workflows/workflow-lint.yml",
+        "head_branch": "kg-add-error-view-outlet",
+        "head_sha": "a131e117f355854cad4b1f25e82b3309f59ef51b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120364"
+      },
+      {
+        "id": 48588120860,
+        "path": ".github/workflows/ci.yml",
+        "head_branch": "kg-add-error-view-outlet",
+        "head_sha": "a131e117f355854cad4b1f25e82b3309f59ef51b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860"
+      }
+    ]
+  },
+  "GET /repos/emberjs/ember.js/actions/runs?head_sha=b4e74b144fde6bd83bc3087daae1fa4913277a49&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48594864412,
+        "path": ".github/workflows/non-ember-source-plan-release.yml",
+        "head_branch": "main",
+        "head_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48594864412"
+      },
+      {
+        "id": 48594864203,
+        "path": ".github/workflows/workflow-lint.yml",
+        "head_branch": "main",
+        "head_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48594864203"
+      },
+      {
+        "id": 48594864236,
+        "path": ".github/workflows/ci.yml",
+        "head_branch": "main",
+        "head_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48594864236"
+      }
+    ]
+  },
+  "GET /repos/emberjs/ember.js/commits/a131e117f355854cad4b1f25e82b3309f59ef51b/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149311834748,
+        "name": "Notify Discord",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149311834748"
+      },
+      {
+        "id": 149311834702,
+        "name": "Publish alpha from default branch",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149311834702"
+      },
+      {
+        "id": 149311833856,
+        "name": "Publish channel to s3",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149311833856"
+      },
+      {
+        "id": 149303270370,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-strict-resolver)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270370"
+      },
+      {
+        "id": 149303270266,
+        "name": "tests / Smoke tests (Full Ember Apps) (classic-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270266"
+      },
+      {
+        "id": 149303270051,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-typescript-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270051"
+      },
+      {
+        "id": 149303270045,
+        "name": "tests / Smoke tests (Full Ember Apps) (classic-pioneer-route-timing)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270045"
+      },
+      {
+        "id": 149303270042,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270042"
+      },
+      {
+        "id": 149303270016,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-classic-route-timing)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270016"
+      },
+      {
+        "id": 149303270007,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (node-node-tests)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303270007"
+      },
+      {
+        "id": 149303269986,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderVite-typescript-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269986"
+      },
+      {
+        "id": 149303269949,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderWebpack-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269949"
+      },
+      {
+        "id": 149303269948,
+        "name": "tests / Browser Tests (Firefox)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269948"
+      },
+      {
+        "id": 149303269947,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderVite-typescript-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269947"
+      },
+      {
+        "id": 149303269890,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderWebpack-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269890"
+      },
+      {
+        "id": 149303269881,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-strict-resolver-substates)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269881"
+      },
+      {
+        "id": 149303269873,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269873"
+      },
+      {
+        "id": 149303269862,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderWebpack-modern-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269862"
+      },
+      {
+        "id": 149303269850,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-strict-resolver)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269850"
+      },
+      {
+        "id": 149303269843,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (classic-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269843"
+      },
+      {
+        "id": 149303269808,
+        "name": "tests / Smoke tests (Full Ember Apps) (classic-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269808"
+      },
+      {
+        "id": 149303269788,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderVite-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269788"
+      },
+      {
+        "id": 149303269781,
+        "name": "tests / Smoke tests (Full Ember Apps) (classic-modern-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269781"
+      },
+      {
+        "id": 149303269728,
+        "name": "tests / Smoke tests (Full Ember Apps) (embroiderVite-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269728"
+      },
+      {
+        "id": 149303269721,
+        "name": "tests / Smoke tests (Full Ember Apps) (node-node-tests)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269721"
+      },
+      {
+        "id": 149303269614,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-typescript-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269614"
+      },
+      {
+        "id": 149303269600,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderWebpack-modern-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269600"
+      },
+      {
+        "id": 149303269597,
+        "name": "tests / Smoke tests (Full Ember Apps) (strictResolver-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269597"
+      },
+      {
+        "id": 149303269581,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderVite-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269581"
+      },
+      {
+        "id": 149303269549,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-strict-resolver-substates)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269549"
+      },
+      {
+        "id": 149303269512,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderVite-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269512"
+      },
+      {
+        "id": 149303269440,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (classic-modern-decorators)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269440"
+      },
+      {
+        "id": 149303269430,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-classic-route-timing)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269430"
+      },
+      {
+        "id": 149303269417,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (classic-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269417"
+      },
+      {
+        "id": 149303269415,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (classic-pioneer-route-timing)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269415"
+      },
+      {
+        "id": 149303269387,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (strictResolver-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269387"
+      },
+      {
+        "id": 149303269381,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderWebpack-route-managers)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269381"
+      },
+      {
+        "id": 149303269348,
+        "name": "tests / Smoke tests with Deprecations Removed (Full Ember Apps) (embroiderWebpack-basics)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269348"
+      },
+      {
+        "id": 149303269089,
+        "name": "tests / Classic features dropped",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269089"
+      },
+      {
+        "id": 149303269085,
+        "name": "tests / Stable decorators",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269085"
+      },
+      {
+        "id": 149303269020,
+        "name": "tests / All deprecations enabled, with optional features",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303269020"
+      },
+      {
+        "id": 149303268966,
+        "name": "tests / Deprecations as errors",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268966"
+      },
+      {
+        "id": 149303268963,
+        "name": "tests / Production build, with optional features",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268963"
+      },
+      {
+        "id": 149303268950,
+        "name": "tests / All deprecations enabled",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268950"
+      },
+      {
+        "id": 149303268923,
+        "name": "tests / Production build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268923"
+      },
+      {
+        "id": 149303268876,
+        "name": "tests / Deprecations as errors, with optional features",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268876"
+      },
+      {
+        "id": 149303268875,
+        "name": "tests / Stable decorators (TypeScript emit)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268875"
+      },
+      {
+        "id": 149303268575,
+        "name": "tests / Browserstack Tests (Safari, Edge)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268575"
+      },
+      {
+        "id": 149303268482,
+        "name": "tests / Node.js Tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149303268482"
+      },
+      {
+        "id": 149301339750,
+        "name": "tests / Blueprint Tests",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301339750"
+      },
+      {
+        "id": 149301099202,
+        "name": "tests / Type Checking (other supported versions) (5.6)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301099202"
+      },
+      {
+        "id": 149301098802,
+        "name": "tests / Type Checking (other supported versions) (7.0)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098802"
+      },
+      {
+        "id": 149301098592,
+        "name": "tests / Type Checking (other supported versions) (5.3)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098592"
+      },
+      {
+        "id": 149301098550,
+        "name": "tests / Type Checking (other supported versions) (6.0)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098550"
+      },
+      {
+        "id": 149301098517,
+        "name": "tests / Type Checking (other supported versions) (5.9)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098517"
+      },
+      {
+        "id": 149301098513,
+        "name": "tests / Type Checking (other supported versions) (5.7)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098513"
+      },
+      {
+        "id": 149301098433,
+        "name": "tests / Type Checking (other supported versions) (5.4)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098433"
+      },
+      {
+        "id": 149301098414,
+        "name": "tests / Type Checking (other supported versions) (5.5)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098414"
+      },
+      {
+        "id": 149301098394,
+        "name": "tests / Type Checking (other supported versions) (5.8)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098394"
+      },
+      {
+        "id": 149301098322,
+        "name": "tests / Type Checking (other supported versions) (5.2)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149301098322"
+      },
+      {
+        "id": 149300179750,
+        "name": "tests / Type Checking (current version)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149300179750"
+      },
+      {
+        "id": 149300179742,
+        "name": "tests / package preparation test",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149300179742"
+      },
+      {
+        "id": 149300179679,
+        "name": "tests / Linting",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149300179679"
+      },
+      {
+        "id": 149300179573,
+        "name": "tests / Perf script still works",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149300179573"
+      },
+      {
+        "id": 149300179007,
+        "name": "tests / Basic Test",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120860/job/149300179007"
+      },
+      {
+        "id": 149300176572,
+        "name": "Comment on PR if title includes \"Fix\" without a bracket tag",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120540/job/149300176572"
+      },
+      {
+        "id": 149300176130,
+        "name": "zizmor",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120364/job/149300176130"
+      },
+      {
+        "id": 149300176118,
+        "name": "Lint PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120540/job/149300176118"
+      },
+      {
+        "id": 149300175722,
+        "name": "Package Size Report",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/emberjs/ember.js/actions/runs/48588120373/job/149300175722"
+      }
+    ]
+  },
+  "GET /repos/emberjs/ember.js/deployments?sha=a131e117f355854cad4b1f25e82b3309f59ef51b&per_page=100": [],
+  "GET /repos/emberjs/ember.js/deployments?sha=b4e74b144fde6bd83bc3087daae1fa4913277a49&per_page=100": [],
+  "GET /repos/emberjs/ember.js/git/commits/a131e117f355854cad4b1f25e82b3309f59ef51b": {
+    "committer": {
+      "date": "2026-12-10T16:04:23Z"
+    }
+  },
+  "GET /repos/emberjs/ember.js/issues/21881/comments?per_page=100": [
+    {
+      "node_id": "IC_kwDOABt-Zc8AAAABxIJD7w",
+      "user": {
+        "login": "NullVoxPopuli",
+        "type": "User"
+      },
+      "body": "tyty <3",
+      "created_at": "2026-12-10T15:54:15Z",
+      "updated_at": "2026-12-10T15:54:15Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#issuecomment-7591838703"
+    },
+    {
+      "node_id": "IC_kwDOABt-Zc8AAAABxILGrw",
+      "user": {
+        "login": "github-actions[bot]",
+        "type": "Bot"
+      },
+      "body": "## 📊 Size report\n\n**Tarball size** — `1.3 MB` → `1.3 MB`\n\n### dist/dev&nbsp;&nbsp;&nbsp;<kbd>0.02%↑</kbd>\n\n| File                                        | Before (Size / Brotli) |                                   After (Size / Brotli) |\n| ------------------------------------------- | ---------------------: | ------------------------------------------------------: |\n| `./packages/shared-chunks/api-{hash}.js`    |   `27.9 kB` / `6.4 kB` | <sup>-78.9%↓</sup>`5.9 kB` / <sup>-70.6%↓</sup>`1.9 kB` |\n| `./packages/shared-chunks/setup-{hash}.js`  |   `15.3 kB` / `4.5 kB` |        <sup>2%↑</sup>`15.6 kB` / <sup>3%↑</sup>`4.6 kB` |\n| **Total** <sub>_(Includes all files)_</sub> |  `2.2 MB` / `529.4 kB` | <sup>0.02%↑</sup>`2.2 MB` / <sup>0.03%↑</sup>`529.5 kB` |\n\n\n\n\n\n\n\n---\n\n### dist/prod&nbsp;&nbsp;&nbsp;<kbd>0.02%↑</kbd>\n\n| File                                        | Before (Size / Brotli) |                                     After (Size / Brotli) |\n| ------------------------------------------- | ---------------------: | --------------------------------------------------------: |\n| `./packages/shared-chunks/api-{hash}.js`    |    `8.2 kB` / `1.7 kB` |      <sup>233%↑</sup>`27.4 kB` / <sup>262%↑</sup>`6.3 kB` |\n| `./packages/shared-chunks/index-{hash}.js`  |  `59.8 kB` / `12.1 kB` | <sup>-17.8%↓</sup>`49.2 kB` / <sup>-0.09%↓</sup>`12.1 kB` |\n| `./packages/shared-chunks/setup-{hash}.js`  |   `13.1 kB` / `3.9 kB` |          <sup>3%↑</sup>`13.4 kB` / <sup>4%↑</sup>`4.1 kB` |\n| **Total** <sub>_(Includes all files)_</sub> |    `2 MB` / `485.9 kB` |     <sup>0.02%↑</sup>`2 MB` / <sup>0.03%↑</sup>`486.1 kB` |\n\n\n\n\n\n\n\n---\n\n### smoke-tests/v2-app-template/dist&nbsp;&nbsp;&nbsp;<kbd>0.09%↑</kbd>\n\n| File                                        | Before (Size / Brotli) |                                   After (Size / Brotli) |\n| ------------------------------------------- | ---------------------: | ------------------------------------------------------: |\n| `./assets/main-{hash}.js`                   | `326.8 kB` / `86.9 kB` |  <sup>0.1%↑</sup>`327.2 kB` / <sup>0.2%↑</sup>`87.1 kB` |\n| **Total** <sub>_(Includes all files)_</sub> | `362.8 kB` / `98.1 kB` | <sup>0.09%↑</sup>`363.2 kB` / <sup>0.2%↑</sup>`98.4 kB` |\n\n\n\n\n\n\n\n---\n\n### smoke-tests/v2-app-hello-world-template/dist&nbsp;&nbsp;&nbsp;<kbd>No changes</kbd>\n\n| File                                        | Before (Size / Brotli) |                        After (Size / Brotli) |\n| ------------------------------------------- | ---------------------: | -------------------------------------------: |\n| **Total** <sub>_(Includes all files)_</sub> | `130.6 kB` / `35.7 kB` | <sup></sup>`130.6 kB` / <sup></sup>`35.7 kB` |\n\n\n\n\n\n\n\n<sub>🤖 This report was automatically generated by [wyvox/pkg-size](https://github.com/wyvox/pkg-size)</sub>",
+      "created_at": "2026-12-10T15:55:22Z",
+      "updated_at": "2026-12-10T16:06:45Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#issuecomment-7591872175"
+    }
+  ],
+  "GET /repos/emberjs/ember.js/pulls/21881": {
+    "html_url": "https://github.com/emberjs/ember.js/pull/21881",
+    "state": "closed",
+    "head": {
+      "sha": "a131e117f355854cad4b1f25e82b3309f59ef51b"
+    },
+    "merged": true,
+    "merge_commit_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49"
+  },
+  "GET /repos/emberjs/ember.js/pulls/21881/reviews?per_page=100": [
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdoQZ3Q",
+      "user": {
+        "login": "NullVoxPopuli",
+        "type": "User"
+      },
+      "state": "DISMISSED",
+      "submitted_at": "2026-12-10T15:54:06Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283336157"
+    },
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdoQ9FQ",
+      "user": {
+        "login": "copilot-pull-request-reviewer[bot]",
+        "type": "Bot"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T15:54:37Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283345173"
+    },
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdoSngQ",
+      "user": {
+        "login": "NullVoxPopuli",
+        "type": "User"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T15:56:09Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283372417"
+    },
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdoS43Q",
+      "user": {
+        "login": "NullVoxPopuli",
+        "type": "User"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T15:56:24Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283376861"
+    },
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdocGzA",
+      "user": {
+        "login": "copilot-pull-request-reviewer[bot]",
+        "type": "Bot"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T16:04:38Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283527884"
+    },
+    {
+      "node_id": "PRR_kwDOABt-Zc8AAAABdocQow",
+      "user": {
+        "login": "NullVoxPopuli",
+        "type": "User"
+      },
+      "state": "APPROVED",
+      "submitted_at": "2026-12-10T16:04:45Z",
+      "html_url": "https://github.com/emberjs/ember.js/pull/21881#pullrequestreview-6283530403"
+    }
+  ],
+  "POST /graphql {\"owner\":\"emberjs\",\"name\":\"ember.js\",\"number\":21881}": {
+    "data": {
+      "repository": {
+        "pullRequest": {
+          "reviewThreads": {
+            "nodes": [
+              {
+                "id": "PRRT_kwDOABt-Zc7CaliO",
+                "isResolved": false,
+                "comments": {
+                  "nodes": [
+                    {
+                      "id": "PRRC_kwDOABt-Zc8AAAABIpTiUw",
+                      "url": "https://github.com/emberjs/ember.js/pull/21881#discussion_r4875149907",
+                      "body": "This assertion always fails against the error added in `setup-registry.ts`: the message says `The private OutletView API has been removed` and `>= v5.5.1`, but the regex requires `` `view:-outlet` API has been removed `` and `newer than 5.5.1`. Update both parts of the expectation to match the emitted message so the new regression test passes.",
+                      "createdAt": "2026-12-10T15:54:37Z",
+                      "updatedAt": "2026-12-10T15:54:37Z",
+                      "author": {
+                        "login": "copilot-pull-request-reviewer",
+                        "__typename": "Bot"
+                      }
+                    },
+                    {
+                      "id": "PRRC_kwDOABt-Zc8AAAABIpU2Yg",
+                      "url": "https://github.com/emberjs/ember.js/pull/21881#discussion_r4875171426",
+                      "body": "not worth running ci again, copilot :p ",
+                      "createdAt": "2026-12-10T15:56:09Z",
+                      "updatedAt": "2026-12-10T15:56:09Z",
+                      "author": {
+                        "login": "NullVoxPopuli",
+                        "__typename": "User"
+                      }
+                    },
+                    {
+                      "id": "PRRC_kwDOABt-Zc8AAAABIpVFCg",
+                      "url": "https://github.com/emberjs/ember.js/pull/21881#discussion_r4875175178",
+                      "body": "oh the test is failing haha",
+                      "createdAt": "2026-12-10T15:56:24Z",
+                      "updatedAt": "2026-12-10T15:56:24Z",
+                      "author": {
+                        "login": "NullVoxPopuli",
+                        "__typename": "User"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
