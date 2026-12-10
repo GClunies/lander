@@ -1,0 +1,105 @@
+import type { Database } from "bun:sqlite";
+import { gateOf } from "./config/gates.ts";
+import type { Config } from "./config/load.ts";
+import { recordReadyFact } from "./merge.ts";
+import { readPromotionRows, type RungName } from "./rows.ts";
+import { type ClimbSettings, kindOf, readClimbs, settingsOf } from "./rungs.ts";
+import { recordSignal } from "./signal.ts";
+import { beforeTheMerge, type Climb, isApproved, type Stage } from "./stage.ts";
+
+/**
+ * Where the promotion of a merge commit to its rung gets the yes of the user. It needs no yes for a rung other than prod, for the gate
+ * `promote_prod = "auto"`, and for a kind with no promotion. The approval of the promotion PR on GitHub is the yes for a kind whose
+ * promotion is a PR. Each other kind waits for the yes on the board.
+ */
+type Yes = "none" | "approval" | "board";
+
+function yesOf(config: Config, { repo, rung }: ClimbSettings, next: Climb): Yes {
+  const kind = kindOf("promote", rung.promote.kind);
+  if (next.rung.name !== "prod" || kind.preference(rung.promote) === undefined || gateOf(config.gates, repo, "promote_prod") === "auto") return "none";
+  return kind.pullRequests === undefined ? "board" : "approval";
+}
+
+/** Whether the user said yes on the board to the promotion of the merge commit to its rung. */
+function saidYes(db: Database, next: Climb): boolean {
+  return db.query<{ said_at: number }, [number, string]>("SELECT said_at FROM promote_yes WHERE rung_id = ? AND commit_sha = ?").get(next.rung.id, next.commit) !== null;
+}
+
+/** The promotion PRs to the rung of the climb that are open and carry the payload of the merged PR, oldest first. */
+function openPromotions(db: Database, next: Climb): { id: number; number: number }[] {
+  return db
+    .query<{ id: number; number: number }, [number, number]>(
+      `SELECT promotion.id, promotion.number FROM pull_request AS promotion
+        JOIN promotion_payload ON promotion_payload.pull_request_id = promotion.id
+        JOIN pull_request AS merged ON merged.payload_id = promotion_payload.payload_id
+      WHERE merged.id = ? AND promotion.rung_id = ? AND promotion.state = 'open' ORDER BY promotion.id`,
+    )
+    .all(next.pull_request_id, next.rung.id);
+}
+
+function approved(db: Database, pullRequestId: number): boolean {
+  const { reviews, pullRequest } = readPromotionRows(db, pullRequestId);
+  return isApproved(reviews, pullRequest);
+}
+
+/**
+ * The stage with the gate `promote_prod` of the Repo. A merge commit that can go to prod shows the wait for the yes of the user on the
+ * board, or the wait for an approval of the promotion PR that carries it.
+ */
+export function withPromoteGate(db: Database, config: Config, result: Stage): Stage {
+  if (result.kind !== "merged" && result.kind !== "live") return result;
+  const settings = settingsOf(db, config, result.next);
+  const yes = settings === undefined ? "none" : yesOf(config, settings, result.next);
+  if (yes === "board" && !saidYes(db, result.next)) return { ...result, reason: `press y to allow the promotion to ${result.next.rung.name}` };
+  const waiting = yes === "approval" ? openPromotions(db, result.next).find(({ id }) => !approved(db, id)) : undefined;
+  return waiting === undefined ? result : { ...result, reason: `waiting for an approval of promotion PR ${waiting.number}` };
+}
+
+/**
+ * Writes the yes of the user to the promotion of the merge commit of the stage to its rung, and gives the name of the rung. It gives
+ * undefined, and writes nothing, when the promotion waits for no yes on the board.
+ */
+export function sayPromoteYes(db: Database, config: Config, result: Stage, now: number): RungName | undefined {
+  if (result.kind !== "merged" && result.kind !== "live") return undefined;
+  const settings = settingsOf(db, config, result.next);
+  if (settings === undefined || yesOf(config, settings, result.next) !== "board" || saidYes(db, result.next)) return undefined;
+  db.query<never, [number, string, number]>("INSERT INTO promote_yes (rung_id, commit_sha, said_at) VALUES (?, ?, ?)").run(result.next.rung.id, result.next.commit, now);
+  return result.next.rung.name;
+}
+
+/** An open promotion PR, with its rung. */
+type PromotionRow = { id: number; github_repo: string; number: number; head_sha: string; rung_id: number };
+
+/**
+ * Writes the fact that a merge commit can go to its rung, for each payload whose rung has a promotion, when the gate permits it: with
+ * no yes, or after the yes of the user on the board. Then it writes the ready fact of each open promotion PR when each payload that the
+ * PR carries can go to the rung of the PR, and, when the gate asks, when the PR has an approval.
+ */
+export function recordPromoteFacts(db: Database, config: Config, now: () => number): void {
+  const climbs = readClimbs(db, config);
+  for (const climb of climbs) {
+    const { next, rung, pullRequest } = climb;
+    if (kindOf("promote", rung.promote.kind).preference(rung.promote) === undefined) continue;
+    if (yesOf(config, climb, next) === "board" && !saidYes(db, next)) continue;
+    recordSignal(db, {
+      source_id: `promote:${next.rung.id}:${next.commit}`,
+      observed_at: now(),
+      pull_request_id: next.pull_request_id,
+      issue_id: null,
+      fact: `the merge commit ${next.commit.slice(0, 7)} of PR ${pullRequest.number} can go to ${next.rung.name}`,
+      url: pullRequest.url,
+    });
+  }
+  const carried = db.query<{ payload_id: number }, [number]>("SELECT payload_id FROM promotion_payload WHERE pull_request_id = ? ORDER BY payload_id");
+  for (const promotion of db
+    .query<PromotionRow, []>("SELECT id, github_repo, number, head_sha, rung_id FROM pull_request WHERE role = 'promotion' AND state = 'open' ORDER BY id")
+    .all()) {
+    const rows = readPromotionRows(db, promotion.id);
+    if (beforeTheMerge(rows, rows.pullRequest).kind !== "ready") continue;
+    const climbing = carried.all(promotion.id).map(({ payload_id }) => climbs.find((climb) => climb.payload_id === payload_id && climb.next.rung.id === promotion.rung_id));
+    const [first] = climbing;
+    if (first === undefined || climbing.includes(undefined)) continue;
+    if (yesOf(config, first, first.next) === "approval" && !isApproved(rows.reviews, rows.pullRequest)) continue;
+    recordReadyFact(db, promotion, now);
+  }
+}

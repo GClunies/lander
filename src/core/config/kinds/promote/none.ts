@@ -2,9 +2,9 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface PromoteKinds {
-    /** Lander does nothing. The commit gets to the rung with no promotion, for example with the merge of its PR. */
+    /** No promotion. The commit gets to the rung with the merge of its PR, or in another way that Lander does not see. */
     none: {};
   }
 }
 
-export default defineKind("promote", "none", {});
+export default defineKind("promote", "none", {}, { preference: () => undefined });

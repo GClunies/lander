@@ -9,15 +9,18 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
-- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung.
+- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
+- Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
+- A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_payload` row links it to each payload whose merge commit is in the commits of the PR.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
 - A mission with a `plan` row is a plan mission. It plans one Issue, or one Project in the Repo of the mission, and it has no `payload` row. Its `folder` is the main checkout of the Repo. A plan mission runs until a later mission has a payload of its Issue, or of an Issue of its Project in its Repo. A later mission has a higher ID.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
-- A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, after the start of the mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
+- A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, or on a promotion PR that carries a payload of the mission, after the start of the mission. On a promotion PR, it is a text of the newest such mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
 - A `merge_yes` row is the yes of the user to the merge of a PR, for a Repo with the merge gate `ask`.
 - A `review_candidate` row is an open PR of another person in a GitHub repository of the config, as telemetry read it. A PR that the signed-in user opened has no row, and a PR that closed loses its row. `teams` and `paths` are JSON arrays of names.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_mission` row links a mission to the PR that it reviews. A review mission has no `payload` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
+- A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
 
 ## Tables
 
@@ -240,17 +243,23 @@ erDiagram
     INTEGER number
   }
   mission ||--o| review_mission : "mission_id"
+  promote_yes {
+    INTEGER rung_id PK, FK "the rung that the user said yes to"
+    TEXT commit_sha PK "the commit that can go to the rung"
+    INTEGER said_at "the time of the yes"
+  }
+  rung ||--o{ promote_yes : "rung_id"
 ```
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. The stages `merged` and `live` also give the merge commit, its PR, and the rung that the commit climbs to next. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
 
 The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
 CI passed when each check that counts passed on the head commit. The `required_check` rows of the PR count. A PR with no `required_check` row counts each `check_run` and each `workflow_run` of its head commit, because `gh pr merge --auto` merges such a PR at once.
 
-A review thread has an answer when it is resolved, or when the mission answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the mission is after it, or both. Only the `pull_request.state` that GitHub gives moves a payload to merged. A `merge_yes` row changes no stage.
+A review thread has an answer when it is resolved, or when the mission answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the mission is after it, or both. Only the `pull_request.state` that GitHub gives moves a payload to merged. A `merge_yes` row and a `promote_yes` row change no stage.
 
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|

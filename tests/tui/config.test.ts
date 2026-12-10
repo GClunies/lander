@@ -62,7 +62,7 @@ declare module "../../kind.ts" {
   }
 }
 
-export default defineKind("live", "tag", { tag: text('a tag pattern, for example "v*"') });
+export default defineKind("live", "tag", { tag: text('a tag name, for example "prod"') }, { holds: ({ tag }, commit, facts) => facts.contains(tag, commit) });
 `;
 
 test(
@@ -78,7 +78,7 @@ test(
 
     const folder = await home({ config: oneRepo, repo: '[[rungs]]\nname = "dev"\nlive = [{ kind = "tag" }]\npromote = { kind = "none" }\n' });
     expect(run(join(copy, "dist", "lander"), folder).stderr).toBe(
-      '<home>/repo/.lander.toml: rungs[0].live[0].tag must be a tag pattern, for example "v*".\n',
+      '<home>/repo/.lander.toml: rungs[0].live[0].tag must be a tag name, for example "prod".\n',
     );
     expect(run(lander, folder).stderr).toBe(
       '<home>/repo/.lander.toml: rungs[0].live[0].kind must be one of "branch", "command", "deployment", "workflow".\n',

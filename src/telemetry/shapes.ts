@@ -103,6 +103,15 @@ export const workflowRuns = z.object({
 
 export const deployments = z.array(z.object({ id: z.number(), sha, environment: z.string() }));
 
+/** How the head of a comparison relates to its base. The head contains the base when it is ahead or identical. */
+export const comparison = z.object({ status: z.enum(["diverged", "ahead", "behind", "identical"]) });
+
+/** The open PRs of a list, with only their numbers. */
+export const pullNumbers = z.array(z.object({ number: z.number() }));
+
+/** The commits of a PR. GitHub gives at most 250. */
+export const pullCommits = z.array(z.object({ sha }));
+
 /** The statuses of a deployment, the newest first. */
 export const deploymentStatuses = z.array(
   z.object({ node_id: z.string(), state: z.enum(["queued", "pending", "in_progress", "success", "failure", "error", "inactive"]) }),

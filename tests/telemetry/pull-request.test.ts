@@ -138,6 +138,19 @@ test("a text that the account of the gh CLI wrote after the start of the mission
   ]);
 });
 
+test("a text that the account of the gh CLI wrote on a promotion PR after the start of a mission of a payload that the PR carries is a text of that mission", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const db = seed("GClunies/lander", 29, ["prod"]);
+  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
+  db.run("UPDATE pull_request SET role = 'promotion', payload_id = NULL, rung_id = (SELECT id FROM rung WHERE name = 'prod')");
+  db.run("INSERT INTO promotion_payload (pull_request_id, payload_id) VALUES (1, 1)");
+  await fakeGitHub((request) => responses[request]).poll(db);
+  expect(db.query("SELECT author, posted_at, mission_id FROM comment ORDER BY posted_at").all()).toEqual([
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), mission_id: null },
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), mission_id: 1 },
+  ]);
+});
+
 test("a text of another account is no text of a mission", async () => {
   const responses = await recording("emberjs-ember.js-21881");
   const db = seed("emberjs/ember.js", 21881);

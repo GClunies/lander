@@ -124,7 +124,7 @@ A gate is a stop that Lander adds. Each gate is `"ask"` or `"auto"`. With `"ask"
 | Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
 |---|---|---|
 | `merge` | `"auto"` | merges a PR. With `"auto"`, GitHub decides the merge. |
-| `promote_prod` | `"ask"` | promotes a commit to prod. |
+| `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
 | `start_project` | `"ask"` | starts a mission for a Project. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. |
 
@@ -187,7 +187,7 @@ live = [
 promote = { kind = "pull_request", from = "develop", to = "main" }
 ```
 
-The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit and the deploy workflow passed on `develop`. A promotion PR from `develop` to `main` puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind.
+The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the mission opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind.
 
 | Key | Example | Default | Value |
 |---|---|---|---|
@@ -205,16 +205,18 @@ A strategy is a table with a `kind` key and the keys of that kind.
 | Part | Example | Meaning |
 |---|---|---|
 | `live` | `{ kind = "branch", branch = "develop" }` | Live when the branch contains the commit. |
-| `live` | `{ kind = "workflow", workflow = "deploy.yml", branch = "develop" }` | Live when a run of the workflow on the branch passed, and the run contains the commit. |
-| `live` | `{ kind = "deployment", environment = "production" }` | Live when a GitHub deployment of the commit to the environment succeeded. |
-| `live` | `{ kind = "command", command = "./scripts/is-live.sh" }` | Live when the command exits with 0. |
-| `promote` | `{ kind = "none" }` | Lander does nothing. The commit gets to the rung with no promotion, for example with the merge of its PR. |
-| `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | A promotion PR from the branch `from` to the branch `to`. |
-| `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | Lander starts the workflow. |
-| `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | Lander runs the command. |
+| `live` | `{ kind = "workflow", workflow = "deploy.yml", branch = "develop" }` | Live when the newest run of the workflow on the branch that passed contains the commit. |
+| `live` | `{ kind = "deployment", environment = "production" }` | Live when the newest GitHub deployment to the environment that succeeded contains the commit. |
+| `live` | `{ kind = "command", command = "./scripts/is-live.sh" }` | Live when the command exits with 0. Lander runs it in the folder of the Repo, with the commit as its last argument. A command that runs for more than 60 seconds does not hold. |
+| `promote` | `{ kind = "none" }` | No promotion. The commit gets to the rung with the merge of its PR, or in another way that Lander does not see. |
+| `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | The mission opens a promotion PR from the branch `from` to the branch `to`. An open promotion PR carries each new commit of `from`, so the mission opens no second one. |
+| `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | The mission starts the workflow. |
+| `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | The mission runs the command. |
 | `qa` | `{ kind = "skill", skill = "qa" }` | The QA probe loads the skill. With no `skill` key, it loads the QA skill of the harness. If the config names no QA skill, the probe gets a generic direction. |
 | `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The QA probe runs the command. |
 | `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The QA probe follows the instructions in the file. |
+
+Lander does no promotion itself. The first prompt of each mission states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the mission when a commit can go to a rung, and the mission does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each payload whose merge commit it carries.
 
 ## Add a kind
 
@@ -226,12 +228,16 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface LiveKinds {
-    /** Live when a tag that matches the pattern contains the commit. */
+    /** Live when the tag contains the commit. */
     tag: { tag: string };
   }
 }
 
-export default defineKind("live", "tag", { tag: text('a tag pattern, for example "v*"') });
+export default defineKind("live", "tag", { tag: text('a tag name, for example "prod"') }, { holds: ({ tag }, commit, facts) => facts.contains(tag, commit) });
 ```
 
-The module adds its kind to the interface of its part: `LiveKinds`, `PromoteKinds`, or `QaKinds`. Then `defineKind` gives the check of each key.
+The module adds its kind to the interface of its part: `LiveKinds`, `PromoteKinds`, or `QaKinds`. Then `defineKind` gives the check of each key, and what the kind does:
+
+- A `live` kind gives `holds`. It tells whether the commit is on the rung. It reads GitHub and the Repo through `facts`.
+- A `promote` kind gives `preference`, the promotion that the team prefers, for the first prompt. With no promotion, it gives `undefined`. A kind whose promotion is a PR also gives `pullRequests`, the open PRs that promote to the rung.
+- A `qa` kind gives only its keys.
