@@ -1,7 +1,9 @@
-import { rungNames, type PayloadRows, type PullRequestRow, type ReviewRow, type RungName, type RungRow, type UnstartedRows } from "./rows.ts";
+import { type CiState, rungNames, type PayloadRows, type PullRequestRow, type ReviewRow, type RungName, type RungRow, type UnstartedRows } from "./rows.ts";
 
 export type Stage =
   | { kind: "planned" | "working" | "ci" | "in-review" | "merged" | "landed" | "no-qa-rungs"; reason: string }
+  /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
+  | { kind: "ready"; pull_request_id: number; reason: string }
   | { kind: "qa" | "qa-failed" | "live"; rung: RungName; reason: string };
 
 /** A payload in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
@@ -37,30 +39,73 @@ function blocked({ blockers }: UnstartedRows): Stage | undefined {
   return open.length === 0 ? undefined : { kind: "planned", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
 }
 
-function beforeTheMerge({ checkRuns, reviews }: PayloadRows, pullRequest: PullRequestRow): Stage {
-  const checks = checkRuns.filter((c) => c.pull_request_id === pullRequest.id && c.commit_sha === pullRequest.head_sha);
-  const failed = checks.filter((c) => c.state === "failed").map((c) => `check \`${c.name}\` failed`);
-  if (failed.length > 0) return { kind: "ci", reason: failed.toSorted().join(", ") };
-  const waiting = checks.filter((c) => c.state === "queued" || c.state === "running").map((c) => `check \`${c.name}\` is ${c.state}`);
-  if (waiting.length > 0) return { kind: "ci", reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
+/** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */
+type Counted = { label: string; state: CiState | "missing" };
 
-  const verdicts = new Map<string, ReviewRow["state"]>();
+const waitingWords = { queued: "is queued", running: "is running", missing: "has not started" } as const;
+
+/**
+ * The runs that decide whether CI passed on the head commit. `gh pr merge --auto` merges at once when GitHub requires no check,
+ * so with no required check, each check run and each workflow run of the head commit counts. Else the required checks count.
+ */
+function ciOf({ checkRuns, requiredChecks, workflowRuns }: PayloadRows, pullRequest: PullRequestRow): Counted[] {
+  const runs = checkRuns.filter((c) => c.pull_request_id === pullRequest.id && c.commit_sha === pullRequest.head_sha);
+  const required = requiredChecks.filter((r) => r.pull_request_id === pullRequest.id);
+  if (required.length > 0) return required.map(({ name }) => ({ label: `check \`${name}\``, state: runs.find((c) => c.name === name)?.state ?? "missing" }));
+  return [
+    ...runs.map((c) => ({ label: `check \`${c.name}\``, state: c.state })),
+    ...workflowRuns.filter((w) => w.pull_request_id === pullRequest.id).map((w) => ({ label: `workflow \`${w.workflow}\``, state: w.state })),
+  ];
+}
+
+/**
+ * The authors of the open review threads that wait for an answer. A thread has an answer when the mission pushed a commit after
+ * the last comment of another author, replied after it, or both. A resolved thread waits for nothing.
+ */
+function unanswered({ threads, threadComments }: PayloadRows, pullRequest: PullRequestRow): string[] {
+  const authors = threads
+    .filter((t) => t.pull_request_id === pullRequest.id && t.resolved === 0)
+    .flatMap((thread) => {
+      const comments = threadComments.filter((c) => c.thread_id === thread.id);
+      const asked = comments.filter((c) => c.mission_id === null).toSorted((a, b) => b.posted_at - a.posted_at || a.author.localeCompare(b.author))[0];
+      if (asked === undefined) return [];
+      const answered = pullRequest.head_committed_at > asked.posted_at || comments.some((c) => c.mission_id !== null && c.posted_at > asked.posted_at);
+      return answered ? [] : [asked.author];
+    });
+  return [...new Set(authors)].toSorted();
+}
+
+/** The last verdict of each reviewer of a ready PR. GitHub can wait for an approval before it merges. */
+function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
+  const last = new Map<string, ReviewRow["state"]>();
   for (const review of reviews
     .filter((r) => r.pull_request_id === pullRequest.id && r.state !== "commented")
     .toSorted((a, b) => a.submitted_at - b.submitted_at || a.id - b.id)) {
-    verdicts.set(review.author, review.state);
+    last.set(review.author, review.state);
   }
   const authors = (state: ReviewRow["state"]) =>
-    [...verdicts]
+    [...last]
       .filter(([, verdict]) => verdict === state)
       .map(([author]) => author)
       .toSorted()
       .join(", ");
   const requested = authors("changes_requested");
-  if (requested !== "") return { kind: "in-review", reason: `changes requested by ${requested}` };
+  if (requested !== "") return `changes requested by ${requested}`;
   const approved = authors("approved");
-  if (approved !== "") return { kind: "in-review", reason: `approved by ${approved}` };
-  return { kind: "in-review", reason: "waiting for a review" };
+  if (approved !== "") return `approved by ${approved}`;
+  return "waiting for a review";
+}
+
+/** An open PR is ready when CI passed and each review thread has an answer. Then GitHub decides the merge. */
+function beforeTheMerge(rows: PayloadRows, pullRequest: PullRequestRow): Stage {
+  const ci = ciOf(rows, pullRequest);
+  const failed = ci.filter((c) => c.state === "failed").map((c) => `${c.label} failed`);
+  if (failed.length > 0) return { kind: "ci", reason: failed.toSorted().join(", ") };
+  const waiting = ci.flatMap(({ label, state }) => (state === "passed" || state === "failed" ? [] : [`${label} ${waitingWords[state]}`]));
+  if (waiting.length > 0) return { kind: "ci", reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
+  const authors = unanswered(rows, pullRequest);
+  if (authors.length > 0) return { kind: "in-review", reason: `waiting for an answer to ${authors.join(", ")}` };
+  return { kind: "ready", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
 }
 
 function climb({ rungs, deployments, qaRuns }: PayloadRows, commit: string): Stage {

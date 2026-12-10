@@ -13,6 +13,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
 - A mission with a `plan` row is a plan mission. It plans one Issue, or one Project in the Repo of the mission, and it has no `payload` row. Its `folder` is the main checkout of the Repo. A plan mission runs until a later mission has a payload of its Issue, or of an Issue of its Project in its Repo. A later mission has a higher ID.
+- A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
+- A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, after the start of the mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
+- A `merge_yes` row is the yes of the user to the merge of a PR, for a Repo with the merge gate `ask`.
 
 ## Tables
 
@@ -201,6 +204,16 @@ erDiagram
   mission ||--o| plan : "mission_id"
   issue |o--o{ plan : "issue_id"
   project |o--o{ plan : "project_id"
+  required_check {
+    INTEGER pull_request_id PK, FK
+    TEXT name PK "the name of a check that GitHub requires before the merge of the PR"
+  }
+  pull_request ||--o{ required_check : "pull_request_id"
+  merge_yes {
+    INTEGER pull_request_id PK, FK "the PR whose merge the user said yes to"
+    INTEGER said_at "the time of the yes"
+  }
+  pull_request |o--o{ merge_yes : "pull_request_id"
 ```
 
 ## Stages
@@ -209,13 +222,18 @@ erDiagram
 
 The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
+CI passed when each check that counts passed on the head commit. The `required_check` rows of the PR count. A PR with no `required_check` row counts each `check_run` and each `workflow_run` of its head commit, because `gh pr merge --auto` merges such a PR at once.
+
+A review thread has an answer when it is resolved, or when the mission answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the mission is after it, or both. Only the `pull_request.state` that GitHub gives moves a payload to merged. A `merge_yes` row changes no stage.
+
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|
 | planned | `planned` | blocked by #12 | The Issue has no payload, or its payload has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. |
 | planned | `planned` | no mission yet | The Issue has no payload, and no blocker holds it. |
 | working | `working` | no PR yet | The payload has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge. |
-| CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A `check_run` of its head commit is queued, running, or failed. |
-| in review | `in-review` | changes requested by alice | The newest `pull_request` is open. Each `check_run` of its head commit passed, or the commit has no `check_run`. The last `review` of each author gives the reason. |
+| CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A check that counts is queued, running, or failed, or a `required_check` has no `check_run` of the head commit. |
+| in review | `in-review` | waiting for an answer to greptile-apps[bot] | The newest `pull_request` is open, and CI passed. An open `thread` waits for an answer. The author of its last comment from another author gives the reason. |
+| ready | `ready` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
 | merged | `merged` | waiting for dev | The newest `pull_request` is merged. The first rung has no `deployment` of its merge commit. |
 | QA on a rung | `qa` | live on dev, waiting for the QA report | A `deployment` puts the merge commit on the rung, and no `qa_run` of the payload has that rung and commit. QA passed on each rung before it. |
 | QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed. QA passed on each rung before it. |

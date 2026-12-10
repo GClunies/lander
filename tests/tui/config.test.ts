@@ -69,7 +69,7 @@ test(
   "a new kind is one new module, with no other change",
   async () => {
     const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
-    await Bun.$`cp -R src scripts package.json tsconfig.json ${copy}`.cwd(repo);
+    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
     await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
     await Bun.write(join(copy, "src", "core", "config", "kinds", "live", "tag.ts"), tagKind);
 

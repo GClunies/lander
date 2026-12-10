@@ -36,7 +36,7 @@ function tables(db: ReturnType<typeof openDatabase>) {
 
 test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, and the plan of a plan mission, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan", "required_check", "merge_yes"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     second.close();
   } finally {
     rmSync(path, { force: true });
@@ -81,7 +81,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
     first.run("INSERT INTO repo (name) VALUES ('lander')");
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
     expect(tables(db).map((t) => t.name)).toContain("workflow_run");
     db.close();
@@ -102,7 +102,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();

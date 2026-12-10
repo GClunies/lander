@@ -204,3 +204,16 @@ CREATE TABLE plan (
 ) STRICT;
 
 PRAGMA user_version = 5;
+
+CREATE TABLE required_check (
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  name TEXT NOT NULL,
+  PRIMARY KEY (pull_request_id, name)
+) STRICT;
+
+CREATE TABLE merge_yes (
+  pull_request_id INTEGER PRIMARY KEY REFERENCES pull_request (id),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+PRAGMA user_version = 6;
