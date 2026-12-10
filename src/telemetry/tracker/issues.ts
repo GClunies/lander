@@ -12,9 +12,10 @@ type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now
 type TrackerName = Tracker["name"];
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
-type IssueRow = { id: number; repo_id: number; project_id: number | null; key: string; title: string; body: string; url: string; state: "open" | "closed" };
+/** The row of an Issue. `labels` is the JSON array of the names of its labels. */
+type IssueRow = { id: number; repo_id: number; project_id: number | null; key: string; title: string; body: string; url: string; state: "open" | "closed"; labels: string };
 
-const issueColumns = ["repo_id", "project_id", "key", "title", "body", "url", "state"] as const;
+const issueColumns = ["repo_id", "project_id", "key", "title", "body", "url", "state", "labels"] as const;
 
 /**
  * The part of the ID of a signal that names the new values of a row: the time of the change in the Tracker, and a
@@ -71,9 +72,10 @@ function writeIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repo_
     body: issue.body,
     url: issue.url,
     state: issue.state,
+    labels: JSON.stringify(issue.labels),
   };
   const old = poll.db
-    .query<IssueRow, [string, string]>("SELECT id, repo_id, project_id, key, title, body, url, state FROM issue WHERE tracker = ? AND source_id = ?")
+    .query<IssueRow, [string, string]>("SELECT id, repo_id, project_id, key, title, body, url, state, labels FROM issue WHERE tracker = ? AND source_id = ?")
     .get(tracker, issue.source_id);
   if (old !== null && issueColumns.every((column) => old[column] === row[column])) return old.id;
   const id = save(poll.db, "issue", old?.id ?? null, { ...row, tracker, source_id: issue.source_id });
@@ -161,8 +163,8 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Pro
 
 /**
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the
- * Projects, the Issues, the blocked-by links, and the PRs of each Issue that has a payload. Each row that changed gets
- * one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
+ * Projects, the Issues with their labels, the blocked-by links, and the PRs of each Issue that has a payload. Each row
+ * that changed gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,

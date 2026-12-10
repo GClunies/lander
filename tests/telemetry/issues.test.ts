@@ -2,9 +2,10 @@ import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
+import { autoQueue } from "../../src/core/mission.ts";
 import { readWork } from "../../src/core/work.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
-import { githubBefore, linearBefore } from "./before.ts";
+import { githubBefore, githubLabeled, linearBefore } from "./before.ts";
 import { fakeGitHub, recording } from "./fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 
@@ -24,9 +25,9 @@ function startMission(db: Database, key: string): void {
 
 describe("a poll of the Issues of GClunies/lander", async () => {
   const responses = await recording("github-GClunies-lander-issues");
-  const before = githubBefore(responses);
-  let view: "before" | "now" = "before";
-  const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":') && view === "before" ? before : responses[request]));
+  const views = { before: githubBefore(responses), labeled: githubLabeled(responses, 15, "lander") };
+  let view: "before" | "now" | "labeled" = "before";
+  const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":') && view !== "now" ? views[view] : responses[request]));
   const db = openDatabase(":memory:");
   let now = 1;
   const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), () => now);
@@ -41,18 +42,18 @@ describe("a poll of the Issues of GClunies/lander", async () => {
       url: "https://github.com/GClunies/lander/issues/11",
       state: "open",
     });
-    expect(db.query("SELECT count(*) AS n FROM issue WHERE project_id IS NOT NULL").get()).toEqual({ n: 21 });
+    expect(db.query("SELECT count(*) AS n FROM issue WHERE project_id IS NOT NULL").get()).toEqual({ n: 17 });
     const blockersOf = (key: string) =>
       db
         .query<{ key: string }, [string]>("SELECT blocker.key FROM blocked_by JOIN issue ON issue.id = blocked_by.issue_id JOIN issue AS blocker ON blocker.id = blocked_by.blocker_id WHERE issue.key = ? ORDER BY blocker.key")
         .all(key)
         .map((row) => row.key);
-    expect(blockersOf("#14")).toEqual(["#33", "#5", "#7", "#8", "#9"]);
-    expect(db.query("SELECT count(*) AS n FROM blocked_by").get()).toEqual({ n: 36 });
+    expect(blockersOf("#14")).toEqual(["#7", "#9"]);
+    expect(db.query("SELECT count(*) AS n FROM blocked_by").get()).toEqual({ n: 28 });
   });
 
   test("writes one signal for each Issue, each Project, and each blocked-by link", () => {
-    expect(signals(db)).toHaveLength(21 + 1 + 36);
+    expect(signals(db)).toHaveLength(17 + 1 + 28);
     expect(signals(db)).toContain("found the Project Lander");
     expect(signals(db)).toContain("#11 is open");
     expect(signals(db)).toContain("#7 blocks #11");
@@ -60,7 +61,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
   });
 
   test("the board shows an Issue with no mission as planned, blocked by the ID of each open blocker", () => {
-    expect(stages(db)).toMatchObject({ "#11": "planned · blocked by #7", "#14": "planned · blocked by #33, #5, #7, #8, #9", "#33": "planned · no mission yet" });
+    expect(stages(db)).toMatchObject({ "#11": "planned · blocked by #7", "#14": "planned · blocked by #7, #9", "#12": "planned · no mission yet" });
   });
 
   test("a second poll that sees no change writes nothing", async () => {
@@ -69,30 +70,45 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(totalChanges(db)).toBe(changes);
   });
 
-  test("when the blockers close, the next poll reads them again, and the board shows each Issue that they blocked as planned", async () => {
-    view = "now";
+  test("the PR that closes an Issue with a payload becomes a change PR of the payload, and an Issue with no payload gets no PR row", async () => {
+    startMission(db, "#14");
     now = 2;
     await poll();
-    expect(db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 2 ORDER BY id").all().map((s) => s.fact)).toEqual([
-      "#4 is closed",
-      "#5 is closed",
-      "#7 is closed",
-      "#8 is closed",
-      "#9 is closed",
-      "#24 is closed",
+    expect(db.query("SELECT github_repo, number, role, payload_id, state FROM pull_request").all()).toEqual([
+      { github_repo: "GClunies/lander", number: 50, role: "change", payload_id: 1, state: "merged" },
     ]);
-    expect(stages(db)).toMatchObject({ "#11": "planned · no mission yet", "#14": "planned · blocked by #33", "#34": "planned · blocked by #33" });
+    expect(signals(db).at(-1)).toMatch(/^PR 50 merged as [0-9a-f]{7}$/);
+    const changes = totalChanges(db);
+    await poll();
+    expect(totalChanges(db)).toBe(changes);
     expect(github.warnings).toEqual([]);
   });
 
-  test("the PR that closes an Issue with a payload becomes a change PR of the payload, and an Issue with no payload gets no PR row", async () => {
-    startMission(db, "#33");
+  test("when the blockers close, the next poll reads them again, and the board shows each Issue that they blocked as planned", async () => {
+    view = "now";
     now = 3;
     await poll();
-    expect(db.query("SELECT github_repo, number, role, payload_id, state FROM pull_request").all()).toEqual([
-      { github_repo: "GClunies/lander", number: 41, role: "change", payload_id: 1, state: "open" },
+    expect(db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 3 ORDER BY id").all().map((s) => s.fact)).toEqual([
+      "#4 is closed",
+      "#7 is closed",
+      "#9 is closed",
+      "#11 is closed",
+      "#12 is closed",
+      "#13 is closed",
+      "#14 is closed",
+      "#24 is closed",
     ]);
-    expect(signals(db).at(-1)).toMatch(/^PR 41 is open, with the head commit [0-9a-f]{7}$/);
+    expect(stages(db)).toMatchObject({ "#15": "planned · no mission yet", "#20": "planned · blocked by #16" });
+    expect(github.warnings).toEqual([]);
+  });
+
+  test("a label that the user gives an Issue reaches its row on the next poll, so the Issue is in the queue of auto missions", async () => {
+    expect(autoQueue(db, "lander").ready).toEqual([]);
+    view = "labeled";
+    now = 4;
+    await poll();
+    expect(autoQueue(db, "lander").ready.map(({ url }) => url)).toEqual(["https://github.com/GClunies/lander/issues/15"]);
+    expect(signals(db).at(-1)).toBe("#15 changed");
     const changes = totalChanges(db);
     await poll();
     expect(totalChanges(db)).toBe(changes);
@@ -133,6 +149,15 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     expect(db.query("SELECT count(*) AS n FROM blocked_by").get()).toEqual({ n: 14 });
     expect(linear.requests).toHaveLength(1);
     expect(warnings).toEqual([]);
+  });
+
+  test("writes the labels of each Issue, so that each open Issue with the label of auto_start_label and no blocker is in the queue of auto missions", () => {
+    expect(db.query("SELECT labels FROM issue WHERE key = 'DATA-132'").get()).toEqual({ labels: '["Label 1","Label 4","Label 3"]' });
+    expect(autoQueue(db, "Label 7").ready.map(({ url }) => url)).toEqual([
+      "https://linear.app/acme/issue/DATA-103",
+      "https://linear.app/acme/issue/DATA-102",
+      "https://linear.app/acme/issue/DATA-101",
+    ]);
   });
 
   test("writes one signal for each Issue, each Project, and each blocked-by link", () => {

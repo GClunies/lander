@@ -20,6 +20,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
               "name": "Project 1",
@@ -78,6 +81,19 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 1"
+                },
+                {
+                  "name": "Label 2"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000101",
               "name": "Project 2",
@@ -123,6 +139,19 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 1"
+                },
+                {
+                  "name": "Label 2"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000101",
               "name": "Project 2",
@@ -158,6 +187,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -207,6 +239,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
@@ -276,6 +311,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
               "name": "Project 1",
@@ -336,12 +374,15 @@
             "title": "Issue DATA-163",
             "description": "The body of the Issue.",
             "url": "https://linear.app/acme/issue/DATA-163",
-            "updatedAt": "2026-12-10T17:37:50.196Z",
+            "updatedAt": "2026-12-10T19:44:19.055Z",
             "state": {
-              "type": "backlog"
+              "type": "started"
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": null,
             "inverseRelations": {
@@ -349,6 +390,15 @@
             },
             "attachments": {
               "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1035",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1035,
+                    "linkKind": "closes"
+                  }
+                },
                 {
                   "url": "https://github.com/acme/data/pull/1034",
                   "metadata": {
@@ -374,6 +424,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": null,
             "inverseRelations": {
               "nodes": []
@@ -394,6 +447,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
@@ -421,6 +477,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000080",
               "name": "Project 4",
@@ -446,6 +505,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": null,
             "inverseRelations": {
@@ -478,6 +540,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": null,
             "inverseRelations": {
               "nodes": []
@@ -509,6 +574,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
               "name": "Project 3",
@@ -534,6 +602,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -568,6 +639,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000063",
               "name": "Project 5",
@@ -593,6 +667,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000079",
@@ -637,6 +714,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
               "name": "Project 7",
@@ -663,6 +743,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": null,
             "inverseRelations": {
               "nodes": []
@@ -683,6 +766,13 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 3"
+                }
+              ]
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -709,6 +799,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000080",
@@ -742,6 +835,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": null,
             "inverseRelations": {
@@ -781,6 +877,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000041",
               "name": "Project 8",
@@ -806,6 +905,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000063",
@@ -852,6 +954,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": null,
             "inverseRelations": {
               "nodes": []
@@ -872,6 +977,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000041",
@@ -906,6 +1014,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000063",
               "name": "Project 5",
@@ -931,6 +1042,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -964,6 +1078,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
@@ -1004,6 +1121,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
               "name": "Project 7",
@@ -1042,6 +1162,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
@@ -1091,6 +1214,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
@@ -1147,6 +1273,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
               "name": "Project 1",
@@ -1182,6 +1311,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000017",
@@ -1219,6 +1351,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
               "name": "Project 1",
@@ -1255,6 +1390,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000098",
               "name": "Project 10",
@@ -1280,6 +1418,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
@@ -1320,6 +1461,19 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 1"
+                },
+                {
+                  "name": "Label 4"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000101",
               "name": "Project 2",
@@ -1346,6 +1500,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000057",
               "name": "Project 11",
@@ -1371,6 +1528,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000054",
@@ -1435,6 +1595,19 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 1"
+                },
+                {
+                  "name": "Label 4"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000101",
               "name": "Project 2",
@@ -1486,6 +1659,19 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 1"
+                },
+                {
+                  "name": "Label 2"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000101",
               "name": "Project 2",
@@ -1535,6 +1721,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000027",
               "name": "Project 1",
@@ -1560,6 +1749,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000019",
@@ -1599,6 +1791,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000057",
@@ -1658,6 +1853,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000057",
               "name": "Project 11",
@@ -1703,6 +1901,13 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 5"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000065",
               "name": "Project 13",
@@ -1728,6 +1933,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -1877,6 +2085,16 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 6"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000057",
               "name": "Project 11",
@@ -1926,6 +2144,16 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 6"
+                },
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000098",
               "name": "Project 10",
@@ -1970,6 +2198,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -2020,6 +2251,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000041",
               "name": "Project 8",
@@ -2052,6 +2286,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -2138,6 +2375,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000017",
               "name": "Project 9",
@@ -2164,12 +2404,15 @@
             "title": "Issue DATA-110",
             "description": "The body of the Issue.",
             "url": "https://linear.app/acme/issue/DATA-110",
-            "updatedAt": "2026-12-09T21:39:17.029Z",
+            "updatedAt": "2026-12-10T18:05:03.368Z",
             "state": {
               "type": "started"
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000017",
@@ -2240,6 +2483,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000017",
@@ -2335,6 +2581,13 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 3"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000023",
               "name": "Project 14",
@@ -2408,6 +2661,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000079",
               "name": "Project 6",
@@ -2465,6 +2721,9 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": []
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000041",
               "name": "Project 8",
@@ -2509,6 +2768,9 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": []
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000035",
@@ -2571,6 +2833,13 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 4"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000118",
               "name": "Project 15",
@@ -2604,6 +2873,13 @@
             "team": {
               "key": "DATA"
             },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 7"
+                }
+              ]
+            },
             "project": {
               "id": "00000000-0000-4000-8000-000000000063",
               "name": "Project 5",
@@ -2636,6 +2912,13 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 7"
+                }
+              ]
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000057",
@@ -2687,6 +2970,13 @@
             },
             "team": {
               "key": "DATA"
+            },
+            "labels": {
+              "nodes": [
+                {
+                  "name": "Label 7"
+                }
+              ]
             },
             "project": {
               "id": "00000000-0000-4000-8000-000000000017",

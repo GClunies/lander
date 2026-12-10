@@ -2,11 +2,12 @@ import { z } from "zod";
 import type { GitHub } from "../github.ts";
 import { allPages, inHundreds, type Tracker, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of GitHub, with the native blocked-by links of GitHub, the first Project of each Issue, and the PRs
-// that close each Issue. The fields come from https://docs.github.com/en/graphql/reference/objects#issue.
+// The Issues of GitHub, with their labels, the native blocked-by links of GitHub, the first Project of each Issue, and
+// the PRs that close each Issue. The fields come from https://docs.github.com/en/graphql/reference/objects#issue.
 
 const issueFields = `id number title body url state updatedAt
   repository { nameWithOwner }
+  labels(first: 100) { nodes { name } }
   projectItems(first: 1, includeArchived: false) { nodes { project { id title url updatedAt } } }
   blockedBy(first: 50) { nodes { id } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }`;
@@ -35,6 +36,7 @@ const issue = z.object({
   state: z.enum(["OPEN", "CLOSED"]),
   updatedAt: time,
   repository,
+  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
   projectItems: z.object({ nodes: z.array(z.object({ project: z.object({ id: z.string(), title: z.string(), url: z.string(), updatedAt: time }) })) }),
   blockedBy: z.object({ nodes: z.array(z.object({ id: z.string() })) }),
   closedByPullRequestsReferences: z.object({ nodes: z.array(z.object({ number: z.number(), repository })) }),
@@ -60,6 +62,7 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
     url: node.url,
     state: node.state === "OPEN" ? "open" : "closed",
     updated_at: node.updatedAt,
+    labels: node.labels.nodes.map((label) => label.name),
     project: project === undefined ? null : { source_id: project.id, title: project.title, url: project.url, updated_at: project.updatedAt },
     blockers: node.blockedBy.nodes.map((blocker) => blocker.id),
     pullRequests: node.closedByPullRequestsReferences.nodes.map((pr) => ({ github_repo: pr.repository.nameWithOwner, number: pr.number })),
