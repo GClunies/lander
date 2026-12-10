@@ -1,0 +1,67 @@
+docs/architecture-intent/harness.md
+  s_f4ffd13fa6abb7::t_947719e6714ed0 11
+docs/architecture-intent/openai.md
+  s_f4ffd13fa6abb7::t_247c8fa70ea722 1-9
+docs/architecture-intent/program-status.md
+  s_f4ffd13fa6abb7::t_e40581e20d3e17 5-9
+package.json
+  s_f4ffd13fa6abb7::t_b723974925b817 15
+src/harness/README.md
+  s_f4ffd13fa6abb7::t_1793f63edf5626 11,14,24-25,30-31
+src/harness/adapters.ts
+  s_f4ffd13fa6abb7::t_be7f8428e2da2d 3,7
+src/harness/lines.ts
+  s_f4ffd13fa6abb7::t_73bad306a1a6dd 1-10
+src/harness/openai/index.ts
+  s_f4ffd13fa6abb7::t_d0acde48c1e090 1-60
+src/harness/openai/threads.ts
+  s_f4ffd13fa6abb7::t_e191291e19a1cc 1-54
+src/harness/program-status.ts
+  s_f4ffd13fa6abb7::t_1ad2b9a1d24476 3,8-9,11-12,14-15,17-24,26-33,35-37,40-47,49-54,57-67,72-73,85-95
+tests/harness/claude/status.test.ts
+  s_f4ffd13fa6abb7::t_70dc547182c74f 2,5,8-10,14,18,22,26
+tests/harness/fixtures/rex-clear-tree.jsonl
+  s_f4ffd13fa6abb7::t_21c6f68aac4f3a 1-9
+tests/harness/fixtures/rex-clear.jsonl
+  s_f4ffd13fa6abb7::t_2e6ce683668ec9 1-8
+tests/harness/fixtures/rex-codex-trust.jsonl
+  s_f4ffd13fa6abb7::t_8ecd757775a238 1-2
+tests/harness/fixtures/rex-codex-turns.jsonl
+  s_f4ffd13fa6abb7::t_b39964c46ca117 1-7
+tests/harness/fixtures/rex-program-status.json
+  s_f4ffd13fa6abb7::t_ad9edfaeb718b2 1
+tests/harness/openai/adapter.test.ts
+  s_f4ffd13fa6abb7::t_92efde62c0537f 1-8
+tests/harness/openai/answer.test.ts
+  s_f4ffd13fa6abb7::t_6444e772d9f9b3 1-12
+tests/harness/openai/bin/codex
+  s_f4ffd13fa6abb7::t_fd56acc2c40db8 1-30
+tests/harness/openai/fixtures/exec-ok.jsonl
+  s_f4ffd13fa6abb7::t_326f74383c8490 1-4
+tests/harness/openai/fixtures/exec-read-only.jsonl
+  s_f4ffd13fa6abb7::t_5afab1860d5f5b 1-6
+tests/harness/openai/fixtures/thread-list.jsonl
+  s_f4ffd13fa6abb7::t_77c002429306f6 1-11
+tests/harness/openai/threads.test.ts
+  s_f4ffd13fa6abb7::t_bd4a54e13fc536 1-32
+tests/harness/program-status.test.ts
+  s_f4ffd13fa6abb7::t_1575bfbcd7c240 1-76
+tests/integration/openai.test.ts
+  s_f4ffd13fa6abb7::t_384ba050259a41 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4cd0b8e9937a6b3bc4dcded1cbda0d5834ab6904",
+  "prompts": {},
+  "sessions": {
+    "s_f4ffd13fa6abb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b67df4db-aaf4-4c0f-9884-c29b1b437419",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
