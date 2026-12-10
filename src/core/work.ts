@@ -6,7 +6,7 @@ type Repo = { id: number; name: string };
 type Project = { id: number; title: string; url: string };
 
 /** One Issue, with its stage and the time of its last change. */
-type IssueWork = {
+export type IssueWork = {
   id: number;
   repo_id: number;
   project_id: number | null;
