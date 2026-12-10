@@ -1,0 +1,25 @@
+docs/data-model.md
+  s_98350ce03b6cdd::t_bcae314ca48883 3,10,168-184
+src/core/database.ts
+  s_98350ce03b6cdd::t_22502e5aaeab18 4-7,12
+src/core/schema.sql
+  s_98350ce03b6cdd::t_2e9ac71883c2c4 159-181
+tests/core/database.test.ts
+  s_98350ce03b6cdd::t_d5fa4b98bffe7d 1,7,36,38,68,75-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "47d5ea49d289a0eea2058e48ef92693de79dedb4",
+  "prompts": {},
+  "sessions": {
+    "s_98350ce03b6cdd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_98350ce03b6cdd",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
