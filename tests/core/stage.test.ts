@@ -40,6 +40,9 @@ const climbing: PayloadRows = { ...none, rungs: [dev, prod], pullRequests: [merg
 const liveOnDev: PayloadRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
 const passedOnDev: PayloadRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
 const liveOnProd: PayloadRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
+/** The merge commit of PR 12 climbs to the rung next. */
+const toDev = { pull_request_id: 1, commit: "m1", rung: dev };
+const toProd = { pull_request_id: 1, commit: "m1", rung: prod };
 
 const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   ["an Issue that no mission has", { blockers: [] }, { kind: "planned", reason: "no mission yet" }],
@@ -157,11 +160,11 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     },
     ready("waiting for a review"),
   ],
-  ["a merge that is on no rung", climbing, { kind: "merged", reason: "waiting for dev" }],
+  ["a merge that is on no rung", climbing, { kind: "merged", next: toDev, reason: "waiting for dev" }],
   [
     "a deployment of an earlier commit",
     { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m0" }] },
-    { kind: "merged", reason: "waiting for dev" },
+    { kind: "merged", next: toDev, reason: "waiting for dev" },
   ],
   ["a merge commit live on dev", liveOnDev, { kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" }],
   [
@@ -169,7 +172,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }] },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
   ],
-  ["a QA pass on dev", passedOnDev, { kind: "live", rung: "dev", reason: "QA passed on dev, waiting for prod" }],
+  ["a QA pass on dev", passedOnDev, { kind: "live", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
   ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", reason: "live on prod, waiting for the QA report" }],
   [
     "a QA pass on each rung",
@@ -183,7 +186,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
       deployments: [{ rung_id: 2, commit_sha: "m1" }],
       qaRuns: [{ rung_id: 2, commit_sha: "m1", result: "pass" }],
     },
-    { kind: "merged", reason: "waiting for dev" },
+    { kind: "merged", next: toDev, reason: "waiting for dev" },
   ],
   [
     "a fix PR after a QA failure",

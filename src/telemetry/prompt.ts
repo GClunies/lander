@@ -3,6 +3,7 @@ import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
 import type { IssueRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
+import { kindOf, type RungSettings } from "../core/rungs.ts";
 
 /** What a new mission works on: one Issue, one request with no Issue, or the open Issues of a Project that no mission has. Each Issue is one payload. */
 export type Assignment =
@@ -17,6 +18,23 @@ const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
 const mergeRule =
   "Lander tells you when a PR is ready to merge: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is ready.";
+
+/**
+ * The climb after the merge and the promotion that the team prefers for each rung that has one, from the `.lander.toml` of the Repo.
+ * A Repo whose rungs have no promotion gives no line, because the mission does nothing for them.
+ */
+function promotionLines(rungs: readonly RungSettings[]): string[] {
+  const preferred = rungs.flatMap(({ name, promote }) => {
+    const preference = kindOf("promote", promote.kind).preference(promote);
+    return preference === undefined ? [] : [`- ${name}: ${preference}.`];
+  });
+  if (preferred.length === 0) return [];
+  return [
+    "",
+    `After the merge, the merge commit climbs the rungs ${rungs.map(({ name }) => name).join(", ")}. Lander tells you when it can go to a rung, and when it is live there. To promote it, the team prefers:`,
+    ...preferred,
+  ];
+}
 
 /** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
 type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "writing_skill">;
@@ -66,12 +84,26 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
 }
 
 /**
- * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the guidance on
- * parallel parts, and the skills that the user prefers. A Project
+ * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
+ * that the team prefers for each rung, the guidance on parallel parts, and the skills that the user prefers. A Project
  * mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when `subagents`, the
  * `probes` fact of the harness, is false. The prompt states no stage and no method.
  */
-export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean, skills: Skills): string {
+export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the payloads one at a time."]), "Open no Rex tab for a subagent."] : [];
-  return [...payloadLines(repo, assignment), "", signalRule, "", reviewRule, "", mergeRule, "", parallelRule, ...project, "", ...preferences(skills)].join("\n");
+  return [
+    ...payloadLines(repo, assignment),
+    "",
+    signalRule,
+    "",
+    reviewRule,
+    "",
+    mergeRule,
+    ...promotionLines(rungs),
+    "",
+    parallelRule,
+    ...project,
+    "",
+    ...preferences(skills),
+  ].join("\n");
 }

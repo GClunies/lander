@@ -1,0 +1,354 @@
+import { expect, test } from "bun:test";
+import { readIssueDetail, readWork } from "../../src/core/work.ts";
+import { startMission } from "../../src/telemetry/mission.ts";
+import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import { pollRungs } from "../../src/telemetry/rungs.ts";
+import { superviseMissions } from "../../src/telemetry/supervise.ts";
+import { fakeGitHub } from "./fake-github.ts";
+import { scene } from "./scene.ts";
+
+/** The rungs of the Crexi data repo, as docs/configuration.md gives them: `develop` deploys to dev, and a PR from `develop` to `main` promotes to prod. */
+const crexiRungs = `[[rungs]]
+name = "dev"
+live = [
+  { kind = "branch", branch = "develop" },
+  { kind = "workflow", workflow = "deploy.yml", branch = "develop" },
+]
+promote = { kind = "none" }
+
+[[rungs]]
+name = "prod"
+live = [
+  { kind = "branch", branch = "main" },
+  { kind = "workflow", workflow = "deploy.yml", branch = "main" },
+]
+promote = { kind = "pull_request", from = "develop", to = "main" }
+`;
+
+const sha = (letter: string) => letter.repeat(40);
+const repo = "/repos/acme/data";
+
+/** A PR of acme/data as GitHub gives it: open, or merged as its merge commit. */
+type Pull = { number: number; head: string; created_at: string; merged?: string };
+
+/**
+ * A made-up GitHub for acme/data. Each branch is its history, oldest commit first. A compare of a commit with a branch or a commit says
+ * "ahead" when the history of the second one holds the first one. A request that the world does not answer gets 404.
+ */
+function acmeData() {
+  const world = {
+    branches: { develop: [sha("0")], main: [sha("0")] } as Record<string, string[]>,
+    pulls: new Map<number, Pull>(),
+    /** The open PRs from `develop` to `main`. */
+    promotions: [] as number[],
+    /** The head commits of the passed runs of deploy.yml on each branch, newest first. */
+    deploys: { develop: [] as string[], main: [] as string[] } as Record<string, string[]>,
+    checks: new Map<string, { name: string; state: "success" }[]>(),
+    reviews: new Map<number, { login: string; state: "APPROVED" }[]>(),
+  };
+  const historyOf = (ref: string) =>
+    world.branches[ref] ??
+    Object.values(world.branches)
+      .map((commits) => commits.slice(0, commits.indexOf(ref) + 1))
+      .find((commits) => commits.length > 0) ??
+    [];
+  const answers: [RegExp, (...groups: string[]) => unknown][] = [
+    [/^GET \/repos\/acme\/data\/pulls\/(\d+)$/, (n) => {
+      const pull = world.pulls.get(Number(n));
+      if (pull === undefined) return undefined;
+      const fields = { html_url: `https://github.com/acme/data/pull/${n}`, created_at: pull.created_at, head: { sha: pull.head } };
+      return pull.merged === undefined ? { ...fields, state: "open", merged: false } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged };
+    }],
+    [/^GET \/repos\/acme\/data\/git\/commits\/(\w+)$/, () => ({ committer: { date: "2026-12-10T09:00:00Z" } })],
+    [/^GET \/repos\/acme\/data\/commits\/(\w+)\/check-runs\?per_page=100$/, (commit) => ({
+      check_runs: (world.checks.get(commit) ?? []).map(({ name }, id) => ({ id: id + 1, name, status: "completed", conclusion: "success", html_url: `https://github.com/acme/data/runs/${id + 1}` })),
+    })],
+    [/^GET \/repos\/acme\/data\/pulls\/(\d+)\/reviews\?per_page=100$/, (n) =>
+      (world.reviews.get(Number(n)) ?? []).map(({ login, state }, id) => ({
+        node_id: `review-${n}-${id}`,
+        user: { login, type: "User" },
+        state,
+        submitted_at: "2026-12-10T10:00:00Z",
+        html_url: `https://github.com/acme/data/pull/${n}#review-${id}`,
+      })),
+    ],
+    [/^POST \/graphql /, () => ({
+      data: {
+        repository: {
+          pullRequest: {
+            id: "pr",
+            body: "",
+            createdAt: "2026-12-10T09:00:00Z",
+            viewerDidAuthor: true,
+            author: { login: "GClunies", __typename: "User" },
+            comments: { nodes: [] },
+            reviewThreads: { nodes: [] },
+            commits: { nodes: [] },
+          },
+        },
+      },
+    })],
+    [/^GET \/repos\/acme\/data\/actions\/runs\?head_sha=\w+&per_page=100$/, () => ({ workflow_runs: [] })],
+    [/^GET \/repos\/acme\/data\/deployments\?sha=\w+&per_page=100$/, () => []],
+    [/^GET \/repos\/acme\/data\/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/, (commit, ref) => {
+      const history = historyOf(ref);
+      return { status: history.at(-1) === commit ? "identical" : history.includes(commit) ? "ahead" : "diverged" };
+    }],
+    [/^GET \/repos\/acme\/data\/actions\/workflows\/deploy\.yml\/runs\?branch=(\w+)&status=success&per_page=1$/, (branch) => ({
+      workflow_runs: (world.deploys[branch] ?? []).slice(0, 1).map((head, id) => ({
+        id: id + 1,
+        path: ".github/workflows/deploy.yml",
+        head_branch: branch,
+        head_sha: head,
+        status: "completed",
+        conclusion: "success",
+        run_attempt: 1,
+        html_url: `https://github.com/acme/data/actions/runs/${id + 1}`,
+      })),
+    })],
+    [/^GET \/repos\/acme\/data\/pulls\?state=open&head=acme%3Adevelop&base=main&per_page=100$/, () => world.promotions.map((number) => ({ number }))],
+    [/^GET \/repos\/acme\/data\/pulls\/(\d+)\/commits\?per_page=100&page=1$/, (n) => {
+      const pull = world.pulls.get(Number(n));
+      return pull === undefined ? undefined : world.branches.develop?.filter((commit) => !historyOf("main").includes(commit) && historyOf(pull.head).includes(commit)).map((commit) => ({ sha: commit }));
+    }],
+  ];
+  const github = fakeGitHub((request) => {
+    for (const [pattern, answer] of answers) {
+      const match = pattern.exec(request);
+      if (match !== null) return answer(...match.slice(1));
+    }
+    return undefined;
+  });
+  return { world, github };
+}
+
+async function until(done: () => boolean): Promise<void> {
+  for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
+    if (Date.now() > deadline) throw new Error("The condition did not hold in 5 seconds.");
+  }
+}
+
+/** The Crexi data repo with the mission of #14, its merged PR 12 in acme/data, and telemetry that polls the made-up GitHub and supervises the mission. */
+async function crexiData() {
+  const scenery = await scene("", crexiRungs);
+  const { world, github } = acmeData();
+  const { id, mission } = await startMission(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const merge = sha("a");
+  world.pulls.set(12, { number: 12, head: sha("1"), created_at: "2026-12-10T09:00:00Z", merged: merge });
+  world.branches.develop?.push(merge);
+  scenery.db.run(
+    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, ?, 1500, 'open')",
+    [id, sha("1")],
+  );
+  const warnings: string[] = [];
+  const telemetry = superviseMissions(scenery.control, (message) => warnings.push(message), undefined);
+  /** One poll of telemetry: the PRs, then the rungs, then a reconcile that writes the facts and delivers them. */
+  const poll = async () => {
+    await pollPullRequests(scenery.db, github.github, (message) => warnings.push(message), () => 2_000);
+    await pollRungs(scenery.db, github.github, scenery.control.config, (message) => warnings.push(message), () => 2_000);
+    telemetry.reconcile();
+    await Bun.sleep(30);
+  };
+  const stageOf = () => readWork(scenery.db, scenery.control.config).issues.find((issue) => issue.key === "#14")?.stage;
+  const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n"));
+  return { ...scenery, world, github, id, mission, merge, warnings, telemetry, poll, stageOf, facts };
+}
+
+test("the Crexi data repo: a merge to develop is live on dev after the deploy workflow passes, a promotion PR to main opens, and its merge is live on prod", async () => {
+  const { db, world, merge, poll, stageOf, facts, starts, warnings, telemetry } = await crexiData();
+  const dev = { id: 1, name: "dev" } as const;
+  const prod = { id: 2, name: "prod" } as const;
+  const next = (rung: typeof dev | typeof prod) => ({ pull_request_id: 1, commit: merge, rung });
+
+  expect(starts[0]?.prompt).toContain(
+    [
+      "After the merge, the merge commit climbs the rungs dev, prod. Lander tells you when it can go to a rung, and when it is live there. To promote it, the team prefers:",
+      "- prod: a promotion PR from `develop` to `main`. An open promotion PR carries each new commit of `develop`, so open no second one.",
+    ].join("\n"),
+  );
+
+  // PR 12 merged to develop, and the deploy workflow of develop runs. develop holds the commit, so only the workflow holds dev.
+  await poll();
+  expect(db.query("SELECT id, repo_id, name FROM rung ORDER BY id").all()).toEqual([
+    { ...dev, repo_id: 1 },
+    { ...prod, repo_id: 1 },
+  ]);
+  expect(stageOf()).toEqual({ kind: "merged", next: next(dev), reason: "waiting for dev" });
+
+  world.deploys.develop?.unshift(merge);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  expect(facts().some((fact) => fact.includes("can go to dev"))).toBe(false);
+
+  // QA passed on dev, and the gate promote_prod asks: the approval of the promotion PR is the yes, so the mission can open the PR at once.
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, ?, 'pass')", [merge]);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
+
+  // The mission opened the promotion PR 13 from develop to main.
+  world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T11:00:00Z" });
+  world.promotions.push(13);
+  await poll();
+  expect(db.query("SELECT number, role, payload_id, rung_id, state FROM pull_request ORDER BY number").all()).toEqual([
+    { number: 12, role: "change", payload_id: 1, rung_id: null, state: "merged" },
+    { number: 13, role: "promotion", payload_id: null, rung_id: 2, state: "open" },
+  ]);
+  expect(db.query("SELECT pull_request_id, payload_id FROM promotion_payload").all()).toEqual([{ pull_request_id: 2, payload_id: 1 }]);
+  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "waiting for an approval of promotion PR 13" });
+  await until(() => facts().includes("promotion PR 13 to prod carries PR 12: https://github.com/acme/data/pull/13"));
+  const detail = readIssueDetail(db, 1);
+  expect(detail.pullRequests).toEqual([
+    { number: 13, url: "https://github.com/acme/data/pull/13", state: "open" },
+    { number: 12, url: "https://github.com/acme/data/pull/12", state: "merged" },
+  ]);
+  expect(detail.signals.map(({ fact }) => fact)).toContain("promotion PR 13 to prod carries PR 12");
+
+  // CI passed on the promotion PR, and alice approved it on GitHub: that is the yes of the user, so the mission gets the ready fact.
+  world.checks.set(merge, [{ name: "test", state: "success" }]);
+  await poll();
+  expect(facts().some((fact) => fact.startsWith("PR 13 is ready to merge"))).toBe(false);
+  world.reviews.set(13, [{ login: "alice", state: "APPROVED" }]);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  await until(() => facts().includes("PR 13 is ready to merge: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/13"));
+
+  // PR 13 merged to main, and the deploy workflow of main passed on its merge commit, which holds the merge commit of PR 12.
+  const promoted = sha("b");
+  world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T11:00:00Z", merged: promoted });
+  world.promotions = [];
+  world.branches.main?.push(merge, promoted);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  world.deploys.main?.unshift(promoted);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "qa", rung: "prod", reason: "live on prod, waiting for the QA report" });
+  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on prod: https://github.com/acme/data/pull/12"));
+  expect(db.query("SELECT rung_id, commit_sha FROM deployment ORDER BY rung_id").all()).toEqual([
+    { rung_id: 1, commit_sha: merge },
+    { rung_id: 2, commit_sha: merge },
+  ]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+});
+
+test("a merge commit of a second payload joins the open promotion PR, a hotfix on main does not, and the PR is ready only when each payload that it carries passed QA on dev", async () => {
+  const { db, world, merge, poll, control, fake, telemetry } = await crexiData();
+  world.deploys.develop?.unshift(merge);
+  await poll();
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, ?, 'pass')", [merge]);
+  world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T11:00:00Z" });
+  world.promotions.push(13);
+  world.checks.set(merge, [{ name: "test", state: "success" }]);
+  world.reviews.set(13, [{ login: "alice", state: "APPROVED" }]);
+  await poll();
+  await poll();
+
+  // #15 merges to develop while PR 13 is open, so PR 13 carries its merge commit too.
+  db.run(
+    "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'Second payload', '', 'https://github.com/acme/data/issues/15', 'open')",
+  );
+  const second = await startMission(control, { kind: "issue", reference: "#15" }, "manual");
+  const merge2 = sha("c");
+  world.pulls.set(15, { number: 15, head: sha("2"), created_at: "2026-12-10T12:00:00Z", merged: merge2 });
+  world.branches.develop?.push(merge2);
+  world.pulls.set(13, { number: 13, head: merge2, created_at: "2026-12-10T11:00:00Z" });
+  world.checks.set(merge2, [{ name: "test", state: "success" }]);
+  world.deploys.develop?.unshift(merge2);
+  db.run(
+    "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 15, 'change', (SELECT id FROM payload WHERE mission_id = ?), 3000, ?, 3000, 'open')",
+    [second.id, sha("2")],
+  );
+  // #16 is a hotfix that merged to main, so no promotion PR carries it.
+  db.run(
+    "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (3, 1, 'github', 'i16', '#16', 'Hotfix', '', 'https://github.com/acme/data/issues/16', 'open')",
+  );
+  const hotfix = await startMission(control, { kind: "issue", reference: "#16" }, "manual");
+  world.branches.main?.push(sha("d"));
+  world.pulls.set(16, { number: 16, head: sha("3"), created_at: "2026-12-10T12:30:00Z", merged: sha("d") });
+  db.run(
+    "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 16, 'change', (SELECT id FROM payload WHERE mission_id = ?), 3100, ?, 3100, 'open')",
+    [hotfix.id, sha("3")],
+  );
+  const readyFacts = () => db.query<{ source_id: string }, []>("SELECT source_id FROM signal WHERE source_id LIKE 'ready:acme/data#13:%' ORDER BY id").all().map(({ source_id }) => source_id);
+  await poll();
+  expect(readyFacts()).toEqual([`ready:acme/data#13:${merge}`]);
+  // The merge commit of #15 is live on dev and waits for its QA report, so the new head of PR 13 gets no ready fact yet.
+  expect(db.query("SELECT count(*) AS n FROM deployment WHERE commit_sha = ?").get(merge2)).toEqual({ n: 1 });
+
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (2, 1, ?, 'pass')", [merge2]);
+  await poll();
+  expect(db.query("SELECT number, role FROM pull_request WHERE role = 'promotion'").all()).toEqual([{ number: 13, role: "promotion" }]);
+  expect(db.query("SELECT pull_request_id, payload_id FROM promotion_payload ORDER BY payload_id").all()).toEqual([
+    { pull_request_id: 2, payload_id: 1 },
+    { pull_request_id: 2, payload_id: 2 },
+  ]);
+  await until(() => fake.prompts(second.mission.session).some((message) => message.includes("promotion PR 13 to prod carries PR 15: https://github.com/acme/data/pull/13")));
+  expect(readyFacts()).toEqual([`ready:acme/data#13:${merge}`, `ready:acme/data#13:${merge2}`]);
+  telemetry.stop();
+});
+
+/** A Repo with the rungs of the `.lander.toml`, the mission of #14, and its PR 12, which merged as the commit `merge`. */
+async function mergedPayload(landerToml: string) {
+  const scenery = await scene("", landerToml);
+  const { id } = await startMission(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const merge = sha("a");
+  scenery.db.run(
+    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, ?, 1500, 'merged', ?)",
+    [id, sha("1"), merge],
+  );
+  const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
+  return { ...scenery, merge, stageOf };
+}
+
+test("the deployment kind holds when the newest deployment to the environment that succeeded contains the merge commit", async () => {
+  const { db, control, merge, stageOf } = await mergedPayload('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
+  const statuses = new Map([
+    [2, "in_progress"],
+    [1, "pending"],
+  ]);
+  const { github, warnings } = fakeGitHub((request) => {
+    if (request === `GET ${repo}/deployments?environment=dev&per_page=10`) {
+      return [
+        { id: 2, sha: sha("c"), environment: "dev" },
+        { id: 1, sha: merge, environment: "dev" },
+      ];
+    }
+    const status = /^GET \/repos\/acme\/data\/deployments\/(\d)\/statuses\?per_page=1$/.exec(request)?.[1];
+    if (status !== undefined) return [{ node_id: `status-${status}`, state: statuses.get(Number(status)) }];
+    if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
+    return undefined;
+  });
+  const poll = () => pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  await poll();
+  expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
+  statuses.set(1, "success");
+  await poll();
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  expect(warnings).toEqual([]);
+});
+
+test("the command kind holds when the command exits with 0 in the folder of the Repo, with the merge commit as its last argument", async () => {
+  const { db, repo: folder, control, merge, stageOf } = await mergedPayload('[[rungs]]\nname = "dev"\nlive = [{ kind = "command", command = "./is-live.sh" }]\npromote = { kind = "none" }\n');
+  await Bun.write(`${folder}/is-live.sh`, '#!/bin/sh\ngrep -qx "$1" live.txt\n');
+  await Bun.$`chmod +x ${folder}/is-live.sh`;
+  await Bun.write(`${folder}/live.txt`, `${sha("c")}\n`);
+  const { github, warnings } = fakeGitHub(() => undefined);
+  const poll = () => pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  await poll();
+  expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
+  await Bun.write(`${folder}/live.txt`, `${sha("c")}\n${merge}\n`);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" });
+  expect(warnings).toEqual([]);
+}, 20_000);
+
+test("a Repo with rungs = [] has no rung rows, and its merged payload shows no QA rungs", async () => {
+  const { db, control, stageOf } = await mergedPayload("rungs = []\n");
+  const { github, requests } = fakeGitHub(() => undefined);
+  await pollRungs(db, github, control.config, () => undefined, () => 2_000);
+  expect(db.query("SELECT count(*) AS n FROM rung").get()).toEqual({ n: 0 });
+  expect(stageOf()).toEqual({ kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" });
+  expect(requests).toEqual([]);
+});

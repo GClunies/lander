@@ -4,7 +4,7 @@ The background process that polls GitHub and Linear, stores each signal in SQLit
 
 `lander telemetry` starts the process. The process listens on `~/.local/share/lander/telemetry.sock`, so only one process runs. A second start prints "Telemetry runs already." and stops. The process writes to `~/.local/share/lander/lander.db`.
 
-Each minute, telemetry reads the Issues of each Repo of the config, and then each PR of the `pull_request` table.
+Each minute, telemetry reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload.
 
 ## Issues
 
@@ -28,13 +28,23 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 - `pull-request.ts` writes each fact as a row: the state and the merge of the PR, the check runs of its head commit, its reviews, and the workflow runs and the GitHub deployments of its head commit and its merge commit. One GraphQL request reads the texts of the PR (its body, its comments, and its review threads with their comments) and the checks that GitHub requires before its merge. A text that the account of the gh CLI wrote on the PR of a mission, after the start of the mission, is a text of that mission. Each row that changed gets one `signal` row, so a poll that sees no change writes nothing.
 - A merge can make a payload ready: the payload has no PR, the Issue of the PR blocks its Issue, and no other Issue blocks it now. For each such payload, the merge writes one more signal on the Issue of the payload, so its mission gets the fact that the payload is ready.
 
+## Rungs
+
+`rungs.ts` follows each merged payload up the rungs of its Repo. `docs/configuration.md` gives the strategies of a rung.
+
+- It writes one `rung` row for each rung of the `.lander.toml` of each Repo.
+- It finds each open PR from the branch `from` to the branch `to` of a rung with the `pull_request` kind, and writes it as a promotion PR. It links the promotion PR to each payload whose merge commit is in the commits of the PR. Then `pull-request.ts` follows the promotion PR as a change PR.
+- While a merge commit waits for a rung, it checks each `live` strategy of the rung, with one GitHub request at a time. When each one holds, it writes a `deployment` row and a signal for the mission.
+
+Lander does no promotion itself. When a merge commit can go to a rung with a promotion, telemetry writes that fact for the mission, and the mission does the promotion.
+
 ## Missions
 
 `mission.ts` starts a mission: it makes the worktree, starts the harness through the harness contract with the first prompt of `prompt.ts`, and writes the `mission` row and one `payload` row for each payload. A Project mission has one payload for each open Issue of the Project that no mission has. When the gate `start_project` of the Repo is `"ask"`, `startQuestion` gives the question that the board and `lander mission start` ask first. It also watches the status of a mission. Before it makes anything, the start runs `missionFaults` of `doctor.ts`, and a fault stops the start. The board and `lander mission start` use it too.
 
 `plan.ts` starts a plan mission. It opens the tab in the main checkout of the Repo with the plan skill of the harness, and writes the `mission` row and the `plan` row. A plan mission has no payload, so telemetry delivers no signal to it.
 
-`supervise.ts` keeps each mission that runs informed. Each reconcile first writes the fact of each PR that is ready to merge, with `recordReadyFacts` of `src/core/merge.ts`. A PR of a Repo with the merge gate `ask` gets the fact only after the yes of the user on the board. It watches the status of each mission through the harness contract. While the status is working or idle, it delivers each new signal of the payload in one message, with one fact and its link on each line. It writes the `delivery` rows before the delivery, so no signal goes to a mission two times. When a mission starts to need the user, telemetry sends one notification. `notify.ts` sends it to the Notification Center of macOS with `osascript`, unless the channel is `"none"` or the time is in the quiet time. When a mission is lost, telemetry resumes it one time by itself, unless `auto_resume` is false, and then delivers the signals that it missed. With an `auto_start_label`, telemetry starts an auto mission for each labeled Issue that no Issue blocks, oldest first, while fewer than `max_auto_missions` auto missions run. It starts one auto mission at a time, because `git worktree add` fails when another one adds a worktree to the same repo. Telemetry reads the missions again after each poll, and after each commit of another process, for example a mission start on the board.
+`supervise.ts` keeps each mission that runs informed. Each reconcile first writes the fact of each PR that is ready to merge, with `recordReadyFacts` of `src/core/merge.ts`. A PR of a Repo with the merge gate `ask` gets the fact only after the yes of the user on the board. Then it writes the fact of each merge commit that can go to its rung, and the ready fact of each promotion PR, with `recordPromoteFacts` of `src/core/promote.ts`. It watches the status of each mission through the harness contract. While the status is working or idle, it delivers each new signal of the payload in one message, with one fact and its link on each line. It writes the `delivery` rows before the delivery, so no signal goes to a mission two times. When a mission starts to need the user, telemetry sends one notification. `notify.ts` sends it to the Notification Center of macOS with `osascript`, unless the channel is `"none"` or the time is in the quiet time. When a mission is lost, telemetry resumes it one time by itself, unless `auto_resume` is false, and then delivers the signals that it missed. With an `auto_start_label`, telemetry starts an auto mission for each labeled Issue that no Issue blocks, oldest first, while fewer than `max_auto_missions` auto missions run. It starts one auto mission at a time, because `git worktree add` fails when another one adds a worktree to the same repo. Telemetry reads the missions again after each poll, and after each commit of another process, for example a mission start on the board.
 
 ## Review queue
 

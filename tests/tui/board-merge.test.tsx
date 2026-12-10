@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
+import { recordRungs } from "../../src/core/rungs.ts";
 import { startMission } from "../../src/telemetry/mission.ts";
 import { scene } from "../telemetry/scene.ts";
 
@@ -56,5 +57,54 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
   ]);
   setup.mockInput.pressEscape();
   await waitFor((lines) => lines[3]?.includes("#14") === true);
+  setup.renderer.destroy();
+}, 30_000);
+
+const rungs = `[[rungs]]
+name = "dev"
+live = [{ kind = "branch", branch = "develop" }]
+promote = { kind = "none" }
+
+[[rungs]]
+name = "prod"
+live = [{ kind = "branch", branch = "main" }]
+promote = { kind = "command", command = "./scripts/promote.sh" }
+`;
+
+test('with promote_prod = "ask", the line of a merge commit that can go to prod waits for the yes, and y says yes', async () => {
+  const world = await scene("", rungs);
+  await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
+  recordRungs(world.db, world.control.config.repos);
+  world.db.exec(`
+    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
+    INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1');
+    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass');
+  `);
+  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
+    width: 120,
+    height: 20,
+    kittyKeyboard: true,
+  });
+  const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
+  const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
+    for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
+      await setup.renderOnce();
+      if (done(frame())) return frame();
+    }
+    throw new Error(`The board did not match:\n${frame().join("\n")}`);
+  };
+
+  const waiting = await waitFor((lines) => lines[3]?.includes("idle") === true);
+  expect(waiting[0]).toBe("Lander  1 Issue · 1 live");
+  expect(waiting[3]).toContain("live · press y to allow the promotion to prod");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("y");
+  const said = await waitFor((lines) => lines.includes("You said yes to the promotion to prod."));
+  expect(said[3]).toContain("live · QA passed on dev, waiting for prod");
+  expect(world.db.query("SELECT rung_id, commit_sha FROM promote_yes").all()).toEqual([{ rung_id: 2, commit_sha: "m1" }]);
+
+  setup.mockInput.pressKey("y");
+  expect(await waitFor((lines) => lines.includes("The selected line waits for no yes to promote."))).toContain("The selected line waits for no yes to promote.");
   setup.renderer.destroy();
 }, 30_000);

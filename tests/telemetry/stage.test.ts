@@ -10,6 +10,7 @@ const repo = "/repos/devopness/devopness";
 const first = "2258adcc43386870d2413db4ce750ccff2e28014";
 const fourth = "85ae0e92f804b35f44d7c82439f64e63089d8610";
 const last = "51aee48f7083a1f0c05b183d7f19be3a9be525cf";
+const merge = "2826a8fc7fe36888ed867d0743de049d128f6a22";
 
 test("the stage of a recorded PR goes from open, to a failed required check, to ready with a change request, to ready with an approval, to merged", async () => {
   const responses = await recording("devopness-devopness-4014");
@@ -56,7 +57,11 @@ test("the stage of a recorded PR goes from open, to a failed required check, to 
       view: { "pulls/4014": open(last) },
       stage: { kind: "ready", pull_request_id: 1, reason: "approved by jfoliveira" },
     },
-    { at: "16:26:05, the PR merged", view: {}, stage: { kind: "merged", reason: "waiting for dev" } },
+    {
+      at: "16:26:05, the PR merged",
+      view: {},
+      stage: { kind: "merged", next: { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" } }, reason: "waiting for dev" },
+    },
   ];
 
   const db = seed("devopness/devopness", 4014, ["dev"]);

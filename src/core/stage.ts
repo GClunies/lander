@@ -1,10 +1,26 @@
-import { type CiState, rungNames, type PayloadRows, type PullRequestRow, type ReviewRow, type RungName, type RungRow, type UnstartedRows } from "./rows.ts";
+import {
+  type CiState,
+  rungNames,
+  type PayloadRows,
+  type PullRequestRow,
+  type ReviewRow,
+  type ReviewRows,
+  type RungName,
+  type RungRow,
+  type UnstartedRows,
+} from "./rows.ts";
+
+/** The merge commit of the newest PR, the ID of that PR, and the rung that the commit climbs to next. */
+export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
-  | { kind: "planned" | "working" | "ci" | "in-review" | "merged" | "landed" | "no-qa-rungs"; reason: string }
+  | { kind: "planned" | "working" | "ci" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
   | { kind: "ready"; pull_request_id: number; reason: string }
-  | { kind: "qa" | "qa-failed" | "live"; rung: RungName; reason: string };
+  /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
+  | { kind: "merged"; next: Climb; reason: string }
+  | { kind: "live"; rung: RungName; next: Climb; reason: string }
+  | { kind: "qa" | "qa-failed"; rung: RungName; reason: string };
 
 /** A payload in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
 export function isFinal({ kind }: Stage): boolean {
@@ -22,7 +38,7 @@ export function stage(rows: PayloadRows | UnstartedRows): Stage {
     case "closed":
       return { kind: "working", reason: `PR ${pullRequest.number} closed with no merge` };
     case "merged":
-      return climb(rows, pullRequest.merge_sha);
+      return climb(rows, pullRequest.id, pullRequest.merge_sha);
   }
 }
 
@@ -48,7 +64,7 @@ const waitingWords = { queued: "is queued", running: "is running", missing: "has
  * The runs that decide whether CI passed on the head commit. `gh pr merge --auto` merges at once when GitHub requires no check,
  * so with no required check, each check run and each workflow run of the head commit counts. Else the required checks count.
  */
-function ciOf({ checkRuns, requiredChecks, workflowRuns }: PayloadRows, pullRequest: PullRequestRow): Counted[] {
+function ciOf({ checkRuns, requiredChecks, workflowRuns }: ReviewRows, pullRequest: PullRequestRow): Counted[] {
   const runs = checkRuns.filter((c) => c.pull_request_id === pullRequest.id && c.commit_sha === pullRequest.head_sha);
   const required = requiredChecks.filter((r) => r.pull_request_id === pullRequest.id);
   if (required.length > 0) return required.map(({ name }) => ({ label: `check \`${name}\``, state: runs.find((c) => c.name === name)?.state ?? "missing" }));
@@ -62,7 +78,7 @@ function ciOf({ checkRuns, requiredChecks, workflowRuns }: PayloadRows, pullRequ
  * The authors of the open review threads that wait for an answer. A thread has an answer when the mission pushed a commit after
  * the last comment of another author, replied after it, or both. A resolved thread waits for nothing.
  */
-function unanswered({ threads, threadComments }: PayloadRows, pullRequest: PullRequestRow): string[] {
+function unanswered({ threads, threadComments }: ReviewRows, pullRequest: PullRequestRow): string[] {
   const authors = threads
     .filter((t) => t.pull_request_id === pullRequest.id && t.resolved === 0)
     .flatMap((thread) => {
@@ -75,14 +91,25 @@ function unanswered({ threads, threadComments }: PayloadRows, pullRequest: PullR
   return [...new Set(authors)].toSorted();
 }
 
-/** The last verdict of each reviewer of a ready PR. GitHub can wait for an approval before it merges. */
-function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
+/** The last verdict of each reviewer of the PR: approved, changes requested, or dismissed. A review that only comments gives no verdict. */
+function lastVerdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): Map<string, ReviewRow["state"]> {
   const last = new Map<string, ReviewRow["state"]>();
   for (const review of reviews
     .filter((r) => r.pull_request_id === pullRequest.id && r.state !== "commented")
     .toSorted((a, b) => a.submitted_at - b.submitted_at || a.id - b.id)) {
     last.set(review.author, review.state);
   }
+  return last;
+}
+
+/** Whether the last verdict of a reviewer of the PR is an approval, as GitHub counts approvals. */
+export function isApproved(reviews: ReviewRow[], pullRequest: PullRequestRow): boolean {
+  return [...lastVerdicts(reviews, pullRequest).values()].includes("approved");
+}
+
+/** The last verdict of each reviewer of a ready PR. GitHub can wait for an approval before it merges. */
+function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
+  const last = lastVerdicts(reviews, pullRequest);
   const authors = (state: ReviewRow["state"]) =>
     [...last]
       .filter(([, verdict]) => verdict === state)
@@ -97,7 +124,7 @@ function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
 }
 
 /** An open PR is ready when CI passed and each review thread has an answer. Then GitHub decides the merge. */
-function beforeTheMerge(rows: PayloadRows, pullRequest: PullRequestRow): Stage {
+export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): Stage {
   const ci = ciOf(rows, pullRequest);
   const failed = ci.filter((c) => c.state === "failed").map((c) => `${c.label} failed`);
   if (failed.length > 0) return { kind: "ci", reason: failed.toSorted().join(", ") };
@@ -108,12 +135,14 @@ function beforeTheMerge(rows: PayloadRows, pullRequest: PullRequestRow): Stage {
   return { kind: "ready", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
 }
 
-function climb({ rungs, deployments, qaRuns }: PayloadRows, commit: string): Stage {
+/** The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung before it. */
+function climb({ rungs, deployments, qaRuns }: PayloadRows, pullRequestId: number, commit: string): Stage {
   let passed: RungRow | undefined;
   for (const rung of rungs.toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name))) {
     if (!deployments.some((d) => d.rung_id === rung.id && d.commit_sha === commit)) {
-      if (passed === undefined) return { kind: "merged", reason: `waiting for ${rung.name}` };
-      return { kind: "live", rung: passed.name, reason: `QA passed on ${passed.name}, waiting for ${rung.name}` };
+      const next = { pull_request_id: pullRequestId, commit, rung };
+      if (passed === undefined) return { kind: "merged", next, reason: `waiting for ${rung.name}` };
+      return { kind: "live", rung: passed.name, next, reason: `QA passed on ${passed.name}, waiting for ${rung.name}` };
     }
     const qa = qaRuns.find((q) => q.rung_id === rung.id && q.commit_sha === commit);
     if (qa === undefined) return { kind: "qa", rung: rung.name, reason: `live on ${rung.name}, waiting for the QA report` };

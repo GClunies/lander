@@ -180,7 +180,7 @@ export async function startMission(control: Control, target: Target, start: Star
   const adapter = control.adapterFor(harness);
   const branch = branchOf(assignment, started_at);
   const folder = await worktree(control.home, repo, branch, ["-b", `lander/${branch}`]);
-  const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, writing_skill });
+  const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, writing_skill }, repo.rungs);
   const mission = await adapter.start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, payloads: payloadsOf(assignment) }), mission };
 }

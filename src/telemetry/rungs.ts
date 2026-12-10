@@ -1,0 +1,171 @@
+import type { Database } from "bun:sqlite";
+import type { Facts } from "../core/config/kind.ts";
+import type { Config } from "../core/config/load.ts";
+import type { AbsolutePath } from "../core/config/user-file.ts";
+import { type Climbing, kindOf, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId } from "../core/rungs.ts";
+import { recordSignal } from "../core/signal.ts";
+import { runCommand } from "../harness/command.ts";
+import { type GitHub, GitHubError } from "./github.ts";
+import { readPull } from "./pull-request.ts";
+import * as shapes from "./shapes.ts";
+
+type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
+
+/** The most time that a `command` strategy runs. A command that runs longer does not hold. */
+const commandTime = 60_000;
+
+const short = (sha: string) => sha.slice(0, 7);
+
+/** The facts of one GitHub repository and the folder of its Repo: from GitHub, one request at a time, and from the commands of the Repo. */
+function factsOf(github: GitHub, githubRepo: string, folder: AbsolutePath): Facts {
+  const repo = `/repos/${githubRepo}`;
+  const owner = githubRepo.slice(0, githubRepo.indexOf("/"));
+  const query = (params: Record<string, string>) => new URLSearchParams(params).toString();
+  return {
+    async contains(ref, commit) {
+      const { status } = await github.get(`${repo}/compare/${commit}...${ref}?per_page=1`, shapes.comparison);
+      return status === "ahead" || status === "identical";
+    },
+    async passedRun(workflow, branch) {
+      const path = `${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?${query({ branch, status: "success", per_page: "1" })}`;
+      return (await github.get(path, shapes.workflowRuns)).workflow_runs[0]?.head_sha;
+    },
+    async deployed(environment) {
+      // GitHub gives the newest deployment first, and each deployment gives its newest status first.
+      for (const deployment of await github.get(`${repo}/deployments?${query({ environment, per_page: "10" })}`, shapes.deployments)) {
+        const [status] = await github.get(`${repo}/deployments/${deployment.id}/statuses?per_page=1`, shapes.deploymentStatuses);
+        if (status?.state === "success") return deployment.sha;
+      }
+      return undefined;
+    },
+    succeeds: (command, commit) =>
+      // runCommand rejects when the command exits with another code than 0, or runs too long: the command says no.
+      runCommand({ command, folder }, [commit], AbortSignal.timeout(commandTime)).then(
+        () => true,
+        () => false,
+      ),
+    async openPullRequests(from, to) {
+      const pulls = await github.get(`${repo}/pulls?${query({ state: "open", head: `${owner}:${from}`, base: to, per_page: "100" })}`, shapes.pullNumbers);
+      return pulls.map(({ number }) => number);
+    },
+  };
+}
+
+/** Runs one read. A GitHubError gives a warning, and the poll goes on. */
+async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof GitHubError)) throw error;
+    poll.warn(error.message);
+    return undefined;
+  }
+}
+
+/** The ID of the row of the promotion PR to the rung. A PR with no row gets one, with its state from GitHub and a signal. */
+async function promotionRow(poll: Poll, githubRepo: string, number: number, rungId: number): Promise<number> {
+  const known = poll.db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?").get(githubRepo, number);
+  if (known !== null) return known.id;
+  const { opened_at, row, change } = await readPull(poll.github, githubRepo, number);
+  const values = { ...row, github_repo: githubRepo, number, opened_at, rung_id: rungId };
+  return poll.db.transaction(() => {
+    const { lastInsertRowid } = poll.db
+      .query<never, typeof values>(
+        "INSERT INTO pull_request (github_repo, number, role, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number, 'promotion', $rung_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)",
+      )
+      .run(values);
+    const id = Number(lastInsertRowid);
+    recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: id, issue_id: null });
+    return id;
+  })();
+}
+
+/** The commits of the PR. GitHub gives at most 250, in pages of 100. */
+async function commitsOf(github: GitHub, githubRepo: string, number: number): Promise<Set<string>> {
+  const commits = new Set<string>();
+  for (let page = 1; page <= 3; page++) {
+    const list = await github.get(`/repos/${githubRepo}/pulls/${number}/commits?per_page=100&page=${page}`, shapes.pullCommits);
+    for (const { sha } of list) commits.add(sha);
+    if (list.length < 100) break;
+  }
+  return commits;
+}
+
+/** An open promotion PR to a rung. */
+type Promotion = { id: number; number: number; url: string; rung: string };
+
+/** Links the promotion PR to the payload of the merged PR, and writes the fact for its mission. A second link changes nothing. */
+function link(poll: Poll, promotion: Promotion, merged: MergedPullRequest): void {
+  poll.db.transaction(() => {
+    const { changes } = poll.db.query<never, [number, number]>("INSERT INTO promotion_payload (pull_request_id, payload_id) VALUES (?, ?) ON CONFLICT DO NOTHING").run(promotion.id, merged.payload_id);
+    if (changes === 0) return;
+    recordSignal(poll.db, {
+      source_id: `promotion_payload:${promotion.id}:${merged.payload_id}`,
+      observed_at: poll.now(),
+      pull_request_id: promotion.id,
+      issue_id: null,
+      fact: `promotion PR ${promotion.number} to ${promotion.rung} carries PR ${merged.number}`,
+      url: promotion.url,
+    });
+  })();
+}
+
+/**
+ * Finds the open promotion PRs of each rung whose kind promotes with a PR, in each GitHub repository of the merged PRs of the payloads
+ * that climb. Each such PR gets a row with the role `promotion`, and a link to each payload whose merge commit is in its commits.
+ */
+async function pollPromotions(poll: Poll, config: Config): Promise<void> {
+  for (const repo of config.repos) {
+    const merged = readMergedPullRequests(poll.db, repo.name);
+    for (const rung of repo.rungs) {
+      const { pullRequests } = kindOf("promote", rung.promote.kind);
+      const id = rungId(poll.db, repo.name, rung.name);
+      if (pullRequests === undefined || id === undefined) continue;
+      for (const githubRepo of new Set(merged.map((pullRequest) => pullRequest.github_repo))) {
+        const numbers = (await attempt(poll, () => pullRequests(rung.promote, factsOf(poll.github, githubRepo, repo.path)))) ?? [];
+        for (const number of numbers) {
+          const row = await attempt(poll, () => promotionRow(poll, githubRepo, number, id));
+          const commits = await attempt(poll, () => commitsOf(poll.github, githubRepo, number));
+          if (row === undefined || commits === undefined) continue;
+          const promotion = { id: row, number, url: `https://github.com/${githubRepo}/pull/${number}`, rung: rung.name };
+          for (const pullRequest of merged) if (pullRequest.github_repo === githubRepo && commits.has(pullRequest.merge_sha)) link(poll, promotion, pullRequest);
+        }
+      }
+    }
+  }
+}
+
+/** Whether each live strategy of the rung holds for the merge commit, checked one at a time. */
+async function isLive({ next, rung, repo, pullRequest }: Climbing, github: GitHub): Promise<boolean> {
+  const facts = factsOf(github, pullRequest.github_repo, repo.path);
+  for (const strategy of rung.live) if (!(await kindOf("live", strategy.kind).holds(strategy, next.commit, facts))) return false;
+  return true;
+}
+
+/** Writes the deployment of the merge commit to its rung, and the fact for its mission. A second write changes nothing. */
+function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
+  poll.db.transaction(() => {
+    const { changes } = poll.db.query<never, [number, string]>("INSERT INTO deployment (rung_id, commit_sha) VALUES (?, ?) ON CONFLICT DO NOTHING").run(next.rung.id, next.commit);
+    if (changes === 0) return;
+    recordSignal(poll.db, {
+      source_id: `deployment:${next.rung.id}:${next.commit}`,
+      observed_at: poll.now(),
+      pull_request_id: next.pull_request_id,
+      issue_id: null,
+      fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is live on ${next.rung.name}`,
+      url: pullRequest.url,
+    });
+  })();
+}
+
+/**
+ * Follows each merged payload up the rungs of its Repo. It writes the rungs of each Repo of the config, finds the open promotion PRs
+ * and the payloads that they carry, and writes a `deployment` row when each live strategy of the next rung holds for the merge commit.
+ * A GitHubError gives a warning, and the poll goes on. RateLimited stops the poll.
+ */
+export async function pollRungs(db: Database, github: GitHub, config: Config, warn: (message: string) => void, now: () => number): Promise<void> {
+  const poll: Poll = { db, github, warn, now };
+  recordRungs(db, config.repos);
+  await pollPromotions(poll, config);
+  for (const climb of readClimbs(db, config)) if (await attempt(poll, () => isLive(climb, github))) recordDeployment(poll, climb);
+}

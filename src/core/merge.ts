@@ -46,23 +46,27 @@ export function sayYes(db: Database, config: Config, result: Stage, now: number)
   return row.number;
 }
 
+/** Writes the fact that the PR is ready to merge. The head commit is part of the source ID, so a push gives a new fact. */
+export function recordReadyFact(db: Database, row: Pick<MergeRow, "id" | "github_repo" | "number" | "head_sha">, now: () => number): void {
+  recordSignal(db, {
+    source_id: `ready:${row.github_repo}#${row.number}:${row.head_sha}`,
+    observed_at: now(),
+    pull_request_id: row.id,
+    issue_id: null,
+    fact: `PR ${row.number} is ready to merge: CI passed, and each review thread has an answer`,
+    url: `https://github.com/${row.github_repo}/pull/${row.number}`,
+  });
+}
+
 /**
  * Writes the fact that a PR is ready to merge, for each payload whose stage is ready, when the merge gate of its Repo permits the
- * merge: "auto", or "ask" after the yes of the user. The head commit is part of the source ID, so a push gives a new fact.
+ * merge: "auto", or "ask" after the yes of the user.
  */
 export function recordReadyFacts(db: Database, config: Config, now: () => number): void {
   for (const { id } of db.query<{ id: number }, []>("SELECT id FROM payload ORDER BY id").all()) {
     const result = stage(readPayloadRows(db, id));
     if (result.kind !== "ready") continue;
     const row = mergeRow(db, result.pull_request_id);
-    if (waitsForYes(config, row)) continue;
-    recordSignal(db, {
-      source_id: `ready:${row.github_repo}#${row.number}:${row.head_sha}`,
-      observed_at: now(),
-      pull_request_id: row.id,
-      issue_id: null,
-      fact: `PR ${row.number} is ready to merge: CI passed, and each review thread has an answer`,
-      url: `https://github.com/${row.github_repo}/pull/${row.number}`,
-    });
+    if (!waitsForYes(config, row)) recordReadyFact(db, row, now);
   }
 }

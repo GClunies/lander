@@ -247,3 +247,12 @@ CREATE TABLE review_mission (
 ) STRICT;
 
 PRAGMA user_version = 7;
+
+CREATE TABLE promote_yes (
+  rung_id INTEGER NOT NULL REFERENCES rung (id),
+  commit_sha TEXT NOT NULL,
+  said_at INTEGER NOT NULL,
+  PRIMARY KEY (rung_id, commit_sha)
+) STRICT;
+
+PRAGMA user_version = 8;

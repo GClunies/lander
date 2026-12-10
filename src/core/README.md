@@ -6,6 +6,8 @@ The data model and the stage function. The stage of a payload is a pure function
 
 `merge.ts` adds the merge gate of the Repo to a ready PR: the board shows the wait for the yes of the user, `m` writes the yes, and telemetry writes the fact that the PR is ready to merge when the gate permits it.
 
+`rungs.ts` writes the `rung` rows of each Repo of the config, and reads each payload whose merge commit waits for its next rung, with the settings of that rung. `promote.ts` adds the gate `promote_prod` to a merge commit that can go to prod: the board shows the wait for the yes of the user or for an approval of the promotion PR, and `y` writes the yes. It also writes the fact that a merge commit can go to its rung, and the ready fact of each promotion PR, when the gate permits it.
+
 `text.d.ts` declares the files that Bun imports as text: `schema.sql`, and the writing skill of Lander in `skills/lander-writing/SKILL.md`.
 
-`config` loads `~/.config/lander/config.toml` and the `.lander.toml` of each Repo into typed shapes. `docs/configuration.md` gives each key. `config/settings.ts` gives the keys of `config.toml` to the config menu, and it writes a change only after the check of the loader.
+`config` loads `~/.config/lander/config.toml` and the `.lander.toml` of each Repo into typed shapes. `docs/configuration.md` gives each key. Each kind module in `config/kinds` gives the keys of its kind and what the kind does: a live kind tells whether a commit is on the rung, and a promote kind gives the promotion that the team prefers. `config/settings.ts` gives the keys of `config.toml` to the config menu, and it writes a change only after the check of the loader.
