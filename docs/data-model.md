@@ -2,6 +2,8 @@
 
 SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. `openDatabase` in `src/core/database.ts` runs this migration when `PRAGMA user_version` is 0.
 
+The database of the user is `~/.local/share/lander/lander.db`. The board and telemetry use the file at the same time, so a connection waits up to 5 seconds for a write of another connection to end.
+
 - Each table is `STRICT`. Each column that holds the ID of another row is a foreign key.
 - No column stores a stage. Each `state` and `result` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it.
 - Times are milliseconds since the Unix epoch, in UTC.
@@ -168,13 +170,14 @@ erDiagram
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
 
 The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|
-| planned | `planned` | blocked by #12 | The payload has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. |
+| planned | `planned` | blocked by #12 | The Issue has no payload, or its payload has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. |
+| planned | `planned` | no mission yet | The Issue has no payload, and no blocker holds it. |
 | working | `working` | no PR yet | The payload has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge. |
 | CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A `check_run` of its head commit is queued, running, or failed. |
 | in review | `in-review` | changes requested by alice | The newest `pull_request` is open. Each `check_run` of its head commit passed, or the commit has no `check_run`. The last `review` of each author gives the reason. |

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { openBoard } from "../board/board.tsx";
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig } from "../core/config/load.ts";
+import { openUserDatabase } from "../core/database.ts";
 
 try {
   await loadConfig(join(homedir(), ".config", "lander", "config.toml"));
@@ -12,4 +13,4 @@ try {
   process.exit(1);
 }
 
-await openBoard();
+await openBoard(openUserDatabase(homedir()));

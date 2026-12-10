@@ -1,13 +1,14 @@
-import { rungNames, type PayloadRows, type PullRequestRow, type ReviewRow, type RungName, type RungRow } from "./rows.ts";
+import { rungNames, type PayloadRows, type PullRequestRow, type ReviewRow, type RungName, type RungRow, type UnstartedRows } from "./rows.ts";
 
 export type Stage =
   | { kind: "planned" | "working" | "ci" | "in-review" | "merged" | "landed" | "no-qa-rungs"; reason: string }
   | { kind: "qa" | "qa-failed" | "live"; rung: RungName; reason: string };
 
-/** The newest change PR or fix PR decides where the payload is, so a new fix PR starts the climb again. */
-export function stage(rows: PayloadRows): Stage {
+/** The newest change PR or fix PR decides where the payload is, so a new fix PR starts the climb again. An Issue that no mission has is planned. */
+export function stage(rows: PayloadRows | UnstartedRows): Stage {
+  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", reason: "no mission yet" };
   const pullRequest = rows.pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
-  if (pullRequest === undefined) return beforeThePullRequest(rows);
+  if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
   switch (pullRequest.state) {
     case "open":
       return beforeTheMerge(rows, pullRequest);
@@ -18,13 +19,12 @@ export function stage(rows: PayloadRows): Stage {
   }
 }
 
-function beforeThePullRequest({ blockers }: PayloadRows): Stage {
+function blocked({ blockers }: UnstartedRows): Stage | undefined {
   const open = blockers
     .filter(({ issue, pullRequests }) => issue.state === "open" && !pullRequests.some((p) => p.state === "merged"))
     .map(({ issue }) => issue)
     .toSorted((a, b) => a.id - b.id);
-  if (open.length > 0) return { kind: "planned", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
-  return { kind: "working", reason: "no PR yet" };
+  return open.length === 0 ? undefined : { kind: "planned", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
 }
 
 function beforeTheMerge({ checkRuns, reviews }: PayloadRows, pullRequest: PullRequestRow): Stage {

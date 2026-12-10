@@ -16,7 +16,7 @@ test("passes when each import follows the rules", async () => {
   const result = await check({
     "src/core/model.ts": "export const model = 1;",
     "src/harness/claude/adapter.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };',
-    "src/board/board.tsx": 'import { model } from "../core/model.ts";\nexport { model };',
+    "src/board/board.tsx": 'import { render } from "@opentui/solid";\nimport { createSignal } from "solid-js";\nimport { model } from "../core/model.ts";\nexport { createSignal, model, render };',
     "src/harness/registry.ts": 'import "./claude/adapter.ts";',
     "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/registry.ts";',
     "tests/claude.test.ts": 'import "../src/harness/claude/adapter.ts";',
@@ -40,6 +40,8 @@ test.each([
   ["a file of a harness outside the repo", "src/harness/claude/adapter.ts", 'import "../../../../flywheel/src/acp.ts";', "ARCH-BOUNDARIES-001"],
   ["a file of an adapter outside src/harness", "src/cli/main.ts", 'import "../harness/claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
   ["a file of an adapter in another adapter", "src/harness/openai/adapter.ts", 'import "../claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
+  ["Solid outside the board", "src/core/model.ts", 'import { createSignal } from "solid-js";', "ARCH-BOARD-001"],
+  ["OpenTUI Solid outside the board", "src/cli/main.ts", 'import { render } from "@opentui/solid";', "ARCH-BOARD-001"],
   ["a higher layer from a lower layer", "src/core/model.ts", 'import "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
   ["a type from a higher layer", "src/telemetry/poll.ts", 'import type { Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
   ["a re-export of two names from a higher layer", "src/core/model.ts", 'export { board, type Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],

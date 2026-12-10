@@ -2,6 +2,8 @@
 
 This audit checks the code on `main` at commit `51cf97b` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Each finding names its files, the rule that it breaks, and the fix.
 
+Issue #9 merged the board at commit `cd8a325` during this audit. This PR merges that commit and keeps each fix. The rows of "The checks that Issue #10 names" were run again at the head of this PR. Audit 2 (Issue #21) audits the board.
+
 ## Method
 
 - The `improve-codebase-architecture` skill. A subagent with a fresh context walked `src`, `scripts`, and `tests` with the words of the `codebase-design` skill, and it applied the deletion test to each suspect module. Each candidate was then checked again against the code. The skill asks the user to pick a candidate. This audit fixes each design fault instead, as Issue #10 requires.
@@ -138,7 +140,7 @@ The `live` part of a rung is the proof that a commit is on the rung. The stage `
 
 | Check | Result | Evidence |
 |---|---|---|
-| State outside SQLite | None | `rg "Bun\.write\|writeFile\|appendFile\|mkdir\|localStorage" src` finds nothing. |
+| State outside SQLite | None | `rg "Bun\.write\|writeFile\|appendFile\|mkdir\|localStorage" src` finds only `mkdirSync` in `openUserDatabase`, which makes the folder of the SQLite file. |
 | A stored stage | None | `rg -i "stage\|status" src/core/schema.sql` finds nothing. `stage` in `src/core/stage.ts` is pure. |
 | Code that knows a harness outside its adapter | A3 | `rg "flywheel\|claude\|openai" src --type ts` finds only `src/core/config/user-file.ts`. |
 | A shallow module | None | The deletion test keeps each module. See the registry above. |
