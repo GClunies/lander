@@ -1,12 +1,13 @@
 # Data model
 
-SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. `openDatabase` in `src/core/database.ts` runs this migration when `PRAGMA user_version` is 0.
+SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. The file is a list of migrations. Each migration ends with the line that raises `PRAGMA user_version` to its number. `openDatabase` in `src/core/database.ts` runs each migration that the database does not have yet.
 
 - Each table is `STRICT`. Each column that holds the ID of another row is a foreign key.
 - No column stores a stage. Each `state` and `result` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it.
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
+- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung.
 
 ## Tables
 
@@ -164,6 +165,23 @@ erDiagram
   }
   signal ||--o{ delivery : "signal_id"
   mission ||--o{ delivery : "mission_id"
+  workflow_run {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the run in GitHub"
+    TEXT github_repo "owner/name"
+    TEXT workflow "the path of the workflow file, for example .github/workflows/deploy.yml"
+    TEXT branch
+    TEXT commit_sha "the head commit of the run"
+    TEXT state "queued, running, passed, or failed, from the newest attempt"
+  }
+  github_deployment {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the deployment in GitHub"
+    TEXT github_repo "owner/name"
+    TEXT environment
+    TEXT commit_sha
+    TEXT state "the state of the newest status of the deployment, from GitHub"
+  }
 ```
 
 ## Stages
