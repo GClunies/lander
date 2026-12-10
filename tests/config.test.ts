@@ -292,12 +292,12 @@ test.each([
     message: '<root>/config.toml: notifications.channel must be one of "macos", "none".',
   },
   {
-    config: '[notifications]\nquiet_time = { from = "22:00", to = "7:00" }\n',
-    message: '<root>/config.toml: notifications.quiet_time.to must be a time of day from "00:00" to "23:59", for example "22:00".',
+    config: '[notifications]\nquiet_time = "22:00-7:00"\n',
+    message: '<root>/config.toml: notifications.quiet_time must be a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00".',
   },
   {
-    config: '[notifications]\nquiet_time = { from = "22:00" }\n',
-    message: '<root>/config.toml: notifications.quiet_time.to must be a time of day from "00:00" to "23:59", for example "22:00".',
+    config: '[notifications]\nquiet_time = { from = "22:00", to = "07:00" }\n',
+    message: '<root>/config.toml: notifications.quiet_time must be a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00".',
   },
   {
     config: '[gates]\nmerge = "maybe"\n',

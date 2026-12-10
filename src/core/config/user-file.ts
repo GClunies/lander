@@ -115,12 +115,17 @@ const mission: Field<MissionKeys> & { fields: typeof missionKeys.fields } = {
   },
 };
 
-/** A time of day, as the count of minutes after midnight in the time zone of the Mac. */
-const clock: Field<number> = {
-  form: 'a time of day from "00:00" to "23:59", for example "22:00"',
+/** A time of day as minutes after midnight on the clock of the Mac. */
+function minutes(hour: string | undefined, minute: string | undefined): number {
+  return Number(hour) * 60 + Number(minute);
+}
+
+/** The time of day when Lander sends no notification. `from` can be after `to`, for a quiet time past midnight. */
+const quietTime: Field<{ from: number; to: number }> = {
+  form: 'a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00"',
   parse(value, at) {
-    const match = typeof value === "string" ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value) : null;
-    return match === null ? fail(at, clock.form) : Number(match[1]) * 60 + Number(match[2]);
+    const match = typeof value === "string" ? /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/.exec(value) : null;
+    return match === null ? fail(at, quietTime.form) : { from: minutes(match[1], match[2]), to: minutes(match[3], match[4]) };
   },
 };
 
@@ -144,7 +149,7 @@ export const userFile = table({
   ),
   notifications: table({
     channel: withDefault(choice(["macos", "none"]), "macos"),
-    quiet_time: optional(table({ from: clock, to: clock })),
+    quiet_time: optional(quietTime),
   }),
   gates: userGates,
   review_queue: table({

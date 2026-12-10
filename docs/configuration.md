@@ -41,7 +41,7 @@ command = "claude --model fable --permission-mode auto"
 
 [notifications]
 channel = "macos"
-quiet_time = { from = "22:00", to = "07:00" }
+quiet_time = "22:00-07:00"
 
 [review_queue]
 enabled = true
@@ -73,7 +73,7 @@ path = "~/repos/data"
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander | The skill that a mission loads before it writes text in the name of the user. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
-| `notifications.quiet_time` | `quiet_time = { from = "22:00", to = "07:00" }` | No quiet time | The time of day when Lander sends no notification. `from` and `to` are times as `"HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
+| `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
