@@ -14,6 +14,8 @@ bun run build
 
 Press `q` to quit.
 
+Lander reads `~/.config/lander/config.toml` when it starts. `docs/configuration.md` gives each key.
+
 ## Work on Lander
 
 Read `AGENTS.md` first. It gives the rules and the commands to run before a PR. `GLOSSARY.md` defines the words of the product.
