@@ -196,6 +196,15 @@ ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (bl
 
 PRAGMA user_version = 4;
 
+CREATE TABLE plan (
+  mission_id INTEGER NOT NULL UNIQUE REFERENCES mission (id),
+  issue_id INTEGER REFERENCES issue (id),
+  project_id INTEGER REFERENCES project (id),
+  CHECK ((issue_id IS NULL) <> (project_id IS NULL))
+) STRICT;
+
+PRAGMA user_version = 5;
+
 CREATE TABLE required_check (
   pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
   name TEXT NOT NULL,
@@ -207,4 +216,4 @@ CREATE TABLE merge_yes (
   said_at INTEGER NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;
