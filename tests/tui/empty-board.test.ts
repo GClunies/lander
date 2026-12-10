@@ -28,7 +28,7 @@ test(
     const board = Bun.spawn([lander], { terminal });
 
     try {
-      const frame = await waitForScreen(screen, (l) => l.some((line) => line.includes("No Repos yet.")));
+      const frame = await waitForScreen(screen, (l) => l.some((line) => line.includes("No Repos yet.")) && l[rows - 1]?.trimEnd() === "q quit");
       expect(frame[0]).toStartWith("┌─Lander─");
       expect(frame[2]).toStartWith("│ No Repos yet.");
       expect(frame[rows - 2]).toStartWith("└─");
