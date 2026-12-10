@@ -1,0 +1,146 @@
+{
+  "POST /graphql {\"owner\":\"GClunies\",\"name\":\"lander\",\"after\":null}": {
+    "data": {
+      "viewer": {
+        "login": "GClunies"
+      },
+      "repository": {
+        "nameWithOwner": "GClunies/lander",
+        "pullRequests": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpHPAAAAAVdXSmk="
+          },
+          "nodes": [
+            {
+              "number": 43,
+              "title": "feat(telemetry): read Issues, Projects, and blocked-by links from GitHub and Linear",
+              "url": "https://github.com/GClunies/lander/pull/43",
+              "createdAt": "2026-12-10T18:11:43Z",
+              "author": {
+                "login": "GClunies"
+              },
+              "reviewRequests": {
+                "nodes": []
+              },
+              "viewerLatestReview": null,
+              "files": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "MzU"
+                },
+                "nodes": [
+                  {
+                    "path": "bun.lock"
+                  },
+                  {
+                    "path": "docs/architecture-intent/tracker.md"
+                  },
+                  {
+                    "path": "docs/configuration.md"
+                  },
+                  {
+                    "path": "docs/data-model.md"
+                  },
+                  {
+                    "path": "docs/product-intent/tracker.md"
+                  },
+                  {
+                    "path": "package.json"
+                  },
+                  {
+                    "path": "scripts/pseudonyms.ts"
+                  },
+                  {
+                    "path": "scripts/record-issues.ts"
+                  },
+                  {
+                    "path": "src/cli/main.ts"
+                  },
+                  {
+                    "path": "src/core/config/load.ts"
+                  },
+                  {
+                    "path": "src/core/config/user-file.ts"
+                  },
+                  {
+                    "path": "src/telemetry/README.md"
+                  },
+                  {
+                    "path": "src/telemetry/github-issues.ts"
+                  },
+                  {
+                    "path": "src/telemetry/github.ts"
+                  },
+                  {
+                    "path": "src/telemetry/issues.ts"
+                  },
+                  {
+                    "path": "src/telemetry/linear-issues.ts"
+                  },
+                  {
+                    "path": "src/telemetry/linear.ts"
+                  },
+                  {
+                    "path": "src/telemetry/pull-request.ts"
+                  },
+                  {
+                    "path": "src/telemetry/shapes.ts"
+                  },
+                  {
+                    "path": "src/telemetry/telemetry.ts"
+                  },
+                  {
+                    "path": "src/telemetry/tracker.ts"
+                  },
+                  {
+                    "path": "tests/config.test.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/before.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/fake-github.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/fake-linear.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/issues.test.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/linear.test.ts"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/GClunies-lander-29.json"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/devopness-devopness-4014.json"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/emberjs-ember.js-21881.json"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/github-GClunies-lander-issues.json"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/langfuse-langfuse-21876.json"
+                  },
+                  {
+                    "path": "tests/telemetry/recordings/linear-DATA-issues.json"
+                  },
+                  {
+                    "path": "tests/tui/telemetry.test.ts"
+                  },
+                  {
+                    "path": "tests/tui/tracker.test.ts"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

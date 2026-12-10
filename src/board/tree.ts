@@ -1,7 +1,10 @@
+import type { MissionRow } from "../core/mission.ts";
+import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
-/** One line of the list: a Repo, a Project group under its Repo, an Issue, or a payload with no Issue. */
+/** One line of the list: the review queue, a Repo, a Project group under its Repo, an Issue, or a payload with no Issue. */
 export type Item =
+  | { kind: "review"; id: string; count: number; pr: Candidate; mission: MissionRow | undefined }
   | { kind: "repo"; id: string; name: string; count: number; open: boolean }
   | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
@@ -9,6 +12,13 @@ export type Item =
 
 /** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups. */
 export type View = { closed: ReadonlySet<string>; filter: string; landed: boolean };
+
+/** The line of the review queue: the count of its PRs, and its first PR with the review mission of that PR. A queue with no PR, or a filter, shows no line. */
+export function reviewItems(queue: ReviewQueue | undefined, view: View): Item[] {
+  const [pr] = queue?.pullRequests ?? [];
+  if (queue === undefined || pr === undefined || view.filter !== "") return [];
+  return [{ kind: "review", id: "review", count: queue.pullRequests.length, pr, mission: queue.mission }];
+}
 
 /** The ID of the Project group of an Issue under its Repo. */
 export function groupOf(issue: Pick<IssueWork, "repo_id" | "project_id">): string {

@@ -167,9 +167,26 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
   );
 }
 
+/** The line of the review queue: the count of its PRs, then its first PR with the author, and the contact of the review mission of that PR. */
+function reviewLine(item: Extract<Item, { kind: "review" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+  const head = `${selected ? "▸ " : "  "}Review queue `;
+  const count = String(item.count);
+  const pr = `  ${plain(item.pr.github_repo)}#${item.pr.number}  `;
+  const author = `  ${plain(item.pr.author)}`;
+  const status = contact === undefined ? "" : `  ${contactText(contact)}`;
+  const title = size - [head, count, pr, author, status].reduce((sum, text) => sum + Bun.stringWidth(text), 0);
+  return line(
+    [{ text: head }, { text: count, color: "dim" }, { text: pr + fit(plain(item.pr.title), Math.max(1, title)) }, { text: author, color: "dim" }, colored(status, contact && contactColors[contact.kind])],
+    size,
+    selected,
+  );
+}
+
 export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, columns: Columns, now: number, size: number, selected: boolean): Line {
   const marker = selected ? "▸ " : "  ";
   switch (item.kind) {
+    case "review":
+      return reviewLine(item, item.mission === undefined ? undefined : contacts.get(item.mission.id), size, selected);
     case "repo":
       return line([{ text: `${marker}${plain(item.name)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
     case "project":

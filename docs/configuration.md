@@ -115,7 +115,7 @@ A rule of the review queue has one key:
 | `author` | `{ author = "octocat" }` | has this GitHub login as its author. |
 | `paths` | `{ paths = ["models/**"] }` | changes a path that matches one of the globs. |
 
-The order of the rules gives the order of the queue. A PR that matches no rule goes last.
+The review queue holds each open PR of the GitHub repositories of your Repos that asks you for a review, and each one that matches a rule and that you did not review. It leaves out each PR that you or a mission opened. The order of the rules gives the order of the queue, and in one rule the oldest PR goes first. A PR that matches no rule goes last. With `only_matching = true`, a PR that matches no rule stays out, also when it asks you for a review.
 
 ## Gates
 

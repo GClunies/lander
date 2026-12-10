@@ -33,7 +33,8 @@ type Payload = { kind: "issue"; issue: IssueRow } | { kind: "request"; request: 
 
 const signalRule =
   "Only signals from GitHub and Linear move the payload to its next stage. You cannot mark the payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
-const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+/** The guidance on parallel parts that the first prompt of each mission gives. */
+export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
 function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
@@ -65,12 +66,12 @@ function branchOf(payload: Payload, startedAt: number): string {
   return payload.kind === "issue" ? slug(payload.issue.key) : `${slug(payload.request.slice(0, 40))}-${startedAt.toString(36)}`;
 }
 
-/** The worktree of the mission, on the new branch `lander/<branch>` from the HEAD of the Repo. */
-async function worktree(home: string, repo: Repo, branch: string): Promise<AbsolutePath> {
-  const folder = join(dataFolder(home), "worktrees", repo.name, branch) as AbsolutePath;
-  // A start that failed after this step left the worktree, so the next start of the same Issue uses it again.
+/** The worktree `name` of a mission in the data folder, made from the HEAD of the Repo with the options of `git worktree add`. */
+export async function worktree(home: string, repo: Repo, name: string, options: readonly string[]): Promise<AbsolutePath> {
+  const folder = join(dataFolder(home), "worktrees", repo.name, name) as AbsolutePath;
+  // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
   if (existsSync(folder)) return folder;
-  const made = await Bun.$`git -C ${repo.path} worktree add -q -b ${`lander/${branch}`} ${folder}`.nothrow().quiet();
+  const made = await Bun.$`git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
   if (made.exitCode !== 0) throw new Error(`git could not make the worktree ${folder}: ${made.stderr.toString().trim()}`);
   return folder;
 }
@@ -125,6 +126,12 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
   };
 }
 
+/** Runs the checks of `lander doctor` for the Repo of a mission. A fault stops the start before it makes anything. */
+export async function checkRepo(control: Control, repo: Repo): Promise<void> {
+  const faults = await control.faultsOf(repo);
+  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
+}
+
 /**
  * Starts a mission for the target: a worktree on a new branch, one Rex tab with the harness of the config, and its first prompt.
  * Then it writes one `mission` row and one `payload` row. The work skill of the harness goes to the contract when the config names one.
@@ -133,11 +140,11 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
 export async function startMission(control: Control, target: Target, start: Start): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
   const { repo, payload } = payloadOf(control, target);
-  const faults = await control.faultsOf(repo);
-  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
+  await checkRepo(control, repo);
   const harness = control.config.mission.harness;
   const { command, work_skill } = control.config.harness[harness];
-  const folder = await worktree(control.home, repo, branchOf(payload, started_at));
+  const branch = branchOf(payload, started_at);
+  const folder = await worktree(control.home, repo, branch, ["-b", `lander/${branch}`]);
   const prompt = firstPrompt(repo.name, payload);
   const mission = await control.adapterFor(harness).start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   const of = payload.kind === "issue" ? { issue_id: payload.issue.id, request: null } : { issue_id: null, request: payload.request };

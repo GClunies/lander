@@ -4,7 +4,7 @@ import { ConfigError } from "../core/config/field.ts";
 import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { openUserDatabase } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
-import { focusTab } from "../harness/rex.ts";
+import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, startMission, type Target } from "../telemetry/mission.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
@@ -52,4 +52,4 @@ const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: (r
 const [command, ...args] = Bun.argv.slice(2);
 if (command === "telemetry") await runTelemetry(control);
 else if (command === "mission") process.exitCode = await mission(control, args);
-else await openBoard({ configFile, control, focus: focusTab });
+else await openBoard({ configFile, control, focus: focusTab, close: closeTab });

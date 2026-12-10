@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "rule": "ARCH-STRUCTURE-004",
+    "key": "tests/telemetry",
+    "reason": "The folder holds one test file for each module of src/telemetry, and the fakes that each test imports: fake-github.ts, fake-linear.ts, fake-mac.ts, scene.ts, and before.ts. A move of the fakes to a folder of their own removes the finding. The move waits until the open PRs that import the fakes merge."
+  }
+]

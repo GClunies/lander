@@ -195,3 +195,33 @@ ALTER TABLE mission ADD COLUMN folder TEXT;
 ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (block IS NULL) AND (block IS NULL) = (folder IS NULL) AND (folder IS NULL) = (started_at IS NULL));
 
 PRAGMA user_version = 4;
+
+CREATE TABLE review_candidate (
+  id INTEGER PRIMARY KEY,
+  github_repo TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number > 0),
+  title TEXT NOT NULL,
+  author TEXT NOT NULL,
+  url TEXT NOT NULL,
+  opened_at INTEGER NOT NULL,
+  requested INTEGER NOT NULL CHECK (requested IN (0, 1)),
+  reviewed INTEGER NOT NULL CHECK (reviewed IN (0, 1)),
+  teams TEXT NOT NULL CHECK (json_valid(teams) AND json_type(teams) = 'array'),
+  paths TEXT NOT NULL CHECK (json_valid(paths) AND json_type(paths) = 'array'),
+  UNIQUE (github_repo, number)
+) STRICT;
+
+CREATE TABLE review_skip (
+  github_repo TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number > 0),
+  skipped_at INTEGER NOT NULL,
+  PRIMARY KEY (github_repo, number)
+) STRICT;
+
+CREATE TABLE review_mission (
+  mission_id INTEGER NOT NULL PRIMARY KEY REFERENCES mission (id),
+  github_repo TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number > 0)
+) STRICT;
+
+PRAGMA user_version = 5;

@@ -34,9 +34,9 @@ function tables(db: ReturnType<typeof openDatabase>) {
     .all();
 }
 
-test("the migrations create the tables of the Brief, the promotion link, and the GitHub facts of commits, each one STRICT", () => {
+test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, and the tables of the review queue, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "review_candidate", "review_skip", "review_mission"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     second.close();
   } finally {
     rmSync(path, { force: true });
@@ -81,7 +81,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
     first.run("INSERT INTO repo (name) VALUES ('lander')");
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
     expect(tables(db).map((t) => t.name)).toContain("workflow_run");
     db.close();
@@ -102,7 +102,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();
@@ -138,6 +138,21 @@ test("a mission row has its session, its tab, its folder, and its start time, or
   ]);
   const refused = expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" });
   expect(() => db.run("INSERT INTO mission (repo_id, harness, session, block) VALUES (1, 'flywheel', 's2', 'block:2')")).toThrow(refused);
+});
+
+test("a review_candidate row holds its teams and its paths as JSON arrays, and a review_mission row names a mission", () => {
+  const db = openDatabase(":memory:");
+  const insert = (teams: string) =>
+    db.run(
+      "INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 1, 't', 'mona', 'u', 0, 0, 0, ?, '[]')",
+      [teams],
+    );
+  expect(() => insert("acme/data-eng")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
+  insert('["acme/data-eng"]');
+  expect(db.query("SELECT value FROM review_candidate, json_each(review_candidate.teams)").all()).toEqual([{ value: "acme/data-eng" }]);
+  expect(() => db.run("INSERT INTO review_mission (mission_id, github_repo, number) VALUES (99, 'acme/data', 1)")).toThrow(
+    expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }),
+  );
 });
 
 test("a second write of the same signal changes nothing", () => {

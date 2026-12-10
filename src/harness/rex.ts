@@ -27,6 +27,16 @@ export async function focusTab(block: RexBlockId): Promise<void> {
   if (code !== 0) throw new Error(`Rex could not focus the tab ${block}: ${errors.trim()}`);
 }
 
+/** Closes the tab. A tab that Rex cannot find is closed already. */
+export async function closeTab(block: RexBlockId): Promise<void> {
+  const { code, errors } = await rex("block", "close", "-s", block, block);
+  if (code === 0) return;
+  // Rex fails the close of a tab that is gone. Lander reads a tab that Rex cannot inspect as gone.
+  const inspect = await rex("block", "inspect", "-s", block, block, "--json");
+  if (inspect.code !== 0) return;
+  throw new Error(`Rex could not close the tab ${block}: ${errors.trim()}`);
+}
+
 /** Whether the tab has a program that runs. A tab that is gone has none. */
 export async function isRunning(block: RexBlockId): Promise<boolean> {
   const { code, output } = await rex("api", "call", "-s", block, "com.superlogical.terminal.process", JSON.stringify({ block_id: block, args: {} }));

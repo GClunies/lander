@@ -31,6 +31,12 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 
 `supervise.ts` keeps each mission that runs informed. It watches the status of each mission through the harness contract. While the status is working or idle, it delivers each new signal of the payload in one message, with one fact and its link on each line. It writes the `delivery` rows before the delivery, so no signal goes to a mission two times. When a mission starts to need the user, telemetry sends one notification. `notify.ts` sends it to the Notification Center of macOS with `osascript`, unless the channel is `"none"` or the time is in the quiet time. When a mission is lost, telemetry resumes it one time by itself, unless `auto_resume` is false, and then delivers the signals that it missed. With an `auto_start_label`, telemetry starts an auto mission for each labeled Issue that no Issue blocks, oldest first, while fewer than `max_auto_missions` auto missions run. Telemetry reads the missions again after each poll, and after each commit of another process, for example a mission start on the board.
 
+## Review queue
+
+`review/poll.ts` reads the open PRs of each GitHub repository of the config with the GraphQL API: the title, the author, the user and the teams that each PR asks for a review, the latest review of the signed-in user, and the changed paths. It writes no row for a PR that the signed-in user opened. A PR that closed loses its row. With `enabled = false`, it reads nothing. `src/core/review-queue.ts` gives the order of the queue from the rows and the rules of the config.
+
+`review/mission.ts` starts a review mission for one PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the harness, and the first prompt. Then it closes the tab of the review before it, so each review starts with a fresh context. With the gate `post_review = "ask"`, the mission posts nothing before the yes of the user, and `giveYes` delivers that yes as a fact.
+
 ## Doctor
 
 `lander doctor` runs the checks of `doctor.ts`. It prints one line for each fault, with the command that repairs it. It exits with 0 when it finds no fault, and with 1 when it finds one. It checks these things:
@@ -49,4 +55,5 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 The tests use recorded responses in `tests/telemetry/recordings`. No test calls the network.
 
 - `bun run record:github <owner/name> <number>` records the responses of one PR.
+- `bun run record:reviews <owner/name>` records the open PRs of one public GitHub repository for the review queue. It records no private repository.
 - `bun run record:issues github <owner/name>` and `bun run record:issues linear <team>` record the open Issues of one source, and the closed Issues that block them. A Linear recording has neutral text in place of each title, body, Project name, and Linear URL, because the Linear data of the user is private.
