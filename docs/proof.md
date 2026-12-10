@@ -1,0 +1,595 @@
+# Proof
+
+This file holds the evidence for each item under "Done when" in the Brief, and for the other criteria of Issue #23. Each section gives the commands that ran, their output, and what is still open.
+
+The evidence comes from commit `f6047ab` of `main` and from the branch of this PR. The final audit is in `docs/audits/audit-3.md`.
+
+## Summary
+
+| Item | State |
+|---|---|
+| 1. A real Issue of the Crexi data repo goes from its start to a QA pass on prod, with Flywheel. | Open. It needs the user. The tests prove the climb with recorded GitHub data. The runbook is below. |
+| 2. The contract suite passes for Flywheel, Claude, and OpenAI. | Proved on `f6047ab`. Flywheel: 8 pass, with the mission test. Claude: 7 pass. OpenAI: 7 pass. The Flywheel run passed again at the head of this PR. |
+| 3. One Project with three Issues and one dependency runs in one mission tab. | Open with a real harness. It needs the user. The tests prove it with the fake adapter. The runbook is below. |
+| 4. The review queue shows one PR, skips it on a key, and follows the priority rules. | Proved with the built binary against a public repository. |
+| The final audit | Done. Open findings wait for the user. See the section "Final audit". |
+| `README.md` | Done. Each command ran against a scratch home folder. |
+
+## 1. A real Issue of the Crexi data repo, from its start to a QA pass on prod
+
+### The evidence that exists
+
+The tests drive the climb of the Crexi data repo with recorded GitHub data and the fake adapter. The second test lands a payload after a QA pass on each rung, and it closes the Issue one time.
+
+```text
+$ bun test tests/telemetry/rungs.test.ts tests/telemetry/qa.test.ts -t "Crexi data repo|a pass on each rung in order|a QA failure on staging"
+bun test v1.3.12 (700fc117)
+
+tests/telemetry/rungs.test.ts:
+(pass) the Crexi data repo: a merge to develop is live on dev after the deploy workflow passes, a promotion PR to main opens, and its merge is live on prod [509.57ms]
+
+tests/telemetry/qa.test.ts:
+(pass) a pass on each rung in order moves the payload to the promotion of the next rung, and a pass on the last rung lands it and closes its Issue one time [552.48ms]
+(pass) a QA failure on staging starts a fix PR for the same payload, and the merge of the fix starts the climb again at the first rung [633.14ms]
+
+ 3 pass
+ 7 filtered out
+ 0 fail
+ 39 expect() calls
+Ran 3 tests across 2 files. [1.86s]
+```
+
+The proposed `.lander.toml` below loads with the loader of Lander. For an Issue of that Repo, the first prompt has these lines about the PR, the promotion, and the QA:
+
+```text
+Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.
+After the merge, the merge commit climbs the rungs dev, prod. Lander tells you when it can go to a rung, and when it is live there. To promote it, the team prefers:
+- prod: a promotion PR from `develop` to `main`. An open promotion PR carries each new commit of `develop`, so open no second one.
+When the merge commit is live on a rung, Lander tells you. Then check the live change there. QA passes when the change meets each acceptance criterion of its Issue on the rung, with no failure and no warning. You choose how to run the QA. For QA, the team prefers:
+- dev: no method, so choose how to check the change.
+- prod: no method, so choose how to check the change.
+```
+
+### What is open
+
+- The run itself. A mission cannot approve a promotion to prod, so the user takes part.
+- The PR that adds `.lander.toml` to the Crexi data repo. The user opens it there.
+- Findings C1, C3, and C4 of the final audit touch this run. C1 is fixed in this PR. C4 needs two settings of the repository, which steps 6 and 7 of the setup give.
+
+### The setup
+
+Do these steps one time.
+
+1. Install Lander, as `README.md` says. Make sure that `lander` is on the PATH, because the mission runs `lander qa report`.
+2. Write `~/.config/lander/config.toml`:
+
+   ```toml
+   # ~/.config/lander/config.toml
+   [mission]
+   harness = "flywheel"
+   
+   [harness.flywheel]
+   command = "flywheel"
+   
+   [[repos]]
+   path = "~/repos/data"
+   github = ["crexi/data"]
+   linear = ["DATA"]
+   ```
+
+3. Open a PR in the Crexi data repo that adds this `.lander.toml`. Replace `deploy.yml` with the file name of the workflow that deploys each branch. If the deploy is not a GitHub workflow, use the `deployment` or the `command` kind of `docs/configuration.md`.
+
+   ```toml
+   # .lander.toml of the Crexi data repo
+   [[rungs]]
+   name = "dev"
+   live = [
+     { kind = "branch", branch = "develop" },
+     { kind = "workflow", workflow = "deploy.yml", branch = "develop" },
+   ]
+   promote = { kind = "none" }
+   
+   [[rungs]]
+   name = "prod"
+   live = [
+     { kind = "branch", branch = "main" },
+     { kind = "workflow", workflow = "deploy.yml", branch = "main" },
+   ]
+   promote = { kind = "pull_request", from = "develop", to = "main" }
+   ```
+
+4. Merge that PR to `develop`, and promote it to `main` in the usual way.
+5. Check out `develop` in the main checkout, because each mission branch starts at the HEAD of the Repo:
+
+   ```sh
+   git -C ~/repos/data switch develop
+   git -C ~/repos/data pull
+   ```
+
+6. Make GitHub merge each PR to `main` with a merge commit. The `branch` strategy of prod holds only when `main` contains the merge commit of the change PR. A squash or a rebase merge of the promotion PR puts other commits on `main`, so prod never becomes live. In GitHub, open Settings, then Rules, then Rulesets. Add a branch ruleset for `main` with "Require a pull request before merging", and set the allowed merge method to "Merge".
+7. Make sure that a new PR targets `develop`. The first prompt does not name a base branch, so `gh pr create` uses the default branch. This command must print `develop`:
+
+   ```sh
+   gh repo view crexi/data --json defaultBranchRef --jq .defaultBranchRef.name
+   ```
+
+8. Choose one Linear Issue of the team `DATA`. Its acceptance criteria must be checkable on dev and on prod. No other Issue must block it.
+9. In a Rex tab, run `lander telemetry`, and keep it running.
+10. Run `lander doctor`. It must print `Lander finds no fault.`
+
+### The run
+
+Open the board in a second Rex tab. Before you start it, run `echo $REX_BLOCK` in that tab, and keep the value for the record. Then run `lander`.
+
+`DATA-<n>` is the key of the Issue. `<pr>` is the number of the change PR, and `<promotion>` is the number of the promotion PR.
+
+| Step | What you do | The line of the Issue shows | What causes it |
+|---|---|---|---|
+| 1 | Nothing. | `planned · no mission yet` | Telemetry reads the Issue from Linear. Signal: `DATA-<n> is open`. |
+| 2 | Select the line, and press `shift+enter`. | `working · no PR yet`, and the status `working`. The footer shows `Mission <id> runs for DATA-<n>.` One new Rex tab runs Flywheel. | The start writes a `mission` row and a `payload` row. It is the only change that is not a signal. |
+| 3 | Nothing. | ``CI · waiting for CI: check `<name>` is running`` | The mission opens a PR with `Closes DATA-<n>`. Linear attaches the PR with the link kind `closes`, and telemetry links it. Signals: `PR <pr> is open, with the head commit <sha>`, then ``check `<name>` is running on PR <pr>``. |
+| 4 | Nothing. | `in review · waiting for an answer to <author>`, while a review thread waits | Signals: `<author> commented in a review thread on PR <pr>`. The mission answers each thread. |
+| 5 | Nothing. | `ready · waiting for a review`, or `ready · approved by <login>` | Signals: ``check `<name>` passed on PR <pr>``, and the reviews. Telemetry delivers `PR <pr> is ready to merge: CI passed, and each review thread has an answer`. The mission runs `gh pr merge --auto`. |
+| 6 | Nothing. | `merged · waiting for dev` | GitHub merges the PR. Signal: `PR <pr> merged as <sha>`. |
+| 7 | Nothing. | `QA · live on dev, waiting for the QA report` | `develop` contains the merge commit, and the deploy workflow on `develop` passed. Telemetry writes a `deployment` row. Signal: `the merge commit <sha> of PR <pr> is live on dev`. |
+| 8 | Nothing. | `live · QA passed on dev, waiting for prod` | The mission checks the change on dev, and runs `lander qa report DATA-<n> dev pass` with its evidence. Lander writes a `qa_run` row. Signal: `the merge commit <sha> of PR <pr> can go to prod`. |
+| 9 | Nothing. | `live · waiting for an approval of promotion PR <promotion>` | The mission opens the promotion PR from `develop` to `main`, or joins the open one. Signal: `promotion PR <promotion> to prod carries PR <pr>`. |
+| 10 | Approve the promotion PR on GitHub. This approval is the yes of the gate `promote_prod`. | `live · QA passed on dev, waiting for prod` | Signal: `<login> approved PR <promotion>`. When CI passes and each thread has an answer, telemetry delivers `PR <promotion> is ready to merge`. The mission runs `gh pr merge --auto`. |
+| 11 | Nothing. | `QA · live on prod, waiting for the QA report` | GitHub merges the promotion PR with a merge commit. `main` contains the merge commit, and the deploy workflow on `main` passed. Signal: `the merge commit <sha> of PR <pr> is live on prod`. |
+| 12 | Nothing. | `landed · QA passed on prod`. Press `d` to show landed Issues. The mission shows no status, because it ended. | The mission runs `lander qa report DATA-<n> prod pass`. If Linear did not close the Issue, telemetry closes it. Signal: `Lander closed DATA-<n>, because it landed`. |
+
+If the board shows `needs you`, the harness asks you something in the mission tab. Press `t` to go there. Lander never answers a trust dialog or a permission prompt.
+
+### The record
+
+Before step 2, start this loop in a split pane of the board tab. It writes the line of the Issue each time that the line changes. It removes the age at the end of the line, so the age alone writes nothing.
+
+```sh
+pattern='DATA-<n> '
+board='<the REX_BLOCK of the board tab>'
+last=''
+while sleep 20; do
+  lines=$(rex capture -b "$board" --trim | grep -E -- "$pattern" | sed -E 's/ +[^ ]+$//')
+  if [ "$lines" != "$last" ]; then { date +%T; printf '%s\n' "$lines"; } | tee -a ~/lander-proof.log; last=$lines; fi
+done
+```
+
+After step 12, write the signals of the payload, with their times:
+
+```sh
+sqlite3 ~/.local/share/lander/lander.db <<'SQL'
+.parameter set :key 'DATA-<n>'
+SELECT datetime(signal.observed_at / 1000, 'unixepoch', 'localtime') AS at, signal.fact
+FROM signal
+WHERE signal.issue_id = (SELECT id FROM issue WHERE key = :key)
+  OR signal.pull_request_id IN (
+    SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id JOIN issue ON issue.id = payload.issue_id WHERE issue.key = :key
+    UNION
+    SELECT promotion_payload.pull_request_id FROM promotion_payload JOIN payload ON payload.id = promotion_payload.payload_id JOIN issue ON issue.id = payload.issue_id WHERE issue.key = :key)
+ORDER BY signal.id;
+SQL
+```
+
+Put `~/lander-proof.log` and the output of the query in a comment on Issue #23.
+
+## 2. The contract suite of each adapter
+
+Each suite ran on `f6047ab`, before the change of this PR, in a tab of its own Rex session. The suites run the real harness of this Mac. They opened and closed their own mission tabs. After the runs, each session had only its shell tab. Then the three sessions closed.
+
+The setup of each suite comes from the comments of `tests/integration`, and of PRs #42, #47, and #48:
+
+- Flywheel needs no setup. `bun run test:flywheel` also runs `tests/integration/mission.test.ts`. Audit 2 changed that test, and it had not run since.
+- Claude uses worktrees of `$TMPDIR/lander-claude-repo`, a repo that the user trusts in Claude.
+- OpenAI needs `LANDER_OPENAI_REPO`, a Git repo that the user trusts in Codex. The run used a scratch repo that an earlier run of the suite used.
+
+No run showed a trust dialog or a permission prompt. No run wrote to a configuration folder of a harness. No suite failed, so this PR changes no adapter.
+
+This PR changes the first prompt (finding C1 of the final audit), and the mission test sends a first prompt. So `bun run test:flywheel` ran again at the head of this PR, in a new Rex session: 8 pass, 0 fail, at commit `07be5cd`. The output is below the other three.
+
+```text
+$ { git rev-parse --short HEAD; flywheel --version; bun run test:flywheel; echo EXIT=$?; } 2>&1
+f6047ab
+flywheel 0.1.5 (build 347c909707745d9dc67616c716d8f21e7235a9962e865a25fddf69baf66499ea)
+$ bun test tests/integration/flywheel.test.ts tests/integration/mission.test.ts
+bun test v1.3.12 (700fc117)
+
+tests/integration/mission.test.ts:
+(pass) a mission with Flywheel opens one tab, takes a signal while it is idle, and resumes in a new tab after its tab closes [21780.52ms]
+
+tests/integration/flywheel.test.ts:
+(pass) the flywheel adapter > start opens a session, and the session is idle after its first turn [9518.94ms]
+(pass) the flywheel adapter > deliver gives a fact to an idle session, and the session takes it in one turn [21290.12ms]
+(pass) the flywheel adapter > deliver gives a fact to a working session [17561.00ms]
+(pass) the flywheel adapter > status ends when the program of the tab exits, and at once for a tab that is gone [11306.05ms]
+(pass) the flywheel adapter > resume opens a new tab on the session, and the session takes a fact [23908.57ms]
+(pass) the flywheel adapter > ask answers a question and changes no file of the work tree [10900.64ms]
+(pass) the flywheel adapter > probes gives one of the facts that the contract allows [775.72ms]
+
+ 8 pass
+ 0 fail
+ 23 expect() calls
+Ran 8 tests across 2 files. [117.74s]
+EXIT=0
+```
+
+```text
+$ { git rev-parse --short HEAD; claude --version; bun run test:claude; echo EXIT=$?; } 2>&1
+f6047ab
+2.1.332 (Claude Code)
+$ bun test tests/integration/claude.test.ts
+bun test v1.3.12 (700fc117)
+
+tests/integration/claude.test.ts:
+(pass) the claude adapter > start opens a session, and the session is idle after its first turn [21822.79ms]
+(pass) the claude adapter > deliver gives a fact to an idle session, and the session takes it in one turn [20512.04ms]
+(pass) the claude adapter > deliver gives a fact to a working session [25354.53ms]
+(pass) the claude adapter > status ends when the program of the tab exits, and at once for a tab that is gone [20936.70ms]
+(pass) the claude adapter > resume opens a new tab on the session, and the session takes a fact [32935.95ms]
+(pass) the claude adapter > ask answers a question and changes no file of the work tree [17773.80ms]
+(pass) the claude adapter > probes gives one of the facts that the contract allows [210.24ms]
+
+ 7 pass
+ 0 fail
+ 18 expect() calls
+Ran 7 tests across 1 file. [139.76s]
+EXIT=0
+```
+
+```text
+$ { git rev-parse --short HEAD; codex --version; LANDER_OPENAI_REPO=<a repo that Codex trusts> bun run test:openai; echo EXIT=$?; } 2>&1
+f6047ab
+codex-cli 0.175.0
+$ bun test tests/integration/openai.test.ts
+bun test v1.3.12 (700fc117)
+
+tests/integration/openai.test.ts:
+(pass) the openai adapter > start opens a session, and the session is idle after its first turn [15720.65ms]
+(pass) the openai adapter > deliver gives a fact to an idle session, and the session takes it in one turn [18168.20ms]
+(pass) the openai adapter > deliver gives a fact to a working session [27017.84ms]
+(pass) the openai adapter > status ends when the program of the tab exits, and at once for a tab that is gone [24083.21ms]
+(pass) the openai adapter > resume opens a new tab on the session, and the session takes a fact [27662.22ms]
+(pass) the openai adapter > ask answers a question and changes no file of the work tree [12248.73ms]
+(pass) the openai adapter > probes gives one of the facts that the contract allows [4.74ms]
+
+ 7 pass
+ 0 fail
+ 18 expect() calls
+Ran 7 tests across 1 file. [125.05s]
+EXIT=0
+```
+
+```text
+$ { git rev-parse --short HEAD; flywheel --version; bun run test:flywheel; echo EXIT=$?; } 2>&1
+07be5cd
+flywheel 0.1.5 (build 347c909707745d9dc67616c716d8f21e7235a9962e865a25fddf69baf66499ea)
+$ bun test tests/integration/flywheel.test.ts tests/integration/mission.test.ts
+bun test v1.3.12 (700fc117)
+
+tests/integration/mission.test.ts:
+(pass) a mission with Flywheel opens one tab, takes a signal while it is idle, and resumes in a new tab after its tab closes [14376.35ms]
+
+tests/integration/flywheel.test.ts:
+(pass) the flywheel adapter > start opens a session, and the session is idle after its first turn [10813.10ms]
+(pass) the flywheel adapter > deliver gives a fact to an idle session, and the session takes it in one turn [11589.68ms]
+(pass) the flywheel adapter > deliver gives a fact to a working session [12909.03ms]
+(pass) the flywheel adapter > status ends when the program of the tab exits, and at once for a tab that is gone [9263.41ms]
+(pass) the flywheel adapter > resume opens a new tab on the session, and the session takes a fact [14031.44ms]
+(pass) the flywheel adapter > ask answers a question and changes no file of the work tree [8326.45ms]
+(pass) the flywheel adapter > probes gives one of the facts that the contract allows [349.18ms]
+
+ 8 pass
+ 0 fail
+ 23 expect() calls
+Ran 8 tests across 2 files. [81.80s]
+EXIT=0
+```
+
+### What is open
+
+Nothing for this item.
+
+## 3. One Project with three Issues and one dependency in one mission tab
+
+### The evidence that exists
+
+These tests use the fake adapter, which passes the same contract suite. The second test counts each `start` and each `resume` of the contract, because only those open a tab. A Project of five Issues gets one `start` and no `resume`.
+
+```text
+$ bun test --preload @opentui/solid/preload tests/telemetry/mission.test.ts tests/tui/board-project.test.tsx -t "Project of three Issues with one dependency|Project of five Issues|asks for a yes with the count"
+bun test v1.3.12 (700fc117)
+
+tests/tui/board-project.test.tsx:
+(pass) shift+enter on a Project line asks for a yes with the count of Issues, another key starts nothing, and y starts one mission that shows the stage of each payload [385.50ms]
+
+tests/telemetry/mission.test.ts:
+(pass) a Project of three Issues with one dependency: two payloads start at once, and the third starts after the merge signal of its blocker [289.95ms]
+(pass) a Project of five Issues runs in one mission tab, from the start to the merge of its last payload, so Lander needs two tabs with the board [497.57ms]
+
+ 3 pass
+ 13 filtered out
+ 0 fail
+ 14 expect() calls
+Ran 3 tests across 2 files. [2.01s]
+```
+
+### What is open
+
+The run with a real harness and a real repository. It opens PRs and merges them, so it needs the user.
+
+### The setup
+
+Do these steps one time. `<you>` is your GitHub login.
+
+1. Install Lander, as `README.md` says.
+2. Make a repository of your own, and clone it to `~/repos/lander-proof`. Turn on auto-merge for it:
+
+   ```sh
+   cd ~/repos
+   gh repo create <you>/lander-proof --private --clone --add-readme
+   gh repo edit <you>/lander-proof --enable-auto-merge
+   ```
+
+3. Add `.lander.toml` and a CI workflow to the default branch, and push them. `rungs = []` declares no deploy target, so a merged payload shows `no QA rungs`. The workflow gives each PR one check, `check`.
+
+   ```sh
+   cd ~/repos/lander-proof
+   echo 'rungs = []' > .lander.toml
+   mkdir -p .github/workflows
+   printf '%s\n' 'name: CI' 'on: pull_request' 'jobs:' '  check:' '    runs-on: ubuntu-latest' '    steps:' '      - run: echo ok' > .github/workflows/ci.yml
+   git add .lander.toml .github/workflows/ci.yml
+   git commit -m "chore(lander): declare no rungs, and add CI"
+   git push
+   ```
+
+4. Give `gh` the scope for Projects, and make the Project:
+
+   ```sh
+   gh auth refresh -s project
+   gh project create --owner @me --title "Lander proof"
+   ```
+
+5. Make three Issues in the Project. The third Issue is blocked by the first one. `gh issue create` prints the URL of each Issue, and the number is at its end.
+
+   ```sh
+   gh issue create --repo <you>/lander-proof --project "Lander proof" --title "Add hello.txt" --body $'## Acceptance criteria\n\n- [ ] The file hello.txt holds the line hello.'
+   gh issue create --repo <you>/lander-proof --project "Lander proof" --title "Add world.txt" --body $'## Acceptance criteria\n\n- [ ] The file world.txt holds the line world.'
+   gh issue create --repo <you>/lander-proof --project "Lander proof" --title "Add both.txt" --blocked-by <the number of the first Issue> --body $'## Acceptance criteria\n\n- [ ] The file both.txt holds the lines of hello.txt and world.txt.'
+   ```
+
+6. Write `~/.config/lander/config.toml`. To use another harness, set `mission.harness` and its `command`, as `docs/configuration.md` says.
+
+   ```toml
+   # ~/.config/lander/config.toml
+   [mission]
+   harness = "flywheel"
+   
+   [harness.flywheel]
+   command = "flywheel"
+   
+   [[repos]]
+   path = "~/repos/lander-proof"
+   github = ["<you>/lander-proof"]
+   ```
+
+7. In a Rex tab, run `lander telemetry`, and keep it running.
+8. Run `lander doctor`. It must print `Lander finds no fault.`
+
+### The run
+
+Open the board in a second Rex tab of the same session. Run `echo $REX_BLOCK` first, and keep the value. Then run `lander`. In the table, #A, #B, and #C are the three Issues, and #C is blocked by #A.
+
+| Step | What you do | The board shows | What causes it |
+|---|---|---|---|
+| 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `planned · no mission yet`. #C shows `planned · blocked by #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, and `#C is open`. |
+| 2 | Select the line of the Project, and press `shift+enter`. | The question `Start one mission for 3 Issues of Lander proof in lander-proof?` | The gate `start_project` is `ask` by default. |
+| 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `working · no PR yet`. #C still shows `planned · blocked by #A`. Each line shows the status of the one mission. One new Rex tab runs the harness. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
+| 4 | Nothing. | #A and #B show ``CI · waiting for CI: check `check` is running``, then `ready · waiting for a review`. | The mission opens one PR for each Issue, with `Closes #A` and `Closes #B`. Signals: `PR <n> is open, with the head commit <sha>`, and ``check `check` passed on PR <n>``. |
+| 5 | Nothing. | #A and #B show `no QA rungs · merged, and the Repo has no QA rungs`. | Telemetry delivers `PR <n> is ready to merge`, and the mission runs `gh pr merge --auto`. GitHub merges. Signal: `PR <n> merged as <sha>`. |
+| 6 | Nothing. | #C shows `working · no PR yet`, then the same stages as #A, up to `no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
+| 7 | Nothing. | The mission shows no status, because each payload is in a final stage. The Project line still shows `0/3 landed`, because `no QA rungs` is not `landed`. | Each payload is merged in a Repo with no QA rungs. |
+
+The board reads the database again after each commit of telemetry, and telemetry polls every 60 seconds. So a stage that lasts less than one poll, for example `ready` with no required review, can show for a short time only.
+
+### The record
+
+Before step 2, start the loop of item 1 in a split pane of the board tab, with the keys of the three Issues. Replace `<A>`, `<B>`, and `<C>` with their numbers, for example `'#(4|5|6) '`.
+
+```sh
+pattern='#(<A>|<B>|<C>) '
+board='<the REX_BLOCK of the board tab>'
+last=''
+while sleep 20; do
+  lines=$(rex capture -b "$board" --trim | grep -E -- "$pattern" | sed -E 's/ +[^ ]+$//')
+  if [ "$lines" != "$last" ]; then { date +%T; printf '%s\n' "$lines"; } | tee -a ~/lander-proof.log; last=$lines; fi
+done
+```
+
+After step 7, write the Rex tabs of the session, and the mission rows. The list of tabs must show the tab of the board, the tab of the one mission, and no other tab that Lander opened.
+
+```sh
+rex window ls --json | jq -r '.windows[] | "\(.window_id) \(.label)"'
+sqlite3 ~/.local/share/lander/lander.db "SELECT mission.id, mission.start, mission.block, count(payload.id) AS payloads FROM mission JOIN payload ON payload.mission_id = mission.id GROUP BY mission.id"
+```
+
+The query must give one row with three payloads. Run the query of item 1 for each of the three keys. Put `~/lander-proof.log` and the output in a comment on Issue #23.
+
+## 4. The review queue
+
+### The run
+
+The built binary ran in a Rex session of its own, with a scratch home folder and this config. The config names one public repository, `tc39/proposal-temporal`. The scratch Repo folder holds only `.lander.toml` with `rungs = []`.
+
+```toml
+[review_queue]
+rules = [
+  { title = "^Polyfill" },
+  { paths = ["docs/cookbook/**"] },
+]
+
+[[repos]]
+path = "~/repos/temporal"
+github = ["tc39/proposal-temporal"]
+```
+
+One tab ran `lander telemetry` until its first poll ended. Another tab ran `lander`. The token of `gh` came from the environment, so the scratch home needed no sign-in.
+
+```sh
+export HOME=<scratch home>
+export GH_TOKEN=$(HOME=/Users/<me> gh auth token)
+./dist/lander telemetry    # in the first tab
+./dist/lander              # in the second tab
+```
+
+At the time of the run, the repository had 9 open PRs. Telemetry wrote 9 `review_candidate` rows. The queue holds 5 of them:
+
+- Rule 1, `^Polyfill`, matches #3334 (opened 2026-10-23) and #3346 (opened 2026-12-08). The regular expression is case sensitive, so `polyfill: Give the gap case…` (#3343) does not match.
+- Rule 2, `docs/cookbook/**`, matches #1367, #1370, and #2894, the PRs that change the cookbook.
+- The other 4 PRs match no rule, and none asks the signed-in user for a review. So they stay out (`PROD-REVIEW-QUEUE-001`).
+
+The first frame of the board, 80 columns by 24 rows:
+
+```text
+Lander  35 Issues · 35 planned
+▸ Review queue 5  tc39/proposal-temporal#3334  Polyfill: Shrink…  sarankumar1325
+  temporal 35
+    No Project · 0/35 landed
+      #107   integration with <input type="time"…  planned · no mission yet  now
+      #141   Tracking issue for integration into…  planned · no mission yet  now
+      #603   Cookbook example of locked-down Tem…  planned · no mission yet  now
+      #605   Cookbook example of custom time zon…  planned · no mission yet  now
+      #900   Should Temporal ship a TAI and/or G…  planned · no mission yet  now
+      #923   Should we ping DBMS libraries to en…  planned · no mission yet  now
+      #964   TypedArray interface                  planned · no mission yet  now
+      #1840  How to use Temporal instances as Ma…  planned · no mission yet  now
+      #1841  Recommended patterns for detecting …  planned · no mission yet  now
+      #1844  Temporal quick reference              planned · no mission yet  now
+      #2004  Cookbook: Parsing localized timesta…  planned · no mission yet  now
+      #3075  Tracking issue for integration into…  planned · no mission yet  now
+── Chat ────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+  tab ask about the planned work
+⇧enter review · t tab · y post · s skip · ? all keys · q quit
+```
+
+The line of the queue and the footer after each press of `s`:
+
+```text
+At the start:
+▸ Review queue 5  tc39/proposal-temporal#3334  Polyfill: Shrink…  sarankumar1325
+⇧enter review · t tab · y post · s skip · ? all keys · q quit
+
+After press 1 of s:
+▸ Review queue 5  tc39/proposal-temporal#3346  Polyfill: take formatt…  Goldloli
+Skipped tc39/proposal-temporal#3334. It goes to the end of the review queue.
+
+After press 2 of s:
+▸ Review queue 5  tc39/proposal-temporal#1367  cookbook: Add "Locked-d…  ptomato
+Skipped tc39/proposal-temporal#3346. It goes to the end of the review queue.
+
+After press 3 of s:
+▸ Review queue 5  tc39/proposal-temporal#1370  Cookbook example for co…  ptomato
+Skipped tc39/proposal-temporal#1367. It goes to the end of the review queue.
+
+After press 4 of s:
+▸ Review queue 5  tc39/proposal-temporal#2894  WIP: Cookbook example s…  ptomato
+Skipped tc39/proposal-temporal#1370. It goes to the end of the review queue.
+
+After press 5 of s:
+▸ Review queue 5  tc39/proposal-temporal#3334  Polyfill: Shrink…  sarankumar1325
+Skipped tc39/proposal-temporal#2894. It goes to the end of the review queue.
+```
+
+The line shows one PR at a time. Each `s` moves the PR on the line to the end of the queue, and the next PR loads. The order is rule 1 with the oldest PR first, then rule 2 with the oldest PR first. After the fifth skip, the PR of the first skip is first again, because skipped PRs keep the order of their skips.
+
+The run started no review mission, so `shift+enter` and `y` were not pressed. Lander posted nothing to GitHub. Telemetry only reads for the review queue (`ARCH-REVIEW-QUEUE-007`). After the run, the session closed.
+
+The tests of the queue also pass:
+
+```text
+$ bun test tests/core/review-queue.test.ts
+$ bun test --preload @opentui/solid/preload tests/tui/board-review.test.tsx
+bun test v1.3.12 (700fc117)
+
+tests/core/review-queue.test.ts:
+(pass) the rules give the order, a PR that matches no rule goes last, and a reviewed PR leaves unless GitHub asks again [8.24ms]
+(pass) only_matching keeps out each PR that matches no rule, also a PR that asks the user for a review [2.36ms]
+(pass) each PR of the queue has the Repo that names its GitHub repository, and a PR of a repository that no Repo names is not in the queue [3.27ms]
+(pass) in one rule, the oldest PR goes first [4.11ms]
+(pass) a skip moves the PR to the end of the queue, and each later skip goes after it [2.39ms]
+(pass) the queue leaves out each PR of a mission [1.68ms]
+(pass) the PR of a review mission stays first until the user skips it, so a new PR with a better rule does not take its place [4.20ms]
+(pass) a review that starts after the skip of its PR keeps that PR first [3.38ms]
+(pass) for any PRs and rules, the queue holds each asked or matching PR, and its order follows the first rule that matches [282.54ms]
+
+ 9 pass
+ 0 fail
+ 261 expect() calls
+Ran 9 tests across 1 file. [359.00ms]
+bun test v1.3.12 (700fc117)
+
+tests/tui/board-review.test.tsx:
+(pass) the board shows the count of the review queue and its PR, reviews it on shift+enter, gives the yes on y, and loads the next PR only after a finish or a skip [420.51ms]
+(pass) with enabled = false, the board shows no review queue [135.39ms]
+
+ 2 pass
+ 0 fail
+ 13 expect() calls
+Ran 2 tests across 1 file. [1332.00ms]
+```
+
+### What is open
+
+Nothing for this item.
+
+## Final audit
+
+`docs/audits/audit-3.md` holds the final audit against `docs/elegance.md` and Audit 2. In summary:
+
+- C1, a new finding, is fixed in this PR. The first prompt did not ask for the closing link that telemetry follows.
+- B12 and B13 of Audit 2 are open. They wait for the user, because they change the approved schema.
+- C2, C3, and C4 are new, and they are questions for the user.
+- C5 is a bug that `main` already has. The help of the board does not fit in 24 rows.
+- `scripts/architecture-allowlist.json` is `[]`.
+
+So the criterion "a final audit has no open finding" is not met yet. Each open finding waits for a decision of the user.
+
+## README
+
+`README.md` states how to install Lander, how to configure it, how to start telemetry, how to run `lander doctor`, and how to start a mission.
+
+Its commands ran against a scratch home folder, in a Rex session of their own. The config was the example of the README, with a Repo folder that holds `rungs = []`. `octocat/data` does not exist, so telemetry warns about it.
+
+- The install: `bun install --frozen-lockfile` and `bun run build` ran in the worktree of this PR. `mkdir -p ~/.local/bin` and `ln -sf "$PWD/dist/lander" ~/.local/bin/lander` ran in the scratch home, and `command -v lander` printed the link.
+- The config menu: `,`, then `j` six times, `enter`, the text `60`, and `enter` wrote `[chat]` with `height_percent = 60` to `config.toml`. The chat box of the board that ran stayed at 8 rows. After a restart, it had 15 rows. So the board reads `config.toml` when it starts.
+- `git clone` did not run, because the build ran in this worktree. No command started a real mission, because that opens a harness. `tests/integration/mission.test.ts` starts a real mission with Flywheel, in item 2.
+
+```text
+$ lander doctor; echo DOCTOR_EXIT=$?; lander telemetry
+Telemetry does not run. Repair: lander telemetry
+DOCTOR_EXIT=1
+Telemetry runs. It polls GitHub and Linear every 60 seconds.
+warning: POST /graphql {"owner":"octocat","name":"data","after":null}: Could not resolve to a Repository with the name 'octocat/data'.
+
+$ lander telemetry; echo EXIT=$?      # in a second tab
+Telemetry runs already.
+EXIT=0
+$ lander doctor; echo DOCTOR_EXIT=$?
+Lander finds no fault.
+DOCTOR_EXIT=0
+$ lander mission start '#14'; echo EXIT=$?
+No Issue has the key or the URL #14.
+EXIT=1
+$ lander mission start https://github.com/octocat/data/issues/14; echo EXIT=$?
+No Issue has the key or the URL https://github.com/octocat/data/issues/14.
+EXIT=1
+$ lander mission start --project "Billing"; echo EXIT=$?
+No Project has the title or the URL Billing.
+EXIT=1
+$ lander mission plan '#14'; echo EXIT=$?
+No Issue has the key or the URL #14, and no Project has the URL or the title #14.
+EXIT=1
+```
