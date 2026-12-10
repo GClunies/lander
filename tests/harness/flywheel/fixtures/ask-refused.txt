@@ -1,0 +1,2 @@
+Headless task error: Unknown active first-party tool: mcp__runtime__process
+{"kind":"chat.terminal","version":4,"completed":false,"projectRoot":"/tmp/proj","termination":{"version":2,"deadlineFired":false},"report":{"toolSurfaces":[]}}
