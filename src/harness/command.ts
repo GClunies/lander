@@ -2,7 +2,7 @@ import type { Command } from "../core/config/user-file.ts";
 import type { Launch } from "./contract.ts";
 
 /** Quotes one argument for the shell of the user. Single quotes keep each character in sh, bash, zsh, and fish. */
-function quote(argument: string): string {
+export function quote(argument: string): string {
   return `'${argument.replaceAll("'", "'\\''")}'`;
 }
 
