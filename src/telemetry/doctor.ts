@@ -1,0 +1,113 @@
+import { homedir } from "node:os";
+import { ConfigError } from "../core/config/field.ts";
+import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
+import type { AbsolutePath, Command } from "../core/config/user-file.ts";
+import { userDatabaseFile } from "../core/database.ts";
+import { quote } from "../harness/command.ts";
+import { telemetryRuns } from "./telemetry.ts";
+
+/** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
+export type Fault = { readonly fault: string; readonly repair: string };
+
+/** What the checks read from the Mac: the PATH that finds each program, and the home folder of `config.toml` and of the database. */
+type Environment = { readonly PATH: string; readonly home: string };
+
+/** The command of a harness that Lander runs, with its key in `config.toml`. */
+type HarnessCommand = { readonly key: string; readonly command: Command };
+
+/** A program that exits with 0 when Lander can use what the program checks. */
+type ProgramCheck = { readonly run: readonly [program: string, ...args: string[]]; readonly fault: string; readonly repair: string };
+
+/** The sign-in of each Tracker of the Repos. Telemetry reads GitHub with the sign-in of gh, and `--no-refresh` keeps gh from writing a new token. */
+const signIns: readonly ProgramCheck[] = [
+  {
+    run: ["gh", "auth", "status", "--active", "--hostname", "github.com", "--no-refresh"],
+    fault: "gh is not signed in to github.com.",
+    repair: "gh auth login",
+  },
+];
+
+/** `--autostart=false` keeps rex from starting a server, so the check changes nothing. */
+const rexServer: ProgramCheck = { run: ["rex", "--autostart=false", "server", "status"], fault: "Rex does not run.", repair: "rex server start" };
+
+function userEnvironment(): Environment {
+  return { PATH: Bun.env.PATH ?? "", home: homedir() };
+}
+
+/** The command that opens a config file in the editor of the user. */
+function editCommand(file: string): string {
+  return `$EDITOR ${quote(file)}`;
+}
+
+/** The program that a command runs: its first word that is not a variable assignment, for example "claude" in "FOO=1 claude --model fable". */
+function programOf(command: Command): string {
+  return command.trim().split(/\s+/).find((word) => !/^\w+=/.test(word)) ?? "";
+}
+
+/** Lander checks only that the program of the command is on the PATH. It never runs the program, and it reads no configuration of the harness. */
+function harnessFault({ key, command }: HarnessCommand, env: Environment): Fault | undefined {
+  const program = programOf(command);
+  if (Bun.which(program, { PATH: env.PATH }) !== null) return undefined;
+  return { fault: `The program "${program}" of ${key} is not on the PATH.`, repair: editCommand(userConfigFile(env.home)) };
+}
+
+async function programFault({ run: [program, ...args], fault, repair }: ProgramCheck, env: Environment): Promise<Fault | undefined> {
+  const path = Bun.which(program, { PATH: env.PATH });
+  const passes = path !== null && (await Bun.spawn([path, ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
+  return passes ? undefined : { fault, repair };
+}
+
+async function telemetryFault(env: Environment): Promise<Fault | undefined> {
+  if (await telemetryRuns(userDatabaseFile(env.home))) return undefined;
+  return { fault: "Telemetry does not run.", repair: "lander telemetry" };
+}
+
+/** The fault of a config file that does not load. */
+async function configFault(error: unknown): Promise<Fault> {
+  if (!(error instanceof ConfigError)) throw error;
+  const fault = (await Bun.file(error.file).exists()) ? error.message : `${error.file} does not exist.`;
+  return { fault, repair: editCommand(error.file) };
+}
+
+/** The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, and telemetry. */
+async function faultsOf(commands: readonly HarnessCommand[], repos: readonly AbsolutePath[], env: Environment): Promise<Fault[]> {
+  const found = await Promise.all([
+    ...commands.map((command) => harnessFault(command, env)),
+    ...signIns.map((check) => programFault(check, env)),
+    programFault(rexServer, env),
+    telemetryFault(env),
+    ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
+  ]);
+  return found.filter((fault) => fault !== undefined);
+}
+
+/** The keys of the config that give the harness of a mission and its command. */
+type MissionHarness = Pick<UserConfig, "mission" | "harness">;
+
+function missionCommand({ mission, harness }: MissionHarness): HarnessCommand {
+  return { key: `harness.${mission.harness}.command`, command: harness[mission.harness].command };
+}
+
+/** The faults that stop a mission in the Repo: the checks of `lander doctor` for the harness and the Repo of the mission. A mission starts only with no fault. */
+export function missionFaults(config: MissionHarness, repo: AbsolutePath, env = userEnvironment()): Promise<Fault[]> {
+  return faultsOf([missionCommand(config)], [repo], env);
+}
+
+/** The faults of each harness command and each Repo of `config.toml`. A bad `config.toml` is one fault, and the checks that need no config run too. */
+async function doctorFaults(env: Environment): Promise<Fault[]> {
+  let config: UserConfig;
+  try {
+    config = await loadUserConfig(userConfigFile(env.home));
+  } catch (error) {
+    return [await configFault(error), ...(await faultsOf([], [], env))];
+  }
+  const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
+  return faultsOf(commands, config.repos.map(({ path }) => path), env);
+}
+
+/** `lander doctor`: prints one line for each fault, with the command that repairs it, and gives the exit code, 0 with no fault and 1 with one. */
+export async function runDoctor(): Promise<number> {
+  const faults = await doctorFaults(userEnvironment());
+  console.log(faults.length === 0 ? "Lander finds no fault." : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join("\n"));
+  return faults.length === 0 ? 0 : 1;
+}

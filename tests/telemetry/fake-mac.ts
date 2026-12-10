@@ -1,0 +1,79 @@
+import { Database } from "bun:sqlite";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { userConfigFile } from "../../src/core/config/load.ts";
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { userDatabaseFile } from "../../src/core/database.ts";
+
+/** The scripts of the fake programs. A fake gh and a fake rex exit with 0 only for the arguments that Lander must send. */
+export const scripts = {
+  signedIn: '[ "$*" = "auth status --active --hostname github.com --no-refresh" ]',
+  rexRuns: '[ "$*" = "--autostart=false server status" ]',
+  fails: "exit 1",
+};
+
+/**
+ * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo, the Repo with a `.lander.toml` that
+ * loads, and a PATH folder with a gh that is signed in, a rex whose server runs, and a flywheel that leaves a file if it runs.
+ */
+export function fakeMac() {
+  // A short folder, because the path of a Unix socket has at most 104 bytes on macOS.
+  const root = mkdtempSync("/tmp/lander-");
+  const home = join(root, "home");
+  const bin = join(root, "bin");
+  const repo = join(root, "repo") as AbsolutePath;
+  const ran = join(root, "flywheel-ran");
+  const database = userDatabaseFile(home);
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  const program = (name: string, script: string) => {
+    write(join(bin, name), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  program("flywheel", `touch '${ran}'`);
+  program("gh", scripts.signedIn);
+  program("rex", scripts.rexRuns);
+  write(userConfigFile(home), `[[repos]]\npath = "${repo}"\n`);
+  write(join(repo, ".lander.toml"), "rungs = []\n");
+  const listeners: { stop(closeActiveConnections?: boolean): void }[] = [];
+  return {
+    root,
+    home,
+    bin,
+    repo,
+    ran,
+    database,
+    env: { PATH: bin, home },
+    write,
+    program,
+    /** Listens on the socket of telemetry, as `lander telemetry` does, until the fake Mac goes. */
+    telemetry() {
+      const socket = join(dirname(database), "telemetry.sock");
+      mkdirSync(dirname(socket), { recursive: true });
+      const listener = Bun.listen({ unix: socket, socket: { data() {} } });
+      listeners.push(listener);
+      return listener;
+    },
+    [Symbol.dispose]() {
+      for (const listener of listeners) listener.stop(true);
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Each file and folder under the folder with its size, its time of change, and a hash of its bytes, and each row of each table of the database. */
+export function snapshot(root: string, database: string) {
+  const files = [...new Bun.Glob("**").scanSync({ cwd: root, dot: true, onlyFiles: false })].sort().map((path) => {
+    const stat = lstatSync(join(root, path));
+    return { path, size: stat.size, changed: stat.mtimeMs, hash: stat.isFile() ? Bun.hash(readFileSync(join(root, path))) : undefined };
+  });
+  const db = new Database(database, { readonly: true });
+  try {
+    const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+    return { files, rows: tables.map(({ name }) => ({ name, rows: db.query(`SELECT * FROM "${name}"`).all() })) };
+  } finally {
+    db.close();
+  }
+}

@@ -1,0 +1,107 @@
+import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
+import { openDatabase } from "../../src/core/database.ts";
+import { missionFaults } from "../../src/telemetry/doctor.ts";
+import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
+
+type Mac = ReturnType<typeof fakeMac>;
+
+/** The faults of a mission in the Repo of the fake Mac, with the harness that its config.toml gives. */
+async function faults(mac: Mac) {
+  return missionFaults(await loadUserConfig(userConfigFile(mac.home)), mac.repo, mac.env);
+}
+
+const editConfig = (mac: Mac) => `$EDITOR '${userConfigFile(mac.home)}'`;
+
+test("a mission has no fault when each part is ready, and the check never runs the harness", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  expect(await faults(mac)).toEqual([]);
+  expect(existsSync(mac.ran)).toBe(false);
+});
+
+test("the program of the command of the mission harness must be on the PATH", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), '[mission]\nharness = "claude"\n[harness.claude]\ncommand = "claude --model fable --permission-mode auto"\n');
+  expect(await faults(mac)).toEqual([{ fault: 'The program "claude" of harness.claude.command is not on the PATH.', repair: editConfig(mac) }]);
+  mac.program("claude", "exit 1");
+  expect(await faults(mac)).toEqual([]);
+});
+
+test("the program of a command is its first word after the variable assignments", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), '[harness.flywheel]\ncommand = "FLYWHEEL_LOG=debug  flywheel --model x"\n');
+  expect(await faults(mac)).toEqual([]);
+  expect(existsSync(mac.ran)).toBe(false);
+});
+
+test("a mission does not check the chat command", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), '[chat]\ncommand = "codex -s read-only"\n');
+  expect(await faults(mac)).toEqual([]);
+});
+
+test("gh must be on the PATH and signed in to github.com", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const notSignedIn = { fault: "gh is not signed in to github.com.", repair: "gh auth login" };
+  mac.program("gh", scripts.fails);
+  expect(await faults(mac)).toEqual([notSignedIn]);
+  rmSync(join(mac.bin, "gh"));
+  expect(await faults(mac)).toEqual([notSignedIn]);
+});
+
+test("the Rex server must run, and the check never starts one", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const notRunning = { fault: "Rex does not run.", repair: "rex server start" };
+  mac.program("rex", scripts.fails);
+  expect(await faults(mac)).toEqual([notRunning]);
+  // This rex answers only a call that lets it start a server.
+  mac.program("rex", '[ "$*" = "server status" ]');
+  expect(await faults(mac)).toEqual([notRunning]);
+});
+
+test("telemetry must run: a process listens on its socket", async () => {
+  using mac = fakeMac();
+  const notRunning = { fault: "Telemetry does not run.", repair: "lander telemetry" };
+  expect(await faults(mac)).toEqual([notRunning]);
+  const telemetry = mac.telemetry();
+  expect(await faults(mac)).toEqual([]);
+  telemetry.stop(true);
+  expect(await faults(mac)).toEqual([notRunning]);
+});
+
+test("the .lander.toml of the Repo must exist and load", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const file = join(mac.repo, ".lander.toml");
+  const repair = `$EDITOR '${file}'`;
+  mac.write(file, 'rungs = "none"\n');
+  expect(await faults(mac)).toEqual([{ fault: `${file}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.`, repair }]);
+  rmSync(file);
+  expect(await faults(mac)).toEqual([{ fault: `${file} does not exist.`, repair }]);
+});
+
+test("the checks change no file and no row, and make no database", async () => {
+  using mac = fakeMac();
+  await faults(mac);
+  expect(existsSync(dirname(mac.database))).toBe(false);
+
+  mkdirSync(dirname(mac.database), { recursive: true });
+  const db = openDatabase(mac.database);
+  db.run("INSERT INTO repo (name) VALUES ('acme/data')");
+  db.close();
+  mac.telemetry();
+  mac.program("gh", scripts.fails);
+  mac.write(join(mac.repo, ".lander.toml"), 'rungs = "none"\n');
+  const before = snapshot(mac.root, mac.database);
+  expect(before.rows.find(({ name }) => name === "repo")?.rows).toEqual([{ id: 1, name: "acme/data" }]);
+  expect(await faults(mac)).toHaveLength(2);
+  expect(snapshot(mac.root, mac.database)).toEqual(before);
+});

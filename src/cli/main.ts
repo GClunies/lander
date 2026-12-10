@@ -1,12 +1,15 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { openBoard } from "../board/board.tsx";
 import { ConfigError } from "../core/config/field.ts";
-import { loadConfig } from "../core/config/load.ts";
+import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { openUserDatabase } from "../core/database.ts";
+import { runDoctor } from "../telemetry/doctor.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
-const configFile = join(homedir(), ".config", "lander", "config.toml");
+// The doctor runs before the load, because it reports a bad config file as a fault, and before the database opens, because it changes no file.
+if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
+
+const configFile = userConfigFile(homedir());
 
 try {
   await loadConfig(configFile);
