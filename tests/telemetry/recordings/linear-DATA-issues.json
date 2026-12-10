@@ -1,0 +1,2733 @@
+{
+  "POST /graphql {\"ids\":[\"00000000-0000-4000-8000-000000000056\",\"00000000-0000-4000-8000-000000000068\",\"00000000-0000-4000-8000-000000000069\",\"00000000-0000-4000-8000-000000000071\",\"00000000-0000-4000-8000-000000000093\",\"00000000-0000-4000-8000-000000000115\"],\"after\":null}": {
+    "data": {
+      "issues": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "00000000-0000-4000-8000-000000000115"
+        },
+        "nodes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000069",
+            "identifier": "DATA-133",
+            "title": "Issue DATA-133",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-133",
+            "updatedAt": "2026-12-10T00:53:30.946Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000102"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000062"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1021",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1021,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1016",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1016,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000068",
+            "identifier": "DATA-127",
+            "title": "Issue DATA-127",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-127",
+            "updatedAt": "2026-11-05T23:39:03.761Z",
+            "state": {
+              "type": "canceled"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000101",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000073"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000091"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000055"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000071",
+            "identifier": "DATA-126",
+            "title": "Issue DATA-126",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-126",
+            "updatedAt": "2026-11-13T19:36:07.973Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000101",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1010",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1010,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000093",
+            "identifier": "DATA-125",
+            "title": "Issue DATA-125",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-125",
+            "updatedAt": "2026-11-17T23:02:11.447Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000104"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000048"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1008",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1008,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000056",
+            "identifier": "DATA-119",
+            "title": "Issue DATA-119",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-119",
+            "updatedAt": "2026-11-09T19:49:44.475Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000075"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000064"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1016",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1016,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1011",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1011,
+                    "linkKind": "closes"
+                  }
+                },
+                {},
+                {
+                  "url": "https://github.com/acme/data/pull/1009",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1009,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000115",
+            "identifier": "DATA-118",
+            "title": "Issue DATA-118",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-118",
+            "updatedAt": "2026-11-13T19:36:41.873Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000075"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000069"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000056"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1009",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1009,
+                    "linkKind": "contributes"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "POST /graphql {\"team\":\"DATA\",\"closed\":[\"completed\",\"canceled\",\"duplicate\"],\"after\":null}": {
+    "data": {
+      "issues": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "00000000-0000-4000-8000-000000000110"
+        },
+        "nodes": [
+          {
+            "id": "00000000-0000-4000-8000-000000000092",
+            "identifier": "DATA-163",
+            "title": "Issue DATA-163",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-163",
+            "updatedAt": "2026-12-10T17:37:50.196Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1034",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1034,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000051",
+            "identifier": "DATA-162",
+            "title": "Issue DATA-162",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-162",
+            "updatedAt": "2026-12-10T17:32:44.352Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000102",
+            "identifier": "DATA-161",
+            "title": "Issue DATA-161",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-161",
+            "updatedAt": "2026-12-10T00:53:30.556Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000061",
+            "identifier": "DATA-160",
+            "title": "Issue DATA-160",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-160",
+            "updatedAt": "2026-12-09T22:59:11.830Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000080",
+              "name": "Project 4",
+              "url": "https://linear.app/acme/project/project-4",
+              "updatedAt": "2026-12-09T22:59:03.910Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000044",
+            "identifier": "DATA-159",
+            "title": "Issue DATA-159",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-159",
+            "updatedAt": "2026-12-09T23:01:35.994Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1033",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1033,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000014",
+            "identifier": "DATA-158",
+            "title": "Issue DATA-158",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-158",
+            "updatedAt": "2026-12-08T19:42:17.139Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1031",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1031,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000046",
+            "identifier": "DATA-157",
+            "title": "Issue DATA-157",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-157",
+            "updatedAt": "2026-12-04T22:27:53.356Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000074",
+            "identifier": "DATA-156",
+            "title": "Issue DATA-156",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-156",
+            "updatedAt": "2026-12-04T22:27:53.536Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000046"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000039",
+            "identifier": "DATA-155",
+            "title": "Issue DATA-155",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-155",
+            "updatedAt": "2026-12-04T22:29:49.951Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000063",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000018",
+            "identifier": "DATA-154",
+            "title": "Issue DATA-154",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-154",
+            "updatedAt": "2026-12-08T22:46:57.238Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000079",
+              "name": "Project 6",
+              "url": "https://linear.app/acme/project/project-6",
+              "updatedAt": "2026-10-22T00:50:37.729Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000095"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1030",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1030,
+                    "linkKind": "contributes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000053",
+            "identifier": "DATA-153",
+            "title": "Issue DATA-153",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-153",
+            "updatedAt": "2026-12-08T23:50:49.379Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000112",
+            "identifier": "DATA-152",
+            "title": "Issue DATA-152",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-152",
+            "updatedAt": "2026-12-03T01:37:34.787Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000119",
+            "identifier": "DATA-151",
+            "title": "Issue DATA-151",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-151",
+            "updatedAt": "2026-12-04T21:27:04.228Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "identifier": "DATA-150",
+            "title": "Issue DATA-150",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-150",
+            "updatedAt": "2026-12-09T22:59:20.050Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000080",
+              "name": "Project 4",
+              "url": "https://linear.app/acme/project/project-4",
+              "updatedAt": "2026-12-09T22:59:03.910Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000061"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "identifier": "DATA-149",
+            "title": "Issue DATA-149",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-149",
+            "updatedAt": "2026-12-10T01:04:22.881Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000102"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1027",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1027,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000032",
+            "identifier": "DATA-148",
+            "title": "Issue DATA-148",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-148",
+            "updatedAt": "2026-12-04T22:44:39.228Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000041",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000033",
+            "identifier": "DATA-147",
+            "title": "Issue DATA-147",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-147",
+            "updatedAt": "2026-12-04T21:15:13.253Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000063",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000039"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000075"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000010"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000111",
+            "identifier": "DATA-146",
+            "title": "Issue DATA-146",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-146",
+            "updatedAt": "2026-11-19T23:55:03.366Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000097",
+            "identifier": "DATA-145",
+            "title": "Issue DATA-145",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-145",
+            "updatedAt": "2026-12-09T00:07:43.511Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000041",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000011"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000081",
+            "identifier": "DATA-144",
+            "title": "Issue DATA-144",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-144",
+            "updatedAt": "2026-12-04T21:26:54.177Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000063",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000050",
+            "identifier": "DATA-143",
+            "title": "Issue DATA-143",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-143",
+            "updatedAt": "2026-11-19T00:40:27.812Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000078"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000100",
+            "identifier": "DATA-142",
+            "title": "Issue DATA-142",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-142",
+            "updatedAt": "2026-12-08T23:44:39.393Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000053"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000076"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000076",
+            "identifier": "DATA-141",
+            "title": "Issue DATA-141",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-141",
+            "updatedAt": "2026-12-08T23:44:13.598Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000053"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000083"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000108",
+            "identifier": "DATA-140",
+            "title": "Issue DATA-140",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-140",
+            "updatedAt": "2026-12-08T23:45:41.980Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000018"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000053"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1029",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1029,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000083",
+            "identifier": "DATA-139",
+            "title": "Issue DATA-139",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-139",
+            "updatedAt": "2026-12-08T23:39:16.984Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000053"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000100"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000108"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1028",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1028,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "identifier": "DATA-138",
+            "title": "Issue DATA-138",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-138",
+            "updatedAt": "2026-11-17T23:03:01.070Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1024",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1024,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000036",
+            "identifier": "DATA-137",
+            "title": "Issue DATA-137",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-137",
+            "updatedAt": "2026-11-17T23:02:24.164Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1022",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1022,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000059",
+            "identifier": "DATA-136",
+            "title": "Issue DATA-136",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-136",
+            "updatedAt": "2026-11-16T23:24:49.455Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1024",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1024,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "identifier": "DATA-135",
+            "title": "Issue DATA-135",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-135",
+            "updatedAt": "2026-11-17T23:00:46.118Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000098",
+              "name": "Project 10",
+              "url": "https://linear.app/acme/project/project-10",
+              "updatedAt": "2026-11-17T23:00:48.997Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000075",
+            "identifier": "DATA-134",
+            "title": "Issue DATA-134",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-134",
+            "updatedAt": "2026-12-04T21:26:49.550Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000062"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000069"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000117",
+            "identifier": "DATA-132",
+            "title": "Issue DATA-132",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-132",
+            "updatedAt": "2026-12-04T21:27:06.786Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000101",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000047",
+            "identifier": "DATA-131",
+            "title": "Issue DATA-131",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-131",
+            "updatedAt": "2026-11-16T22:47:19.916Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000057",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000088",
+            "identifier": "DATA-130",
+            "title": "Issue DATA-130",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-130",
+            "updatedAt": "2026-12-10T00:53:30.936Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000054",
+              "name": "Project 12",
+              "url": "https://linear.app/acme/project/project-12",
+              "updatedAt": "2026-12-02T00:36:01.250Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000102"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000052"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000056"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000026"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000093"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000115"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000109",
+            "identifier": "DATA-129",
+            "title": "Issue DATA-129",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-129",
+            "updatedAt": "2026-12-04T21:27:08.562Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000101",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000012"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000077"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000116"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000042"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "identifier": "DATA-128",
+            "title": "Issue DATA-128",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-128",
+            "updatedAt": "2026-12-04T21:26:47.804Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000101",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000071"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000068"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1026",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1026,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000026",
+            "identifier": "DATA-124",
+            "title": "Issue DATA-124",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-124",
+            "updatedAt": "2026-11-16T23:24:47.035Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000027",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000113",
+            "identifier": "DATA-123",
+            "title": "Issue DATA-123",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-123",
+            "updatedAt": "2026-12-04T23:14:13.230Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000019",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000045"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000089"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "identifier": "DATA-122",
+            "title": "Issue DATA-122",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-122",
+            "updatedAt": "2026-11-16T23:24:39.123Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000057",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000037"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000064"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1007",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1007,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1006",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1006,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000099",
+            "identifier": "DATA-121",
+            "title": "Issue DATA-121",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-121",
+            "updatedAt": "2026-11-25T22:28:30.036Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000057",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000002"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000001"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000064"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000043",
+            "identifier": "DATA-120",
+            "title": "Issue DATA-120",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-120",
+            "updatedAt": "2026-11-25T03:27:32.756Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000065",
+              "name": "Project 13",
+              "url": "https://linear.app/acme/project/project-13",
+              "updatedAt": "2026-12-07T19:50:55.679Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000095",
+            "identifier": "DATA-117",
+            "title": "Issue DATA-117",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-117",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000002"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000078"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000050"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000029"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000094"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000072"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000093"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000064"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000090"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000060"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000008"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1020",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1020,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1018",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1018,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1017",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1017,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1014",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1014,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1004",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1004,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1003",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1003,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000067",
+            "identifier": "DATA-116",
+            "title": "Issue DATA-116",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-116",
+            "updatedAt": "2026-12-09T23:53:13.988Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000057",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000016"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000070"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1032",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1032,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000024",
+            "identifier": "DATA-115",
+            "title": "Issue DATA-115",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-115",
+            "updatedAt": "2026-11-16T23:24:41.434Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000098",
+              "name": "Project 10",
+              "url": "https://linear.app/acme/project/project-10",
+              "updatedAt": "2026-11-17T23:00:48.997Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000070"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000015"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000067"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000048",
+            "identifier": "DATA-114",
+            "title": "Issue DATA-114",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-114",
+            "updatedAt": "2026-12-04T18:51:08.605Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000018"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000107"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1005",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1005,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000082",
+            "identifier": "DATA-113",
+            "title": "Issue DATA-113",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-113",
+            "updatedAt": "2026-12-04T22:44:38.203Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000041",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000038"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000104",
+            "identifier": "DATA-112",
+            "title": "Issue DATA-112",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-112",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000002"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000078"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000050"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000003"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000048"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000090"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000095"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000025"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1002",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1002,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000029",
+            "identifier": "DATA-111",
+            "title": "Issue DATA-111",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-111",
+            "updatedAt": "2026-12-04T20:57:28.616Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000034"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000060",
+            "identifier": "DATA-110",
+            "title": "Issue DATA-110",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-110",
+            "updatedAt": "2026-12-09T21:39:17.029Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000008"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000028"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000072"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000029"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1023",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1023,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1013",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1013,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "identifier": "DATA-109",
+            "title": "Issue DATA-109",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-109",
+            "updatedAt": "2026-12-09T00:51:10.179Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000086"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000090"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000104"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000029"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000028"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1025",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1025,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1019",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1019,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1015",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1015,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/acme/data/pull/1012",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1012,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000031",
+            "identifier": "DATA-108",
+            "title": "Issue DATA-108",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-108",
+            "updatedAt": "2026-12-04T18:51:08.605Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000023",
+              "name": "Project 14",
+              "url": "https://linear.app/acme/project/project-14",
+              "updatedAt": "2026-11-13T19:38:33.962Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000018"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000013"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000006"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000048"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000104"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000040"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1001",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1001,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000058",
+            "identifier": "DATA-107",
+            "title": "Issue DATA-107",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-107",
+            "updatedAt": "2026-12-07T20:50:29.950Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000079",
+              "name": "Project 6",
+              "url": "https://linear.app/acme/project/project-6",
+              "updatedAt": "2026-10-22T00:50:37.729Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000038"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000103"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000020"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000021"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000049"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000021",
+            "identifier": "DATA-106",
+            "title": "Issue DATA-106",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-106",
+            "updatedAt": "2026-12-04T22:48:10.928Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000041",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000087"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000066"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000020"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000078",
+            "identifier": "DATA-105",
+            "title": "Issue DATA-105",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-105",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000002"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000093"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000048"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000003"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/acme/data/pull/1018",
+                  "metadata": {
+                    "repoLogin": "acme",
+                    "repoName": "data",
+                    "number": 1018,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000062",
+            "identifier": "DATA-104",
+            "title": "Issue DATA-104",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-104",
+            "updatedAt": "2026-12-04T21:26:48.641Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000118",
+              "name": "Project 15",
+              "url": "https://linear.app/acme/project/project-15",
+              "updatedAt": "2026-11-17T23:03:08.878Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000022"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000096",
+            "identifier": "DATA-103",
+            "title": "Issue DATA-103",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-103",
+            "updatedAt": "2026-11-17T23:22:19.861Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000063",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000106"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000085",
+            "identifier": "DATA-102",
+            "title": "Issue DATA-102",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-102",
+            "updatedAt": "2026-12-09T00:51:17.657Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000057",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000067"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000093"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000034"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000064"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000110",
+            "identifier": "DATA-101",
+            "title": "Issue DATA-101",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-101",
+            "updatedAt": "2026-11-17T22:40:42.431Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "00000000-0000-4000-8000-000000000017",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000084"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000105"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000030"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "00000000-0000-4000-8000-000000000114"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}
