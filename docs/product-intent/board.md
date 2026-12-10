@@ -1,0 +1,23 @@
+# Board
+
+- `PROD-BOARD-001` The board shows each Repo, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`.
+- `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5`.
+- `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are landed, for example `Billing · 3/10 landed`.
+- `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage with its reason, and the age, which is the time since the newest signal of the Issue or of its PRs.
+- `PROD-BOARD-005` An Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`.
+- `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb.
+- `PROD-BOARD-007` The board reads its rows only from SQLite, and it draws them again after each commit of another process, with no restart.
+- `PROD-BOARD-008` The board makes no network call, so the first frame and the first key do not wait for the network.
+- `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
+- `PROD-BOARD-010` `j` and down move the selection down, and `k` and up move it up, over each Repo line, Project line, and Issue row.
+- `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane.
+- `PROD-BOARD-012` The detail pane of an Issue shows its stage with the reason, its PRs, its signals with the newest first, and its body.
+- `PROD-BOARD-013` The detail pane of a Project shows each of its Issues with the stage and the Issues that block it.
+- `PROD-BOARD-014` In the detail pane, `j` and `k` scroll the pane.
+- `PROD-BOARD-015` Left and `h` close the group of the selected line, and right and `l` open the selected group, for this run only.
+- `PROD-BOARD-016` `/` opens the filter, which shows only the Issues whose ID or title holds the typed text in any case, with each group of a match open.
+- `PROD-BOARD-017` In the filter, `enter` keeps the filter and gives the keys back, and `esc` clears the filter.
+- `PROD-BOARD-018` The board hides the landed Issues, and `d` shows them or hides them again, for this run only.
+- `PROD-BOARD-019` `R` reads the database again, and the ages count from the time of the last read.
+- `PROD-BOARD-020` `?` lists each key of the board with its action, and the next key closes the list.
+- `PROD-BOARD-021` `q` quits the board and gives the terminal back.

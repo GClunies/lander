@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
-import { readPayloadRows, type PayloadRows, type PullRequestRow } from "../../src/core/rows.ts";
+import { readIssueRows, readPayloadRows, type PayloadRows, type PullRequestRow, type UnstartedRows } from "../../src/core/rows.ts";
 import { stage, type Stage } from "../../src/core/stage.ts";
 import { payloadRows, seed } from "./fixtures.ts";
 
@@ -17,7 +17,13 @@ const liveOnDev: PayloadRows = { ...climbing, deployments: [{ rung_id: 1, commit
 const passedOnDev: PayloadRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
 const liveOnProd: PayloadRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
 
-const examples: [string, PayloadRows, Stage][] = [
+const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
+  ["an Issue that no mission has", { blockers: [] }, { kind: "planned", reason: "no mission yet" }],
+  [
+    "an Issue that no mission has, with an open blocker",
+    { blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [] }] },
+    { kind: "planned", reason: "blocked by #2" },
+  ],
   [
     "an open blocker with no merged PR",
     { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [open] }] },
@@ -158,6 +164,18 @@ describe("stage", () => {
     );
   });
 
+  test("an Issue that no mission has is planned, and its blockers give the reason that they give a payload with no PR", () => {
+    fc.assert(
+      fc.property(payloadRows, ({ blockers }) => {
+        const unstarted = stage({ blockers });
+        const withNoPullRequest = stage({ ...none, blockers });
+        expect(unstarted.kind).toBe("planned");
+        expect(unstarted.reason).toBe(withNoPullRequest.kind === "planned" ? withNoPullRequest.reason : "no mission yet");
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
   test("the same rows, in any order, give the same stage", () => {
     const permutation = <T>(list: T[]) => fc.shuffledSubarray(list, { minLength: list.length });
     const shuffled = payloadRows.chain((rows) =>
@@ -249,5 +267,29 @@ describe("readPayloadRows", () => {
 
   test("a payload that does not exist has no rows", () => {
     expect(readPayloadRows(openDatabase(":memory:"), 1)).toBeUndefined();
+  });
+});
+
+describe("readIssueRows", () => {
+  test("the rows of an Issue with a payload give the stage of its payload", () => {
+    fc.assert(
+      fc.property(payloadRows, (rows) => {
+        const db = openDatabase(":memory:");
+        seed(db, rows);
+        expect(stage(readIssueRows(db, 1))).toEqual(stage(rows));
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  test("an Issue that no mission has is planned, with its open blockers as the reason", () => {
+    const db = openDatabase(":memory:");
+    db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
+    db.run(
+      "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', '1', '#1', '', '', '', 'open'), (2, 1, 'github', '2', '#2', '', '', '', 'open')",
+    );
+    db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
+    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", reason: "blocked by #2" });
+    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", reason: "no mission yet" });
   });
 });

@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDatabase } from "../../src/core/database.ts";
+import { openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 
@@ -97,4 +98,45 @@ test("a second write of the same signal changes nothing", () => {
   recordSignal(db, { ...signal, observed_at: 2 });
   expect(db.query("SELECT * FROM signal").all()).toEqual(before);
   expect(before).toHaveLength(1);
+});
+
+test("the database of the user is a file in the home folder, with its folder made on the first open", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  openUserDatabase(home).run("INSERT INTO repo (name) VALUES ('lander')");
+  expect(existsSync(join(home, ".local", "share", "lander", "lander.db"))).toBe(true);
+  expect(openUserDatabase(home).query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+});
+
+test("the watch calls back once after each commit of another connection, and not after the watch stops", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const board = openUserDatabase(home);
+  const telemetry = openUserDatabase(home);
+  let changes = 0;
+  const stop = watchDatabase(board, () => changes++);
+  await Bun.sleep(600);
+  expect(changes).toBe(0);
+  telemetry.run("INSERT INTO repo (name) VALUES ('lander')");
+  await Bun.sleep(600);
+  expect(changes).toBe(1);
+  stop();
+  telemetry.run("INSERT INTO repo (name) VALUES ('data')");
+  await Bun.sleep(600);
+  expect(changes).toBe(1);
+});
+
+test("a read waits for the write of another process to end", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const board = openUserDatabase(home);
+  const file = join(home, ".local", "share", "lander", "lander.db");
+  const writer = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `const db = new (require("bun:sqlite").Database)(${JSON.stringify(file)}); db.exec("BEGIN EXCLUSIVE"); db.exec("INSERT INTO repo (name) VALUES ('lander')"); console.log("locked"); await Bun.sleep(500); db.exec("COMMIT");`,
+    ],
+    { stdout: "pipe" },
+  );
+  for await (const chunk of writer.stdout) if (new TextDecoder().decode(chunk).includes("locked")) break;
+  expect(board.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  expect(await writer.exited).toBe(0);
 });

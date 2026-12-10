@@ -1,6 +1,6 @@
-import { mkdirSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
-import { openDatabase } from "../core/database.ts";
+import type { Database } from "bun:sqlite";
+import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
 import { pollPullRequests } from "./pull-request.ts";
 
@@ -29,15 +29,16 @@ async function claim(socket: string) {
   return listen();
 }
 
-/** The `lander telemetry` process. It polls GitHub until it stops, and writes each fact and each signal to the database. */
-export async function runTelemetry(paths: { database: string; socket: string }): Promise<void> {
-  mkdirSync(dirname(paths.socket), { recursive: true });
-  const listener = await claim(paths.socket);
+/**
+ * The `lander telemetry` process. It polls GitHub until it stops, and writes each fact and each signal to the database.
+ * One process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
+ */
+export async function runTelemetry(db: Database): Promise<void> {
+  const listener = await claim(join(dirname(db.filename), "telemetry.sock"));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
     return;
   }
-  const db = openDatabase(paths.database);
   const github = connectGitHub(ghToken, fetch, Date.now);
   const warn = (message: string) => console.warn(`warning: ${message}`);
   console.log(`Telemetry runs. It polls GitHub every ${interval / 1000} seconds.`);

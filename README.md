@@ -12,9 +12,11 @@ bun run build
 ./dist/lander
 ```
 
-Press `q` to quit.
+Press `?` to see each key. Press `q` to quit.
 
 Lander reads `~/.config/lander/config.toml` when it starts. `docs/configuration.md` gives each key.
+
+Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 
 ## Work on Lander
 

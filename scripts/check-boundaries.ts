@@ -23,6 +23,11 @@ const rules: Rule[] = [
       }),
   },
   {
+    id: "ARCH-BOARD-001",
+    description: "Only code in src/board imports solid-js or @opentui/solid.",
+    match: ({ file, specifier }) => file.startsWith("src/") && !file.startsWith("src/board/") && /^(solid-js|@opentui\/solid)(\/|$)/.test(specifier),
+  },
+  {
     id: "ARCH-BOUNDARIES-003",
     description: `A layer never imports a higher layer. The layers from low to high are ${layers.join(", ")}.`,
     match: ({ file, target }) => target !== undefined && layerRank(file) >= 0 && layerRank(target) > layerRank(file),
