@@ -53,7 +53,7 @@ const adapter: HarnessAdapter = {
     if (code !== 0) throw new Error(`codex queue for the thread ${session} exited with code ${code}: ${errors.trim()}`);
   },
   status: ({ block }) => programStatuses(block),
-  ask: async (launch, question) => answerOf(await runCommand(launch, ["exec", "--ephemeral", "--json", question])),
+  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["exec", "--ephemeral", "--json", question], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 

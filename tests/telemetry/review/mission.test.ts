@@ -5,7 +5,7 @@ import { giveYes, startReview } from "../../../src/telemetry/review/mission.ts";
 import { lastReviewMission } from "../../../src/core/review-queue.ts";
 import { scene } from "../scene.ts";
 
-const pr = { github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
+const pr = { repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
 /** A scene whose Repo names the GitHub repository acme/data. `closed` holds each tab that a review closed. */
@@ -95,12 +95,12 @@ test("the yes of the user goes to the review mission as a fact, and with post_re
   expect(auto.fake.prompts(started.mission.session)).toHaveLength(1);
 });
 
-test("a fault of lander doctor, or a PR of a repository that no Repo names, stops the review before it opens a tab", async () => {
+test("a fault of lander doctor, or a PR of a Repo that is not in the config, stops the review before it opens a tab", async () => {
   const { db, starts, control, close } = await reviews();
   const faultsOf = async () => [{ fault: "Rex does not run.", repair: "rex server start" }];
   const failure = (run: Promise<unknown>) => run.then(() => "started", (error: Error) => error.message);
   expect(await failure(startReview({ ...control, faultsOf }, pr, close))).toBe("The mission did not start. Rex does not run. Repair: rex server start");
-  expect(await failure(startReview(control, { ...pr, github_repo: "acme/web" }, close))).toBe("config.toml has no Repo with the GitHub repository acme/web.");
+  expect(await failure(startReview(control, { ...pr, repo: "web" }, close))).toBe("config.toml has no Repo with the name web. The name of a Repo is the last part of its path.");
   expect(starts).toEqual([]);
   expect(db.query("SELECT id FROM mission").all()).toEqual([]);
 });

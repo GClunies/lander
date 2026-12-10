@@ -86,7 +86,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
         close={async () => undefined}
       />
     ),
-    { width, height: 8, kittyKeyboard: true },
+    { width, height: 12, kittyKeyboard: true },
   );
   let lines: string[] = [];
   for (const deadline = Date.now() + 5_000; Date.now() < deadline && lines[4]?.includes("idle") !== true; await Bun.sleep(10)) {

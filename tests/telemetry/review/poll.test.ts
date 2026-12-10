@@ -9,6 +9,7 @@ const temporal = await recording("reviews-tc39-proposal-temporal");
 const lander = await recording("reviews-GClunies-lander");
 const temporalPage = 'POST /graphql {"owner":"tc39","name":"proposal-temporal","after":null}';
 const noRules = { rules: [], only_matching: false };
+const repos = [{ name: "temporal", github: ["tc39/proposal-temporal"] }];
 
 /** The responses of the recordings as GitHub gives them to the signed-in user `viewer`. The recordings were made as GClunies. */
 function signedIn(viewer: string, recordings: Recording): (request: string) => unknown {
@@ -40,9 +41,10 @@ test("a PR that asks the signed-in user for a review is in the queue, and a PR t
   const db = openDatabase(":memory:");
   await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, ["tc39/proposal-temporal"], () => undefined);
   expect(rows(db)).toHaveLength(9);
-  const [first, second, ...rest] = readReviewQueue(db, noRules).pullRequests;
+  const [first, second, ...rest] = readReviewQueue(db, noRules, repos).pullRequests;
   expect(rest).toEqual([]);
   expect(first).toMatchObject({
+    repo: "temporal",
     github_repo: "tc39/proposal-temporal",
     number: 1367,
     title: 'cookbook: Add "Locked-down Temporal" example',
@@ -102,7 +104,7 @@ test("a PR that changes more than 100 paths gets each page of its paths", async 
   const responses = { ...big, [filesPage(null)]: paths(["polyfill/lib/calendar.mjs"], "page-1"), [filesPage("page-1")]: paths(["models/orders.sql"], null) };
   const db = openDatabase(":memory:");
   await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", responses)).github, { enabled: true }, ["tc39/proposal-temporal"], () => undefined);
-  const queue = readReviewQueue(db, { rules: [{ match: "paths", paths: ["models/**"] }], only_matching: true }).pullRequests;
+  const queue = readReviewQueue(db, { rules: [{ match: "paths", paths: ["models/**"] }], only_matching: true }, repos).pullRequests;
   expect(queue.map((pr) => ({ number: pr.number, paths: pr.paths }))).toEqual([{ number: 3344, paths: ["polyfill/lib/calendar.mjs", "models/orders.sql"] }]);
 });
 

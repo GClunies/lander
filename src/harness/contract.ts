@@ -32,8 +32,8 @@ export interface HarnessAdapter {
   deliver(mission: Mission, fact: string): Promise<void>;
   /** Gives the status now, then each change. It ends when the program of the tab exits, and at once for a tab that is gone. */
   status(mission: Mission): AsyncIterable<Status>;
-  /** Runs the command of the chat harness, which the user made read-only, to answer one question with no tab. */
-  ask(launch: Launch, question: string): Promise<string>;
+  /** Runs the command of the chat harness, which the user made read-only, to answer one question with no tab. An abort of the signal stops the command. */
+  ask(launch: Launch, question: string, signal?: AbortSignal): Promise<string>;
   /** A fixed fact about the harness. */
   probes(): ProbeSupport;
 }

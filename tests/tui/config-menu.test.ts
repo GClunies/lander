@@ -36,7 +36,7 @@ const border = (line: string) => (line.startsWith("  │") ? `${line.padEnd(97)}
 const top = "  ╭─ Config ─────────────────────────────────────────────────────────────────────────────────────╮";
 const bottom = "  ╰──────────────────────────────────────────────────────────────────────────────────────────────╯";
 
-/** The popup of the menu with the first page of the keys of config.toml, and the form of the selected key. */
+/** The popup of the menu with the first page of the keys of config.toml, and the form of the selected key. The rule of the chat box, 40 percent of 30 lines high, shows at each side of line 17. */
 const menu = (values: { harness: string; height: string; selected: number; form: string }) =>
   [
     top,
@@ -55,7 +55,9 @@ const menu = (values: { harness: string; height: string; selected: number; form:
     "  │",
     `  │ ${values.form}`,
     bottom,
-  ].map(border);
+  ]
+    .map(border)
+    .map((line, at) => (at === 16 ? `──${line.slice(2)}──` : line));
 
 /** The second page of the menu, with the selection on its first key. */
 const secondPage = [

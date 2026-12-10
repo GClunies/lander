@@ -44,7 +44,7 @@ const adapter: HarnessAdapter = {
     await type(block, "\r");
   },
   status: ({ block }) => programStatuses(block),
-  ask: async (launch, question) => answerOf(await runCommand(launch, ["-p", "--no-session-persistence", "--output-format", "json", question])),
+  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["-p", "--no-session-persistence", "--output-format", "json", question], signal)),
   probes: () => ({ subagents: true, worktrees: "per_subagent" }),
 };
 

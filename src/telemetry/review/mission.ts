@@ -4,24 +4,16 @@ import type { SkillName } from "../../core/config/user-file.ts";
 import { type Candidate, lastReviewMission, recordReview } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
 import type { Mission, RexBlockId } from "../../harness/contract.ts";
-import { type Control, missionOf, parallelRule, stopOnFaults, worktree } from "../mission.ts";
+import { type Control, missionOf, parallelRule, repoNamed, stopOnFaults, worktree } from "../mission.ts";
 
-type Repo = Config["repos"][number];
-type PullRequest = Pick<Candidate, "github_repo" | "number" | "title" | "author" | "url">;
+type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
 
 /** The writing preference when the config names no writing skill. */
 const plainWriting = "Write it in a human tone and in simple English, with a practical example only if the reader needs one, and with no filler.";
 
-/** The Repo of the config that names the GitHub repository of the PR. GitHub matches the names of repositories in any case. */
-function repoOf(config: Config, pr: PullRequest): Repo {
-  const repo = config.repos.find(({ github }) => github.some((name) => name.toLowerCase() === pr.github_repo.toLowerCase()));
-  if (repo === undefined) throw new Error(`config.toml has no Repo with the GitHub repository ${pr.github_repo}.`);
-  return repo;
-}
-
 /** Whether a review of the PR waits for the yes of the user: the gate `post_review` of its Repo is "ask". */
 function waitsForYes(config: Config, pr: PullRequest): boolean {
-  return gatesOf(config.gates, pr.github_repo, repoOf(config, pr)).post_review === "ask";
+  return gatesOf(config.gates, pr.github_repo, repoNamed(config, pr.repo)).post_review === "ask";
 }
 
 /** The first prompt of a review: the PR, the writing skill, and when to post. It states no method. */
@@ -40,7 +32,7 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
  */
 export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
-  const repo = repoOf(control.config, pr);
+  const repo = repoNamed(control.config, pr.repo);
   await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
   const { command, review_skill, writing_skill } = control.config.harness[harness];

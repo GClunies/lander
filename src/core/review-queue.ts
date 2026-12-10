@@ -4,11 +4,15 @@ import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import type { MissionRow } from "./mission.ts";
 
 type Settings = Pick<Config["review_queue"], "rules" | "only_matching">;
+/** The Repos of the config, with the GitHub repositories that each one names. */
+type Repos = readonly Pick<Config["repos"][number], "name" | "github">[];
 type Rule = Settings["rules"][number];
 
 /** An open PR of another person in a GitHub repository of the config. The review queue can hold it. */
 export type Candidate = {
   id: number;
+  /** The name of the Repo of the config that names the GitHub repository of the PR. */
+  repo: string;
   github_repo: string;
   number: number;
   title: string;
@@ -87,18 +91,26 @@ function items(db: Database, column: "teams" | "paths"): Map<number, string[]> {
   return new Map([...Map.groupBy(rows, (row) => row.id)].map(([id, group]) => [id, group.map((row) => row.value)]));
 }
 
-/** The PRs that the queue can hold, with the skip of each one. A PR of a mission is not one of them. GitHub matches the names of repositories in any case. */
-function readCandidates(db: Database): Candidate[] {
+/**
+ * The PRs that the queue can hold, each with its Repo and its skip. A PR of a mission, or of a GitHub repository that no Repo names, is
+ * not one of them. GitHub matches the names of repositories in any case.
+ */
+function readCandidates(db: Database, repos: Repos): Candidate[] {
+  const repoOf = new Map(repos.flatMap(({ name, github }) => github.map((source) => [source.toLowerCase(), name])));
   const teams = items(db, "teams");
   const paths = items(db, "paths");
   return db
-    .query<Omit<Candidate, "requested" | "reviewed" | "teams" | "paths"> & { requested: number; reviewed: number }, []>(
+    .query<Omit<Candidate, "repo" | "requested" | "reviewed" | "teams" | "paths"> & { requested: number; reviewed: number }, []>(
       `SELECT review_candidate.id, review_candidate.github_repo, review_candidate.number, title, author, url, opened_at, requested, reviewed, review_skip.skipped_at
       FROM review_candidate LEFT JOIN review_skip ON review_skip.github_repo = review_candidate.github_repo AND review_skip.number = review_candidate.number
       WHERE NOT EXISTS (SELECT 1 FROM pull_request WHERE lower(pull_request.github_repo) = lower(review_candidate.github_repo) AND pull_request.number = review_candidate.number)`,
     )
     .all()
-    .map((row) => ({ ...row, requested: row.requested === 1, reviewed: row.reviewed === 1, teams: teams.get(row.id) ?? [], paths: paths.get(row.id) ?? [] }));
+    .flatMap((row) => {
+      const repo = repoOf.get(row.github_repo.toLowerCase());
+      if (repo === undefined) return [];
+      return [{ ...row, repo, requested: row.requested === 1, reviewed: row.reviewed === 1, teams: teams.get(row.id) ?? [], paths: paths.get(row.id) ?? [] }];
+    });
 }
 
 /** The newest review mission, or undefined before the first review. */
@@ -118,8 +130,8 @@ export function lastReviewMission(db: Database): ReviewMission | undefined {
  * The review queue. The PR of the newest review mission stays first while it is in the queue and the user did not skip it after the
  * start of that mission, so the next PR loads only after the user finishes or skips that PR.
  */
-export function readReviewQueue(db: Database, settings: Settings): ReviewQueue {
-  const queue = reviewQueue(readCandidates(db), settings);
+export function readReviewQueue(db: Database, settings: Settings, repos: Repos): ReviewQueue {
+  const queue = reviewQueue(readCandidates(db, repos), settings);
   const last = lastReviewMission(db);
   const current =
     last && queue.find((pr) => pr.github_repo === last.github_repo && pr.number === last.number && (pr.skipped_at === null || pr.skipped_at < last.started_at));

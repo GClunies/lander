@@ -27,7 +27,8 @@ function add(db: Database, pr: Pr, github_repo = "acme/data"): void {
   });
 }
 
-const numbers = (db: Database, settings: Settings) => readReviewQueue(db, settings).pullRequests.map((pr) => pr.number);
+const repos = [{ name: "data", github: ["Acme/Data"] }];
+const numbers = (db: Database, settings: Settings) => readReviewQueue(db, settings, repos).pullRequests.map((pr) => pr.number);
 
 const rules: Rule[] = [
   { match: "title", title: /^hotfix/ },
@@ -57,6 +58,15 @@ test("the rules give the order, a PR that matches no rule goes last, and a revie
 
 test("only_matching keeps out each PR that matches no rule, also a PR that asks the user for a review", () => {
   expect(numbers(examples(), { rules, only_matching: true })).toEqual([2, 3, 4, 1]);
+});
+
+test("each PR of the queue has the Repo that names its GitHub repository, and a PR of a repository that no Repo names is not in the queue", () => {
+  const db = openDatabase(":memory:");
+  add(db, { number: 1, requested: true });
+  add(db, { number: 2, requested: true }, "acme/web");
+  expect(readReviewQueue(db, { rules, only_matching: false }, repos).pullRequests.map(({ repo, github_repo, number }) => ({ repo, github_repo, number }))).toEqual([
+    { repo: "data", github_repo: "acme/data", number: 1 },
+  ]);
 });
 
 test("in one rule, the oldest PR goes first", () => {
@@ -93,12 +103,12 @@ test("the PR of a review mission stays first until the user skips it, so a new P
   add(db, { number: 4, author: "octocat" });
   const id = recordReview(db, { ...review, session: "session-1", started_at: 1_000, number: 4 });
   add(db, { number: 20, title: "hotfix: urgent" });
-  const queue = readReviewQueue(db, { rules, only_matching: false });
+  const queue = readReviewQueue(db, { rules, only_matching: false }, repos);
   expect(queue.pullRequests.map((pr) => pr.number)).toEqual([4, 20]);
   expect(queue.mission).toMatchObject({ id, session: "session-1", block: "block-1", label: "the review of acme/data#4" });
 
   skipPullRequest(db, { github_repo: "acme/data", number: 4 }, 2_000);
-  const next = readReviewQueue(db, { rules, only_matching: false });
+  const next = readReviewQueue(db, { rules, only_matching: false }, repos);
   expect(next.pullRequests.map((pr) => pr.number)).toEqual([20, 4]);
   expect(next.mission).toBeUndefined();
 });
@@ -150,7 +160,7 @@ test("for any PRs and rules, the queue holds each asked or matching PR, and its 
         const matched = rankOf(pr) < picked.length;
         return (matched || !only_matching) && (pr.requested || (matched && !pr.reviewed));
       });
-      const shown = readReviewQueue(db, { rules: picked.map(([rule]) => rule), only_matching }).pullRequests;
+      const shown = readReviewQueue(db, { rules: picked.map(([rule]) => rule), only_matching }, repos).pullRequests;
       const queue = prs.filter((pr) => shown.some(({ number }) => number === pr.number)).toSorted(
         (a, b) => shown.findIndex(({ number }) => number === a.number) - shown.findIndex(({ number }) => number === b.number),
       );

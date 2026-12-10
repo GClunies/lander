@@ -23,8 +23,9 @@ test(
     const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), Date.now);
     await poll();
 
-    await using screen = openScreen(home, 100, 30);
-    const frame = await screen.waitFor((lines) => rowOf(lines, "#34") !== undefined && lines[29]?.includes("q quit") === true);
+    // 40 lines give each of the 21 Issues a line above the chat box.
+    await using screen = openScreen(home, 100, 40);
+    const frame = await screen.waitFor((lines) => rowOf(lines, "#34") !== undefined && lines[39]?.includes("q quit") === true);
     expect(frame.slice(0, 3).map((line) => line.trimEnd())).toEqual(["Lander  21 Issues · 21 planned", "▸ lander 21", "    Lander · 0/21 landed"]);
     expect(rowOf(frame, "#11")).toBe("      #11  Telemetry for Issues, Projects, and d…  planned · blocked by #7                       now");
     expect(rowOf(frame, "#14")).toBe("      #14  Mission for one payload: start, statu…  planned · blocked by #33, #5, #7, #8, #9      now");
