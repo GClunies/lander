@@ -13,7 +13,11 @@ test(
     expect(frame.map((line) => line.trimEnd())).toEqual([
       "Lander  0 Issues",
       "  No Repos yet.",
-      ...Array.from({ length: 21 }, () => ""),
+      ...Array.from({ length: 14 }, () => ""),
+      // The chat box takes 30 percent of the 24 lines.
+      `── Chat ${"─".repeat(72)}`,
+      ...Array.from({ length: 5 }, () => ""),
+      "  tab ask about the planned work",
       "enter open · / filter · d show landed · ? all keys · q quit",
     ]);
 

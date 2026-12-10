@@ -53,6 +53,7 @@ function preferences({ work_skill, writing_skill }: Skills): string[] {
   ];
 }
 
+/** The Repo of the config with the name. A name that the config does not have throws an error. */
 export function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
   if (repo === undefined) throw new Error(`config.toml has no Repo with the name ${name}. The name of a Repo is the last part of its path.`);

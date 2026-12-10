@@ -75,6 +75,8 @@ const list = [
   "      #11     Telemetry for Issues                planned · no mission yet                       59m",
 ];
 const listFooter = "enter open · / filter · d show landed · ? all keys · q quit";
+// The chat box takes 30 percent of the 30 lines: its rule, 7 lines for the answer, and the input line.
+const chatBox = [`── Chat ${"─".repeat(cols - 8)}`, ...Array.from({ length: 7 }, () => ""), "  tab ask about the planned work"];
 
 test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
@@ -83,7 +85,7 @@ test(
     await using screen = openScreen(home, cols, rows, ["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]);
     const frame = trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
-    expect(frame.slice(list.length, rows - 1).every((line) => line === "")).toBe(true);
+    expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - chatBox.length }, () => ""), ...chatBox]);
     expect(frame[rows - 1]).toBe(listFooter);
 
     screen.press("j");
@@ -184,6 +186,13 @@ test(
       "  ?      show all keys",
       "  q      quit",
     ]);
+    const chatKeys = help.findIndex((line) => line.startsWith("  tab "));
+    expect(help.slice(chatKeys, chatKeys + 4)).toEqual([
+      "  tab    move the focus to the chat box, and back to the board",
+      "  c      hide or show the chat box",
+      "  +      make the chat box taller",
+      "  -      make the chat box shorter",
+    ]);
     screen.press("x");
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
 
@@ -200,12 +209,14 @@ test(
     const home = await seededHome(Date.now());
     await using screen = openScreen(home, cols, rows);
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    // The last line of the pane is above the chat box.
+    const last = rows - 2 - chatBox.length;
     screen.press("jjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[1]?.startsWith("DATA-9") === true))[rows - 2]).toBe("  Step 19.");
+    expect(trimmed(await screen.waitFor((l) => l[1]?.startsWith("DATA-9") === true))[last]).toBe("  Step 10.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[rows - 2]?.startsWith("  Step 21.") === true))[1]).toBe("ready · approved by alice");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[1]).toBe("ready · approved by alice");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[rows - 2]?.startsWith("  Step 20.") === true))[1]).toBe(
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[1]).toBe(
       "data · No Project · https://linear.app/acme/issue/DATA-9",
     );
   },

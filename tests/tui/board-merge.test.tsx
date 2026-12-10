@@ -5,7 +5,7 @@ import { Board } from "../../src/board/board.tsx";
 import { startMission } from "../../src/telemetry/mission.ts";
 import { scene } from "../telemetry/scene.ts";
 
-test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, and c shows the last texts of the mission', async () => {
+test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');
   const { id } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
   world.db.exec(`
@@ -18,7 +18,7 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
   `);
   const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={world.control} focus={async () => undefined} />, {
     width: 120,
-    height: 10,
+    height: 20,
     kittyKeyboard: true,
   });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
@@ -37,15 +37,14 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("m");
-  const said = await waitFor((lines) => lines[9]?.includes("yes") === true);
-  expect(said[9]).toBe("You said yes to the merge of PR 12.");
+  const said = await waitFor((lines) => lines.includes("You said yes to the merge of PR 12."));
   expect(said[3]).toContain("ready · waiting for a review");
   expect(world.db.query("SELECT pull_request_id FROM merge_yes").all()).toEqual([{ pull_request_id: 1 }]);
 
   setup.mockInput.pressKey("m");
-  expect((await waitFor((lines) => lines[9]?.includes("no yes") === true))[9]).toBe("The selected line waits for no yes to merge.");
+  expect(await waitFor((lines) => lines.includes("The selected line waits for no yes to merge."))).toContain("The selected line waits for no yes to merge.");
 
-  setup.mockInput.pressKey("c");
+  setup.mockInput.pressKey("w");
   const texts = await waitFor((lines) => lines[1]?.startsWith("Texts") === true);
   expect(texts.slice(1, 7).map((line) => line.replace(/^\s+\S+\s{2}(?=a thread|PR)/, "  <age>  "))).toEqual([
     "Texts of mission 1, newest first",

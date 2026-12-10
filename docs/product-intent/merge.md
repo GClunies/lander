@@ -9,4 +9,4 @@
 - `PROD-MERGE-007` The first prompt names, as preferences of the user, the work skill of the harness if the config names one, and the writing skill for each PR title, PR body, thread reply, and Issue text.
 - `PROD-MERGE-008` With no `writing_skill` in the config, the first prompt gives the writing skill of Lander, `skills/lander-writing/SKILL.md`, at its end.
 - `PROD-MERGE-009` The first prompt tells the mission to answer each review thread on its PR, and that a thread reply needs no approval of the user.
-- `PROD-MERGE-010` The body of a PR, each comment on it, and each comment in its review threads is a `comment` row, and `c` on the board shows the last texts that the mission of the selected line posted, newest first.
+- `PROD-MERGE-010` The body of a PR, each comment on it, and each comment in its review threads is a `comment` row, and `w` on the board shows the last texts that the mission of the selected line wrote, newest first.
