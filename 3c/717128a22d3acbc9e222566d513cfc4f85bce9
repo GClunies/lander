@@ -1,0 +1,65 @@
+docs/architecture-intent/configuration.md
+  s_35f194f7ba087b::t_5062630959bf83 1-6
+docs/configuration.md
+  s_35f194f7ba087b::t_2a7312a03186bb 1-149
+docs/product-intent/configuration.md
+  s_35f194f7ba087b::t_10209471804ecb 1-7
+knip.json
+  s_35f194f7ba087b::t_ef93ef76118072 4-5
+scripts/build.ts
+  s_35f194f7ba087b::t_4f5773c41e186a 2-4,8-13,16
+src/core/README.md
+  s_35f194f7ba087b::t_9b34b137df8f56 4-5
+src/core/config/field.ts
+  s_35f194f7ba087b::t_66b7024690cb1c 1-116
+src/core/config/kind.ts
+  s_35f194f7ba087b::t_4a8cdfb1414f11 1-28
+src/core/config/kinds.ts
+  s_35f194f7ba087b::t_abf079ad141d35 1-12
+src/core/config/kinds/live/branch.ts
+  s_35f194f7ba087b::t_7289eda6b2d03c 1-11
+src/core/config/kinds/live/command.ts
+  s_35f194f7ba087b::t_2236d45c500728 1-11
+src/core/config/kinds/live/deployment.ts
+  s_35f194f7ba087b::t_3ae4cdef91b192 1-11
+src/core/config/kinds/live/workflow.ts
+  s_35f194f7ba087b::t_01dc2817bb3f09 1-14
+src/core/config/kinds/promote/command.ts
+  s_35f194f7ba087b::t_6ac0718d018e42 1-11
+src/core/config/kinds/promote/none.ts
+  s_35f194f7ba087b::t_25bab8ef9513e7 1-10
+src/core/config/kinds/promote/pull-request.ts
+  s_35f194f7ba087b::t_249af549cd665c 1-14
+src/core/config/kinds/promote/workflow.ts
+  s_35f194f7ba087b::t_d18436636c2bcf 1-11
+src/core/config/kinds/qa/command.ts
+  s_35f194f7ba087b::t_23d753580f3fbd 1-11
+src/core/config/kinds/qa/instructions.ts
+  s_35f194f7ba087b::t_778a92222b6744 1-11
+src/core/config/kinds/qa/skill.ts
+  s_35f194f7ba087b::t_3f730d8a0621d1 1-11
+src/core/config/load.ts
+  s_35f194f7ba087b::t_23e805f4c92b91 1-38
+src/core/config/repo-file.ts
+  s_35f194f7ba087b::t_8394a44960c22b 1-55
+src/core/config/user-file.ts
+  s_35f194f7ba087b::t_681d4b03d4b05c 1-95
+tests/config.test.ts
+  s_35f194f7ba087b::t_b03cb1667b5cfc 1-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3c717128a22d3acbc9e222566d513cfc4f85bce9",
+  "prompts": {},
+  "sessions": {
+    "s_35f194f7ba087b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_35f194f7ba087b",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
