@@ -11,6 +11,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
+- `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
 
 ## Tables
 
@@ -59,6 +60,10 @@ erDiagram
     INTEGER repo_id FK
     TEXT harness "the name of the adapter that runs the mission"
     TEXT start "manual or auto: how the mission started"
+    TEXT session "the ID of the session of the harness"
+    TEXT block "the ID of the Rex block of the tab of the mission"
+    TEXT folder "the worktree of the mission"
+    INTEGER started_at "the time of the start"
   }
   repo ||--o{ mission : "repo_id"
   payload {

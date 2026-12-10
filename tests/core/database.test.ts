@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     second.close();
   } finally {
     rmSync(path, { force: true });
@@ -81,7 +81,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
     first.run("INSERT INTO repo (name) VALUES ('lander')");
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
     expect(tables(db).map((t) => t.name)).toContain("workflow_run");
     db.close();
@@ -102,7 +102,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();
@@ -125,6 +125,19 @@ test("a mission row records manual or auto, and an issue row holds its labels as
   expect(() => db.run("INSERT INTO mission (repo_id, harness, start) VALUES (1, 'fake', 'label')")).toThrow(refused);
   expect(() => db.run("INSERT INTO issue (repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'i2', '#34', 't', '', 'u', 'open', 'lander')")).toThrow(refused);
   expect(() => db.run("INSERT INTO issue (repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'i3', '#35', 't', '', 'u', 'open', '{}')")).toThrow(refused);
+});
+
+test("a mission row has its session, its tab, its folder, and its start time, or none of them", () => {
+  const db = openDatabase(":memory:");
+  db.exec("INSERT INTO repo (id, name) VALUES (1, 'lander')");
+  db.run("INSERT INTO mission (repo_id, harness, session, block, folder, started_at) VALUES (1, 'flywheel', 's1', 'block:1', '/tmp/lander-14', 5)");
+  db.run("INSERT INTO mission (repo_id, harness) VALUES (1, 'flywheel')");
+  expect(db.query("SELECT session, block, folder, started_at FROM mission ORDER BY id").all()).toEqual([
+    { session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5 },
+    { session: null, block: null, folder: null, started_at: null },
+  ]);
+  const refused = expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" });
+  expect(() => db.run("INSERT INTO mission (repo_id, harness, session, block) VALUES (1, 'flywheel', 's2', 'block:2')")).toThrow(refused);
 });
 
 test("a second write of the same signal changes nothing", () => {

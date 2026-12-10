@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { ConfigError, type Field } from "../src/core/config/field.ts";
 import { gatesOf } from "../src/core/config/gates.ts";
 import { kinds } from "../src/core/config/kinds.ts";
@@ -75,7 +75,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
         { match: "paths", paths: ["models/**"] },
       ],
     },
-    repos: [{ path: join(root, "repo"), rungs: [], ...noRepoGates }],
+    repos: [{ name: "repo", path: join(root, "repo"), rungs: [], ...noRepoGates }],
   });
 });
 
@@ -158,7 +158,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect<unknown>((await config).repos).toEqual([{ path: lander, rungs: [], ...noRepoGates }]);
+  expect<unknown>((await config).repos).toEqual([{ name: basename(lander), path: lander, rungs: [], ...noRepoGates }]);
 });
 
 test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {

@@ -1,10 +1,10 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { type AbsolutePath, type Command, defaultCommand, type HarnessName, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its folder, with the rungs and the gate keys of its `.lander.toml`. */
-type Repo = { path: AbsolutePath } & RepoSettings;
+/** A Repo of the user: its name, its folder, and the rungs and the gate keys of its `.lander.toml`. The name is the last part of the folder, and the `repo` row of the Repo has it. */
+type Repo = { name: string; path: AbsolutePath } & RepoSettings;
 
 /** The configuration of Lander. Each key has its value or its default. */
 export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness: HarnessName; command: Command }; repos: Repo[] };
@@ -20,7 +20,7 @@ export async function checkConfig(file: string, text: string): Promise<Config> {
   const repos: Repo[] = [];
   for (const { path } of user.repos) {
     const repo = join(path, ".lander.toml");
-    repos.push({ path, ...repoFile.parse(readToml(repo, await readText(repo)), { file: repo, key: "" }) });
+    repos.push({ name: basename(path), path, ...repoFile.parse(readToml(repo, await readText(repo)), { file: repo, key: "" }) });
   }
   const chat = user.chat.harness ?? user.mission.harness;
   return { ...user, chat: { ...user.chat, harness: chat, command: user.chat.command ?? defaultCommand[chat] }, repos };
