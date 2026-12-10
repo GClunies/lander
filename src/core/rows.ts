@@ -85,7 +85,7 @@ export function readIssueRows(db: Database, issueId: number): PayloadRows | Unst
   return payload === null ? { blockers: blockersOf(db, issueId) } : rowsOf(db, payload);
 }
 
-/** The open promotion PR with the ID, and the rows that decide whether it is ready to merge. The PR must exist. */
+/** The promotion PR with the ID, and the rows that decide whether it is ready to merge. The PR must exist. */
 export function readPromotionRows(db: Database, pullRequestId: number): ReviewRows & { pullRequest: PullRequestRow } {
   const pullRequest = db.query<PullRequestRow, [number]>(`SELECT ${pullRequestColumns} FROM pull_request WHERE id = ?`).get(pullRequestId);
   if (pullRequest === null) throw new Error(`No PR has the ID ${pullRequestId}.`);

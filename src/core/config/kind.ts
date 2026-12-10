@@ -52,5 +52,6 @@ export function defineKind<P extends Part, K extends KindName<P>>(
   fields: { [F in keyof Kinds[P][K]]: Field<Kinds[P][K][F]> },
   ...behavior: P extends "qa" ? [] : [Behaviors<{ kind: K } & Kinds[P][K]>[P]]
 ): Kind {
+  // Each caller picks a kind by the `kind` of its strategy, so the behavior gets only the strategies that `settings` parsed for this kind.
   return { part, name, settings: table({ kind: choice([name]), ...fields }), ...behavior[0] } as Kind;
 }
