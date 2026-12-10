@@ -48,11 +48,12 @@ export type PayloadRows = {
 
 const pullRequestColumns = "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.state, pull_request.merge_sha";
 
-export function readPayloadRows(db: Database, payloadId: number): PayloadRows | undefined {
+/** Reads the rows of the payload, which must exist. */
+export function readPayloadRows(db: Database, payloadId: number): PayloadRows {
   const payload = db
     .query<{ mission_id: number; issue_id: number | null }, [number]>("SELECT mission_id, issue_id FROM payload WHERE id = ?")
     .get(payloadId);
-  if (payload === null) return undefined;
+  if (payload === null) throw new Error(`No payload has the ID ${payloadId}.`);
   const pullRequestsOf = db.query<PullRequestRow, [number]>(
     `SELECT ${pullRequestColumns} FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.issue_id = ?`,
   );
