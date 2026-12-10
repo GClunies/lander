@@ -1,0 +1,79 @@
+bun.lock
+  s_85c45650d0f319::t_864e69511625b2 11
+docs/audits/audit-1.md
+  s_85c45650d0f319::t_a90e0af5152b98 1-151
+docs/data-model.md
+  s_85c45650d0f319::t_240d1f2046d0f7 3,12,170-186
+package.json
+  s_85c45650d0f319::t_cf4657d69577f9 12-13,18-19
+scripts/check-boundaries.ts
+  s_85c45650d0f319::t_fdb660cadb5b76 1,8-13,20
+scripts/record-github.ts
+  s_85c45650d0f319::t_6fc5182b06d2d6 1-55
+scripts/sources.ts
+  s_85c45650d0f319::t_f46af1b33ded29 4,28-30,32-41,43-44,47,49,52-61
+src/cli/main.ts
+  s_85c45650d0f319::t_7abea8175468c9 7,19-21
+src/core/config/field.ts
+  s_85c45650d0f319::t_99680efdc6726f 4
+src/core/config/repo-file.ts
+  s_85c45650d0f319::t_3593849a8ccd88 1
+src/core/database.ts
+  s_85c45650d0f319::t_fa8567728300c1 6-9,16
+src/core/rows.ts
+  s_85c45650d0f319::t_565023f33f972f 59-60,62-63
+src/core/schema.sql
+  s_85c45650d0f319::t_9462e4149e997c 159-181
+src/telemetry/README.md
+  s_85c45650d0f319::t_1ceb3ba14d7355 4-13
+src/telemetry/github.ts
+  s_85c45650d0f319::t_77ae7a4947d7c5 1-121
+src/telemetry/pull-request.ts
+  s_85c45650d0f319::t_c06b4ff6951f9f 1-248
+src/telemetry/shapes.ts
+  s_85c45650d0f319::t_4bfd56a18da821 1-95
+src/telemetry/telemetry.ts
+  s_85c45650d0f319::t_805b442f8256b5 1-55
+tests/check-boundaries.test.ts
+  s_85c45650d0f319::t_c39dbba553cca9 34-39,47-48,51
+tests/config.test.ts
+  s_85c45650d0f319::t_6c112e7f8775dc 30-31,35,282
+tests/core/database.test.ts
+  s_85c45650d0f319::t_851db80931bd13 1,8,37,39,69,76-92
+tests/core/stage.test.ts
+  s_85c45650d0f319::t_c9e7299c8bf439 250,261
+tests/telemetry/client.test.ts
+  s_85c45650d0f319::t_1c8dbd290268fd 1-93
+tests/telemetry/fake-github.ts
+  s_85c45650d0f319::t_d983ef7e74c555 1-49
+tests/telemetry/pull-request.test.ts
+  s_85c45650d0f319::t_999364a535966c 1-150
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_85c45650d0f319::t_4aa91fc1e48dcc 1-89
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_85c45650d0f319::t_0f17e4ef01f584 1-1240
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_85c45650d0f319::t_fe78f81e3b9de1 1-722
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_85c45650d0f319::t_6a34ff53ccf8f2 1-1256
+tests/telemetry/stage.test.ts
+  s_85c45650d0f319::t_0deb6fd4d584fb 1-63
+tests/tui/telemetry.test.ts
+  s_85c45650d0f319::t_03288cfa0efb68 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "533e1ff82a7d951d8655f617214e5fa4fd345321",
+  "prompts": {},
+  "sessions": {
+    "s_85c45650d0f319": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_85c45650d0f319",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
