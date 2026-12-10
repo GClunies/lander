@@ -1,0 +1,31 @@
+.github/workflows/ci.yml
+  s_cdd9703c405fb7::t_ff6eb33ebada11 30-31
+AGENTS.md
+  s_cdd9703c405fb7::t_4f761e9646f1e5 38,50-54
+package.json
+  s_cdd9703c405fb7::t_3fd3b0a93687cf 8
+scripts/check-architecture.ts
+  s_cdd9703c405fb7::t_7fa03001aab929 2-3,75
+scripts/check-slop.ts
+  s_cdd9703c405fb7::t_470987aab73880 1-134
+scripts/sources.ts
+  s_cdd9703c405fb7::t_3e98323584869f 2,14-15,52-62
+tests/check-slop.test.ts
+  s_cdd9703c405fb7::t_8844c52fb948f9 1-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2bfcf4d9aa63157063963ec3e998c23837bfcafb",
+  "prompts": {},
+  "sessions": {
+    "s_cdd9703c405fb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_cdd9703c405fb7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
