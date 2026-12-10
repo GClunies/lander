@@ -1,0 +1,19 @@
+src/core/config/load.ts
+  s_115b7ae3e3384d::t_df7a917d651fb6 2,14,17,22-24,26,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd92958f45bed9559bb1ab3728348bda500ceb14",
+  "prompts": {},
+  "sessions": {
+    "s_115b7ae3e3384d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_115b7ae3e3384d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
