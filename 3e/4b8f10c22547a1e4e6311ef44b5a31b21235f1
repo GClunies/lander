@@ -1,0 +1,67 @@
+docs/architecture-intent/chat.md
+  s_4db28b5c7e9149::t_cf4a502d243262 1-4
+docs/architecture-intent/harness.md
+  s_4db28b5c7e9149::t_788d3743a0b69a 8
+docs/configuration.md
+  s_4db28b5c7e9149::t_ea21930fc95ce8 93
+docs/product-intent/chat.md
+  s_4db28b5c7e9149::t_979a71f88b9d0c 1-12
+src/board/README.md
+  s_4db28b5c7e9149::t_e2e59c2c2e333a 3
+src/board/board.tsx
+  s_4db28b5c7e9149::t_adbfac342357ff 10,17-18,117-122,130,137,231,239,259-284,301-304,322-327,333,343,368-369,384-388,398
+src/board/chat.ts
+  s_4db28b5c7e9149::t_ceb7aba446e38e 1-90
+src/board/lines.ts
+  s_4db28b5c7e9149::t_ed983d39e89194 175,193-202,245
+src/board/tree.ts
+  s_4db28b5c7e9149::t_839dacf176a1f2 3-9,11-12,56,75-76,81
+src/core/config/user-file.ts
+  s_4db28b5c7e9149::t_8421657911d30a 182-184,191
+src/harness/README.md
+  s_4db28b5c7e9149::t_2db714c0d8858b 8
+src/harness/claude/index.ts
+  s_4db28b5c7e9149::t_e5ddc53f988033 47
+src/harness/command.ts
+  s_4db28b5c7e9149::t_f10d961e4c4780 14-18,23-29
+src/harness/contract.ts
+  s_4db28b5c7e9149::t_161359663cd3b8 35-36
+src/harness/flywheel/index.ts
+  s_4db28b5c7e9149::t_5f677e0ac1cd32 99
+src/harness/openai/index.ts
+  s_4db28b5c7e9149::t_b5230696848c98 56
+src/telemetry/mission.ts
+  s_4db28b5c7e9149::t_e0b7fbe9728aa6 38,162
+tests/harness/command.test.ts
+  s_4db28b5c7e9149::t_89b925177f6c53 2-4,18-38
+tests/tui/board-chat.test.tsx
+  s_4db28b5c7e9149::t_23ca53d66d7739 1-178
+tests/tui/board-mission.test.tsx
+  s_4db28b5c7e9149::t_2b7106485ae6d1 88
+tests/tui/board-plan.test.tsx
+  s_4db28b5c7e9149::t_0701de46b09b90 27-28,43,58
+tests/tui/board.test.ts
+  s_4db28b5c7e9149::t_f17cdfb1ac1be4 78-79,88,189-195,212-213,215,217,219
+tests/tui/config-menu.test.ts
+  s_4db28b5c7e9149::t_bd6fe5fff91624 39,58-60
+tests/tui/empty-board.test.ts
+  s_4db28b5c7e9149::t_b25f83b9081fa0 16-20
+tests/tui/tracker.test.ts
+  s_4db28b5c7e9149::t_cbd7064315324a 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e4b8f10c22547a1e4e6311ef44b5a31b21235f1",
+  "prompts": {},
+  "sessions": {
+    "s_4db28b5c7e9149": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4db28b5c7e9149",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
