@@ -136,6 +136,8 @@ A gate is a stop that Lander adds. Each gate is `"ask"` or `"auto"`. With `"ask"
 
 For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
 
+Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, a gate is `"ask"` when the tables of one of them give `"ask"`. A Repo with no GitHub repository uses `[gates]`.
+
 This example gives the Repos of work more stops than personal Repos:
 
 ```toml

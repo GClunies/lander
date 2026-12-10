@@ -20,8 +20,11 @@ export type MissionRow = { id: number; harness: HarnessName; start: Start; sessi
 /** A new mission in its Repo. The session, the block, and the folder are the `Mission` of the harness contract. */
 type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
 
-/** A new mission and its one payload: an Issue, or a request with no Issue. */
-type NewMission = NewTab & ({ issue_id: number; request: null } | { issue_id: null; request: string });
+/** A payload of a new mission: an Issue, or a request with no Issue. */
+export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
+
+/** A new mission and its payloads. */
+type NewMission = NewTab & { payloads: readonly NewPayload[] };
 
 /** A new plan mission and what it plans: one Issue, or one Project in the Repo of the mission. */
 type NewPlanMission = NewTab & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
@@ -122,11 +125,12 @@ function insertMission(db: Database, mission: NewTab): number {
   return Number(lastInsertRowid);
 }
 
-/** Writes the mission and its payload in one transaction, and gives the ID of the mission. */
-export function recordMission(db: Database, { issue_id, request, ...mission }: NewMission): number {
+/** Writes the mission and its payloads in one transaction, and gives the ID of the mission. */
+export function recordMission(db: Database, { payloads, ...mission }: NewMission): number {
   return db.transaction(() => {
     const id = insertMission(db, mission);
-    db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)").run(id, issue_id, request);
+    const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)");
+    for (const { issue_id, request } of payloads) insert.run(id, issue_id, request);
     return id;
   })();
 }

@@ -1,7 +1,8 @@
 import { recordPlanMission } from "../core/mission.ts";
 import { findPlanTargets, type PlannedIssue, type PlannedProject } from "../core/plan.ts";
 import type { Mission } from "../harness/contract.ts";
-import { type Control, parallelRule, repoNamed, stopOnFaults } from "./mission.ts";
+import { type Control, repoNamed, stopOnFaults } from "./mission.ts";
+import { parallelRule } from "./prompt.ts";
 
 /** What a plan mission plans: an Issue by its key or its URL, or a Project by its URL or its title, in the Repo `repo` when it is given. */
 export type PlanTarget = { readonly reference: string; readonly repo?: string };
