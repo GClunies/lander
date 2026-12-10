@@ -1,0 +1,150 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { fakeGitHub, recording, seed } from "./fake-github.ts";
+
+const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
+const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
+
+describe("a poll of GClunies/lander PR 29", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const db = seed("GClunies/lander", 29);
+  const github = fakeGitHub((request) => responses[request]);
+  await github.poll(db);
+
+  test("writes the merge with its commit, and the time of the head commit", () => {
+    expect(db.query("SELECT state, head_sha, head_committed_at, merge_sha FROM pull_request").get()).toEqual({
+      state: "merged",
+      head_sha: "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f",
+      head_committed_at: Date.parse("2026-12-10T16:25:27Z"),
+      merge_sha: "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498",
+    });
+  });
+
+  test("writes the check runs of the head commit, the workflow runs of the head and the merge, and the comments", () => {
+    expect(db.query("SELECT name, state FROM check_run ORDER BY name").all()).toEqual([
+      { name: "checks", state: "passed" },
+      { name: "title", state: "passed" },
+    ]);
+    expect(db.query("SELECT workflow, branch, commit_sha, state FROM workflow_run ORDER BY branch").all()).toEqual([
+      { workflow: ".github/workflows/ci.yml", branch: "feat/data-model", commit_sha: "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f", state: "passed" },
+      { workflow: ".github/workflows/ci.yml", branch: "main", commit_sha: "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498", state: "passed" },
+    ]);
+    expect(db.query("SELECT author, author_kind, pull_request_id, thread_id FROM comment").all()).toEqual([
+      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null },
+    ]);
+  });
+
+  test("writes one signal for each change, with a fact for the mission", () => {
+    expect(signals(db)).toEqual([
+      "GClunies commented on PR 29",
+      "PR 29 merged as 0787d90",
+      "check `checks` passed on PR 29",
+      "check `title` passed on PR 29",
+      "workflow `.github/workflows/ci.yml` passed on `feat/data-model` at da7a11b",
+      "workflow `.github/workflows/ci.yml` passed on `main` at 0787d90",
+    ]);
+    expect(github.warnings).toEqual([]);
+  });
+
+  test("a second poll sends conditional requests, gets 304 for each GET, and writes nothing", async () => {
+    const before = totalChanges(db);
+    const first = github.requests.length;
+    await github.poll(db);
+    const again = github.requests.slice(first);
+    expect(again.filter((r) => r.request.startsWith("GET")).map((r) => r.status)).toEqual(Array(9).fill(304));
+    expect(again.filter((r) => r.request.startsWith("GET")).every((r) => r.headers["If-None-Match"] !== undefined)).toBe(true);
+    expect(totalChanges(db)).toBe(before);
+    expect(signals(db)).toHaveLength(6);
+  });
+});
+
+describe("reviews, threads, and comments", () => {
+  test("a review states if a person or a bot wrote it, with the state of the review", async () => {
+    const reviews = async (name: string, githubRepo: string, number: number) => {
+      const responses = await recording(name);
+      const db = seed(githubRepo, number);
+      await fakeGitHub((request) => responses[request]).poll(db);
+      return db.query("SELECT author, author_kind, state FROM review ORDER BY submitted_at").all();
+    };
+    expect(await reviews("devopness-devopness-4014", "devopness/devopness", 4014)).toEqual([
+      { author: "greptile-apps[bot]", author_kind: "bot", state: "commented" },
+      { author: "jfoliveira", author_kind: "person", state: "changes_requested" },
+      { author: "therealrinku", author_kind: "person", state: "commented" },
+      { author: "jfoliveira", author_kind: "person", state: "approved" },
+    ]);
+    expect(await reviews("langfuse-langfuse-21876", "langfuse/langfuse", 21876)).toEqual([
+      { author: "langfuse-ai-gate-approver[bot]", author_kind: "bot", state: "approved" },
+      { author: "claude[bot]", author_kind: "bot", state: "commented" },
+    ]);
+    expect(await reviews("emberjs-ember.js-21881", "emberjs/ember.js", 21881)).toEqual([
+      { author: "NullVoxPopuli", author_kind: "person", state: "dismissed" },
+      { author: "copilot-pull-request-reviewer[bot]", author_kind: "bot", state: "commented" },
+      { author: "NullVoxPopuli", author_kind: "person", state: "commented" },
+      { author: "NullVoxPopuli", author_kind: "person", state: "commented" },
+      { author: "copilot-pull-request-reviewer[bot]", author_kind: "bot", state: "commented" },
+      { author: "NullVoxPopuli", author_kind: "person", state: "approved" },
+    ]);
+  });
+
+  test("the kind of an author comes from the account type, not from the login", async () => {
+    const responses = await recording("devopness-devopness-4014");
+    const key = "GET /repos/devopness/devopness/pulls/4014/reviews?per_page=100";
+    const swapped = (responses[key] as { user: { login: string; type: string } }[]).map((review) => ({
+      ...review,
+      user: { ...review.user, type: review.user.type === "Bot" ? "User" : "Bot" },
+    }));
+    const db = seed("devopness/devopness", 4014);
+    await fakeGitHub((request) => (request === key ? swapped : responses[request])).poll(db);
+    expect(db.query("SELECT DISTINCT author, author_kind FROM review ORDER BY author").all()).toEqual([
+      { author: "greptile-apps[bot]", author_kind: "person" },
+      { author: "jfoliveira", author_kind: "bot" },
+      { author: "therealrinku", author_kind: "bot" },
+    ]);
+  });
+
+  test("a review thread has its resolved state, and each of its comments has its author", async () => {
+    const thread = async (name: string, githubRepo: string, number: number) => {
+      const responses = await recording(name);
+      const db = seed(githubRepo, number);
+      await fakeGitHub((request) => responses[request]).poll(db);
+      return db
+        .query("SELECT thread.resolved, comment.author, comment.author_kind FROM comment JOIN thread ON thread.id = comment.thread_id ORDER BY comment.posted_at")
+        .all();
+    };
+    expect(await thread("devopness-devopness-4014", "devopness/devopness", 4014)).toEqual([
+      { resolved: 1, author: "greptile-apps[bot]", author_kind: "bot" },
+      { resolved: 1, author: "jfoliveira", author_kind: "person" },
+      { resolved: 1, author: "therealrinku", author_kind: "person" },
+    ]);
+    expect(await thread("emberjs-ember.js-21881", "emberjs/ember.js", 21881)).toEqual([
+      { resolved: 0, author: "copilot-pull-request-reviewer[bot]", author_kind: "bot" },
+      { resolved: 0, author: "NullVoxPopuli", author_kind: "person" },
+      { resolved: 0, author: "NullVoxPopuli", author_kind: "person" },
+    ]);
+  });
+});
+
+test("a deployment of the merge commit has the state of its newest status", async () => {
+  const responses = await recording("langfuse-langfuse-21876");
+  const db = seed("langfuse/langfuse", 21876);
+  await fakeGitHub((request) => responses[request]).poll(db);
+  expect(db.query("SELECT environment, state, count(*) AS n FROM github_deployment GROUP BY environment, state ORDER BY environment, state").all()).toEqual([
+    { environment: "snyk", state: "success", n: 2 },
+    { environment: "staging", state: "inactive", n: 5 },
+    { environment: "staging", state: "success", n: 1 },
+  ]);
+  expect(db.query("SELECT DISTINCT commit_sha FROM github_deployment").all()).toEqual([{ commit_sha: "5d5a27a28d8331acc33d43871679b0c13b092f7a" }]);
+  expect(signals(db)).toContain("the deployment of 5d5a27a to `staging` succeeded");
+});
+
+test("a response that does not fit gives a warning that names the request, and the poll goes on", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const key = "GET /repos/GClunies/lander/pulls/29/reviews?per_page=100";
+  const db = seed("GClunies/lander", 29);
+  const github = fakeGitHub((request) => (request === key ? [{ state: "SUPERSEDED" }] : responses[request]));
+  await github.poll(db);
+  expect(github.warnings).toHaveLength(1);
+  expect(github.warnings[0]).toStartWith(`${key}: the response does not fit its shape.`);
+  expect(db.query("SELECT count(*) AS n FROM check_run").get()).toEqual({ n: 2 });
+  expect(db.query("SELECT count(*) AS n FROM workflow_run").get()).toEqual({ n: 2 });
+});

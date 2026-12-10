@@ -34,9 +34,9 @@ function tables(db: ReturnType<typeof openDatabase>) {
     .all();
 }
 
-test("the migration creates the tables of the Brief and the promotion link, each one STRICT", () => {
+test("the migrations create the tables of the Brief, the promotion link, and the GitHub facts of commits, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -66,18 +66,35 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
     second.close();
   } finally {
     rmSync(path, { force: true });
   }
 });
 
-test("a database of version 1 keeps its rows, its missions started manual, and its Issues have no labels", () => {
+test("a database of version 1 gets the new tables and keeps its rows", () => {
   const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
   try {
     const first = new Database(path);
     first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
+    first.run("INSERT INTO repo (name) VALUES ('lander')");
+    first.close();
+    const db = openDatabase(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+    expect(tables(db).map((t) => t.name)).toContain("workflow_run");
+    db.close();
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
+
+test("a database of version 2 keeps its rows, its missions started manual, and its Issues have no labels", () => {
+  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
+  try {
+    const first = new Database(path);
+    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 2;\n") + "PRAGMA user_version = 2;\n".length));
     first.exec(`
       INSERT INTO repo (id, name) VALUES (1, 'lander');
       INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#33', 'Configuration 2', '', 'https://github.com/GClunies/lander/issues/33', 'open');
@@ -85,7 +102,7 @@ test("a database of version 1 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();

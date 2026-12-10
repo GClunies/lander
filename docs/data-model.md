@@ -9,7 +9,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
-- `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 2 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
+- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung.
+- `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 
 ## Tables
 
@@ -169,6 +170,23 @@ erDiagram
   }
   signal ||--o{ delivery : "signal_id"
   mission ||--o{ delivery : "mission_id"
+  workflow_run {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the run in GitHub"
+    TEXT github_repo "owner/name"
+    TEXT workflow "the path of the workflow file, for example .github/workflows/deploy.yml"
+    TEXT branch
+    TEXT commit_sha "the head commit of the run"
+    TEXT state "queued, running, passed, or failed, from the newest attempt"
+  }
+  github_deployment {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the deployment in GitHub"
+    TEXT github_repo "owner/name"
+    TEXT environment
+    TEXT commit_sha
+    TEXT state "the state of the newest status of the deployment, from GitHub"
+  }
 ```
 
 ## Stages

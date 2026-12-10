@@ -1,0 +1,93 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { connectGitHub, GitHubError, RateLimited } from "../../src/telemetry/github.ts";
+
+type Init = { method: string; headers: Record<string, string>; body?: string };
+
+/** A fetch that gives the responses in order, and keeps each request. */
+function answers(...responses: Response[]) {
+  const sent: { url: string; init: Init }[] = [];
+  const fetch = async (url: string, init: Init) => {
+    sent.push({ url, init });
+    const response = responses.shift();
+    if (response === undefined) throw new Error(`no response for ${url}`);
+    return response;
+  };
+  return { fetch, sent };
+}
+
+const shape = z.object({ number: z.number() });
+const token = async () => "gho_test";
+
+describe("conditional requests", () => {
+  test("a GET sends the ETag of the last response, and a 304 gives the body of that response", async () => {
+    const { fetch, sent } = answers(Response.json({ number: 7 }, { headers: { etag: '"abc"' } }), new Response(null, { status: 304, headers: { etag: '"abc"' } }));
+    const github = connectGitHub(token, fetch, () => 0);
+    expect(await github.get("/repos/o/r/pulls/7", shape)).toEqual({ number: 7 });
+    expect(await github.get("/repos/o/r/pulls/7", shape)).toEqual({ number: 7 });
+    expect(sent.map((s) => s.init.headers["If-None-Match"])).toEqual([undefined, '"abc"']);
+    expect(sent.map((s) => s.init.headers.Authorization)).toEqual(["Bearer gho_test", "Bearer gho_test"]);
+    expect(sent[0]?.url).toBe("https://api.github.com/repos/o/r/pulls/7");
+  });
+});
+
+describe("the rate limit", () => {
+  test("after a response with no requests left, no request goes out before the reset", async () => {
+    let now = 1_000;
+    const { fetch, sent } = answers(
+      Response.json({ number: 1 }, { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "60" } }),
+      Response.json({ number: 2 }),
+    );
+    const github = connectGitHub(token, fetch, () => now);
+    expect(await github.get("/a", shape)).toEqual({ number: 1 });
+    await expect(github.get("/b", shape)).rejects.toEqual(new RateLimited(60_000));
+    expect(sent).toHaveLength(1);
+    now = 60_000;
+    expect(await github.get("/b", shape)).toEqual({ number: 2 });
+  });
+
+  test("a refusal waits for retry-after, for the reset, or for one minute", async () => {
+    const refused = async (response: Response) => {
+      const github = connectGitHub(token, answers(response).fetch, () => 1_000);
+      return github.get("/a", shape).catch((error: unknown) => error);
+    };
+    expect(await refused(new Response(null, { status: 403, headers: { "retry-after": "30" } }))).toEqual(new RateLimited(31_000));
+    expect(await refused(new Response(null, { status: 429, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "120" } }))).toEqual(new RateLimited(120_000));
+    expect(await refused(new Response(null, { status: 429 }))).toEqual(new RateLimited(61_000));
+    expect(await refused(new Response(null, { status: 403 }))).toBeInstanceOf(GitHubError);
+  });
+});
+
+describe("the sign-in of the gh CLI", () => {
+  test("after a 401, the next request reads the token again", async () => {
+    const tokens = ["gho_old", "gho_new"];
+    const { fetch, sent } = answers(new Response(null, { status: 401 }), Response.json({ number: 7 }));
+    const github = connectGitHub(async () => tokens.shift() ?? "", fetch, () => 0);
+    await expect(github.get("/a", shape)).rejects.toBeInstanceOf(GitHubError);
+    expect(await github.get("/a", shape)).toEqual({ number: 7 });
+    expect(sent.map((s) => s.init.headers.Authorization)).toEqual(["Bearer gho_old", "Bearer gho_new"]);
+  });
+});
+
+describe("typed errors", () => {
+  test("a response that does not fit its shape gives a GitHubError", async () => {
+    const github = connectGitHub(token, answers(Response.json({ number: "7" })).fetch, () => 0);
+    const error = await github.get("/repos/o/r/pulls/7", shape).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(GitHubError);
+    expect(error).toHaveProperty("request", "GET /repos/o/r/pulls/7");
+  });
+
+  test("the errors of a GraphQL response give a GitHubError", async () => {
+    const github = connectGitHub(token, answers(Response.json({ data: null, errors: [{ message: "Could not resolve to a Repository." }] })).fetch, () => 0);
+    const error = await github.graphql("query { viewer { login } }", { owner: "o" }, shape).catch((caught: unknown) => caught);
+    expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository."));
+  });
+
+  test("a failed request gives a GitHubError", async () => {
+    const fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    const error = await connectGitHub(token, fetch, () => 0).get("/a", shape).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(GitHubError);
+  });
+});
