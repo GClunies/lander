@@ -1,0 +1,21 @@
+tests/tui/telemetry.test.ts
+  s_45a38129966e1b::t_9d795bb6cc8b10 38
+tests/tui/config.test.ts
+  s_45a38129966e1b::t_73546a75e6caec 33,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0fa792d9188b7ef331bfb48215093888bc67f986",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
