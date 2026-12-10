@@ -33,7 +33,7 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
   const waiting = await waitFor((lines) => lines[3]?.includes("idle") === true);
   expect(waiting[0]).toBe("Lander  1 Issue · 1 ready");
   expect(waiting[3]).toContain("#14  Mission for one payload");
-  expect(waiting[3]).toContain("ready · waiting for your yes to merge: press m");
+  expect(waiting[3]).toContain("ready · press m to allow the merge");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("m");

@@ -57,7 +57,7 @@ test('with merge = "ask" in .lander.toml, a ready PR waits on the board for the 
   const { db, control, telemetry, facts, stageOf, reconcile } = await merging('rungs = []\nmerge = "ask"\n');
   await reconcile();
   const waiting = stageOf();
-  expect(waiting).toEqual({ kind: "ready", pull_request_id: 1, reason: "waiting for your yes to merge: press m" });
+  expect(waiting).toEqual({ kind: "ready", pull_request_id: 1, reason: "press m to allow the merge" });
   expect(facts()).toEqual([]);
 
   expect(waiting === undefined ? undefined : sayYes(db, control.config, waiting, 3_000)).toBe(12);

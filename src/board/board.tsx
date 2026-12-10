@@ -286,7 +286,7 @@ export function Board(props: BoardProps) {
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
-    { keys: ["m"], label: "m", does: "say yes to the merge of the ready PR of the selected line, when its Repo asks for it", list: yes },
+    { keys: ["m"], label: "m", does: "say yes to the merge of a ready PR, when its Repo asks for the yes", list: yes },
     { keys: ["c"], label: "c", does: "show the last texts that the mission of the selected line posted", list: showTexts },
   ];
 

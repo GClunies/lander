@@ -34,7 +34,7 @@ function waitsForYes(config: Config, row: MergeRow): boolean {
 /** The stage with the merge gate of the Repo: a ready PR that waits for the yes of the user says so. */
 export function withMergeGate(db: Database, config: Config, result: Stage): Stage {
   if (result.kind !== "ready" || !waitsForYes(config, mergeRow(db, result.pull_request_id))) return result;
-  return { ...result, reason: "waiting for your yes to merge: press m" };
+  return { ...result, reason: "press m to allow the merge" };
 }
 
 /** Writes the yes of the user to the merge of the ready PR of the stage, and gives the number of the PR. It gives undefined, and writes nothing, when the stage waits for no yes. */
