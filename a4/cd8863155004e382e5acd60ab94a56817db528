@@ -1,0 +1,19 @@
+tests/tui/empty-board.test.ts
+  s_95312baca98a0a::t_edf3ca2e27c199 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a4cd8863155004e382e5acd60ab94a56817db528",
+  "prompts": {},
+  "sessions": {
+    "s_95312baca98a0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_95312baca98a0a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
