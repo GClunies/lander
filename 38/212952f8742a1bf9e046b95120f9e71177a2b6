@@ -1,0 +1,23 @@
+AGENTS.md
+  s_b3b3d9622f7e1a::t_e0d1501f44c4fc 47
+scripts/check-boundaries.ts
+  s_b3b3d9622f7e1a::t_260c5ab96b00df 20-25
+tests/check-boundaries.test.ts
+  s_b3b3d9622f7e1a::t_d06b35244be093 20-22,35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38212952f8742a1bf9e046b95120f9e71177a2b6",
+  "prompts": {},
+  "sessions": {
+    "s_b3b3d9622f7e1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "795d71ea-08c8-4bf0-9b6d-59e28dfce7b0",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
