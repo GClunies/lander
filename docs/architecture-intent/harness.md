@@ -8,7 +8,7 @@
 - `ARCH-HARNESS-006` `ask` runs the command of the chat harness, which the user makes read-only, to answer one question with no Rex tab, and it changes no file that Git sees in the folder.
 - `ARCH-HARNESS-007` `probes` gives one fixed fact about the harness: whether it has subagents, and whether each subagent gets its own worktree or gets one only on request.
 - `ARCH-HARNESS-008` An adapter uses ACP for an operation only where `docs/harness-spike.md` shows that the ACP client and the Rex tab share one chat, and the record shows this only for Flywheel.
-- `ARCH-HARNESS-009` An adapter whose harness sends OSC 7501 reads the status from the `program_status_changed` events of `rex events`, and another adapter reads the typed events of its harness.
+- `ARCH-HARNESS-009` An adapter whose harness sends OSC 7501 reads the status from the `program_status_changed` and `program_status_removed` events of `rex events`, and another adapter reads the typed events of its harness.
 - `ARCH-HARNESS-010` An adapter maps the OSC 7501 states `idle` and `done` to `idle`, `working` to `working`, and `blocked` to `needs_user` with the `kind` of the record as the reason.
 - `ARCH-HARNESS-011` An adapter learns that the program of a tab exited, or that the tab closed, from `rex wait` on the block of the tab, or from the `child_exited` and `block_closed` events of `rex events`.
 - `ARCH-HARNESS-012` An adapter whose harness has no channel of its own to a running session delivers a fact with `com.superlogical.terminal.write`.

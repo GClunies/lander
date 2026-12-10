@@ -12,6 +12,7 @@
     "test:tui": "bun run build && bun test --preload @opentui/solid/preload tests/tui",
     "test:flywheel": "bun test tests/integration/flywheel.test.ts tests/integration/mission.test.ts",
     "test:claude": "bun test tests/integration/claude.test.ts",
+    "test:openai": "bun test tests/integration/openai.test.ts",
     "record:github": "bun scripts/record-github.ts",
     "record:issues": "bun scripts/record-issues.ts"
   },
