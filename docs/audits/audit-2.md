@@ -139,8 +139,8 @@ Migration 4 added `session`, `block`, `folder`, and `started_at` to `mission` as
 | | |
 |---|---|
 | Rule | E4. Code handles a state that only a test can create. |
-| Fix | A migration that makes the four columns NOT NULL. SQLite cannot change a column, so the migration rebuilds the `mission` table, which five tables reference. The fixtures then give each mission a tab. |
-| Status | Open. The change needs the approval of the user (`ARCH-DATA-MODEL-005`). |
+| Fix | A migration that makes the four columns NOT NULL. SQLite cannot change a column, so the migration rebuilds the `mission` table, which five tables reference. A probe with Bun 1.3.12 showed that the rebuild fails with `FOREIGN KEY constraint failed` while `openDatabase` runs each migration in a transaction with foreign keys on, so `openDatabase` must run each migration with foreign keys off and with `PRAGMA foreign_key_check` before the commit. The tests also use a mission with no tab to show the stage of a payload with no mission that runs. `tests/tui/board.test.ts` drives the built binary with missions of the harness `fake`. The binary has only the real adapters, so the board would watch a mission with a tab there through an adapter that does not exist, or through a real one that calls `rex`. That test must first draw the board in the test process with the fake adapter, as `tests/tui/board-mission.test.tsx` does. |
+| Status | Open. The change needs the approval of the user (`ARCH-DATA-MODEL-005`), and it needs the change of the board test first. |
 
 ### B13. A start for an Issue can race an auto start for the same Issue
 
