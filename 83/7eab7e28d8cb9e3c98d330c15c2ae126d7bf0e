@@ -1,0 +1,27 @@
+AGENTS.md
+  s_b48d2d0cf0e297::t_3d132a7f7a1fb8 38
+GLOSSARY.md
+  s_b48d2d0cf0e297::t_3a389091d0820b 15-23
+package.json
+  s_b48d2d0cf0e297::t_0fa8c390d2975b 8
+scripts/check-terminology.ts
+  s_b48d2d0cf0e297::t_c98628c4bb2f93 1-44
+tests/check-terminology.test.ts
+  s_b48d2d0cf0e297::t_4bb0335fd1224d 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "837eab7e28d8cb9e3c98d330c15c2ae126d7bf0e",
+  "prompts": {},
+  "sessions": {
+    "s_b48d2d0cf0e297": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b48d2d0cf0e297",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
