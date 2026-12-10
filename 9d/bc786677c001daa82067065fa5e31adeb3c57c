@@ -1,0 +1,57 @@
+docs/configuration.md
+  s_f00e749af2bf52::t_65693a3a6ac64f 139-140
+docs/product-intent/project-mission.md
+  s_f00e749af2bf52::t_e659f1fda8cefd 1-13
+src/board/README.md
+  s_f00e749af2bf52::t_893c42a2566d16 5
+src/board/board.tsx
+  s_f00e749af2bf52::t_e4bb11a61f448f 8,17-23,158-162,164,167,190-202,314,350-353,380,390-391
+src/cli/README.md
+  s_f00e749af2bf52::t_87a0cece7b9741 7
+src/cli/main.ts
+  s_f00e749af2bf52::t_3a2ae0a63a7d3a 9,17-18,26,28,30-32,35-43,47,57-62
+src/core/README.md
+  s_f00e749af2bf52::t_04c49b3945831d 5
+src/core/config/gates.ts
+  s_f00e749af2bf52::t_9c2258e44e8966 61-69
+src/core/mission.ts
+  s_f00e749af2bf52::t_60dc6ddaa6abe2 23-27,128-129,132-133
+src/core/project.ts
+  s_f00e749af2bf52::t_04ed743fb6fa56 1-53
+src/telemetry/README.md
+  s_f00e749af2bf52::t_81da0c98547d10 27,31
+src/telemetry/mission.ts
+  s_f00e749af2bf52::t_414e2d63056466 4,8-9,12,29-36,48-67,74,91-111,158-168,171-172,176,180-184
+src/telemetry/plan.ts
+  s_f00e749af2bf52::t_3f459dcdf1755f 4-5
+src/telemetry/prompt.ts
+  s_f00e749af2bf52::t_97e5e9161e3c16 1-52
+src/telemetry/pull-request.ts
+  s_f00e749af2bf52::t_405b22d4bd715c 3,53-69,109,127-129
+tests/gates.test.ts
+  s_f00e749af2bf52::t_2762f3b9a72ba7 3,70-77
+tests/telemetry/mission.test.ts
+  s_f00e749af2bf52::t_586c0239d59cc7 3-8,11,81-239
+tests/telemetry/scene.ts
+  s_f00e749af2bf52::t_0b81f7e55a9697 41-65
+tests/tui/board-project.test.tsx
+  s_f00e749af2bf52::t_98e470e9eb5e5e 1-66
+tests/tui/mission.test.ts
+  s_f00e749af2bf52::t_8dcf1b36ab65ed 5,8-9,12-16,20-31,38,40-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9dbc786677c001daa82067065fa5e31adeb3c57c",
+  "prompts": {},
+  "sessions": {
+    "s_f00e749af2bf52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f00e749af2bf52",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
