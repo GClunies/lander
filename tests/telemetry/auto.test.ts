@@ -23,7 +23,7 @@ function label(db: Database): void {
   `);
 }
 
-/** The Issue and the start of each mission, by the key of the Issue. The auto starts run at the same time, so they can end in any order. */
+/** The Issue and the start of each mission, by the key of the Issue. */
 function missions(db: Database) {
   return db
     .query<{ key: string; start: string }, []>("SELECT issue.key, mission.start FROM mission JOIN payload ON payload.mission_id = mission.id JOIN issue ON issue.id = payload.issue_id")
