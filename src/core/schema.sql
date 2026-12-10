@@ -50,8 +50,8 @@ CREATE TABLE payload (
   id INTEGER PRIMARY KEY,
   mission_id INTEGER NOT NULL REFERENCES mission (id),
   issue_id INTEGER UNIQUE REFERENCES issue (id),
-  task TEXT,
-  CHECK ((issue_id IS NULL) <> (task IS NULL))
+  request TEXT,
+  CHECK ((issue_id IS NULL) <> (request IS NULL))
 ) STRICT;
 
 CREATE TABLE pull_request (

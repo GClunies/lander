@@ -58,8 +58,8 @@ erDiagram
   payload {
     INTEGER id PK
     INTEGER mission_id FK
-    INTEGER issue_id FK, UK "null for a task with no Issue"
-    TEXT task "the text of a task with no Issue, else null"
+    INTEGER issue_id FK, UK "null for a payload with no Issue"
+    TEXT request "the text of a payload with no Issue, else null"
   }
   mission ||--o{ payload : "mission_id"
   issue |o--o| payload : "issue_id"
