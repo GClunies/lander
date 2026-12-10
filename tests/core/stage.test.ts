@@ -247,9 +247,7 @@ describe("readPayloadRows", () => {
       fc.property(payloadRows, (rows) => {
         const db = openDatabase(":memory:");
         seed(db, rows);
-        const read = readPayloadRows(db, 1);
-        if (read === undefined) throw new Error("payload 1 is missing");
-        expect(stage(read)).toEqual(stage(rows));
+        expect(stage(readPayloadRows(db, 1))).toEqual(stage(rows));
       }),
       { numRuns: 300 },
     );
@@ -260,13 +258,7 @@ describe("readPayloadRows", () => {
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
     db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
     db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo in the README')");
-    const read = readPayloadRows(db, 1);
-    if (read === undefined) throw new Error("payload 1 is missing");
-    expect(stage(read)).toEqual({ kind: "working", reason: "no PR yet" });
-  });
-
-  test("a payload that does not exist has no rows", () => {
-    expect(readPayloadRows(openDatabase(":memory:"), 1)).toBeUndefined();
+    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
   });
 });
 

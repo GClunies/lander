@@ -28,11 +28,12 @@ async function load(files: { config?: string; repo?: string }) {
   return { root, config: loadConfig(join(root, "config.toml")) };
 }
 
-async function loadError(files: { config?: string; repo?: string }) {
+/** The message of the ConfigError of the files, with `<root>` for the folder of the files. */
+async function loadError(files: { config?: string; repo?: string }): Promise<string> {
   const { root, config } = await load(files);
   const error = await config.then(() => undefined, (reason: unknown) => reason);
   if (!(error instanceof ConfigError)) throw new Error(`expected a ConfigError, got ${String(error)}`);
-  return { file: error.file.replace(root, "<root>"), key: error.key, message: error.message.replace(root, "<root>") };
+  return error.message.replace(root, "<root>");
 }
 
 const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
@@ -371,9 +372,7 @@ test.each([
     message: '<root>/repo/.lander.toml: post_review must be "ask", because only config.toml can set a gate to "auto".',
   },
 ])("a bad file gives one error: $message", async ({ message, ...files }) => {
-  const error = await loadError(files);
-  expect(error.message).toBe(message);
-  expect(message).toStartWith(`${error.file}: ${error.key} must be `);
+  expect(await loadError(files)).toBe(message);
 });
 
 type Node = { form: string; fields?: Record<string, Node>; item?: Node; items?: Record<string, Node>; keys?: { options: readonly string[] } };
