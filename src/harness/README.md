@@ -17,4 +17,4 @@ The tests of the contract are in `tests/harness`:
 - `fake.ts` holds `fakeHarness`, an adapter with no real harness. Other tests use it.
 - `flywheel` holds the unit tests of the Flywheel adapter. They use messages that Flywheel sent in real runs.
 
-`tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. Run `bun run test:flywheel` in a Rex tab. Each mission tab opens in the session of that tab. `bun run test` and CI do not run it.
+`tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. `tests/integration/mission.test.ts` runs one mission with it: the start, a delivered signal, and the resume after its tab closes. Run `bun run test:flywheel` in a Rex tab of a session of your own. Each mission tab opens in the session of that tab. `bun run test` and CI do not run them.
