@@ -3,5 +3,8 @@
   "entry": [
     "src/cli/main.ts",
     "src/core/config/kinds/**/*.ts"
+  ],
+  "ignore": [
+    "spikes/**"
   ]
 }
