@@ -1,0 +1,35 @@
+.lander.toml
+  s_f43fe9593418ef::t_09f741fb82fa31 1
+AGENTS.md
+  s_f43fe9593418ef::t_10844c2e04c0f5 1-62
+GLOSSARY.md
+  s_f43fe9593418ef::t_9a05dc871d0bfa 1-14
+README.md
+  s_f43fe9593418ef::t_f3ebc88ed9b223 1-19
+docs/architecture-intent/README.md
+  s_f43fe9593418ef::t_ee0e9bd81871b1 1-21
+docs/architecture-intent/boundaries.md
+  s_f43fe9593418ef::t_16611421c467fb 1-5
+docs/elegance.md
+  s_f43fe9593418ef::t_8f6b67e6e56d6f 1-53
+docs/product-intent/README.md
+  s_f43fe9593418ef::t_0d7911b1223ccb 1-21
+tests/intent-corpus.test.ts
+  s_f43fe9593418ef::t_eb8ba3315711d1 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b7be48c1be05faa050e33776d17fba1663ec2764",
+  "prompts": {},
+  "sessions": {
+    "s_f43fe9593418ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d41e0bd-00a7-4c4c-a5dd-e1dce909234d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
