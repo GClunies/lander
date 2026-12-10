@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
+import { readPlans } from "./plan.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { isBlocked, isFinal, stage } from "./stage.ts";
 
@@ -10,16 +11,20 @@ export type Start = "manual" | "auto";
 export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; mission_id: number | null };
 
 /**
- * A mission that runs: it has a tab, and a payload that is not in a final stage. The session, the block, and the folder are the `Mission`
- * of the harness contract. The label is the key and the title of the Issue of its payload, or the request of a payload with no Issue.
+ * A mission that runs: it has a tab, and a payload that is not in a final stage, or it is a plan mission that runs. The session, the
+ * block, and the folder are the `Mission` of the harness contract. The label is the key and the title of the Issue of its payload, the
+ * request of a payload with no Issue, or what a plan mission plans.
  */
 export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
 
-/** A new mission and its one payload: an Issue, or a request with no Issue. The session, the block, and the folder are the `Mission` of the harness contract. */
-type NewMission = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number } & (
-  | { issue_id: number; request: null }
-  | { issue_id: null; request: string }
-);
+/** A new mission in its Repo. The session, the block, and the folder are the `Mission` of the harness contract. */
+type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
+
+/** A new mission and its one payload: an Issue, or a request with no Issue. */
+type NewMission = NewTab & ({ issue_id: number; request: null } | { issue_id: null; request: string });
+
+/** A new plan mission and what it plans: one Issue, or one Project in the Repo of the mission. */
+type NewPlanMission = NewTab & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
 /** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
 export function findIssues(db: Database, reference: string): IssueRow[] {
@@ -33,14 +38,17 @@ export function findIssues(db: Database, reference: string): IssueRow[] {
 /** The missions that run, oldest first. A mission from before migration 4 has no tab, so it is not in the list. */
 export function readMissions(db: Database): MissionRow[] {
   const payloads = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?");
+  const plans = new Set(readPlans(db).map((plan) => plan.mission_id));
   return db
     .query<MissionRow, []>(
-      `SELECT id, harness, start, session, block, folder,
-        (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1) AS label
+      `SELECT id, harness, start, session, block, folder, coalesce(
+          (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1),
+          (SELECT 'Plan of ' || coalesce(issue.key || ' ' || issue.title, 'the Project ' || project.title) FROM plan LEFT JOIN issue ON issue.id = plan.issue_id LEFT JOIN project ON project.id = plan.project_id WHERE plan.mission_id = mission.id)
+        ) AS label
       FROM mission WHERE session IS NOT NULL ORDER BY id`,
     )
     .all()
-    .filter((mission) => payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
+    .filter((mission) => plans.has(mission.id) || payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
 }
 
 /**
@@ -103,17 +111,31 @@ export function moveMission(db: Database, id: number, from: string, to: { sessio
   );
 }
 
-/** Writes the mission and its payload in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
-export function recordMission(db: Database, { repo, issue_id, request, ...mission }: NewMission): number {
+/** Writes the mission row, and gives its ID. A Repo with no row gets one. */
+function insertMission(db: Database, mission: NewTab): number {
+  db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(mission.repo);
+  const { lastInsertRowid } = db
+    .query<never, NewTab>(
+      "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
+    )
+    .run(mission);
+  return Number(lastInsertRowid);
+}
+
+/** Writes the mission and its payload in one transaction, and gives the ID of the mission. */
+export function recordMission(db: Database, { issue_id, request, ...mission }: NewMission): number {
   return db.transaction(() => {
-    db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(repo);
-    const { lastInsertRowid } = db
-      .query<never, Omit<NewMission, "issue_id" | "request">>(
-        "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
-      )
-      .run({ repo, ...mission });
-    const id = Number(lastInsertRowid);
+    const id = insertMission(db, mission);
     db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)").run(id, issue_id, request);
+    return id;
+  })();
+}
+
+/** Writes the plan mission and its `plan` row in one transaction, and gives the ID of the mission. A plan mission has no payload. */
+export function recordPlanMission(db: Database, { issue_id, project_id, ...mission }: NewPlanMission): number {
+  return db.transaction(() => {
+    const id = insertMission(db, mission);
+    db.query<never, [number, number | null, number | null]>("INSERT INTO plan (mission_id, issue_id, project_id) VALUES (?, ?, ?)").run(id, issue_id, project_id);
     return id;
   })();
 }

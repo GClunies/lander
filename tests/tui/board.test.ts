@@ -186,7 +186,8 @@ test(
       "  ?      show all keys",
       "  q      quit",
     ]);
-    expect(help.slice(16, 20)).toEqual([
+    const chatKeys = help.findIndex((line) => line.startsWith("  tab "));
+    expect(help.slice(chatKeys, chatKeys + 4)).toEqual([
       "  tab    move the focus to the chat box, and back to the board",
       "  c      hide or show the chat box",
       "  +      make the chat box taller",
