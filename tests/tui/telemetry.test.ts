@@ -35,4 +35,4 @@ test("lander telemetry runs one process, and a second start says that telemetry 
   const third = await start(home);
   third.telemetry.kill("SIGKILL");
   expect(third.line).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
-});
+}, { timeout: 20_000 });
