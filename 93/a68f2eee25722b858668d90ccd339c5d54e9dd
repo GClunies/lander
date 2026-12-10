@@ -1,0 +1,77 @@
+docs/architecture-intent/chat.md
+  s_ba9b44a3cf31be::t_8775951bd761d1 1-4
+docs/architecture-intent/harness.md
+  s_ba9b44a3cf31be::t_48f98729fd7a97 8
+docs/configuration.md
+  s_ba9b44a3cf31be::t_e41ef76226bfd3 93
+docs/product-intent/chat.md
+  s_ba9b44a3cf31be::t_4913b46ad7fbc2 1-12
+src/board/README.md
+  s_ba9b44a3cf31be::t_6425a2e4182f87 3
+src/board/board.tsx
+  s_ba9b44a3cf31be::t_b0f6b02066733d 12,19-20,83,121-126,137,144,276,284,304-329,348-351,369-374,380,390,415-416,432-436,446
+src/board/chat.ts
+  s_ba9b44a3cf31be::t_2c1e36d23f4bc8 1-90
+src/board/lines.ts
+  s_ba9b44a3cf31be::t_20b0eefc41f035 192,210-220,263
+src/board/tree.ts
+  s_ba9b44a3cf31be::t_f485d5e0e1399c 5-9,11-12,14-15,24,68,87-88,93
+src/core/config/user-file.ts
+  s_ba9b44a3cf31be::t_3beddbf809de61 182-184,191
+src/core/review-queue.ts
+  s_ba9b44a3cf31be::t_b0180761cb50d5 7-8,14-15,94-99,103,109-113,133-134
+src/harness/README.md
+  s_ba9b44a3cf31be::t_5898c94e208edc 8
+src/harness/claude/index.ts
+  s_ba9b44a3cf31be::t_ae2dc6ae9f3712 47
+src/harness/command.ts
+  s_ba9b44a3cf31be::t_3803dc8f4a3461 14-18,23-29
+src/harness/contract.ts
+  s_ba9b44a3cf31be::t_3808e532e6e364 35-36
+src/harness/flywheel/index.ts
+  s_ba9b44a3cf31be::t_015381749c7720 99
+src/harness/openai/index.ts
+  s_ba9b44a3cf31be::t_78e39aa7a54452 56
+src/telemetry/mission.ts
+  s_ba9b44a3cf31be::t_06ed16bc932551 38,163
+src/telemetry/review/mission.ts
+  s_ba9b44a3cf31be::t_48b12f9929633d 7,9,16,35
+tests/core/review-queue.test.ts
+  s_ba9b44a3cf31be::t_45922511b3ad0a 30-31,63-71,106,111,163
+tests/harness/command.test.ts
+  s_ba9b44a3cf31be::t_2c8a83e747136f 2-4,18-38
+tests/telemetry/review/mission.test.ts
+  s_ba9b44a3cf31be::t_07450c499ecb93 8,98,103
+tests/telemetry/review/poll.test.ts
+  s_ba9b44a3cf31be::t_a5b5bbb1d353eb 12,44,47,107
+tests/tui/board-chat.test.tsx
+  s_ba9b44a3cf31be::t_0032dad9f0b0a2 1-178
+tests/tui/board-mission.test.tsx
+  s_ba9b44a3cf31be::t_ee9aa56645a455 89
+tests/tui/board-plan.test.tsx
+  s_ba9b44a3cf31be::t_6b3b368f88ef93 27-28,43,58
+tests/tui/board.test.ts
+  s_ba9b44a3cf31be::t_8e7df28a67eddc 78-79,88,189-195,212-213,215,217,219
+tests/tui/config-menu.test.ts
+  s_ba9b44a3cf31be::t_a35342f5dc4b04 39,58-60
+tests/tui/empty-board.test.ts
+  s_ba9b44a3cf31be::t_b533fb5a0ae173 16-20
+tests/tui/tracker.test.ts
+  s_ba9b44a3cf31be::t_9d16eafea67b03 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "93a68f2eee25722b858668d90ccd339c5d54e9dd",
+  "prompts": {},
+  "sessions": {
+    "s_ba9b44a3cf31be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_ba9b44a3cf31be",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
