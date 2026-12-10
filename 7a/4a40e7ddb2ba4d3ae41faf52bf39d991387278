@@ -1,0 +1,53 @@
+bun.lock
+  s_b3b4d55f97ec4f::t_85743c86ebf193 10
+package.json
+  s_b3b4d55f97ec4f::t_6c7e29201e1468 12-13,17-18
+scripts/record-github.ts
+  s_b3b4d55f97ec4f::t_fcb64d86b13959 1-55
+src/cli/main.ts
+  s_b3b4d55f97ec4f::t_0577920d2b60cc 6,16-18
+src/telemetry/README.md
+  s_b3b4d55f97ec4f::t_0f9c83cefa26e2 4-13
+src/telemetry/github.ts
+  s_b3b4d55f97ec4f::t_adfad275182103 1-121
+src/telemetry/pull-request.ts
+  s_b3b4d55f97ec4f::t_f8657fb525944b 1-248
+src/telemetry/shapes.ts
+  s_b3b4d55f97ec4f::t_a63c40811d843f 1-95
+src/telemetry/telemetry.ts
+  s_b3b4d55f97ec4f::t_010213002e7bd7 1-54
+tests/telemetry/client.test.ts
+  s_b3b4d55f97ec4f::t_2745fe26e160f9 1-93
+tests/telemetry/fake-github.ts
+  s_b3b4d55f97ec4f::t_0c809fe1a2e6ed 1-49
+tests/telemetry/pull-request.test.ts
+  s_b3b4d55f97ec4f::t_1efdc4469bd1f4 1-150
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_b3b4d55f97ec4f::t_04c1f396e14f89 1-89
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_b3b4d55f97ec4f::t_65c51c4434a314 1-1240
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_b3b4d55f97ec4f::t_30a1d3b4263f31 1-722
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_b3b4d55f97ec4f::t_285662222448ba 1-1256
+tests/telemetry/stage.test.ts
+  s_b3b4d55f97ec4f::t_79ec1b63828bba 1-63
+tests/tui/telemetry.test.ts
+  s_b3b4d55f97ec4f::t_b8acc186b5c8e1 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a4a40e7ddb2ba4d3ae41faf52bf39d991387278",
+  "prompts": {},
+  "sessions": {
+    "s_b3b4d55f97ec4f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b3b4d55f97ec4f",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
