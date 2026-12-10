@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const script = `${import.meta.dir}/../scripts/check-boundaries.ts`;
+
+async function check(files: Record<string, string>) {
+  const root = await mkdtemp(join(tmpdir(), "lander-boundaries-"));
+  await Promise.all(Object.entries(files).map(([path, source]) => Bun.write(join(root, path), source)));
+  const run = Bun.spawnSync([process.execPath, script], { cwd: root });
+  return { exitCode: run.exitCode, errors: run.stderr.toString() };
+}
+
+test("passes when each import follows the rules", async () => {
+  const result = await check({
+    "src/core/model.ts": "export const model = 1;",
+    "src/harness/claude/adapter.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };',
+    "src/board/board.tsx": 'import { model } from "../core/model.ts";\nexport { model };',
+    "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/claude/adapter.ts";',
+    "tests/board.test.ts": 'import "../src/board/board.tsx";',
+  });
+  expect(result).toEqual({ exitCode: 0, errors: "" });
+});
+
+test.each([
+  ["a package of a harness outside its adapter", "src/board/chat.ts", 'import { query } from "@anthropic-ai/claude-agent-sdk";', "ARCH-BOUNDARIES-001"],
+  ["a type from a file of a harness package", "src/core/model.ts", 'import type { Options } from "@anthropic-ai/claude-agent-sdk/sdk.mjs";', "ARCH-BOUNDARIES-001"],
+  ["the package of another harness in an adapter", "src/harness/claude/adapter.ts", 'import { Codex } from "@openai/codex-sdk";', "ARCH-BOUNDARIES-001"],
+  ["a dynamic import of a harness package", "src/telemetry/poll.ts", 'const sdk = await import("openai");', "ARCH-BOUNDARIES-001"],
+  ["a re-export of a harness package", "src/harness/contract.ts", 'export * from "@agentclientprotocol/claude-agent-acp";', "ARCH-BOUNDARIES-001"],
+  ["a file of a harness outside the repo", "src/harness/claude/adapter.ts", 'import "../../../../flywheel/src/acp.ts";', "ARCH-BOUNDARIES-001"],
+  ["a higher layer from a lower layer", "src/core/model.ts", 'import "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
+  ["a type from a higher layer", "src/telemetry/poll.ts", 'import type { Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
+])("fails on %s", async (_, path, source, ruleId) => {
+  const result = await check({ "src/board/board.tsx": "export type Board = 1;", [path]: source });
+  expect(result.exitCode).toBe(1);
+  expect(result.errors).toContain(`${ruleId} ${path}`);
+});
