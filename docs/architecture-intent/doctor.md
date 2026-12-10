@@ -1,0 +1,6 @@
+# Doctor
+
+- `ARCH-DOCTOR-001` `src/telemetry/doctor.ts` holds the checks, and `missionFaults` gives the mission start the checks of `lander doctor` for one mission.
+- `ARCH-DOCTOR-002` Lander knows that telemetry runs only when a process answers on `telemetry.sock`, the socket of the one-process rule.
+- `ARCH-DOCTOR-003` The checks find each program with `Bun.which` and the `PATH` of Lander, and they run only `gh`, `linear`, and `rex`.
+- `ARCH-DOCTOR-004` The Linear check and telemetry know the sign-in of Linear in one way, `linearTokenCommand` (`linear auth token`), which only reads the API key, and the check does not print the key.

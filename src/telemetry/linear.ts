@@ -18,10 +18,13 @@ const minute = 60_000;
 /** The Linear SDK. The client loads it at its first request, so the board and a poll with no Linear team do not wait for its load. */
 type Sdk = typeof import("@linear/sdk");
 
+/** The command that prints the API key of the linear CLI. It only reads the key: it writes no file and sends no request. */
+export const linearTokenCommand = ["linear", "auth", "token"] as const;
+
 /** The API key of the linear CLI, so that telemetry uses the sign-in of the user. */
 export async function linearToken(): Promise<string> {
   try {
-    const run = Bun.spawnSync(["linear", "auth", "token"]);
+    const run = Bun.spawnSync([...linearTokenCommand]);
     if (run.exitCode === 0) return run.stdout.toString().trim();
   } catch {
     // Bun throws when the linear CLI is not on the PATH. The error below tells the user what to do.
