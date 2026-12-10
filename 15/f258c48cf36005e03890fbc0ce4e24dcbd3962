@@ -1,0 +1,25 @@
+src/core/config/load.ts
+  s_b4615cb74446d7::t_5a78c8ef0bdaa5 6
+tests/config.test.ts
+  s_b4615cb74446d7::t_6f7de1a71052f8 172-175
+tests/gates.test.ts
+  s_b4615cb74446d7::t_5c3d39c2c57f1c 15-16,19,22-23,62,66-67
+tests/tui/config.test.ts
+  s_b4615cb74446d7::t_d8eb8e805d1679 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "15f258c48cf36005e03890fbc0ce4e24dcbd3962",
+  "prompts": {},
+  "sessions": {
+    "s_b4615cb74446d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b4615cb74446d7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
