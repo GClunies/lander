@@ -1,0 +1,158 @@
+CREATE TABLE repo (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE
+) STRICT;
+
+CREATE TABLE rung (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  name TEXT NOT NULL CHECK (name IN ('dev', 'staging', 'prod')),
+  UNIQUE (repo_id, name)
+) STRICT;
+
+CREATE TABLE project (
+  id INTEGER PRIMARY KEY,
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  UNIQUE (tracker, source_id)
+) STRICT;
+
+CREATE TABLE issue (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  project_id INTEGER REFERENCES project (id),
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  url TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed')),
+  UNIQUE (tracker, source_id)
+) STRICT;
+
+CREATE TABLE blocked_by (
+  issue_id INTEGER NOT NULL REFERENCES issue (id),
+  blocker_id INTEGER NOT NULL REFERENCES issue (id),
+  PRIMARY KEY (issue_id, blocker_id),
+  CHECK (issue_id <> blocker_id)
+) STRICT;
+
+CREATE TABLE mission (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  harness TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE payload (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission (id),
+  issue_id INTEGER UNIQUE REFERENCES issue (id),
+  request TEXT,
+  CHECK ((issue_id IS NULL) <> (request IS NULL))
+) STRICT;
+
+CREATE TABLE pull_request (
+  id INTEGER PRIMARY KEY,
+  github_repo TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number > 0),
+  role TEXT NOT NULL CHECK (role IN ('change', 'fix', 'promotion')),
+  payload_id INTEGER REFERENCES payload (id),
+  rung_id INTEGER REFERENCES rung (id),
+  opened_at INTEGER NOT NULL,
+  head_sha TEXT NOT NULL,
+  head_committed_at INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed', 'merged')),
+  merge_sha TEXT,
+  UNIQUE (github_repo, number),
+  CHECK ((role = 'promotion') = (payload_id IS NULL)),
+  CHECK ((role = 'promotion') = (rung_id IS NOT NULL)),
+  CHECK ((state = 'merged') = (merge_sha IS NOT NULL))
+) STRICT;
+
+CREATE TABLE promotion_payload (
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  payload_id INTEGER NOT NULL REFERENCES payload (id),
+  PRIMARY KEY (pull_request_id, payload_id)
+) STRICT;
+
+CREATE TABLE check_run (
+  id INTEGER PRIMARY KEY,
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  commit_sha TEXT NOT NULL,
+  name TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'passed', 'failed')),
+  UNIQUE (pull_request_id, commit_sha, name)
+) STRICT;
+
+CREATE TABLE review (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  author TEXT NOT NULL,
+  author_kind TEXT NOT NULL CHECK (author_kind IN ('person', 'bot')),
+  state TEXT NOT NULL CHECK (state IN ('approved', 'changes_requested', 'commented', 'dismissed')),
+  submitted_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE thread (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  resolved INTEGER NOT NULL CHECK (resolved IN (0, 1))
+) STRICT;
+
+CREATE TABLE comment (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  pull_request_id INTEGER REFERENCES pull_request (id),
+  thread_id INTEGER REFERENCES thread (id),
+  issue_id INTEGER REFERENCES issue (id),
+  mission_id INTEGER REFERENCES mission (id),
+  author TEXT NOT NULL,
+  author_kind TEXT NOT NULL CHECK (author_kind IN ('person', 'bot')),
+  body TEXT NOT NULL,
+  posted_at INTEGER NOT NULL,
+  CHECK ((pull_request_id IS NOT NULL) + (thread_id IS NOT NULL) + (issue_id IS NOT NULL) = 1)
+) STRICT;
+
+CREATE TABLE deployment (
+  id INTEGER PRIMARY KEY,
+  rung_id INTEGER NOT NULL REFERENCES rung (id),
+  commit_sha TEXT NOT NULL,
+  UNIQUE (rung_id, commit_sha)
+) STRICT;
+
+CREATE TABLE qa_run (
+  id INTEGER PRIMARY KEY,
+  payload_id INTEGER NOT NULL REFERENCES payload (id),
+  rung_id INTEGER NOT NULL REFERENCES rung (id),
+  commit_sha TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('pass', 'fail')),
+  UNIQUE (payload_id, rung_id, commit_sha)
+) STRICT;
+
+CREATE TABLE evidence (
+  id INTEGER PRIMARY KEY,
+  qa_run_id INTEGER NOT NULL REFERENCES qa_run (id),
+  command TEXT NOT NULL,
+  output TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE signal (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  observed_at INTEGER NOT NULL,
+  pull_request_id INTEGER REFERENCES pull_request (id),
+  issue_id INTEGER REFERENCES issue (id),
+  fact TEXT NOT NULL,
+  url TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE delivery (
+  signal_id INTEGER NOT NULL REFERENCES signal (id),
+  mission_id INTEGER NOT NULL REFERENCES mission (id),
+  PRIMARY KEY (signal_id, mission_id)
+) STRICT;
