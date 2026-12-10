@@ -25,7 +25,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   };
   const control = { ...world.control, db };
   // 13 lines leave 7 lines for the list above the chat box.
-  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={control} focus={focus} />, { width, height: 13, kittyKeyboard: true });
+  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={control} focus={focus} close={focus} />, { width, height: 13, kittyKeyboard: true });
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();

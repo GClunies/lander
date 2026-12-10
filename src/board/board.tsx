@@ -4,14 +4,16 @@ import { ConfigError } from "../core/config/field.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
+import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
+import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
-import { groupOf, type Item, itemsOf, missionIdOf } from "./tree.ts";
+import { groupOf, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 /** The detail pane shows an Issue, a Project, or the last texts of a mission. */
@@ -27,8 +29,8 @@ type Mode =
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
 /** A line of text for the footer, until the next key, for example the result of a mission start. */
 type Notice = { text: string; color?: Color };
-/** What the board needs: the config file for the config menu, the control of the missions, and the way to focus a Rex tab. */
-type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void> };
+/** What the board needs: the config file for the config menu, the control of the missions, and the ways to focus and to close a Rex tab. */
+type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void> };
 
 const colors: Record<Color | "plain", string> = { plain: "#ffffff", dim: "#8a8a8a", good: "#87c38a", bad: "#e5787a" };
 const band = "#1d4a4f";
@@ -84,7 +86,12 @@ export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
-  const read = () => ({ work: readWork(db, props.control.config), now: Date.now() });
+  const { review_queue } = props.control.config;
+  const read = () => ({
+    work: readWork(db, props.control.config),
+    review: review_queue.enabled ? readReviewQueue(db, review_queue, props.control.config.repos) : undefined,
+    now: Date.now(),
+  });
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));
@@ -95,7 +102,8 @@ export function Board(props: BoardProps) {
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
   const watches = new Map<number, { block: string; stop: () => void }>();
   createEffect(() => {
-    const missions = data().work.missions;
+    const reviewMission = data().review?.mission;
+    const missions = reviewMission === undefined ? data().work.missions : [...data().work.missions, reviewMission];
     for (const row of missions) {
       if (watches.get(row.id)?.block === row.block) continue;
       watches.get(row.id)?.stop();
@@ -128,7 +136,10 @@ export function Board(props: BoardProps) {
   // The help lists each key in the room of the list and of the chat box.
   const chatHeight = () => (chatShown() && mode().kind !== "help" ? chatRows(chatPercent(), size().height) : 0);
 
-  const items = createMemo(() => itemsOf(data().work, { closed: closed(), filter: filter(), landed: landed() }));
+  const items = createMemo(() => {
+    const view = { closed: closed(), filter: filter(), landed: landed() };
+    return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
+  });
   // A selected line that leaves the list gives the selection to the line at its place.
   const index = createMemo<number>((last) => {
     const found = items().findIndex((item) => item.id === selectedId());
@@ -155,8 +166,45 @@ export function Board(props: BoardProps) {
   /** The mission of the selected line, if it runs. */
   const selectedMission = () => {
     const item = selected();
+    if (item?.kind === "review") return item.mission;
     const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
+  };
+  /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
+  const review = (item: Extract<Item, { kind: "review" }>) => {
+    if (item.mission !== undefined || starting().has(item.id)) return;
+    const name = `${item.pr.github_repo}#${item.pr.number}`;
+    setStarting(new Set([...starting(), item.id]));
+    setNotice({ text: `Starting the review of ${name}…`, color: "dim" });
+    startReview(props.control, item.pr, props.close)
+      .then(({ id }) => setNotice({ text: `Mission ${id} reviews ${name}.` }), fail)
+      .finally(() => {
+        startEnded(item.id);
+        reload();
+      });
+  };
+  /** Skips the PR of the review queue, so the next PR loads. The skipped PR goes to the end of the queue. */
+  const skip = () => {
+    const item = selected();
+    if (item?.kind !== "review") return;
+    skipPullRequest(db, item.pr, Date.now());
+    setNotice({ text: `Skipped ${item.pr.github_repo}#${item.pr.number}. It goes to the end of the review queue.`, color: "dim" });
+    reload();
+  };
+  /** Gives the yes of the user to the draft review, while the review mission works or is idle, so the mission posts it. */
+  const approveDraft = () => {
+    const item = selected();
+    if (item?.kind !== "review" || item.mission === undefined) return;
+    const name = `${item.pr.github_repo}#${item.pr.number}`;
+    const contact = contacts().get(item.mission.id)?.kind;
+    if (contact !== "working" && contact !== "idle") {
+      setNotice({ text: "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.", color: "bad" });
+      return;
+    }
+    giveYes(props.control, item.pr, item.mission).then(
+      (given) => setNotice({ text: given ? `The review mission posts the review of ${name}.` : `post_review is "auto", so the review mission posts the review of ${name} by itself.` }),
+      fail,
+    );
   };
   /** Starts a mission for the target of the line `id`, and shows the result in the footer. `name` names the target. */
   const launch = (id: string, name: string, target: Target) => {
@@ -193,6 +241,7 @@ export function Board(props: BoardProps) {
   /** Starts a mission for the selected Issue with no mission, or for the selected Project after a yes when its gate `start_project` asks. */
   const start = () => {
     const item = selected();
+    if (item?.kind === "review") return review(item);
     if (item === undefined || starting().has(item.id)) return;
     if (item.kind === "issue" && item.issue.mission_id === null) launch(item.id, item.issue.key, { kind: "issue", reference: item.issue.url });
     if (item.kind !== "project" || item.projectId === null) return;
@@ -332,9 +381,11 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project", list: start },
+    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project, or the review of the PR of the review queue", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue, and load the next PR", list: skip },
+    { keys: ["y"], label: "y", does: "say yes to the draft review, so the review mission posts it", list: approveDraft },
     { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
@@ -416,6 +467,7 @@ export function Board(props: BoardProps) {
         return "j k scroll · esc close · ? all keys · q quit";
       case "list":
         if (filter() !== "") return `/${filter()}  esc clear · ? all keys · q quit`;
+        if (selected()?.kind === "review") return "⇧enter review · t tab · y post · s skip · ? all keys · q quit";
         return `enter open · / filter · d ${landed() ? "hide" : "show"} landed · ? all keys · q quit`;
     }
   };

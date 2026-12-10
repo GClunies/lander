@@ -1,10 +1,13 @@
+import type { MissionRow } from "../core/mission.ts";
+import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: a Repo, a Project group under its Repo with the plan mission that runs for it there, an Issue, or a payload with
- * no Issue. `repo` is the name of the Repo of the line.
+ * One line of the list: the review queue, a Repo, a Project group under its Repo with the plan mission that runs for it there, an Issue,
+ * or a payload with no Issue. `repo` is the name of the Repo of the line, or of the PR of the review queue.
  */
 export type Item = { repo: string } & (
+  | { kind: "review"; id: string; count: number; pr: Candidate; mission: MissionRow | undefined }
   | { kind: "repo"; id: string; count: number; open: boolean }
   | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; plan: number | null; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
@@ -14,14 +17,23 @@ export type Item = { repo: string } & (
 /** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups. */
 export type View = { closed: ReadonlySet<string>; filter: string; landed: boolean };
 
+/** The line of the review queue: the count of its PRs, and its first PR with the review mission of that PR. A queue with no PR, or a filter, shows no line. */
+export function reviewItems(queue: ReviewQueue | undefined, view: View): Item[] {
+  const [pr] = queue?.pullRequests ?? [];
+  if (queue === undefined || pr === undefined || view.filter !== "") return [];
+  return [{ kind: "review", id: "review", repo: pr.repo, count: queue.pullRequests.length, pr, mission: queue.mission }];
+}
+
 /** The ID of the Project group of an Issue under its Repo. */
 export function groupOf(issue: Pick<IssueWork, "repo_id" | "project_id">): string {
   return `project:${issue.repo_id}:${issue.project_id ?? "none"}`;
 }
 
-/** The mission whose status the line shows: the mission of the Issue or of the request, or the plan mission of the Issue or of the Project. */
+/** The mission whose status the line shows: the review mission of the PR of the review queue, the mission of the Issue or of the request, or the plan mission of the Issue or of the Project. */
 export function missionIdOf(item: Item): number | null {
   switch (item.kind) {
+    case "review":
+      return item.mission?.id ?? null;
     case "repo":
       return null;
     case "project":

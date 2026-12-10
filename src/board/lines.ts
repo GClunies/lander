@@ -169,9 +169,26 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
   );
 }
 
+/** The line of the review queue: the count of its PRs, then its first PR with the author, and the contact of the review mission of that PR. */
+function reviewLine(item: Extract<Item, { kind: "review" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+  const head = `${selected ? "▸ " : "  "}Review queue `;
+  const count = String(item.count);
+  const pr = `  ${plain(item.pr.github_repo)}#${item.pr.number}  `;
+  const author = `  ${plain(item.pr.author)}`;
+  const status = contact === undefined ? "" : `  ${contactText(contact)}`;
+  const title = size - [head, count, pr, author, status].reduce((sum, text) => sum + Bun.stringWidth(text), 0);
+  return line(
+    [{ text: head }, { text: count, color: "dim" }, { text: pr + fit(plain(item.pr.title), Math.max(1, title)) }, { text: author, color: "dim" }, colored(status, contact && contactColors[contact.kind])],
+    size,
+    selected,
+  );
+}
+
 export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, columns: Columns, now: number, size: number, selected: boolean): Line {
   const marker = selected ? "▸ " : "  ";
   switch (item.kind) {
+    case "review":
+      return reviewLine(item, contactOf(item, contacts), size, selected);
     case "repo":
       return line([{ text: `${marker}${plain(item.repo)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
     case "project": {
@@ -195,6 +212,7 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
 export function itemText(item: Item, contacts: ReadonlyMap<number, Contact>): string {
   const contact = contactOf(item, contacts);
   const mission = contact === undefined ? [] : [`mission ${contactText(contact)}`];
+  if (item.kind === "review") return [`Review queue ${item.count}`, `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`, plain(item.pr.author), ...mission].join(" · ");
   if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
   if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.landed}/${item.total} landed`, ...(item.plan === null ? [] : ["planning"]), ...mission].join(" · ");
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);

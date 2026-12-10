@@ -21,13 +21,17 @@ const mergeRule =
 /** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
 type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "writing_skill">;
 
-/** The skills that the user prefers, as preferences. The harness decides how to use each one. The writing skill of Lander follows the prompt. */
-function preferences({ work_skill, writing_skill }: Skills): string[] {
+/** The writing skill that the user prefers for the texts `what`, as a preference. With no writing skill in the config, the writing skill of Lander follows the prompt, so this goes last. */
+export function writingPreference(what: string, writing_skill: Skills["writing_skill"]): string[] {
   const writing = writing_skill === undefined ? "the writing skill of Lander, at the end of this prompt" : `the skill \`${writing_skill}\``;
+  return [`For ${what}, the user prefers ${writing}.`, ...(writing_skill === undefined ? ["", writingSkill.trimEnd()] : [])];
+}
+
+/** The skills that the user prefers, as preferences. The harness decides how to use each one. */
+function preferences({ work_skill, writing_skill }: Skills): string[] {
   return [
     ...(work_skill === undefined ? [] : [`For the work, the user prefers the skill \`${work_skill}\`.`]),
-    `For each PR title, PR body, thread reply, and Issue text, the user prefers ${writing}.`,
-    ...(writing_skill === undefined ? ["", writingSkill.trimEnd()] : []),
+    ...writingPreference("each PR title, PR body, thread reply, and Issue text", writing_skill),
   ];
 }
 

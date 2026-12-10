@@ -111,12 +111,12 @@ function payloadsOf(assignment: Assignment): NewPayload[] {
   }
 }
 
-/** The worktree of the mission, on the new branch `lander/<branch>` from the HEAD of the Repo. */
-async function worktree(home: string, repo: Repo, branch: string): Promise<AbsolutePath> {
-  const folder = join(dataFolder(home), "worktrees", repo.name, branch) as AbsolutePath;
-  // A start that failed after this step left the worktree, so the next start of the same Issue uses it again.
+/** The worktree `name` of a mission in the data folder, made from the HEAD of the Repo with the options of `git worktree add`. */
+export async function worktree(home: string, repo: Repo, name: string, options: readonly string[]): Promise<AbsolutePath> {
+  const folder = join(dataFolder(home), "worktrees", repo.name, name) as AbsolutePath;
+  // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
   if (existsSync(folder)) return folder;
-  const made = await Bun.$`git -C ${repo.path} worktree add -q -b ${`lander/${branch}`} ${folder}`.nothrow().quiet();
+  const made = await Bun.$`git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
   if (made.exitCode !== 0) throw new Error(`git could not make the worktree ${folder}: ${made.stderr.toString().trim()}`);
   return folder;
 }
@@ -178,7 +178,8 @@ export async function startMission(control: Control, target: Target, start: Star
   const harness = control.config.mission.harness;
   const { command, work_skill, writing_skill } = control.config.harness[harness];
   const adapter = control.adapterFor(harness);
-  const folder = await worktree(control.home, repo, branchOf(assignment, started_at));
+  const branch = branchOf(assignment, started_at);
+  const folder = await worktree(control.home, repo, branch, ["-b", `lander/${branch}`]);
   const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, writing_skill });
   const mission = await adapter.start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, payloads: payloadsOf(assignment) }), mission };

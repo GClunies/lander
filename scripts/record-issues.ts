@@ -11,9 +11,9 @@
 import { z } from "zod";
 import { openDatabase } from "../src/core/database.ts";
 import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
-import { githubIssues } from "../src/telemetry/github-issues.ts";
-import { connectLinear, type Linear, linearToken } from "../src/telemetry/linear.ts";
-import { linearIssues } from "../src/telemetry/linear-issues.ts";
+import { githubIssues } from "../src/telemetry/tracker/github-issues.ts";
+import { connectLinear, type Linear, linearToken } from "../src/telemetry/tracker/linear.ts";
+import { linearIssues } from "../src/telemetry/tracker/linear-issues.ts";
 import { linkPullRequest } from "../src/telemetry/pull-request.ts";
 import { pseudonyms } from "./pseudonyms.ts";
 

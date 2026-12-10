@@ -16,7 +16,7 @@ async function board() {
     focused.push(block);
   };
   const configFile = join(world.home, ".config", "lander", "config.toml");
-  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={focus} />, { width, height: 8, kittyKeyboard: true });
+  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 8, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -83,6 +83,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
         focus={async (block) => {
           focused.push(block);
         }}
+        close={async () => undefined}
       />
     ),
     { width, height: 12, kittyKeyboard: true },

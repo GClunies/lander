@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { Config } from "../core/config/load.ts";
-import { recordSignal, type Signal } from "../core/signal.ts";
-import { type GitHub, GitHubError } from "./github.ts";
+import type { Config } from "../../core/config/load.ts";
+import { recordSignal, type Signal } from "../../core/signal.ts";
+import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
-import { linkPullRequest } from "./pull-request.ts";
+import { linkPullRequest } from "../pull-request.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
 
 type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };

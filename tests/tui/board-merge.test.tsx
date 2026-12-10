@@ -16,7 +16,7 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
     INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ${id}, 'GClunies', 'person', 'The value is never null here.', 2100);
     INSERT INTO comment (source_id, pull_request_id, mission_id, author, author_kind, body, posted_at) VALUES ('c3', 1, ${id}, 'GClunies', 'person', 'The PR adds the null check of the config.', 1600);
   `);
-  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={world.control} focus={async () => undefined} />, {
+  const setup = await testRender(() => <Board configFile={join(world.home, "config.toml")} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
     height: 20,
     kittyKeyboard: true,

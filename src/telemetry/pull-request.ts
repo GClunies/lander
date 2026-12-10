@@ -4,7 +4,7 @@ import { readyAfterMerge } from "../core/project.ts";
 import { recordSignal } from "../core/signal.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import * as shapes from "./shapes.ts";
-import type { PullRequestRef } from "./tracker.ts";
+import type { PullRequestRef } from "./tracker/tracker.ts";
 
 /** The row of a PR that telemetry follows. */
 type PullRequest = { id: number; github_repo: string; number: number; head_sha: string; merge_sha: string | null };

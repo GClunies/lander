@@ -16,6 +16,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, after the start of the mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
 - A `merge_yes` row is the yes of the user to the merge of a PR, for a Repo with the merge gate `ask`.
+- A `review_candidate` row is an open PR of another person in a GitHub repository of the config, as telemetry read it. A PR that the signed-in user opened has no row, and a PR that closed loses its row. `teams` and `paths` are JSON arrays of names.
+- A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_mission` row links a mission to the PR that it reviews. A review mission has no `payload` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
 
 ## Tables
 
@@ -214,6 +216,30 @@ erDiagram
     INTEGER said_at "the time of the yes"
   }
   pull_request |o--o{ merge_yes : "pull_request_id"
+  review_candidate {
+    INTEGER id PK
+    TEXT github_repo "owner/name, unique with number"
+    INTEGER number
+    TEXT title
+    TEXT author "the GitHub login of the author, never the signed-in user"
+    TEXT url
+    INTEGER opened_at
+    INTEGER requested "1 when GitHub asks the signed-in user for a review"
+    INTEGER reviewed "1 when the signed-in user has a submitted review that is not dismissed"
+    TEXT teams "the GitHub teams that the PR asks for a review, as org/team"
+    TEXT paths "the paths that the PR changes"
+  }
+  review_skip {
+    TEXT github_repo PK
+    INTEGER number PK
+    INTEGER skipped_at "the time of the last skip"
+  }
+  review_mission {
+    INTEGER mission_id FK, UK "the review mission"
+    TEXT github_repo "owner/name of the PR that the mission reviews"
+    INTEGER number
+  }
+  mission ||--o| review_mission : "mission_id"
 ```
 
 ## Stages

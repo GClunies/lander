@@ -2,11 +2,12 @@ import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
-import { pollIssues } from "./issues.ts";
-import { connectLinear, linearToken } from "./linear.ts";
+import { pollIssues } from "./tracker/issues.ts";
+import { connectLinear, linearToken } from "./tracker/linear.ts";
 import type { Control } from "./mission.ts";
 import { pollPullRequests } from "./pull-request.ts";
 import { notifyMacOS } from "./notify.ts";
+import { pollReviewQueue } from "./review/poll.ts";
 import { superviseMissions } from "./supervise.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
@@ -75,6 +76,7 @@ export async function runTelemetry(control: Control): Promise<void> {
     try {
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
+      await pollReviewQueue(db, github, config.review_queue, config.repos.flatMap((repo) => repo.github), warn);
       missions.reconcile();
       await Bun.sleep(interval);
     } catch (error) {

@@ -12,7 +12,7 @@ const height = 14;
 async function board(toml = "") {
   const world = await billing(toml);
   const configFile = join(world.home, ".config", "lander", "config.toml");
-  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={async () => undefined} />, { width, height, kittyKeyboard: true });
+  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

@@ -1,6 +1,6 @@
 # Tracker
 
-- `ARCH-TRACKER-001` Each Tracker parses its responses one time into the shape `TrackerIssue` of `src/telemetry/tracker.ts`, and one writer in `src/telemetry/issues.ts` writes the rows of both Trackers.
+- `ARCH-TRACKER-001` Each Tracker parses its responses one time into the shape `TrackerIssue` of `src/telemetry/tracker/tracker.ts`, and one writer in `src/telemetry/tracker/issues.ts` writes the rows of both Trackers.
 - `ARCH-TRACKER-002` Telemetry reads the open Issues of each GitHub repository and each Linear team of the config, and it reads again by ID each Issue that was open and that its source no longer gives as open.
 - `ARCH-TRACKER-003` A blocked-by link joins two Issues that have rows, so a blocker that is in no source of the config, or that closed before telemetry saw it, blocks nothing.
 - `ARCH-TRACKER-004` Telemetry links a PR to an Issue only by typed data, the closing reference of GitHub or a PR attachment of Linear with the link kind `closes`, and it writes the PR as a change PR only when the Issue has a payload.
