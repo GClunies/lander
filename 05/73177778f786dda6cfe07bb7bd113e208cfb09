@@ -1,0 +1,65 @@
+docs/architecture-intent/plan.md
+  s_feb62d19170db7::t_a2eec87a5c2e87 1-5
+docs/configuration.md
+  s_feb62d19170db7::t_b80b9bc474480c 72
+docs/data-model.md
+  s_feb62d19170db7::t_2663acf16bc6c0 15,196-203
+docs/product-intent/mission.md
+  s_feb62d19170db7::t_1778a1ed534ed3 15
+docs/product-intent/plan.md
+  s_feb62d19170db7::t_79b83a7faff7bd 1-12
+src/board/README.md
+  s_feb62d19170db7::t_832eac4d5f5f55 5
+src/board/board.tsx
+  s_feb62d19170db7::t_f48897fc228ee7 9,12,107-109,140,143,148-150,157-178,266
+src/board/lines.ts
+  s_feb62d19170db7::t_96fc29a4ccbc36 4,113,138-140,146,176-179,181,186-189
+src/board/tree.ts
+  s_feb62d19170db7::t_2c71a13549e53d 3,6,18-31,66-67
+src/cli/README.md
+  s_feb62d19170db7::t_06ea37333822dc 8
+src/cli/main.ts
+  s_feb62d19170db7::t_27695d8fb78807 10,17,33-36,38-43,47
+src/core/README.md
+  s_feb62d19170db7::t_39d3aa102302d4 5
+src/core/mission.ts
+  s_feb62d19170db7::t_83413e44e520e7 3,14-16,20-27,41,44-47,51,114-126,128,133-141
+src/core/plan.ts
+  s_feb62d19170db7::t_adc1a46ed6383b 1-75
+src/core/schema.sql
+  s_feb62d19170db7::t_fe8fed41d6ff26 198-206
+src/core/work.ts
+  s_feb62d19170db7::t_21bac7bddc608c 4,25-26,32-35,43,65-67,70-71,73,83-86,97
+src/telemetry/README.md
+  s_feb62d19170db7::t_936c9f551da1f7 32-33
+src/telemetry/mission.ts
+  s_feb62d19170db7::t_a9551f279de824 36,38,55-60,142
+src/telemetry/plan.ts
+  s_feb62d19170db7::t_d92cc756dbd915 1-72
+tests/core/database.test.ts
+  s_feb62d19170db7::t_679c29b68d725b 37,39,69,84,105
+tests/core/plan.test.ts
+  s_feb62d19170db7::t_9d7b2abe34eb7b 1-163
+tests/core/work.test.ts
+  s_feb62d19170db7::t_b9a6900bc38973 49,62,68
+tests/tui/board-plan.test.tsx
+  s_feb62d19170db7::t_bc371460c226da 1-79
+tests/tui/mission.test.ts
+  s_feb62d19170db7::t_c1eefe58cf0699 7,15,25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0573177778f786dda6cfe07bb7bd113e208cfb09",
+  "prompts": {},
+  "sessions": {
+    "s_feb62d19170db7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_feb62d19170db7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
