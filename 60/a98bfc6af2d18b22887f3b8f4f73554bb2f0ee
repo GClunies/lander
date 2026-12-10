@@ -1,0 +1,21 @@
+src/core/rows.ts
+  s_db1567201f90b8::t_3e6b288b002e8e 51-52,56
+tests/core/stage.test.ts
+  s_db1567201f90b8::t_57ed1f417e1b11 232,243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "60a98bfc6af2d18b22887f3b8f4f73554bb2f0ee",
+  "prompts": {},
+  "sessions": {
+    "s_db1567201f90b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_db1567201f90b8",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
