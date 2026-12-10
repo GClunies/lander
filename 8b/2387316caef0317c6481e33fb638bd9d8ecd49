@@ -1,0 +1,75 @@
+docs/architecture-intent/mission.md
+  s_3ccac2f0ad5536::t_2417e3cf361c3b 1-7
+docs/architecture-intent/review-queue.md
+  s_3ccac2f0ad5536::t_759ecd829476c1 10
+docs/product-intent/review-queue.md
+  s_3ccac2f0ad5536::t_da87d8a35e171c 16
+src/board/board.tsx
+  s_3ccac2f0ad5536::t_f0b3a039d1adce 10,103,105-106,108,184,193-194,197-198,226-232,237-241
+src/cli/main.ts
+  s_3ccac2f0ad5536::t_5519df1831ba79 9,37-39
+src/core/README.md
+  s_3ccac2f0ad5536::t_e094aafaaf775b 5
+src/core/mission.ts
+  s_3ccac2f0ad5536::t_87a9706b85ecbd 2,4,15-17,25,30-38,65-66,81-89,101,150-151,153-172
+src/core/review-queue.ts
+  s_3ccac2f0ad5536::t_4dfc3c85097b66 118
+src/core/work.ts
+  s_3ccac2f0ad5536::t_858edb42e2cb30 99
+src/telemetry/README.md
+  s_3ccac2f0ad5536::t_b00985539033d3 33-35,39,45
+src/telemetry/launch.ts
+  s_3ccac2f0ad5536::t_3035fe45c6490d 1-57
+src/telemetry/mission.ts
+  s_3ccac2f0ad5536::t_8b0ea560d45020 4-5,9,39-43,146-148,150-184,187-189,191-195,197,199-208
+src/telemetry/plan.ts
+  s_3ccac2f0ad5536::t_43f1a769b78ab2 3-4,64-65
+src/telemetry/review/mission.ts
+  s_3ccac2f0ad5536::t_2e9edded1c3710 4,7-8,44,46-51,53
+src/telemetry/supervise.ts
+  s_3ccac2f0ad5536::t_793f1671788841 3,19-21,26,32,38-50,54-56,58,69,73-74,76,90,95-99,102-103,105-108,112
+tests/core/merge.test.ts
+  s_3ccac2f0ad5536::t_2e67ed7a6406d9 5
+tests/core/plan.test.ts
+  s_3ccac2f0ad5536::t_a992fbeec69196 7,79
+tests/core/review-queue.test.ts
+  s_3ccac2f0ad5536::t_801ace0f36fd02 7-8,100-101,106,110,123
+tests/integration/mission.test.ts
+  s_3ccac2f0ad5536::t_5b9adda47dbc99 5,7,59-60
+tests/telemetry/auto.test.ts
+  s_3ccac2f0ad5536::t_201fed6607501d 5
+tests/telemetry/mission.test.ts
+  s_3ccac2f0ad5536::t_a2a236bfd3ddc0 4,6,10,116-123,229-289,299-301,303-312,331
+tests/telemetry/review/mission.test.ts
+  s_3ccac2f0ad5536::t_092058fecaeac2 1,6,8-10,119-181
+tests/telemetry/scene.ts
+  s_3ccac2f0ad5536::t_ffc750511f1703 7-8,57-61
+tests/telemetry/supervise.test.ts
+  s_3ccac2f0ad5536::t_7a3dea45dc44f4 6,9,45
+tests/tui/board-chat.test.tsx
+  s_3ccac2f0ad5536::t_f7fababb674f96 79,114
+tests/tui/board-merge.test.tsx
+  s_3ccac2f0ad5536::t_384cc8e86b29cd 5
+tests/tui/board-mission.test.tsx
+  s_3ccac2f0ad5536::t_016f0542bc0850 6-7,29,108
+tests/tui/board-plan.test.tsx
+  s_3ccac2f0ad5536::t_1bd4b5b9adfaf2 62
+tests/tui/board-project.test.tsx
+  s_3ccac2f0ad5536::t_a8f3a0d5ef8113 28,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b2387316caef0317c6481e33fb638bd9d8ecd49",
+  "prompts": {},
+  "sessions": {
+    "s_3ccac2f0ad5536": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_3ccac2f0ad5536",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
