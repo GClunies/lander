@@ -1,0 +1,19 @@
+docs/harness-spike.md
+  s_26785e6b947235::t_44691d35637ff5 629,807
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5bdd1bf128ca67796322ecaaaaac042d62968ece",
+  "prompts": {},
+  "sessions": {
+    "s_26785e6b947235": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_26785e6b947235",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
