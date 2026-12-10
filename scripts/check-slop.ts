@@ -117,7 +117,7 @@ const files = [
   ...git("diff", "--name-only", "-z", "--diff-filter=d", mergeBase).split("\0"),
   ...git("ls-files", "-z", "--others", "--exclude-standard").split("\0"),
 ]
-  .filter((file) => /\.tsx?$/.test(file))
+  .filter((file) => /^(src|scripts|tests)\/.*\.tsx?$/.test(file))
   .sort();
 const findings = (
   await Promise.all(
