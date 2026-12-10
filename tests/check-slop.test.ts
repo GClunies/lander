@@ -33,6 +33,7 @@ test("passes on changed code with no slop", async () => {
     "src/core/lines.ts": 'export const lines = (count: number) => "// line\\n".repeat(count);',
     "src/core/poll.ts": "export function poll(run: () => void) {\n  try {\n    run();\n  } catch {\n    // A repo with no remote has nothing to poll.\n  }\n}",
     "src/core/ports.ts": "export const ports = [1, 2] as const;",
+    "spikes/probe.ts": "export const reply: any = {};",
     "tests/poll.test.ts": 'import { expect, test } from "bun:test";\n\ntest("polls", () => {\n  expect(1).toBe(1);\n});',
   });
   expect(slop.check()).toEqual({ exitCode: 0, errors: "" });
