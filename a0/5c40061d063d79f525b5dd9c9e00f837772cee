@@ -1,0 +1,49 @@
+bun.lock
+  s_b8984ba1462fd8::t_bde8a92f31409b 8,80-81
+docs/product-intent/config-menu.md
+  s_b8984ba1462fd8::t_32bd8c9eb5b49e 1-13
+package.json
+  s_b8984ba1462fd8::t_68217d345dd13d 15
+src/board/README.md
+  s_b8984ba1462fd8::t_0348fd9bf61afe 3
+src/board/board.tsx
+  s_b8984ba1462fd8::t_964f1c25f5d790 3-5,9,14-15,21,28-34,43-68,95,132-157,170,179-180,183-188,193,201-203,212-216,224-225,241,247-248
+src/board/lines.ts
+  s_b8984ba1462fd8::t_f5c0f65e0b2375 7,46,81
+src/board/menu.ts
+  s_b8984ba1462fd8::t_af688703c189a5 1-93
+src/cli/main.ts
+  s_b8984ba1462fd8::t_6245dbcf6166aa 8-9,11,18
+src/core/README.md
+  s_b8984ba1462fd8::t_c96d107f8f1d60 5
+src/core/config/field.ts
+  s_b8984ba1462fd8::t_6be35205965ce8 57,59
+src/core/config/load.ts
+  s_b8984ba1462fd8::t_b8e417935c13e1 2,14-19,22-23,28-29,31-35,37,40-41
+src/core/config/settings.ts
+  s_b8984ba1462fd8::t_925f5992c598b3 1-98
+tests/settings.test.ts
+  s_b8984ba1462fd8::t_70207d171fb331 1-118
+tests/tui/board.test.ts
+  s_b8984ba1462fd8::t_4b3219dc183492 171,182
+tests/tui/config-menu.test.ts
+  s_b8984ba1462fd8::t_2d7d0172d22d41 1-123
+tests/tui/screen.ts
+  s_b8984ba1462fd8::t_4881406a668315 6,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a05c40061d063d79f525b5dd9c9e00f837772cee",
+  "prompts": {},
+  "sessions": {
+    "s_b8984ba1462fd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b8984ba1462fd8",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
