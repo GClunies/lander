@@ -1,0 +1,31 @@
+docs/product-intent/mission.md
+  s_45a38129966e1b::t_b7a9726a7332ff 16-18
+src/cli/main.ts
+  s_45a38129966e1b::t_4d2f348b6fc3a8 55
+src/core/mission.ts
+  s_45a38129966e1b::t_1bfc959ceed1e0 39-75
+src/telemetry/README.md
+  s_45a38129966e1b::t_eebffcf40b666a 15-16
+src/telemetry/supervise.ts
+  s_45a38129966e1b::t_23c7d379fbb7bb 1-75
+src/telemetry/telemetry.ts
+  s_45a38129966e1b::t_5cbc04ebee5cbf 3,5,7,35-37,39-40,49-51,55
+tests/telemetry/supervise.test.ts
+  s_45a38129966e1b::t_18b669f4b026c7 1-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "538026aa7534a9076979465f919418081835574e",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
