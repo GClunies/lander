@@ -1,0 +1,43 @@
+docs/architecture-intent/doctor.md
+  s_45a38129966e1b::t_60afe0bbb820ca 1-5
+docs/product-intent/doctor.md
+  s_45a38129966e1b::t_8544aa281d215b 1-10
+src/cli/main.ts
+  s_45a38129966e1b::t_5ad873745e52a4 4,6,9-12
+src/core/config/field.ts
+  s_45a38129966e1b::t_52f2846688855c 6-8,11
+src/core/config/load.ts
+  s_45a38129966e1b::t_bff2964c5083ce 9-18,25-29,32,34-39,41-47
+src/core/database.ts
+  s_45a38129966e1b::t_9cc0539b47e79a 20-25,27
+src/harness/command.ts
+  s_45a38129966e1b::t_1ed29dd5477e79 5
+src/telemetry/README.md
+  s_45a38129966e1b::t_1dec54d922e322 13-22
+src/telemetry/doctor.ts
+  s_45a38129966e1b::t_6877cf9740bd0f 1-113
+src/telemetry/telemetry.ts
+  s_45a38129966e1b::t_7ed0b99bc91c56 14-34,43,53
+tests/telemetry/doctor.test.ts
+  s_45a38129966e1b::t_464fdbc5e4fa65 1-107
+tests/telemetry/fake-mac.ts
+  s_45a38129966e1b::t_7c249bb5093b03 1-79
+tests/tui/doctor.test.ts
+  s_45a38129966e1b::t_6825cf0730b44f 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f3a2ea5b5fec21447127dfc5e7ed27fa44c4e80",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
