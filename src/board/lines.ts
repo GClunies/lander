@@ -1,5 +1,5 @@
 import type { Stage } from "../core/stage.ts";
-import type { IssueDetail, IssueWork, RequestWork, Work } from "../core/work.ts";
+import type { IssueDetail, IssueWork, MissionText, RequestWork, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/mission.ts";
 import { byKey, type Item } from "./tree.ts";
 
@@ -14,6 +14,7 @@ const stageWords: Record<Stage["kind"], string> = {
   working: "working",
   ci: "CI",
   "in-review": "in review",
+  ready: "ready",
   merged: "merged",
   qa: "QA",
   "qa-failed": "QA failed",
@@ -206,6 +207,15 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, no
     textLine("Body", size, "dim"),
     ...wrap(issue.body, size - 2).map((text) => textLine(`  ${text}`, size)),
   ];
+}
+
+/** The last texts that a mission posted, newest first: where each text is, its age, and its body. */
+export function textsLines(missionId: number, texts: MissionText[], now: number, size: number): Line[] {
+  const shown = texts.flatMap((text) => [
+    line([{ text: `  ${ago(text.posted_at, now).padStart(ageWidth)}  `, color: "dim" }, { text: plain(text.place) }], size),
+    ...wrap(text.body, size - 6).map((body) => textLine(`       ${body}`, size)),
+  ]);
+  return [textLine(`Texts of mission ${missionId}, newest first`, size), textLine("", size), ...(shown.length === 0 ? [textLine("  none", size, "dim")] : shown)];
 }
 
 /** The detail pane of a Project: each of its Issues, with its stage and the Issues that block it. */

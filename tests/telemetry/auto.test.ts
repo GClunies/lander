@@ -36,7 +36,7 @@ test("three labeled Issues with max_auto_missions = 2 start two auto missions, a
   label(db);
   const warnings: string[] = [];
   const telemetry = superviseMissions(control, (message) => warnings.push(message), undefined);
-  const stageOf = (key: string) => readWork(db, control.config.mission).issues.find((issue) => issue.key === key)?.stage;
+  const stageOf = (key: string) => readWork(db, control.config).issues.find((issue) => issue.key === key)?.stage;
 
   telemetry.reconcile();
   await until(() => missions(db).length === 2);
@@ -80,6 +80,6 @@ test("with no auto_start_label, no mission starts by itself", async () => {
   telemetry.reconcile();
   await Bun.sleep(50);
   expect(starts).toEqual([]);
-  expect(readWork(db, control.config.mission).issues.find((issue) => issue.key === "#21")?.stage).toEqual({ kind: "planned", reason: "no mission yet" });
+  expect(readWork(db, control.config).issues.find((issue) => issue.key === "#21")?.stage).toEqual({ kind: "planned", reason: "no mission yet" });
   telemetry.stop();
 });

@@ -39,21 +39,28 @@ export const reviews = z.array(
   ]),
 );
 
-export const issueComments = z.array(
-  z.object({ node_id: z.string(), user, body: z.string(), created_at: time, updated_at: time, html_url: z.string() }),
-);
-
-export const threadsQuery = `query ($owner: String!, $name: String!, $number: Int!) {
+/**
+ * The texts and the required checks of a PR: its body, its comments, its review threads with their comments, and each check run of
+ * its head commit that GitHub requires before the merge. `viewerDidAuthor` tells whether the account of the gh CLI wrote a text.
+ */
+export const conversationQuery = `query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      id body createdAt viewerDidAuthor author { login __typename }
+      comments(first: 100) {
+        nodes { id url body createdAt updatedAt viewerDidAuthor author { login __typename } }
+      }
       reviewThreads(first: 100) {
         nodes {
           id
           isResolved
           comments(first: 100) {
-            nodes { id url body createdAt updatedAt author { login __typename } }
+            nodes { id url body createdAt updatedAt viewerDidAuthor author { login __typename } }
           }
         }
+      }
+      commits(last: 1) {
+        nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name isRequired(pullRequestNumber: $number) } } } } } }
       }
     }
   }
@@ -61,13 +68,20 @@ export const threadsQuery = `query ($owner: String!, $name: String!, $number: In
 
 /** The GraphQL API gives the login of a bot with no "[bot]" at its end. */
 const author = z.object({ login: z.string(), __typename: z.enum(["User", "Bot"]) });
-const threadComment = z.object({ id: z.string(), url: z.string(), body: z.string(), createdAt: time, updatedAt: time, author });
-export const threads = z.object({
+const text = { id: z.string(), body: z.string(), createdAt: time, viewerDidAuthor: z.boolean(), author };
+const comment = z.object({ ...text, url: z.string(), updatedAt: time });
+/** A context of the rollup is a check run or a commit status. Telemetry reads no commit status, so GitHub alone holds the merge for one. */
+const context = z.discriminatedUnion("__typename", [
+  z.object({ __typename: z.literal("CheckRun"), name: z.string(), isRequired: z.boolean() }),
+  z.object({ __typename: z.literal("StatusContext") }),
+]);
+export const conversation = z.object({
   repository: z.object({
     pullRequest: z.object({
-      reviewThreads: z.object({
-        nodes: z.array(z.object({ id: z.string(), isResolved: z.boolean(), comments: z.object({ nodes: z.tuple([threadComment], threadComment) }) })),
-      }),
+      ...text,
+      comments: z.object({ nodes: z.array(comment) }),
+      reviewThreads: z.object({ nodes: z.array(z.object({ id: z.string(), isResolved: z.boolean(), comments: z.object({ nodes: z.tuple([comment], comment) }) })) }),
+      commits: z.object({ nodes: z.array(z.object({ commit: z.object({ statusCheckRollup: z.object({ contexts: z.object({ nodes: z.array(context) }) }).nullable() }) })) }),
     }),
   }),
 });

@@ -6,6 +6,7 @@ import type { AbsolutePath, HarnessName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
 import { findIssues, type IssueRow, type MissionRow, moveMission, recordMission, type Start } from "../core/mission.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
+import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import type { Fault } from "./doctor.ts";
 
 type Repo = Config["repos"][number];
@@ -34,6 +35,23 @@ type Payload = { kind: "issue"; issue: IssueRow } | { kind: "request"; request: 
 const signalRule =
   "Only signals from GitHub and Linear move the payload to its next stage. You cannot mark the payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+const reviewRule =
+  "Answer each review thread on your PR, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PR.";
+const mergeRule =
+  "Lander tells you when a PR is ready to merge: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is ready.";
+
+/** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
+type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "writing_skill">;
+
+/** The skills that the user prefers, as preferences. The harness decides how to use each one. The writing skill of Lander follows the prompt. */
+function preferences({ work_skill, writing_skill }: Skills): string[] {
+  const writing = writing_skill === undefined ? "the writing skill of Lander, at the end of this prompt" : `the skill \`${writing_skill}\``;
+  return [
+    ...(work_skill === undefined ? [] : [`For the work, the user prefers the skill \`${work_skill}\`.`]),
+    `For each PR title, PR body, thread reply, and Issue text, the user prefers ${writing}.`,
+    ...(writing_skill === undefined ? ["", writingSkill.trimEnd()] : []),
+  ];
+}
 
 function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
@@ -75,8 +93,11 @@ async function worktree(home: string, repo: Repo, branch: string): Promise<Absol
   return folder;
 }
 
-/** The first prompt: the payload, what done means, the rule of the signals, and the guidance on parallel parts. It states no stage and no method. */
-function firstPrompt(repo: string, payload: Payload): string {
+/**
+ * The first prompt: the payload, what done means, the rules of the signals, of the review threads, and of the merge, the guidance on
+ * parallel parts, and the skills that the user prefers. It states no stage and no method.
+ */
+function firstPrompt(repo: string, payload: Payload, skills: Skills): string {
   const work =
     payload.kind === "issue"
       ? [
@@ -88,7 +109,7 @@ function firstPrompt(repo: string, payload: Payload): string {
           "The payload is done when the change meets each acceptance criterion of the Issue.",
         ]
       : [`Your payload is this request in the Repo ${repo}:`, "", payload.request, "", "The payload is done when the change does what the request asks."];
-  return [...work, "", signalRule, "", parallelRule].join("\n");
+  return [...work, "", signalRule, "", reviewRule, "", mergeRule, "", parallelRule, "", ...preferences(skills)].join("\n");
 }
 
 /** The `Mission` of the harness contract in a row. The row holds the values that the adapter gave. */
@@ -136,9 +157,9 @@ export async function startMission(control: Control, target: Target, start: Star
   const faults = await control.faultsOf(repo);
   if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
   const harness = control.config.mission.harness;
-  const { command, work_skill } = control.config.harness[harness];
+  const { command, work_skill, writing_skill } = control.config.harness[harness];
   const folder = await worktree(control.home, repo, branchOf(payload, started_at));
-  const prompt = firstPrompt(repo.name, payload);
+  const prompt = firstPrompt(repo.name, payload, { work_skill, writing_skill });
   const mission = await control.adapterFor(harness).start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   const of = payload.kind === "issue" ? { issue_id: payload.issue.id, request: null } : { issue_id: null, request: payload.request };
   return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, ...of }), mission };

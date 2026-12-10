@@ -195,3 +195,16 @@ ALTER TABLE mission ADD COLUMN folder TEXT;
 ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (block IS NULL) AND (block IS NULL) = (folder IS NULL) AND (folder IS NULL) = (started_at IS NULL));
 
 PRAGMA user_version = 4;
+
+CREATE TABLE required_check (
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  name TEXT NOT NULL,
+  PRIMARY KEY (pull_request_id, name)
+) STRICT;
+
+CREATE TABLE merge_yes (
+  pull_request_id INTEGER PRIMARY KEY REFERENCES pull_request (id),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+PRAGMA user_version = 5;
