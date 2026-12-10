@@ -1,0 +1,23 @@
+tests/tui/board.test.ts
+  s_45a38129966e1b::t_0754a9e3ef6a4f 10-14,53,84,101,104,122,202,220,240,242
+tests/tui/screen.ts
+  s_45a38129966e1b::t_1cbc21ec1ab8da 8-19,22,27
+tests/tui/telemetry.test.ts
+  s_45a38129966e1b::t_9d795bb6cc8b10 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "efa291011ec566be2d2138d530031f3038b5ce9c",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
