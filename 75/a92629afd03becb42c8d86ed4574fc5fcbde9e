@@ -1,0 +1,19 @@
+docs/harness-spike.md
+  s_b3b3d9622f7e1a::t_8b65a590734923 1-810
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "75a92629afd03becb42c8d86ed4574fc5fcbde9e",
+  "prompts": {},
+  "sessions": {
+    "s_b3b3d9622f7e1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "795d71ea-08c8-4bf0-9b6d-59e28dfce7b0",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
