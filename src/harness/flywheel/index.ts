@@ -96,7 +96,7 @@ const adapter: HarnessAdapter = {
     }
   },
   status: statuses,
-  ask: async (launch, question) => answerOf(await runCommand(launch, ["--headless", "--task", question, "--jsonl"])),
+  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["--headless", "--task", question, "--jsonl"], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
