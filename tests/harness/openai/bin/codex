@@ -1,0 +1,30 @@
+#!/usr/bin/env bun
+// A recorded Codex app server for the tests. For the n-th request of a method, it sends the messages that Codex sent after the
+// n-th request of that method in the transcript LANDER_CODEX_TRANSCRIPT, or after the last one. A reply gets the ID of the new request.
+type Line = { dir: string; msg: { id?: number; method?: string } };
+
+const transcript: Line[] = (await Bun.file(Bun.env.LANDER_CODEX_TRANSCRIPT ?? "").text())
+  .trim()
+  .split("\n")
+  .map((line) => JSON.parse(line));
+const asked = new Map<string, number>();
+
+function answer(request: { id?: number; method: string }): void {
+  if (request.id === undefined) return;
+  const starts = transcript.flatMap(({ dir, msg }, at) => (dir === ">" && msg.method === request.method ? [at] : []));
+  const count = asked.get(request.method) ?? 0;
+  asked.set(request.method, count + 1);
+  const at = starts[Math.min(count, starts.length - 1)] ?? transcript.length;
+  for (const { dir, msg } of transcript.slice(at + 1)) {
+    if (dir === ">") break;
+    const reply = msg.method === undefined ? { ...msg, id: request.id } : msg;
+    process.stdout.write(`${JSON.stringify(reply)}\n`);
+  }
+}
+
+let rest = "";
+for await (const chunk of Bun.stdin.stream()) {
+  const lines = (rest + new TextDecoder().decode(chunk)).split("\n");
+  rest = lines.pop() ?? "";
+  for (const line of lines) answer(JSON.parse(line));
+}
