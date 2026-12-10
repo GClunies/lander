@@ -32,6 +32,12 @@ test.each([
   ["the package of another harness in an adapter", "src/harness/claude/adapter.ts", 'import { Codex } from "@openai/codex-sdk";', "ARCH-BOUNDARIES-001"],
   ["a dynamic import of a harness package", "src/telemetry/poll.ts", 'const sdk = await import("openai");', "ARCH-BOUNDARIES-001"],
   ["a re-export of a harness package", "src/harness/contract.ts", 'export * from "@agentclientprotocol/claude-agent-acp";', "ARCH-BOUNDARIES-001"],
+  [
+    "an import and two re-exports of a harness package",
+    "src/board/chat.ts",
+    'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };\nexport { tool, type Options } from "@anthropic-ai/claude-agent-sdk";',
+    "ARCH-BOUNDARIES-001",
+  ],
   ["a file of a harness outside the repo", "src/harness/claude/adapter.ts", 'import "../../../../flywheel/src/acp.ts";', "ARCH-BOUNDARIES-001"],
   ["a file of an adapter outside src/harness", "src/cli/main.ts", 'import "../harness/claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
   ["a file of an adapter in another adapter", "src/harness/openai/adapter.ts", 'import "../claude/adapter.ts";', "ARCH-BOUNDARIES-001"],
@@ -39,11 +45,19 @@ test.each([
   ["OpenTUI Solid outside the board", "src/cli/main.ts", 'import { render } from "@opentui/solid";', "ARCH-BOARD-001"],
   ["a higher layer from a lower layer", "src/core/model.ts", 'import "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
   ["a type from a higher layer", "src/telemetry/poll.ts", 'import type { Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
-  ["a write to the settings of a harness", "src/harness/claude/adapter.ts", 'await Bun.write(`${Bun.env.HOME}/.claude/settings.json`, "{}");', "ARCH-BOUNDARIES-004"],
-  ["a path in the state folder of a harness", "src/harness/flywheel/adapter.ts", 'const store = join(folder, ".flywheel", "flywheel.sqlite");', "ARCH-BOUNDARIES-004"],
-  ["the variable that moves a configuration folder", "src/harness/openai/adapter.ts", "const home = Bun.env.CODEX_HOME;", "ARCH-BOUNDARIES-004"],
-])("fails on %s", async (_, path, source, ruleId) => {
+  ["a re-export of two names from a higher layer", "src/core/model.ts", 'export { board, type Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
+])("fails on %s, with one line", async (_, path, source, ruleId) => {
   const result = await check({ "src/board/board.tsx": "export type Board = 1;", [path]: source });
   expect(result.exitCode).toBe(1);
-  expect(result.errors).toContain(`${ruleId} ${path}`);
+  expect(result.errors.trimEnd().split("\n")).toEqual([expect.stringMatching(new RegExp(`^${ruleId} ${path} imports `))]);
+});
+
+test.each([
+  ["a write to the settings of a harness", "src/harness/claude/adapter.ts", 'await Bun.write(`${Bun.env.HOME}/.claude/settings.json`, "{}");'],
+  ["a path in the state folder of a harness", "src/harness/flywheel/adapter.ts", 'const store = join(folder, ".flywheel", "flywheel.sqlite");'],
+  ["the variable that moves a configuration folder", "src/harness/openai/adapter.ts", "const home = Bun.env.CODEX_HOME;"],
+])("fails on %s, with one line", async (_, path, source) => {
+  const result = await check({ [path]: source });
+  expect(result.exitCode).toBe(1);
+  expect(result.errors.trimEnd().split("\n")).toEqual([expect.stringMatching(new RegExp(`^ARCH-BOUNDARIES-004 ${path} names `))]);
 });
