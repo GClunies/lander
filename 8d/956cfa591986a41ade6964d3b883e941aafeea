@@ -1,0 +1,33 @@
+AGENTS.md
+  s_6f11a0e6b283d9::t_9989722feed0a1 32-49
+docs/architecture-intent/structure.md
+  s_6f11a0e6b283d9::t_d5750f24d49624 1-6
+package.json
+  s_6f11a0e6b283d9::t_fcf52edbf23bb6 10
+scripts/architecture-allowlist.json
+  s_6f11a0e6b283d9::t_beeb3c2d82d893 1
+scripts/check-architecture.ts
+  s_6f11a0e6b283d9::t_b159aacb7c271f 1-166
+scripts/check-boundaries.ts
+  s_6f11a0e6b283d9::t_c9fcb9ea61cdfe 1,37-39,46
+scripts/sources.ts
+  s_6f11a0e6b283d9::t_a8c5d67bda7297 1-49
+tests/check-architecture.test.ts
+  s_6f11a0e6b283d9::t_edf3982af67450 1-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d956cfa591986a41ade6964d3b883e941aafeea",
+  "prompts": {},
+  "sessions": {
+    "s_6f11a0e6b283d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6f11a0e6b283d9",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
