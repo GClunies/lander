@@ -1,0 +1,19 @@
+src/telemetry/linear.ts
+  s_3f2b6ccb2179e6::t_2667073622eb06 1,18-20,51,54-58,60,62,71-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9ca58445bca5472c4a56cc44b0a5ae8808cc9d1a",
+  "prompts": {},
+  "sessions": {
+    "s_3f2b6ccb2179e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7d5335e-c149-4d5a-8000-5a0065b07186",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
