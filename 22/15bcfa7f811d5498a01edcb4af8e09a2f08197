@@ -1,0 +1,25 @@
+docs/harness-spike.md
+  s_b3da7a84d839aa::t_6fdfa5edafc251 750
+src/harness/contract.ts
+  s_b3da7a84d839aa::t_d187645db7682d 11-12
+tests/harness/contract.ts
+  s_b3da7a84d839aa::t_74bc4c5cd0cf3c 49
+tests/harness/fake.ts
+  s_b3da7a84d839aa::t_06139fff8e167e 1,44-45,59,62,66,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2215bcfa7f811d5498a01edcb4af8e09a2f08197",
+  "prompts": {},
+  "sessions": {
+    "s_b3da7a84d839aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b3da7a84d839aa",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
