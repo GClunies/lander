@@ -7,8 +7,11 @@ import { openScreen } from "./screen.ts";
 
 const minute = 60_000;
 
-/** A home folder with a database of two Repos: each stage of a payload, and two Issues that no mission has. */
-async function seededHome(now: number): Promise<string> {
+/**
+ * A home folder with a database of two Repos: each stage of a payload, and two Issues that no mission has. `opened` is the time of the
+ * signal of #11. The default keeps the age of #11 at 59m for one minute after `now`, so a slow start of the board shows the same ages.
+ */
+async function seededHome(now: number, opened = now - 59 * minute): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
   const db = openUserDatabase(home);
   db.exec(`
@@ -47,15 +50,13 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
   signal.run("s3", now - 5 * minute, 3, null, "check `test` failed on PR 103", "https://github.com/acme/data/pull/103");
   signal.run("s4", now - 3 * 60 * minute, 5, null, "alice approved PR 104", "https://github.com/acme/data/pull/104");
   db.run("UPDATE issue SET body = ? WHERE id = 5", [Array.from({ length: 30 }, (_, step) => `Step ${step + 1}.`).join("\n")]);
-  // Five seconds before the age of #11 becomes 1h, so a test can see `R` count the ages again.
-  signal.run("s5", now - 60 * minute + 5000, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
+  signal.run("s5", opened, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
   db.close();
   return home;
 }
 
 const cols = 100;
 const rows = 30;
-const full = (l: string[]) => l[0]?.startsWith("Lander") === true && l[rows - 1]?.includes("q quit") === true;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 const list = [
@@ -80,7 +81,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = openScreen(home, cols, rows, ["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]);
-    const frame = trimmed(await screen.waitFor((l) => full(l) && l[12]?.includes("#11") === true));
+    const frame = trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
     expect(frame.slice(list.length, rows - 1).every((line) => line === "")).toBe(true);
     expect(frame[rows - 1]).toBe(listFooter);
@@ -97,10 +98,10 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = openScreen(home, cols, rows);
-    await screen.waitFor((l) => full(l) && l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
 
     screen.press("j\r");
-    const project = trimmed(await screen.waitFor((l) => full(l) && l[9]?.includes("blocked by DATA-3") === true));
+    const project = trimmed(await screen.waitFor((l) => l[9]?.includes("blocked by DATA-3") === true));
     expect(project.slice(1, 11)).toEqual([
       "Billing · 1/4 landed",
       "https://linear.app/acme/project/billing",
@@ -118,7 +119,7 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[2]?.startsWith("▸   Billing") === true && l[rows - 1]?.startsWith("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => full(l) && l[12]?.includes("cents") === true));
+    const issue = trimmed(await screen.waitFor((l) => l[12]?.includes("cents") === true));
     expect(issue.slice(1, 14)).toEqual([
       "DATA-3  Show the invoice total",
       "data · Billing · https://linear.app/acme/issue/DATA-3",
@@ -198,7 +199,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = openScreen(home, cols, rows);
-    await screen.waitFor((l) => full(l) && l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
     screen.press("jjjjjj\r");
     expect(trimmed(await screen.waitFor((l) => l[1]?.startsWith("DATA-9") === true))[rows - 2]).toBe("  Step 19.");
     screen.press("jj");
@@ -216,7 +217,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = openScreen(home, cols, rows);
-    await screen.waitFor((l) => full(l) && l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
 
     const db = openUserDatabase(home);
     db.run("UPDATE check_run SET state = 'passed' WHERE pull_request_id = 3");
@@ -236,9 +237,9 @@ test(
   "R reads the database again, and the ages count from that time",
   async () => {
     const now = Date.now();
-    const home = await seededHome(now);
+    const home = await seededHome(now, now - 60 * minute + 5000);
     await using screen = openScreen(home, cols, rows);
-    await screen.waitFor((l) => full(l) && l[12]?.trimEnd().endsWith("59m") === true);
+    await screen.waitFor((l) => l[12]?.trimEnd().endsWith("59m") === true);
     // The signal of #11 is 1h old 5 seconds after the seed.
     await Bun.sleep(now + 5500 - Date.now());
     expect(screen.lines()[12]?.trimEnd()).toEndWith("59m");

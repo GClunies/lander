@@ -10,7 +10,8 @@
     "check:architecture": "bun scripts/check-architecture.ts",
     "test": "bun test --path-ignore-patterns='tests/tui/**' --path-ignore-patterns='tests/integration/**'",
     "test:tui": "bun run build && bun test --preload @opentui/solid/preload tests/tui",
-    "test:flywheel": "bun test tests/integration",
+    "test:flywheel": "bun test tests/integration/flywheel.test.ts tests/integration/mission.test.ts",
+    "test:claude": "bun test tests/integration/claude.test.ts",
     "record:github": "bun scripts/record-github.ts",
     "record:issues": "bun scripts/record-issues.ts"
   },

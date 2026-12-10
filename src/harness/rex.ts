@@ -2,7 +2,7 @@ import { isTable } from "../core/config/field.ts";
 import { commandLine } from "./command.ts";
 import type { Launch, RexBlockId } from "./contract.ts";
 
-async function rex(...args: string[]): Promise<{ code: number; output: string; errors: string }> {
+export async function rex(...args: string[]): Promise<{ code: number; output: string; errors: string }> {
   const run = Bun.spawn(["rex", ...args], { stdout: "pipe", stderr: "pipe" });
   const [output, errors, code] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   return { code, output, errors };
