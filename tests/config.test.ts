@@ -48,7 +48,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect(await config).toEqual({
-    mission: { harness: "flywheel" },
+    mission: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_missions: 3 },
     chat: { harness: "claude", command: "claude --model haiku --permission-mode plan", height_percent: 40 },
     harness: {
       flywheel: {
@@ -62,6 +62,8 @@ test("reads each key of the config.toml example in docs/configuration.md", async
       claude: { command: "claude --model fable --permission-mode auto", ...noSkills },
       openai: defaultHarnesses.openai,
     },
+    notifications: { channel: "macos", quiet_time: { from: 22 * 60, to: 7 * 60 } },
+    gates: defaultGates,
     review_queue: {
       enabled: true,
       only_matching: true,
@@ -72,7 +74,6 @@ test("reads each key of the config.toml example in docs/configuration.md", async
         { match: "paths", paths: ["models/**"] },
       ],
     },
-    gates: defaultGates,
     repos: [{ path: join(root, "repo"), rungs: [], ...noRepoGates }],
   });
 });
@@ -80,9 +81,10 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = await mkdtemp(join(tmpdir(), "lander-config-"));
   expect(await loadConfig(join(root, "config.toml"))).toEqual({
-    mission: { harness: "flywheel" },
+    mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
     chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
     harness: defaultHarnesses,
+    notifications: { channel: "macos", quiet_time: undefined },
     gates: defaultGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
@@ -105,6 +107,11 @@ test("with no chat command, the chat uses the program of its harness, not the co
   const config = await load({ config: '[mission]\nharness = "openai"\n[harness.openai]\ncommand = "codex --model gpt-6"\n' }).then((loaded) => loaded.config);
   expect(config.harness.openai.command).toBe("codex --model gpt-6");
   expect(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
+});
+
+test("max_auto_missions can have a value with no auto_start_label, and then no mission starts by itself", async () => {
+  const config = await load({ config: "[mission]\nmax_auto_missions = 2\nauto_resume = false\n" }).then((loaded) => loaded.config);
+  expect(config.mission).toEqual({ harness: "flywheel", auto_resume: false, auto_start_label: undefined, max_auto_missions: 2 });
 });
 
 test("enabled = false turns off the review queue", async () => {
@@ -266,7 +273,31 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "gates", "review_queue", "repos".',
+    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "notifications", "gates", "review_queue", "repos".',
+  },
+  {
+    config: '[mission]\nauto_start_label = "lander"\n',
+    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+  },
+  {
+    config: "[mission]\nmax_auto_missions = 0\n",
+    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100.",
+  },
+  {
+    config: '[mission]\nauto_resume = "no"\n',
+    message: "<root>/config.toml: mission.auto_resume must be true or false.",
+  },
+  {
+    config: '[notifications]\nchannel = "slack"\n',
+    message: '<root>/config.toml: notifications.channel must be one of "macos", "none".',
+  },
+  {
+    config: '[notifications]\nquiet_time = { from = "22:00", to = "7:00" }\n',
+    message: '<root>/config.toml: notifications.quiet_time.to must be a time of day from "00:00" to "23:59", for example "22:00".',
+  },
+  {
+    config: '[notifications]\nquiet_time = { from = "22:00" }\n',
+    message: '<root>/config.toml: notifications.quiet_time.to must be a time of day from "00:00" to "23:59", for example "22:00".',
   },
   {
     config: '[gates]\nmerge = "maybe"\n',

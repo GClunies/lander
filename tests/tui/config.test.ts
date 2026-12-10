@@ -21,13 +21,15 @@ function run(binary: string, homeFolder: string) {
 
 const oneRepo = '[[repos]]\npath = "<home>/repo"\n';
 
-test("lander does not start with a bad config.toml", async () => {
-  const folder = await home({ config: "[chat]\nheight_percent = 120\n" });
-  expect(run(lander, folder)).toEqual({
-    exitCode: 1,
-    stdout: "",
-    stderr: "<home>/.config/lander/config.toml: chat.height_percent must be an integer from 10 to 90.\n",
-  });
+test.each([
+  { config: "[chat]\nheight_percent = 120\n", error: "chat.height_percent must be an integer from 10 to 90." },
+  {
+    config: '[mission]\nauto_start_label = "lander"\n',
+    error: "mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+  },
+])("lander does not start with a bad config.toml: $error", async ({ config, error }) => {
+  const folder = await home({ config });
+  expect(run(lander, folder)).toEqual({ exitCode: 1, stdout: "", stderr: `<home>/.config/lander/config.toml: ${error}\n` });
 });
 
 test("the binary reads each kind of each part", async () => {

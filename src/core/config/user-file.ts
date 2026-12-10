@@ -82,9 +82,43 @@ const rule: Field<Rule> & { fields: Matchers } = {
   },
 };
 
+const maxAutoMissions = integer(1, 100);
+
+const missionKeys = table({
+  harness: withDefault(harnessName, "flywheel"),
+  auto_resume: withDefault(flag, true),
+  auto_start_label: optional(text('the name of a label, for example "lander"')),
+  max_auto_missions: optional(maxAutoMissions),
+});
+
+/** The keys of `[mission]`. A label for auto missions comes with a limit of auto missions. */
+type MissionKeys = Omit<Parsed<typeof missionKeys>, "auto_start_label" | "max_auto_missions"> &
+  ({ auto_start_label: string; max_auto_missions: number } | { auto_start_label: undefined; max_auto_missions: number | undefined });
+
+const mission: Field<MissionKeys> & { fields: typeof missionKeys.fields } = {
+  ...missionKeys,
+  parse(value, at) {
+    const { auto_start_label, max_auto_missions, ...keys } = missionKeys.parse(value, at);
+    if (auto_start_label === undefined) return { ...keys, auto_start_label, max_auto_missions };
+    if (max_auto_missions === undefined) {
+      return fail(child(at, "max_auto_missions"), `${maxAutoMissions.form}, because ${child(at, "auto_start_label").key} has a value`);
+    }
+    return { ...keys, auto_start_label, max_auto_missions };
+  },
+};
+
+/** A time of day, as the count of minutes after midnight in the time zone of the Mac. */
+const clock: Field<number> = {
+  form: 'a time of day from "00:00" to "23:59", for example "22:00"',
+  parse(value, at) {
+    const match = typeof value === "string" ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value) : null;
+    return match === null ? fail(at, clock.form) : Number(match[1]) * 60 + Number(match[2]);
+  },
+};
+
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table({
-  mission: table({ harness: withDefault(harnessName, "flywheel") }),
+  mission,
   chat: table({
     harness: optional(harnessName),
     command: optional(command),
@@ -100,6 +134,10 @@ export const userFile = table({
       writing_skill: skill,
     }),
   ),
+  notifications: table({
+    channel: withDefault(choice(["macos", "none"]), "macos"),
+    quiet_time: optional(table({ from: clock, to: clock })),
+  }),
   gates: userGates,
   review_queue: table({
     enabled: withDefault(flag, true),

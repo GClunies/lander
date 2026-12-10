@@ -19,6 +19,9 @@ If the file does not exist, Lander starts with the defaults. This example sets e
 # ~/.config/lander/config.toml
 [mission]
 harness = "flywheel"
+auto_resume = true
+auto_start_label = "lander"
+max_auto_missions = 3
 
 [chat]
 harness = "claude"
@@ -35,6 +38,10 @@ writing_skill = "simple-english"
 
 [harness.claude]
 command = "claude --model fable --permission-mode auto"
+
+[notifications]
+channel = "macos"
+quiet_time = { from = "22:00", to = "07:00" }
 
 [review_queue]
 enabled = true
@@ -53,6 +60,9 @@ path = "~/repos/data"
 | Key | Example | Default | Value |
 |---|---|---|---|
 | `mission.harness` | `harness = "claude"` | `"flywheel"` | The harness of each mission: `"flywheel"`, `"claude"`, or `"openai"`. |
+| `mission.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost mission one time by itself, and delivers the signals that it missed. `false` turns this off. |
+| `mission.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto mission for an Issue. With no value, no mission starts by itself. |
+| `mission.max_auto_missions` | `max_auto_missions = 3` | No value | The most auto missions that run at one time. It is an integer from 1 to 100. It counts only auto missions. If `auto_start_label` has a value, this key is necessary. |
 | `chat.harness` | `harness = "claude"` | The value of `mission.harness` | The harness that answers the board chat. |
 | `chat.command` | `command = "claude --model haiku --permission-mode plan"` | The program of the chat harness, for example `"claude"` | The command that answers the board chat. |
 | `chat.height_percent` | `height_percent = 40` | `30` | The default height of the chat box, as a percent of the board height. It is an integer from 10 to 90. |
@@ -62,6 +72,8 @@ path = "~/repos/data"
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the QA probe gets a generic direction. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander | The skill that a mission loads before it writes text in the name of the user. |
+| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
+| `notifications.quiet_time` | `quiet_time = { from = "22:00", to = "07:00" }` | No quiet time | The time of day when Lander sends no notification. `from` and `to` are times as `"HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
@@ -73,6 +85,16 @@ path = "~/repos/data"
 Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of a mission. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
 
 The chat has its own command, because the chat only answers questions. Make the chat command read-only, for example with `--permission-mode plan` for Claude. If `config.toml` has no `chat.command`, the chat uses the program of its harness with no flag. It does not use the command of `[harness.<name>]`.
+
+### Auto missions
+
+A manual mission is a mission that you start, with a key on the board or with `lander mission start`. Lander always starts a manual mission, and no limit counts it.
+
+An auto mission is a mission that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_missions` auto missions run. If `auto_start_label` has a value and `max_auto_missions` has none, Lander does not start:
+
+```text
+/Users/me/.config/lander/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.
+```
 
 ### Skills
 
