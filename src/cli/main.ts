@@ -6,8 +6,10 @@ import { loadConfig } from "../core/config/load.ts";
 import { openUserDatabase } from "../core/database.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
+const configFile = join(homedir(), ".config", "lander", "config.toml");
+
 try {
-  await loadConfig(join(homedir(), ".config", "lander", "config.toml"));
+  await loadConfig(configFile);
 } catch (error) {
   if (!(error instanceof ConfigError)) throw error;
   console.error(error.message);
@@ -16,4 +18,4 @@ try {
 
 const db = openUserDatabase(homedir());
 if (Bun.argv[2] === "telemetry") await runTelemetry(db);
-else await openBoard(db);
+else await openBoard(db, configFile);
