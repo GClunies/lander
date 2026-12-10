@@ -6,9 +6,10 @@ import { watchDatabase } from "../core/database.ts";
 import { readIssueDetail, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
+import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
-import { groupOf, itemsOf } from "./tree.ts";
+import { groupOf, type Item, itemsOf, missionIdOf } from "./tree.ts";
 
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project"; id: number }; offset: number };
@@ -103,8 +104,9 @@ export function Board(props: BoardProps) {
   onCleanup(() => {
     for (const watch of watches.values()) watch.stop();
   });
-  // The IDs of the lines whose start runs.
+  // The lines whose start runs, by the ID of the line.
   const [starting, setStarting] = createSignal<ReadonlySet<string>>(new Set());
+  const startEnded = (id: string) => setStarting(new Set([...starting()].filter((other) => other !== id)));
 
   const [mode, setMode] = createSignal<Mode>({ kind: "list" });
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
@@ -135,10 +137,10 @@ export function Board(props: BoardProps) {
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
-  /** The mission of the selected Issue or request, if it runs. */
+  /** The mission of the selected line, if it runs. */
   const selectedMission = () => {
     const item = selected();
-    const missionId = item?.kind === "issue" ? item.issue.mission_id : item?.kind === "request" ? item.request.mission_id : null;
+    const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
   };
   /** Starts a mission for the target of the line `id`, and shows the result in the footer. `name` names the target. */
@@ -150,7 +152,28 @@ export function Board(props: BoardProps) {
         setNotice({ text: `Mission ${mission} runs for ${name}.` });
         reload();
       }, fail)
-      .finally(() => setStarting(new Set([...starting()].filter((other) => other !== id))));
+      .finally(() => startEnded(id));
+  };
+  /** What a plan mission of the line plans, with its name for the footer: the Issue, or the Project in the Repo of its group. */
+  const planOf = (item: Item | undefined): { target: PlanTarget; name: string } | undefined => {
+    if (item?.kind === "issue") return { target: { reference: item.issue.url }, name: item.issue.key };
+    if (item?.kind !== "project") return undefined;
+    const project = data().work.projects.find((p) => p.id === item.projectId);
+    return project === undefined ? undefined : { target: { reference: project.url, repo: item.repo }, name: project.title };
+  };
+  /** Starts a plan mission for the selected Issue or Project. A start that fails gives its reason in the footer. */
+  const plan = () => {
+    const item = selected();
+    const planned = planOf(item);
+    if (item === undefined || planned === undefined || starting().has(item.id)) return;
+    setStarting(new Set([...starting(), item.id]));
+    setNotice({ text: `Starting a plan mission for ${planned.name}…`, color: "dim" });
+    startPlan(props.control, planned.target)
+      .then(({ id }) => {
+        setNotice({ text: `Plan mission ${id} runs for ${planned.name}.` });
+        reload();
+      }, fail)
+      .finally(() => startEnded(item.id));
   };
   /** Starts a mission for the selected Issue with no mission, or for the selected Project after a yes when its gate `start_project` asks. */
   const start = () => {
@@ -251,6 +274,7 @@ export function Board(props: BoardProps) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project", list: start },
+    { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
   ];
 

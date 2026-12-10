@@ -9,7 +9,7 @@ export type Assignment =
 
 const signalRule =
   "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
-const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
 /** The count of the Issues, for example "1 Issue" or "3 Issues". */
 export function issueCount(issues: readonly unknown[]): string {

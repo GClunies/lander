@@ -7,13 +7,15 @@ import { adapterFor } from "../harness/adapters.ts";
 import { focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, startMission, startQuestion, type Target } from "../telemetry/mission.ts";
+import { startPlan } from "../telemetry/plan.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
 // The doctor runs before the load, because it reports a bad config file as a fault, and before the database opens, because it changes no file.
 if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
 
 const configFile = userConfigFile(homedir());
-const usage = 'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>';
+const usage =
+  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>';
 
 const config = await loadConfig(configFile).catch((error: unknown) => {
   if (!(error instanceof ConfigError)) throw error;
@@ -37,19 +39,27 @@ async function confirmedStart(control: Control, target: Target) {
   return startMission(control, target, "manual");
 }
 
-async function mission(control: Control, args: string[]): Promise<number> {
+/** The start of `lander mission start` or of `lander mission plan`, or undefined for other arguments. A start gives undefined after a no to its question. */
+function startOf(control: Control, args: string[]): ReturnType<typeof confirmedStart> | undefined {
+  const [verb, reference, ...rest] = args;
+  if (verb === "plan") return reference === undefined || rest.length > 0 ? undefined : startPlan(control, { reference });
   const target = targetOf(args);
-  if (target === undefined) {
+  return target === undefined ? undefined : confirmedStart(control, target);
+}
+
+async function mission(control: Control, args: string[]): Promise<number> {
+  const started = startOf(control, args);
+  if (started === undefined) {
     console.error(usage);
     return 1;
   }
-  return confirmedStart(control, target).then(
-    (started) => {
-      if (started === undefined) {
+  return started.then(
+    (result) => {
+      if (result === undefined) {
         console.error("The mission did not start.");
         return 1;
       }
-      console.log(`Mission ${started.id} runs in the Rex tab ${started.mission.block}.`);
+      console.log(`Mission ${result.id} runs in the Rex tab ${result.mission.block}.`);
       return 0;
     },
     (error: Error) => {

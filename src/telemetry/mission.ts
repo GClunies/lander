@@ -38,7 +38,7 @@ export type Target =
 /** What Lander knows of a mission now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
 export type Contact = Status | { readonly kind: "lost" };
 
-function repoNamed(config: Config, name: string): Repo {
+export function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
   if (repo === undefined) throw new Error(`config.toml has no Repo with the name ${name}. The name of a Repo is the last part of its path.`);
   return repo;
@@ -71,6 +71,12 @@ function assignmentOf(control: Control, target: Target): { repo: Repo; assignmen
   }
   if (issue.mission_id !== null) throw new Error(`The Issue ${issue.key} has the mission ${issue.mission_id} already.`);
   return { repo: repoNamed(config, issue.repo), assignment: { kind: "issue", issue } };
+}
+
+/** Stops a start before it makes anything when the checks of `lander doctor` find a fault for the Repo. */
+export async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
+  const faults = await control.faultsOf(repo);
+  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
 }
 
 /** A part of a branch name: the lowercase letters and digits of the text, with a hyphen between words. */
@@ -167,8 +173,7 @@ export function startQuestion(control: Control, target: Target): string | undefi
 export async function startMission(control: Control, target: Target, start: Start): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
   const { repo, assignment } = assignmentOf(control, target);
-  const faults = await control.faultsOf(repo);
-  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
+  await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
   const { command, work_skill } = control.config.harness[harness];
   const adapter = control.adapterFor(harness);
