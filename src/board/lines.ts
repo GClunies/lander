@@ -171,7 +171,7 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
   const marker = selected ? "▸ " : "  ";
   switch (item.kind) {
     case "repo":
-      return line([{ text: `${marker}${plain(item.name)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
+      return line([{ text: `${marker}${plain(item.repo)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
     case "project":
       return line(
         [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, { text: item.open ? "" : " …" }],
@@ -185,6 +185,15 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
       return rowLine(row, contactOf(row, contacts), columns, now, size, selected);
     }
   }
+}
+
+/** The whole text of a line of the list, with no cut and no marker, for the chat, for example "    #14 Mission for one payload · planned · no mission yet". */
+export function itemText(item: Item, contacts: ReadonlyMap<number, Contact>): string {
+  if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
+  if (item.kind === "project") return `  ${plain(item.title)} · ${item.landed}/${item.total} landed`;
+  const row = item.kind === "issue" ? item.issue : requestRow(item.request);
+  const contact = contactOf(row, contacts);
+  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(contact === undefined ? [] : [`mission ${contactText(contact)}`])].join(" · ");
 }
 
 /** The detail pane of an Issue: its title, its stage with the reason, its PRs, its signals, and its body. */
