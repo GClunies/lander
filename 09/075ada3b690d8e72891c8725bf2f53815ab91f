@@ -1,0 +1,19 @@
+AGENTS.md
+  s_131692b69ea108::t_a2bf45ddbc1df1 5-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09075ada3b690d8e72891c8725bf2f53815ab91f",
+  "prompts": {},
+  "sessions": {
+    "s_131692b69ea108": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_131692b69ea108",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
