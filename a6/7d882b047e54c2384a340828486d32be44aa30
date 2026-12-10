@@ -1,0 +1,27 @@
+spikes/acp-probe.ts
+  s_b3b3d9622f7e1a::t_c4890f5278c394 1-196
+spikes/codex-queue.ts
+  s_b3b3d9622f7e1a::t_03567d4f038cfd 1-30
+spikes/flywheel-start.ts
+  s_b3b3d9622f7e1a::t_82fe0f37ce1538 1-31
+spikes/rex-tab.ts
+  s_b3b3d9622f7e1a::t_9e29b55c6c6b6b 1-114
+spikes/shared-chat.ts
+  s_b3b3d9622f7e1a::t_34637803e8231f 1-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a67d882b047e54c2384a340828486d32be44aa30",
+  "prompts": {},
+  "sessions": {
+    "s_b3b3d9622f7e1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "795d71ea-08c8-4bf0-9b6d-59e28dfce7b0",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
