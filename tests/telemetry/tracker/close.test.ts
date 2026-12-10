@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
-import { openDatabase } from "../../src/core/database.ts";
-import { GitHubError } from "../../src/telemetry/github.ts";
-import { closeLanded, type Closers, connectClosers } from "../../src/telemetry/tracker/close.ts";
-import { fakeGitHub } from "./fake-github.ts";
+import { openDatabase } from "../../../src/core/database.ts";
+import { GitHubError } from "../../../src/telemetry/github.ts";
+import { closeLanded, type Closers, connectClosers } from "../../../src/telemetry/tracker/close.ts";
+import { fakeGitHub } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 
 /** A database with the payloads of the GitHub Issue #14 and the Linear Issue DATA-7. Each one merged as its commit, and passed QA on dev, the one rung. */

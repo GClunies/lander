@@ -1,7 +1,7 @@
-import { recordPlanMission } from "../core/mission.ts";
 import { findPlanTargets, type PlannedIssue, type PlannedProject } from "../core/plan.ts";
 import type { Mission } from "../harness/contract.ts";
-import { type Control, repoNamed, stopOnFaults } from "./mission.ts";
+import { launch } from "./launch.ts";
+import { type Control, repoNamed } from "./mission.ts";
 import { parallelRule } from "./prompt.ts";
 
 /** What a plan mission plans: an Issue by its key or its URL, or a Project by its URL or its title, in the Repo `repo` when it is given. */
@@ -60,14 +60,7 @@ function firstPrompt(planned: Planned): string {
  * one. A fault of the checks of `lander doctor` for the Repo stops the start before it opens a tab.
  */
 export async function startPlan(control: Control, target: PlanTarget): Promise<{ id: number; mission: Mission }> {
-  const started_at = control.now();
   const planned = plannedOf(control, target);
-  const repo = repoNamed(control.config, planned.repo);
-  await stopOnFaults(control, repo);
-  const harness = control.config.mission.harness;
-  const { command, plan_skill } = control.config.harness[harness];
-  const prompt = firstPrompt(planned);
-  const mission = await control.adapterFor(harness).start({ command, folder: repo.path, prompt, ...(plan_skill === undefined ? {} : { skill: plan_skill }) });
-  const of = planned.kind === "issue" ? { issue_id: planned.id, project_id: null } : { issue_id: null, project_id: planned.id };
-  return { id: recordPlanMission(control.db, { repo: repo.name, harness, start: "manual", ...mission, started_at, ...of }), mission };
+  const subject = planned.kind === "issue" ? ({ kind: "plan", issue_id: planned.id, project_id: null } as const) : ({ kind: "plan", issue_id: null, project_id: planned.id } as const);
+  return launch(control, repoNamed(control.config, planned.repo), { kind: "checkout" }, "manual", (settings) => ({ skill: settings.plan_skill, prompt: firstPrompt(planned), subject }));
 }

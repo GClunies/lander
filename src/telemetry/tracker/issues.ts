@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
+import type { TrackerName } from "../../core/config/user-file.ts";
 import { readPayloadRows } from "../../core/rows.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
@@ -7,11 +8,9 @@ import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
-import { linkPullRequest } from "../pull-request.ts";
+import { linkPullRequest, type Poll } from "../pull-request.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
 
-type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
-type TrackerName = Tracker["name"];
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
 /** The row of an Issue. `labels` is the JSON array of the names of its labels. */

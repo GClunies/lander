@@ -23,6 +23,9 @@ import { userGates } from "./gates.ts";
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
 
+/** The Trackers of an Issue. Each one is also a key of each Repo of the config. */
+export type TrackerName = "github" | "linear";
+
 /** An absolute path of a folder of the Mac. */
 export type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
 /** The name of a skill of a harness, for example "grilling". */

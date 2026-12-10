@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { readMissions } from "../../src/core/mission.ts";
 import { recordSignal } from "../../src/core/signal.ts";
 import { registration } from "../../src/harness/flywheel/index.ts";
-import { type Contact, type Control, startMission, watchContact } from "../../src/telemetry/mission.ts";
+import { type Contact, type Control, watchContact } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, startMission } from "../telemetry/scene.ts";
 
 // A mission with the installed flywheel. Run `bun run test:flywheel` in a Rex tab of a session of your own: the tab of the mission opens in the session of that tab.
 
@@ -56,8 +56,8 @@ test(
     stop();
 
     await Bun.$`rex block close -s ${mission.block} ${mission.block}`.quiet();
-    await until(() => readMissions(world.db).some((row) => row.id === id && row.block !== mission.block));
-    const [resumed] = readMissions(world.db);
+    await until(() => readMissions(world.db, world.control.config).some((row) => row.id === id && row.block !== mission.block));
+    const [resumed] = readMissions(world.db, world.control.config);
     expect(resumed?.session).toBe(mission.session);
     expect((await blocks()).filter((block) => !before.includes(block))).toEqual([resumed?.block ?? ""]);
     expect({ errors, warnings }).toEqual({ errors: [], warnings: [] });

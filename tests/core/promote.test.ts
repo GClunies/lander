@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { sayPromoteYes } from "../../src/core/promote.ts";
 import { recordRungs } from "../../src/core/rungs.ts";
 import { readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, startMission } from "../telemetry/scene.ts";
 
 /** Three rungs: the merge puts a commit on dev, the mission starts a workflow for staging, and it runs a command for prod. */
 const threeRungs = `[[rungs]]

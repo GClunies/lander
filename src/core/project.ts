@@ -23,7 +23,7 @@ export function findProjects(db: Database, reference: string): ProjectRow[] {
 export function projectIssues(db: Database, projectId: number): ProjectIssue[] {
   return db
     .query<Omit<ProjectIssue, "blockers" | "ready">, [number]>(
-      "SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.project_id = ? AND issue.state = 'open' AND NOT EXISTS (SELECT 1 FROM payload WHERE payload.issue_id = issue.id) ORDER BY issue.id",
+      "SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.project_id = ? AND issue.state = 'open' AND NOT EXISTS (SELECT 1 FROM payload WHERE payload.issue_id = issue.id) ORDER BY issue.id",
     )
     .all(projectId)
     .map((issue) => {

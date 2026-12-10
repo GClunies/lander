@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
-import { type GitHub, GitHubError } from "../github.ts";
-import { allPages } from "../tracker/tracker.ts";
+import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
+import { allPages, pageInfo } from "../tracker/tracker.ts";
 
 // The review queue reads the open PRs of each GitHub repository of the config, with the GraphQL API. A response gives the signed-in
 // user, so telemetry can leave out each PR that the user opened.
@@ -30,7 +30,6 @@ const filesQuery = `query ($owner: String!, $name: String!, $number: Int!, $afte
   }
 }`;
 
-const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
 const files = z.object({ pageInfo, nodes: z.array(z.object({ path: z.string() })) });
 /** A user or a team that the PR asks for a review. GitHub gives no reviewer for a team that the signed-in user cannot see. */
 const reviewer = z
@@ -65,7 +64,7 @@ async function pathsOf(github: GitHub, owner: string, name: string, pr: z.output
 
 /** The open PRs of the GitHub repository that the signed-in user did not open, each with the name that GitHub gives the repository. */
 async function readRepository(github: GitHub, source: string): Promise<Row[]> {
-  const [owner = "", name = ""] = source.split("/");
+  const { owner, name } = ownerAndName(source);
   const pullRequests = await allPages(async (after) => {
     const { viewer, repository } = await github.graphql(pullRequestsQuery, { owner, name, after }, openPullRequests);
     const { pageInfo, nodes } = repository.pullRequests;

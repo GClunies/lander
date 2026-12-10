@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
 import { recordQaReport } from "../../src/core/qa.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { closeLanded, type Closers } from "../../src/telemetry/tracker/close.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { fakeGitHub } from "./fake-github.ts";
-import { noLinear } from "./fake-linear.ts";
-import { scene } from "./scene.ts";
+import { scene, startMission } from "./scene.ts";
+import { noLinear } from "./tracker/fake-linear.ts";
 
 /** Three rungs: the merge puts a commit on dev, a workflow promotes it to staging, and a command promotes it to prod. Each rung has its own qa part, or none. */
 const threeRungs = `[[rungs]]

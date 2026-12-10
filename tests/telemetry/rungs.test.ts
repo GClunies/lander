@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
-import { startMission } from "../../src/telemetry/mission.ts";
 import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "./fake-github.ts";
-import { scene } from "./scene.ts";
+import { scene, startMission } from "./scene.ts";
 
 /** The rungs of the Crexi data repo, as docs/configuration.md gives them: `develop` deploys to dev, and a PR from `develop` to `main` promotes to prod. */
 const crexiRungs = `[[rungs]]

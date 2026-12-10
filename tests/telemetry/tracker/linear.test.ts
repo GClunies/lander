@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { LinearRequestError } from "../../src/telemetry/tracker/linear.ts";
+import { LinearRequestError } from "../../../src/telemetry/tracker/linear.ts";
 import { fakeLinear } from "./fake-linear.ts";
 
 const shape = z.object({ viewer: z.object({ id: z.string() }) });

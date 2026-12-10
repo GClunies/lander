@@ -1,6 +1,7 @@
 import { isTable } from "../../core/config/field.ts";
 import type { AbsolutePath } from "../../core/config/user-file.ts";
 import type { SessionId } from "../contract.ts";
+import { lines } from "../lines.ts";
 
 /** A connection to one Flywheel chat over ACP version 1, from a `flywheel --headless` process of its own. The tab shows each turn of the chat at once. */
 type Chat = {
@@ -11,16 +12,6 @@ type Chat = {
 };
 
 type Reply = { resolve(): void; reject(error: Error): void };
-
-async function readLines(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<void> {
-  const decoder = new TextDecoder();
-  let rest = "";
-  for await (const chunk of stream) {
-    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    lines.forEach(onLine);
-  }
-}
 
 /** Opens the chat: `initialize`, then `session/load`. The agent replays the history of the chat, and the connection reads only the replies to its own requests. */
 export async function openChat(folder: AbsolutePath, chat: SessionId): Promise<Chat> {
@@ -41,7 +32,9 @@ export async function openChat(folder: AbsolutePath, chat: SessionId): Promise<C
     if (isTable(message.error)) reply?.reject(new Error(`Flywheel refused a request for the chat ${chat}: ${String(message.error.message)}`));
     else reply?.resolve();
   };
-  readLines(agent.stdout, onLine).catch(fail);
+  (async () => {
+    for await (const line of lines(agent.stdout)) onLine(line);
+  })().catch(fail);
   agent.exited.then((code) => fail(new Error(`flywheel --headless for the chat ${chat} exited with code ${code}.`)));
 
   const request = (method: string, params: Record<string, unknown>): Promise<void> => {

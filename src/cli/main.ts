@@ -6,7 +6,7 @@ import { openUserDatabase } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
-import { type Control, startMission, startQuestion, type Target } from "../telemetry/mission.ts";
+import { type Control, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 import { qaReport } from "./qa.ts";
@@ -35,9 +35,9 @@ function targetOf(args: string[]): Target | undefined {
 
 /** Starts the mission after the yes of the user on the terminal when a gate asks for one. It gives undefined after a no. */
 async function confirmedStart(control: Control, target: Target) {
-  const question = startQuestion(control, target);
-  if (question !== undefined && !confirm(question)) return undefined;
-  return startMission(control, target, "manual");
+  const prepared = await prepareMission(control, target, "manual");
+  if (prepared.question !== undefined && !confirm(prepared.question)) return undefined;
+  return prepared.start();
 }
 
 /** The start of `lander mission start` or of `lander mission plan`, or undefined for other arguments. A start gives undefined after a no to its question. */

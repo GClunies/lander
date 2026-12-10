@@ -8,7 +8,7 @@ import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
-import { type Contact, type Control, missionOf, resumeMission, startMission, startQuestion, type Target, watchContact } from "../telemetry/mission.ts";
+import { type Contact, type Control, missionOf, permits, type PreparedStart, prepareMission, resumeMission, type Target, watchMissions } from "../telemetry/mission.ts";
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { askChat, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
@@ -88,26 +88,12 @@ export function Board(props: BoardProps) {
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
   // The contact of each mission that runs, from the status of its harness. A resume gives a mission a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
-  const watches = new Map<number, { block: string; stop: () => void }>();
+  const watches = watchMissions(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
   createEffect(() => {
-    const reviewMission = data().review?.mission;
-    const missions = reviewMission === undefined ? data().work.missions : [...data().work.missions, reviewMission];
-    for (const row of missions) {
-      if (watches.get(row.id)?.block === row.block) continue;
-      watches.get(row.id)?.stop();
-      const onContact = (contact: Contact) => setContacts((all) => new Map(all).set(row.id, contact));
-      watches.set(row.id, { block: row.block, stop: watchContact(props.control.adapterFor(row.harness), missionOf(row), onContact, fail) });
-    }
-    for (const [id, watch] of watches) {
-      if (missions.some((row) => row.id === id)) continue;
-      watch.stop();
-      watches.delete(id);
-      setContacts((all) => new Map([...all].filter(([missionId]) => missionId !== id)));
-    }
+    watches.update(data().work.missions);
+    setContacts(watches.contacts());
   });
-  onCleanup(() => {
-    for (const watch of watches.values()) watch.stop();
-  });
+  onCleanup(() => watches.stop());
   // The lines whose start runs, by the ID of the line.
   const [starting, setStarting] = createSignal<ReadonlySet<string>>(new Set());
   const startEnded = (id: string) => setStarting(new Set([...starting()].filter((other) => other !== id)));
@@ -154,7 +140,6 @@ export function Board(props: BoardProps) {
   /** The mission of the selected line, if it runs. */
   const selectedMission = () => {
     const item = selected();
-    if (item?.kind === "review") return item.mission;
     const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
   };
@@ -184,8 +169,7 @@ export function Board(props: BoardProps) {
     const item = selected();
     if (item?.kind !== "review" || item.mission === undefined) return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
-    const contact = contacts().get(item.mission.id)?.kind;
-    if (contact !== "working" && contact !== "idle") {
+    if (!permits(contacts().get(item.mission.id))) {
       setNotice({ text: "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.", color: "bad" });
       return;
     }
@@ -194,11 +178,12 @@ export function Board(props: BoardProps) {
       fail,
     );
   };
-  /** Starts a mission for the target of the line `id`, and shows the result in the footer. `name` names the target. */
-  const launch = (id: string, name: string, target: Target) => {
+  /** Runs the start of the line `id`, and shows the result in the footer. `name` names the target. */
+  const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
     setNotice({ text: `Starting a mission for ${name}…`, color: "dim" });
-    startMission(props.control, target, "manual")
+    prepared
+      .start()
       .then(({ id: mission }) => {
         setNotice({ text: `Mission ${mission} runs for ${name}.` });
         reload();
@@ -226,18 +211,22 @@ export function Board(props: BoardProps) {
       }, fail)
       .finally(() => startEnded(item.id));
   };
+  /** What `shift+enter` starts on the line, with its name for the footer: an Issue with no mission, or the Project in the Repo of its group. */
+  const startOf = (item: Item): { name: string; target: Target } | undefined => {
+    if (item.kind === "issue") return item.issue.mission_id === null ? { name: item.issue.key, target: { kind: "issue", reference: item.issue.url } } : undefined;
+    if (item.kind !== "project") return undefined;
+    const project = data().work.projects.find(({ id }) => id === item.projectId);
+    return project === undefined ? undefined : { name: item.title, target: { kind: "project", reference: project.url, repo: item.repo } };
+  };
   /** Starts a mission for the selected Issue with no mission, or for the selected Project after a yes when its gate `start_project` asks. */
   const start = () => {
     const item = selected();
     if (item?.kind === "review") return review(item);
-    if (item === undefined || starting().has(item.id)) return;
-    if (item.kind === "issue" && item.issue.mission_id === null) launch(item.id, item.issue.key, { kind: "issue", reference: item.issue.url });
-    if (item.kind !== "project" || item.projectId === null) return;
-    const project = data().work.projects.find(({ id }) => id === item.projectId);
-    const target: Target = { kind: "project", reference: project?.url ?? "", repo: item.repo };
-    Promise.try(startQuestion, props.control, target).then((text) => {
-      if (text === undefined) launch(item.id, item.title, target);
-      else setMode({ kind: "question", under: { kind: "list" }, text, yes: () => launch(item.id, item.title, target) });
+    const chosen = item === undefined ? undefined : startOf(item);
+    if (item === undefined || chosen === undefined || starting().has(item.id)) return;
+    prepareMission(props.control, chosen.target, "manual").then((prepared) => {
+      if (prepared.question === undefined) launch(item.id, chosen.name, prepared);
+      else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, yes: () => launch(item.id, chosen.name, prepared) });
     }, fail);
   };
   /** Moves the focus to the tab of the mission. A lost mission resumes in a new tab first, with the history of its session. */

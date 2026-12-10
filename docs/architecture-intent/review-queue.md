@@ -7,3 +7,4 @@
 - `ARCH-REVIEW-QUEUE-005` A skip is a `review_skip` row, and a review mission is a `mission` row with one `review_mission` row and no `payload` row, because a review has no PR of its own and no climb.
 - `ARCH-REVIEW-QUEUE-006` A review starts with `start` of the harness contract, and then closes the tab of the review before it with `closeTab` of `src/harness/rex.ts`, as `docs/harness-spike.md` recommends.
 - `ARCH-REVIEW-QUEUE-007` Lander posts nothing to GitHub for a review, and the review mission posts the review after the yes, or by itself with `post_review = "auto"`.
+- `ARCH-REVIEW-QUEUE-008` `readMissions` gives the review mission of the PR that the queue shows, and no review mission before it, because the next review closes the tab of the review before it.

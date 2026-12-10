@@ -1,4 +1,5 @@
 import {
+  ciPhrases,
   type CiState,
   rungNames,
   type PayloadRows,
@@ -60,7 +61,7 @@ function blocked({ blockers }: UnstartedRows): Stage | undefined {
 /** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */
 type Counted = { label: string; state: CiState | "missing" };
 
-const waitingWords = { queued: "is queued", running: "is running", missing: "has not started" } as const;
+const waitingWords = { queued: ciPhrases.queued, running: ciPhrases.running, missing: "has not started" } as const;
 
 /**
  * The runs that decide whether CI passed on the head commit. `gh pr merge --auto` merges at once when GitHub requires no check,
