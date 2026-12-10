@@ -1,0 +1,25 @@
+docs/architecture-intent/harness.md
+  s_6efdc09bd20787::t_897077ba3c63a3 17-19
+src/harness/README.md
+  s_6efdc09bd20787::t_f548c4b80fca6a 6
+src/harness/registry.ts
+  s_6efdc09bd20787::t_0fa39da4a28142 1-15
+tests/harness/registry.test.ts
+  s_6efdc09bd20787::t_32644329d8e2df 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "364fac678876225aacd66c13fcf16a4a54ad8902",
+  "prompts": {},
+  "sessions": {
+    "s_6efdc09bd20787": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6efdc09bd20787",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
