@@ -6,13 +6,20 @@ import type { AbsolutePath, HarnessName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
 import { findIssues, type IssueRow, type MissionRow, moveMission, recordMission, type Start } from "../core/mission.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
+import type { Fault } from "./doctor.ts";
 
-/** What a mission needs from Lander: the database, the configuration, the home folder, the adapter of each harness, and the clock. */
+type Repo = Config["repos"][number];
+
+/**
+ * What a mission needs from Lander: the database, the configuration, the home folder, the adapter of each harness, the checks of
+ * `lander doctor` for the Repo of a mission, and the clock.
+ */
 export type Control = {
   readonly db: Database;
   readonly config: Config;
   readonly home: string;
   readonly adapterFor: (harness: HarnessName) => HarnessAdapter;
+  readonly faultsOf: (repo: Repo) => Promise<Fault[]>;
   readonly now: () => number;
 };
 
@@ -23,7 +30,6 @@ export type Target = { readonly kind: "issue"; readonly reference: string } | { 
 export type Contact = Status | { readonly kind: "lost" };
 
 type Payload = { kind: "issue"; issue: IssueRow } | { kind: "request"; request: string };
-type Repo = Config["repos"][number];
 
 const signalRule =
   "Only signals from GitHub and Linear move the payload to its next stage. You cannot mark the payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
@@ -122,10 +128,13 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
 /**
  * Starts a mission for the target: a worktree on a new branch, one Rex tab with the harness of the config, and its first prompt.
  * Then it writes one `mission` row and one `payload` row. The work skill of the harness goes to the contract when the config names one.
+ * A fault of the checks of `lander doctor` for the Repo stops the start before it makes anything.
  */
 export async function startMission(control: Control, target: Target, start: Start): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
   const { repo, payload } = payloadOf(control, target);
+  const faults = await control.faultsOf(repo);
+  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
   const harness = control.config.mission.harness;
   const { command, work_skill } = control.config.harness[harness];
   const folder = await worktree(control.home, repo, branchOf(payload, started_at));

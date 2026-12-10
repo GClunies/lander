@@ -24,7 +24,7 @@ test("lander telemetry runs one process, and a second start says that telemetry 
   homes.push(home);
   const first = await start(home);
   try {
-    expect(first.line).toBe("Telemetry runs. It polls GitHub every 60 seconds.");
+    expect(first.line).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
     const second = await start(home);
     expect(second.line).toBe("Telemetry runs already.");
     expect(await second.telemetry.exited).toBe(0);
@@ -34,5 +34,5 @@ test("lander telemetry runs one process, and a second start says that telemetry 
   }
   const third = await start(home);
   third.telemetry.kill("SIGKILL");
-  expect(third.line).toBe("Telemetry runs. It polls GitHub every 60 seconds.");
+  expect(third.line).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
 });

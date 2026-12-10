@@ -35,6 +35,6 @@ export async function scene(toml = "") {
       return fake.start(request);
     },
   };
-  const control: Control = { db, config, home, adapterFor: () => adapter, now: () => 1_000 };
+  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], now: () => 1_000 };
   return { home, repo, db, fake, starts, control };
 }

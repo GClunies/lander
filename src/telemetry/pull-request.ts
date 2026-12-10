@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { recordSignal } from "../core/signal.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import * as shapes from "./shapes.ts";
+import type { PullRequestRef } from "./tracker.ts";
 
 /** The row of a PR that telemetry follows. */
 type PullRequest = { id: number; github_repo: string; number: number; head_sha: string; merge_sha: string | null };
@@ -66,20 +67,46 @@ function pullState(number: number, pull: z.output<typeof shapes.pull>): { state:
   return { state: "open", merge_sha: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
 }
 
+/** The state of a PR in GitHub, with the commit time of its head, and the change that this state is. */
+async function readPull(github: GitHub, githubRepo: string, number: number) {
+  const pull = await github.get(`/repos/${githubRepo}/pulls/${number}`, shapes.pull);
+  const commit = await github.get(`/repos/${githubRepo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
+  const { state, merge_sha, fact } = pullState(number, pull);
+  return {
+    opened_at: Date.parse(pull.created_at),
+    row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha },
+    change: { source_id: `pull_request:${githubRepo}#${number}:${state}:${merge_sha ?? pull.head.sha}`, fact, url: pull.html_url },
+  };
+}
+
 async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullRequest> {
-  const pull = await poll.github.get(`/repos/${pr.github_repo}/pulls/${pr.number}`, shapes.pull);
-  const commit = await poll.github.get(`/repos/${pr.github_repo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
-  const { state, merge_sha, fact } = pullState(pr.number, pull);
-  const row = { id: pr.id, state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha };
+  const { row, change } = await readPull(poll.github, pr.github_repo, pr.number);
   poll.db.transaction(() => {
     const { changes } = poll.db
-      .query<never, typeof row>(
+      .query<never, typeof row & { id: number }>(
         "UPDATE pull_request SET state = $state, head_sha = $head_sha, head_committed_at = $head_committed_at, merge_sha = $merge_sha WHERE id = $id AND (state, head_sha, head_committed_at, merge_sha) IS NOT ($state, $head_sha, $head_committed_at, $merge_sha)",
       )
-      .run(row);
-    signal(poll, pr, changes, { source_id: `pull_request:${pr.github_repo}#${pr.number}:${state}:${merge_sha ?? row.head_sha}`, fact, url: pull.html_url });
+      .run({ ...row, id: pr.id });
+    signal(poll, pr, changes, change);
   })();
-  return { ...pr, head_sha: row.head_sha, merge_sha };
+  return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha };
+}
+
+/**
+ * Writes a PR that a Tracker links to the Issue of a payload as a change PR of the payload, with its state from
+ * GitHub, so that each poll follows the PR. A PR that has a row keeps its row.
+ */
+export async function linkPullRequest(db: Database, github: GitHub, now: () => number, payloadId: number, ref: PullRequestRef): Promise<void> {
+  const { opened_at, row, change } = await readPull(github, ref.github_repo, ref.number);
+  const values = { ...row, ...ref, opened_at, payload_id: payloadId };
+  db.transaction(() => {
+    const inserted = db
+      .query<{ id: number }, typeof values>(
+        "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number, 'change', $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha) ON CONFLICT (github_repo, number) DO NOTHING RETURNING id",
+      )
+      .get(values);
+    if (inserted !== null) recordSignal(db, { ...change, observed_at: now(), pull_request_id: inserted.id, issue_id: null });
+  })();
 }
 
 async function checkRuns(poll: Poll, pr: PullRequest): Promise<void> {

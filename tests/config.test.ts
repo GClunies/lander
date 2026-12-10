@@ -75,7 +75,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
         { match: "paths", paths: ["models/**"] },
       ],
     },
-    repos: [{ name: "repo", path: join(root, "repo"), rungs: [], ...noRepoGates }],
+    repos: [{ name: "repo", path: join(root, "repo"), github: ["crexi/data"], linear: ["DATA"], rungs: [], ...noRepoGates }],
   });
 });
 
@@ -127,7 +127,7 @@ test("a skill key with no value gives the built-in behavior", async () => {
 
 test("a Repo path that starts with ~/ is in the home folder", () => {
   const parsed = userFile.parse(Bun.TOML.parse('[[repos]]\npath = "~/repos/data"\n'), { file: "config.toml", key: "" });
-  expect<unknown>(parsed.repos).toEqual([{ path: join(homedir(), "repos", "data") }]);
+  expect<unknown>(parsed.repos).toEqual([{ name: "data", path: join(homedir(), "repos", "data"), github: [], linear: [] }]);
 });
 
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
@@ -158,7 +158,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect<unknown>((await config).repos).toEqual([{ name: basename(lander), path: lander, rungs: [], ...noRepoGates }]);
+  expect<unknown>((await config).repos).toEqual([{ name: basename(lander), path: lander, github: [], linear: [], rungs: [], ...noRepoGates }]);
 });
 
 test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {
@@ -270,6 +270,26 @@ test.each([
   {
     config: '[[repos]]\npath = "repos/data"\n',
     message: '<root>/config.toml: repos[0].path must be an absolute path, or a path that starts with "~/", for example "~/repos/data".',
+  },
+  {
+    config: '[[repos]]\npath = "<root>/repo"\ngithub = ["data"]\n',
+    message: '<root>/config.toml: repos[0].github[0] must be a GitHub repository as "owner/name", for example "crexi/data".',
+  },
+  {
+    config: '[[repos]]\npath = "<root>/repo"\nlinear = ["data"]\n',
+    message: '<root>/config.toml: repos[0].linear[0] must be the key of a Linear team, for example "DATA".',
+  },
+  {
+    config: '[[repos]]\npath = "<root>/one/repo"\n[[repos]]\npath = "<root>/two/repo"\n',
+    message: '<root>/config.toml: repos[1].path must be a folder whose name no other Repo has, because the board shows each Repo by the name of its folder.',
+  },
+  {
+    config: '[[repos]]\npath = "<root>/repo"\ngithub = ["crexi/data"]\n[[repos]]\npath = "<root>/other"\ngithub = ["Crexi/data"]\n',
+    message: '<root>/config.toml: repos[1].github[0] must be a GitHub repository that no other Repo names, because each Issue belongs to one Repo.',
+  },
+  {
+    config: '[[repos]]\npath = "<root>/repo"\nlinear = ["DATA"]\n[[repos]]\npath = "<root>/other"\nlinear = ["DATA"]\n',
+    message: '<root>/config.toml: repos[1].linear[0] must be a Linear team that no other Repo names, because each Issue belongs to one Repo.',
   },
   {
     config: 'colour = "blue"\n',

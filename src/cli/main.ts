@@ -1,26 +1,25 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { openBoard } from "../board/board.tsx";
 import { ConfigError } from "../core/config/field.ts";
-import { type Config, loadConfig } from "../core/config/load.ts";
+import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { openUserDatabase } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { focusTab } from "../harness/rex.ts";
+import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, startMission, type Target } from "../telemetry/mission.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
-const configFile = join(homedir(), ".config", "lander", "config.toml");
+// The doctor runs before the load, because it reports a bad config file as a fault, and before the database opens, because it changes no file.
+if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
+
+const configFile = userConfigFile(homedir());
 const usage = 'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"';
 
-async function load(): Promise<Config> {
-  try {
-    return await loadConfig(configFile);
-  } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-    console.error(error.message);
-    process.exit(1);
-  }
-}
+const config = await loadConfig(configFile).catch((error: unknown) => {
+  if (!(error instanceof ConfigError)) throw error;
+  console.error(error.message);
+  process.exit(1);
+});
 
 /** The target of `lander mission start`: an Issue by its key or URL, or a request with no Issue in a Repo. */
 function targetOf(args: string[]): Target | undefined {
@@ -48,9 +47,8 @@ async function mission(control: Control, args: string[]): Promise<number> {
   );
 }
 
-const config = await load();
 const db = openUserDatabase(homedir());
-const control: Control = { db, config, home: homedir(), adapterFor, now: Date.now };
+const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: (repo) => missionFaults(config, repo), now: Date.now };
 const [command, ...args] = Bun.argv.slice(2);
 if (command === "telemetry") await runTelemetry(control);
 else if (command === "mission") process.exitCode = await mission(control, args);

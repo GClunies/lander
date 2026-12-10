@@ -61,3 +61,16 @@ test("a start fails with a reason and opens no tab for an Issue that has a missi
   expect(await failure({ kind: "request", repo: "web", text: "Fix it" })).toBe("config.toml has no Repo with the name web. The name of a Repo is the last part of its path.");
   expect(starts).toHaveLength(1);
 });
+
+test("a fault of the checks of lander doctor for the Repo stops the start before it makes a worktree, a tab, or a row", async () => {
+  const { home, db, starts, control } = await scene();
+  const faultsOf = async () => [
+    { fault: "Rex does not run.", repair: "rex server start" },
+    { fault: "Telemetry does not run.", repair: "lander telemetry" },
+  ];
+  const failure = await startMission({ ...control, faultsOf }, { kind: "issue", reference: "#14" }, "manual").then(() => "started", (error: Error) => error.message);
+  expect(failure).toBe("The mission did not start. Rex does not run. Repair: rex server start Telemetry does not run. Repair: lander telemetry");
+  expect(starts).toEqual([]);
+  expect(await Bun.file(join(home, ".local", "share", "lander", "worktrees", "data", "14")).exists()).toBe(false);
+  expect(db.query("SELECT id FROM mission").all()).toEqual([]);
+});

@@ -11,10 +11,12 @@
     "test": "bun test --path-ignore-patterns='tests/tui/**' --path-ignore-patterns='tests/integration/**'",
     "test:tui": "bun run build && bun test --preload @opentui/solid/preload tests/tui",
     "test:flywheel": "bun test tests/integration",
-    "record:github": "bun scripts/record-github.ts"
+    "record:github": "bun scripts/record-github.ts",
+    "record:issues": "bun scripts/record-issues.ts"
   },
   "dependencies": {
     "@decimalturn/toml-patch": "3.3.5",
+    "@linear/sdk": "104.2.0",
     "@opentui/solid": "0.9.17",
     "solid-js": "1.9.20",
     "zod": "4.6.7"

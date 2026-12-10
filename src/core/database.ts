@@ -22,9 +22,14 @@ export function dataFolder(home: string): string {
   return join(home, ".local", "share", "lander");
 }
 
-/** The database of the user, `lander.db` in the data folder. The first open makes the file and its folder. */
+/** The database file of the user, `lander.db` in the data folder. */
+export function userDatabaseFile(home: string): string {
+  return join(dataFolder(home), "lander.db");
+}
+
+/** Opens the database of the user. The first open makes the file and its folder. */
 export function openUserDatabase(home: string): Database {
-  const file = join(dataFolder(home), "lander.db");
+  const file = userDatabaseFile(home);
   mkdirSync(dirname(file), { recursive: true });
   return openDatabase(file);
 }

@@ -2,6 +2,8 @@ import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
+import { pollIssues } from "./issues.ts";
+import { connectLinear, linearToken } from "./linear.ts";
 import type { Control } from "./mission.ts";
 import { pollPullRequests } from "./pull-request.ts";
 import { notifyMacOS } from "./notify.ts";
@@ -14,6 +16,27 @@ function isAddressInUse(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EADDRINUSE";
 }
 
+/** The socket of telemetry, next to the database file. */
+function socketOf(databaseFile: string): string {
+  return join(dirname(databaseFile), "telemetry.sock");
+}
+
+/** Whether a process listens on the socket. */
+async function answers(socket: string): Promise<boolean> {
+  try {
+    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
+    return true;
+  } catch {
+    // No process listens: the socket file does not exist, or a process that stopped left it.
+    return false;
+  }
+}
+
+/** Whether the telemetry of the database file runs, that is, whether a process listens on its socket. */
+export function telemetryRuns(databaseFile: string): Promise<boolean> {
+  return answers(socketOf(databaseFile));
+}
+
 /** Listens on the socket of telemetry, so that one process runs. Gives undefined when another process listens there. */
 async function claim(socket: string) {
   const listen = () => Bun.listen({ unix: socket, socket: { data() {} } });
@@ -22,37 +45,35 @@ async function claim(socket: string) {
   } catch (error) {
     if (!isAddressInUse(error)) throw error;
   }
-  try {
-    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
-    return undefined;
-  } catch {
-    // No process answers, so the socket file is left from a process that stopped.
-  }
+  if (await answers(socket)) return undefined;
   rmSync(socket);
   return listen();
 }
 
 /**
- * The `lander telemetry` process. It polls GitHub until it stops, writes each fact and each signal to the database, and delivers
- * each new signal to its mission. It reads the missions again after each poll and after each commit of another process, for example
- * a mission start on the board. One process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
+ * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
+ * first the Issues of each Repo of the config, and then the PRs. It delivers each new signal to its mission, and it reads the
+ * missions again after each poll and after each commit of another process, for example a mission start on the board. One
+ * process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
  */
 export async function runTelemetry(control: Control): Promise<void> {
-  const { db } = control;
-  const listener = await claim(join(dirname(db.filename), "telemetry.sock"));
+  const { db, config } = control;
+  const listener = await claim(socketOf(db.filename));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
     return;
   }
   const github = connectGitHub(ghToken, fetch, Date.now);
+  const linear = connectLinear(linearToken, Date.now);
   const warn = (message: string) => console.warn(`warning: ${message}`);
-  console.log(`Telemetry runs. It polls GitHub every ${interval / 1000} seconds.`);
-  const notify = { macos: notifyMacOS, none: undefined }[control.config.notifications.channel];
+  console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
+  const notify = { macos: notifyMacOS, none: undefined }[config.notifications.channel];
   const missions = superviseMissions(control, warn, notify);
   missions.reconcile();
   watchDatabase(db, missions.reconcile);
   for (;;) {
     try {
+      await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
       missions.reconcile();
       await Bun.sleep(interval);
