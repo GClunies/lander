@@ -1,0 +1,45 @@
+tests/tui/screen.ts
+  s_77524c0a672c31::t_6f37f40f81261f 1-32
+README.md
+  s_77524c0a672c31::t_f1107f38e4f8a4 15,19-20
+docs/architecture-intent/board.md
+  s_77524c0a672c31::t_2503470f75499c 1-5
+docs/product-intent/board.md
+  s_77524c0a672c31::t_12ae46f768ecf7 1-23
+scripts/check-boundaries.ts
+  s_77524c0a672c31::t_9992538d206b75 25-29
+src/board/README.md
+  s_77524c0a672c31::t_f91cd804778a66 3
+src/board/board.tsx
+  s_77524c0a672c31::t_d12add45a2112e 1-7,9-32,34-123,125-129,131-158,160-163,165,170-172
+src/board/lines.ts
+  s_77524c0a672c31::t_84f2ec35da1adf 1-188
+src/board/tree.ts
+  s_77524c0a672c31::t_471f20a14542d3 1-54
+src/cli/main.ts
+  s_77524c0a672c31::t_056bed72081ace 6,16
+src/core/work.ts
+  s_77524c0a672c31::t_f5ec1f7d972c5b 9
+tests/check-boundaries.test.ts
+  s_77524c0a672c31::t_f07257a1b186b3 19,37-38
+tests/tui/board.test.ts
+  s_77524c0a672c31::t_62e5d823725323 1-250
+tests/tui/empty-board.test.ts
+  s_77524c0a672c31::t_0c4a6248704677 5,11-18,20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d2c8268be4ab040145b8a4bfe760b60378443f7",
+  "prompts": {},
+  "sessions": {
+    "s_77524c0a672c31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "468240b6-1835-459a-a4b3-21d52a7790bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
