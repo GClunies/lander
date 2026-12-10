@@ -1,0 +1,27 @@
+docs/product-intent/merge.md
+  s_141e245d6a8c2a::t_4c2921223b1d41 7
+src/board/board.tsx
+  s_141e245d6a8c2a::t_bab13d139d4bc0 289
+src/core/merge.ts
+  s_141e245d6a8c2a::t_0b4753b8440d8f 37
+tests/core/merge.test.ts
+  s_141e245d6a8c2a::t_fa6d71f3c6dd6a 60
+tests/tui/board-merge.test.tsx
+  s_141e245d6a8c2a::t_79dcb1dc737d48 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a2c926a9849067e5a9e0f68ea1c4a88ee768b0cc",
+  "prompts": {},
+  "sessions": {
+    "s_141e245d6a8c2a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_141e245d6a8c2a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
