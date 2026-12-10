@@ -43,6 +43,8 @@ rules = [
 
 [[repos]]
 path = "~/repos/data"
+github = ["crexi/data"]
+linear = ["DATA"]
 ```
 
 | Key | Example | Default | Value |
@@ -59,7 +61,11 @@ path = "~/repos/data"
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
 | `repos` | `repos = [{ path = "~/repos/data" }]` | `[]` | The Repos of the user. |
-| `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. |
+| `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. The name of the folder is the name of the Repo on the board, so each Repo has a different folder name. |
+| `repos.github` | `github = ["crexi/data"]` | `[]` | The GitHub repositories whose Issues belong to the Repo, each as `"owner/name"`. |
+| `repos.linear` | `linear = ["DATA"]` | `[]` | The Linear teams whose Issues belong to the Repo, each by its team key. |
+
+Telemetry reads the Issues of each GitHub repository and each Linear team of a Repo. A GitHub repository or a Linear team belongs to one Repo. Telemetry uses the sign-in of the `gh` CLI for GitHub, and the sign-in of the `linear` CLI for Linear.
 
 Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives the writing skill of Lander. To give a skill key no value, leave out the key, or set it to `""`.
 

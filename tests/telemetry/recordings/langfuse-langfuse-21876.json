@@ -1213,6 +1213,7 @@
   ],
   "GET /repos/langfuse/langfuse/pulls/21876": {
     "html_url": "https://github.com/langfuse/langfuse/pull/21876",
+    "created_at": "2026-12-10T15:59:23Z",
     "state": "closed",
     "head": {
       "sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec"

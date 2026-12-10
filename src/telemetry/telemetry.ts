@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Config } from "../core/config/load.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
+import { pollIssues } from "./issues.ts";
+import { connectLinear, linearToken } from "./linear.ts";
 import { pollPullRequests } from "./pull-request.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
@@ -30,20 +33,23 @@ async function claim(socket: string) {
 }
 
 /**
- * The `lander telemetry` process. It polls GitHub until it stops, and writes each fact and each signal to the database.
- * One process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
+ * The `lander telemetry` process. It polls GitHub and Linear until it stops, and writes each fact and each signal to
+ * the database: first the Issues of each Repo of the config, and then the PRs. One process runs for each database
+ * file: it listens on the socket `telemetry.sock` next to the file.
  */
-export async function runTelemetry(db: Database): Promise<void> {
+export async function runTelemetry(db: Database, config: Config): Promise<void> {
   const listener = await claim(join(dirname(db.filename), "telemetry.sock"));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
     return;
   }
   const github = connectGitHub(ghToken, fetch, Date.now);
+  const linear = connectLinear(linearToken, Date.now);
   const warn = (message: string) => console.warn(`warning: ${message}`);
-  console.log(`Telemetry runs. It polls GitHub every ${interval / 1000} seconds.`);
+  console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
   for (;;) {
     try {
+      await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
       await Bun.sleep(interval);
     } catch (error) {

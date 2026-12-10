@@ -3,8 +3,8 @@ import { type At, ConfigError, type Field, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { type HarnessName, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its folder, with the rungs and the merge mode of its `.lander.toml`. */
-type Repo = { path: string } & RepoSettings;
+/** A Repo of the user: its name, its folder, and the sources of its Issues, with the rungs and the merge mode of its `.lander.toml`. */
+type Repo = Parsed<typeof userFile>["repos"][number] & RepoSettings;
 
 /** The configuration of Lander. Each key has its value or its default. */
 export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness: HarnessName }; repos: Repo[] };
@@ -13,8 +13,8 @@ export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness:
 export async function loadConfig(file: string): Promise<Config> {
   const user = await readFile(file, userFile);
   const repos: Repo[] = [];
-  for (const { path } of user.repos) {
-    repos.push({ path, ...(await readFile(join(path, ".lander.toml"), repoFile)) });
+  for (const repo of user.repos) {
+    repos.push({ ...repo, ...(await readFile(join(repo.path, ".lander.toml"), repoFile)) });
   }
   return { ...user, chat: { ...user.chat, harness: user.chat.harness ?? user.mission.harness }, repos };
 }

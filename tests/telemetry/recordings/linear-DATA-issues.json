@@ -1,0 +1,2733 @@
+{
+  "POST /graphql {\"ids\":[\"8608d697-4965-442c-8dd1-506323e7abf3\",\"9e736da0-f3a6-4b77-a6fe-6d70a26c7c82\",\"9fa6cfa7-82f2-451a-af14-2c345d2e5d9c\",\"a4761e62-9dc3-4a81-b1bc-dc678b201627\",\"cdb39166-52e2-41e6-bf85-f84e8408d46b\",\"f9f0ad7a-4526-484d-9e57-bbc387edd036\"],\"after\":null}": {
+    "data": {
+      "issues": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "f9f0ad7a-4526-484d-9e57-bbc387edd036"
+        },
+        "nodes": [
+          {
+            "id": "9fa6cfa7-82f2-451a-af14-2c345d2e5d9c",
+            "identifier": "DATA-2762",
+            "title": "Issue DATA-2762",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2762",
+            "updatedAt": "2026-12-10T00:53:30.946Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e5112f9c-cf9e-4b1c-9b80-54beb039fea2"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "94f031d6-74cc-429e-a76c-4d65c80f8b88"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4937",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4937,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4845",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4845,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "9e736da0-f3a6-4b77-a6fe-6d70a26c7c82",
+            "identifier": "DATA-2732",
+            "title": "Issue DATA-2732",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2732",
+            "updatedAt": "2026-11-05T23:39:03.761Z",
+            "state": {
+              "type": "canceled"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "e16bcdbb-6d82-4308-ac14-8d1057fb1836",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "a7b95cb3-4ae5-45e9-818f-3a23c1772473"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "ca57787e-3720-4622-9932-c6a630043eb5"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "83e5490d-37e7-4f2c-8192-95d97f7f5c00"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "a4761e62-9dc3-4a81-b1bc-dc678b201627",
+            "identifier": "DATA-2729",
+            "title": "Issue DATA-2729",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2729",
+            "updatedAt": "2026-11-13T19:36:07.973Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "e16bcdbb-6d82-4308-ac14-8d1057fb1836",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4646",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4646,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "cdb39166-52e2-41e6-bf85-f84e8408d46b",
+            "identifier": "DATA-2721",
+            "title": "Issue DATA-2721",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2721",
+            "updatedAt": "2026-11-17T23:02:11.447Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e80e890b-d595-4c1e-a8d1-c58c4e05bb9e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "6f7cd22a-ee90-48b9-9c56-9dadd42b2a77"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4535",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4535,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "8608d697-4965-442c-8dd1-506323e7abf3",
+            "identifier": "DATA-2666",
+            "title": "Issue DATA-2666",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2666",
+            "updatedAt": "2026-11-09T19:49:44.475Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "aa873bc1-ddb6-4b6b-9256-8fa64cb88763"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "95a873c1-a8c8-46cd-9ccf-26c608a35034"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4845",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4845,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4704",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4704,
+                    "linkKind": "closes"
+                  }
+                },
+                {},
+                {
+                  "url": "https://github.com/crexi/data/pull/4590",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4590,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "f9f0ad7a-4526-484d-9e57-bbc387edd036",
+            "identifier": "DATA-2663",
+            "title": "Issue DATA-2663",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2663",
+            "updatedAt": "2026-11-13T19:36:41.873Z",
+            "state": {
+              "type": "completed"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "aa873bc1-ddb6-4b6b-9256-8fa64cb88763"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "9fa6cfa7-82f2-451a-af14-2c345d2e5d9c"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "8608d697-4965-442c-8dd1-506323e7abf3"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4590",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4590,
+                    "linkKind": "contributes"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "POST /graphql {\"team\":\"DATA\",\"closed\":[\"completed\",\"canceled\",\"duplicate\"],\"after\":null}": {
+    "data": {
+      "issues": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "f422a664-ef26-45b5-a9b6-56ba2d0975dd"
+        },
+        "nodes": [
+          {
+            "id": "cb2259d8-ca2e-421d-8c76-930ed2cb1108",
+            "identifier": "DATA-2840",
+            "title": "Issue DATA-2840",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2840",
+            "updatedAt": "2026-12-10T17:37:50.196Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5580",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5580,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "79b3179f-4983-4a52-b2b4-643f6552580f",
+            "identifier": "DATA-2839",
+            "title": "Issue DATA-2839",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2839",
+            "updatedAt": "2026-12-10T17:32:44.352Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "e5112f9c-cf9e-4b1c-9b80-54beb039fea2",
+            "identifier": "DATA-2838",
+            "title": "Issue DATA-2838",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2838",
+            "updatedAt": "2026-12-10T00:53:30.556Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "92652039-5c7d-4aa9-9252-1b78d50fa7c1",
+            "identifier": "DATA-2837",
+            "title": "Issue DATA-2837",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2837",
+            "updatedAt": "2026-12-09T22:59:11.830Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "b39f81b2-337b-499d-98e7-86fcd79d0d62",
+              "name": "Project 4",
+              "url": "https://linear.app/acme/project/project-4",
+              "updatedAt": "2026-12-09T22:59:03.910Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "6840ebb4-3018-4bff-977f-5f8499ed8ce6",
+            "identifier": "DATA-2836",
+            "title": "Issue DATA-2836",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2836",
+            "updatedAt": "2026-12-09T23:01:35.994Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5544",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5544,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "23df68f1-6a25-42c2-a09f-f3537ef0d8ed",
+            "identifier": "DATA-2835",
+            "title": "Issue DATA-2835",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2835",
+            "updatedAt": "2026-12-08T19:42:17.139Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5493",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5493,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "6a023a27-f76a-4a72-86ed-4589e4f4fb91",
+            "identifier": "DATA-2833",
+            "title": "Issue DATA-2833",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2833",
+            "updatedAt": "2026-12-04T22:27:53.356Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "a82a7f2a-7e76-4c3c-8230-0fb03a836fe2",
+            "identifier": "DATA-2832",
+            "title": "Issue DATA-2832",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2832",
+            "updatedAt": "2026-12-04T22:27:53.536Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "6a023a27-f76a-4a72-86ed-4589e4f4fb91"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "5f6568e6-dd88-405b-a060-fc479b71bd45",
+            "identifier": "DATA-2831",
+            "title": "Issue DATA-2831",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2831",
+            "updatedAt": "2026-12-04T22:29:49.951Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "952d1cd1-0f04-43fc-b5fa-5acfed277a74",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "304c4efb-7a73-4f04-b490-36d1a77b0ba0",
+            "identifier": "DATA-2830",
+            "title": "Issue DATA-2830",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2830",
+            "updatedAt": "2026-12-08T22:46:57.238Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "af773eae-4881-47f2-980e-2c5c11c86b2e",
+              "name": "Project 6",
+              "url": "https://linear.app/acme/project/project-6",
+              "updatedAt": "2026-10-22T00:50:37.729Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "d2d1496c-cf7b-4810-bd90-f24899bdb8ec"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5490",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5490,
+                    "linkKind": "contributes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "7a768350-2f5e-46f2-9243-1d9731cb2f24",
+            "identifier": "DATA-2829",
+            "title": "Issue DATA-2829",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2829",
+            "updatedAt": "2026-12-08T23:50:49.379Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "f49a6a28-01cf-4e6c-9399-f86f9be74b19",
+            "identifier": "DATA-2828",
+            "title": "Issue DATA-2828",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2828",
+            "updatedAt": "2026-12-03T01:37:34.787Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "fbfef8ec-52e4-464c-a21b-a106d64c5184",
+            "identifier": "DATA-2827",
+            "title": "Issue DATA-2827",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2827",
+            "updatedAt": "2026-12-04T21:27:04.228Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "13e7696e-856a-4aa7-9610-fc5d340e73f3",
+            "identifier": "DATA-2825",
+            "title": "Issue DATA-2825",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2825",
+            "updatedAt": "2026-12-09T22:59:20.050Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "b39f81b2-337b-499d-98e7-86fcd79d0d62",
+              "name": "Project 4",
+              "url": "https://linear.app/acme/project/project-4",
+              "updatedAt": "2026-12-09T22:59:03.910Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "92652039-5c7d-4aa9-9252-1b78d50fa7c1"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "0e6bc88b-6244-4e16-b6c9-ed9a44c38c27",
+            "identifier": "DATA-2821",
+            "title": "Issue DATA-2821",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2821",
+            "updatedAt": "2026-12-10T01:04:22.881Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e5112f9c-cf9e-4b1c-9b80-54beb039fea2"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5318",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5318,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "54e6c2b7-d4b8-4713-9e36-9995dab2cc17",
+            "identifier": "DATA-2820",
+            "title": "Issue DATA-2820",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2820",
+            "updatedAt": "2026-12-04T22:44:39.228Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "60e8f810-50d9-4d8f-8bd1-b5e14211cd76",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "554e2377-da6b-4b14-b023-2e435b4e4440",
+            "identifier": "DATA-2818",
+            "title": "Issue DATA-2818",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2818",
+            "updatedAt": "2026-12-04T21:15:13.253Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "952d1cd1-0f04-43fc-b5fa-5acfed277a74",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "5f6568e6-dd88-405b-a060-fc479b71bd45"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "aa873bc1-ddb6-4b6b-9256-8fa64cb88763"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "1c4e0508-4886-435a-94da-8e8e68386071"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "f4407f0d-57dc-449d-82d8-9a538a57d41b",
+            "identifier": "DATA-2811",
+            "title": "Issue DATA-2811",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2811",
+            "updatedAt": "2026-11-19T23:55:03.366Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": null,
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "d36250cf-26e1-42db-8058-830cd34bfe55",
+            "identifier": "DATA-2810",
+            "title": "Issue DATA-2810",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2810",
+            "updatedAt": "2026-12-09T00:07:43.511Z",
+            "state": {
+              "type": "triage"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "60e8f810-50d9-4d8f-8bd1-b5e14211cd76",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "1c924cda-5305-4815-8320-c4596685d8c1"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "b4128e9e-97bf-429b-ba0a-1f55d07eb5ae",
+            "identifier": "DATA-2808",
+            "title": "Issue DATA-2808",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2808",
+            "updatedAt": "2026-12-04T21:26:54.177Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "952d1cd1-0f04-43fc-b5fa-5acfed277a74",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "7730f87c-bb62-404c-a406-f44371f0196e",
+            "identifier": "DATA-2807",
+            "title": "Issue DATA-2807",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2807",
+            "updatedAt": "2026-11-19T00:40:27.812Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "aea2d985-f4c0-46a3-971d-46acaeb2706d"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "dd7afc74-c06b-45be-83e3-581acdf528fa",
+            "identifier": "DATA-2800",
+            "title": "Issue DATA-2800",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2800",
+            "updatedAt": "2026-12-08T23:44:39.393Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7a768350-2f5e-46f2-9243-1d9731cb2f24"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "ac6af35c-f547-4152-ac91-5da08896c20a"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "ac6af35c-f547-4152-ac91-5da08896c20a",
+            "identifier": "DATA-2799",
+            "title": "Issue DATA-2799",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2799",
+            "updatedAt": "2026-12-08T23:44:13.598Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7a768350-2f5e-46f2-9243-1d9731cb2f24"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "bdb49c35-823c-4107-9a54-313dddb9094c"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "eb588c9b-96ff-44b2-8d47-b31593700bce",
+            "identifier": "DATA-2798",
+            "title": "Issue DATA-2798",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2798",
+            "updatedAt": "2026-12-08T23:45:41.980Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "304c4efb-7a73-4f04-b490-36d1a77b0ba0"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7a768350-2f5e-46f2-9243-1d9731cb2f24"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5364",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5364,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "bdb49c35-823c-4107-9a54-313dddb9094c",
+            "identifier": "DATA-2797",
+            "title": "Issue DATA-2797",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2797",
+            "updatedAt": "2026-12-08T23:39:16.984Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7a768350-2f5e-46f2-9243-1d9731cb2f24"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "dd7afc74-c06b-45be-83e3-581acdf528fa"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "eb588c9b-96ff-44b2-8d47-b31593700bce"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5360",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5360,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "1477462c-f5ba-44d5-b402-9efb94bd2bbf",
+            "identifier": "DATA-2790",
+            "title": "Issue DATA-2790",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2790",
+            "updatedAt": "2026-11-17T23:03:01.070Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5060",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5060,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "5983fec3-4b07-4944-a7f7-5e157b999c3c",
+            "identifier": "DATA-2787",
+            "title": "Issue DATA-2787",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2787",
+            "updatedAt": "2026-11-17T23:02:24.164Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "2ff5ee4e-c2eb-4acd-9d96-9f5ac6702746",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5046",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5046,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "8d4e3cc7-3fe5-4906-8732-421b6afce588",
+            "identifier": "DATA-2786",
+            "title": "Issue DATA-2786",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2786",
+            "updatedAt": "2026-11-16T23:24:49.455Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5060",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5060,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "18e81f21-81d7-41c4-9d40-6a6ee6a0acb4",
+            "identifier": "DATA-2771",
+            "title": "Issue DATA-2771",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2771",
+            "updatedAt": "2026-11-17T23:00:46.118Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "d5cc68c9-942f-4c48-96cd-0921621754c5",
+              "name": "Project 10",
+              "url": "https://linear.app/acme/project/project-10",
+              "updatedAt": "2026-11-17T23:00:48.997Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "aa873bc1-ddb6-4b6b-9256-8fa64cb88763",
+            "identifier": "DATA-2763",
+            "title": "Issue DATA-2763",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2763",
+            "updatedAt": "2026-12-04T21:26:49.550Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "94f031d6-74cc-429e-a76c-4d65c80f8b88"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "9fa6cfa7-82f2-451a-af14-2c345d2e5d9c"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "faeba021-b459-4989-866b-9d42e7957dc2",
+            "identifier": "DATA-2760",
+            "title": "Issue DATA-2760",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2760",
+            "updatedAt": "2026-12-04T21:27:06.786Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "e16bcdbb-6d82-4308-ac14-8d1057fb1836",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "6b03d220-a0e4-4d0b-87a6-2031d64e4db7",
+            "identifier": "DATA-2740",
+            "title": "Issue DATA-2740",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2740",
+            "updatedAt": "2026-11-16T22:47:19.916Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "8a725fab-f262-4b64-a93a-90ab60b75046",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "c708845c-8f14-491d-8834-682c1205bd70",
+            "identifier": "DATA-2738",
+            "title": "Issue DATA-2738",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2738",
+            "updatedAt": "2026-12-10T00:53:30.936Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "83a42a97-b1c0-4647-89fc-ce9a9c4fc3e2",
+              "name": "Project 12",
+              "url": "https://linear.app/acme/project/project-12",
+              "updatedAt": "2026-12-02T00:36:01.250Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e5112f9c-cf9e-4b1c-9b80-54beb039fea2"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7a2fe493-5c35-4c9c-bff3-2134b2b4ea63"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "8608d697-4965-442c-8dd1-506323e7abf3"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "4629867c-5a78-409f-8a34-fcd20fe5d0e5"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "cdb39166-52e2-41e6-bf85-f84e8408d46b"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "f9f0ad7a-4526-484d-9e57-bbc387edd036"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "efe94b67-5b4a-429d-9d03-b0f3387c9a9e",
+            "identifier": "DATA-2734",
+            "title": "Issue DATA-2734",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2734",
+            "updatedAt": "2026-12-04T21:27:08.562Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "e16bcdbb-6d82-4308-ac14-8d1057fb1836",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "20bd7cdc-246e-4bdc-93e1-ae60922134c2"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "ad8ff62e-5ae9-4786-bb9b-08e3594e9b6a"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "fa1b03ec-6151-4b45-b46d-f38b18bef686"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "628fb243-5048-4139-a7ab-59a9a73daf09"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "19b5d0a6-165b-43f0-876a-476822c0294a",
+            "identifier": "DATA-2733",
+            "title": "Issue DATA-2733",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2733",
+            "updatedAt": "2026-12-04T21:26:47.804Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "e16bcdbb-6d82-4308-ac14-8d1057fb1836",
+              "name": "Project 2",
+              "url": "https://linear.app/acme/project/project-2",
+              "updatedAt": "2026-12-02T00:36:15.322Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "a4761e62-9dc3-4a81-b1bc-dc678b201627"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "9e736da0-f3a6-4b77-a6fe-6d70a26c7c82"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5202",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5202,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "4629867c-5a78-409f-8a34-fcd20fe5d0e5",
+            "identifier": "DATA-2719",
+            "title": "Issue DATA-2719",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2719",
+            "updatedAt": "2026-11-16T23:24:47.035Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "46c9b665-1e9c-4ef4-b046-eef2285acdca",
+              "name": "Project 1",
+              "url": "https://linear.app/acme/project/project-1",
+              "updatedAt": "2026-12-02T00:36:06.616Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "f87d99d5-f544-4d5e-93a8-fe21045bf52f",
+            "identifier": "DATA-2718",
+            "title": "Issue DATA-2718",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2718",
+            "updatedAt": "2026-12-04T23:14:13.230Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "3782a228-489f-48e0-8653-215fffb9cb47",
+              "name": "Project 7",
+              "url": "https://linear.app/acme/project/project-7",
+              "updatedAt": "2026-12-02T00:36:49.295Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "68f59ce1-5b6d-4a9e-8e0e-9746a8a2992c"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c8b0c794-130a-4aa8-86a9-6fa73059a503"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "0c3b992f-537d-4237-a92c-777408b90324",
+            "identifier": "DATA-2684",
+            "title": "Issue DATA-2684",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2684",
+            "updatedAt": "2026-11-16T23:24:39.123Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "8a725fab-f262-4b64-a93a-90ab60b75046",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "5b8bf97d-00e1-4bec-92d0-cd0513905a2b"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "95a873c1-a8c8-46cd-9ccf-26c608a35034"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4237",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4237,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4223",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4223,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "d953a15d-f314-4464-a4c6-027ce9ee61df",
+            "identifier": "DATA-2682",
+            "title": "Issue DATA-2682",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2682",
+            "updatedAt": "2026-11-25T22:28:30.036Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "8a725fab-f262-4b64-a93a-90ab60b75046",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0e6bc88b-6244-4e16-b6c9-ed9a44c38c27"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0c3b992f-537d-4237-a92c-777408b90324"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "95a873c1-a8c8-46cd-9ccf-26c608a35034"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "6569362d-30ee-42a7-a182-cbd28d2ff718",
+            "identifier": "DATA-2681",
+            "title": "Issue DATA-2681",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2681",
+            "updatedAt": "2026-11-25T03:27:32.756Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "983a1d0b-7bcc-4e56-93ff-c7878db48ffd",
+              "name": "Project 13",
+              "url": "https://linear.app/acme/project/project-13",
+              "updatedAt": "2026-12-07T19:50:55.679Z"
+            },
+            "inverseRelations": {
+              "nodes": []
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "d2d1496c-cf7b-4810-bd90-f24899bdb8ec",
+            "identifier": "DATA-2659",
+            "title": "Issue DATA-2659",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2659",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0e6bc88b-6244-4e16-b6c9-ed9a44c38c27"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "aea2d985-f4c0-46a3-971d-46acaeb2706d"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7730f87c-bb62-404c-a406-f44371f0196e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4ca4cd35-a3d4-41ff-8ed8-27758994add2"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "cf657c03-7a21-4ce0-a981-e27dbf9c144b"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "a49d5c49-a57b-466a-b230-a978be8a9463"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "cdb39166-52e2-41e6-bf85-f84e8408d46b"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "95a873c1-a8c8-46cd-9ccf-26c608a35034"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c98fecdf-14a0-4b31-82fe-d7c1b3aaf48a"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "8f03e2a1-307a-4386-8225-bfc78f46f182"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "18f8ab34-d3df-4b0d-a489-f5fd0daf86e1"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4905",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4905,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4900",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4900,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4870",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4870,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4842",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4842,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4104",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4104,
+                    "linkKind": "links"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4102",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4102,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "9d9d9d43-c8e9-4425-9c00-aa6d20a4977d",
+            "identifier": "DATA-2656",
+            "title": "Issue DATA-2656",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2656",
+            "updatedAt": "2026-12-09T23:53:13.988Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "8a725fab-f262-4b64-a93a-90ab60b75046",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "2d467297-53cd-4415-9ebd-881ede1191ab"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "a1aee31d-5a25-4660-ac99-5b099034b634"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5537",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5537,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "45944ef0-5ce0-4f2b-af95-64a9d15a99c3",
+            "identifier": "DATA-2655",
+            "title": "Issue DATA-2655",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2655",
+            "updatedAt": "2026-11-16T23:24:41.434Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "d5cc68c9-942f-4c48-96cd-0921621754c5",
+              "name": "Project 10",
+              "url": "https://linear.app/acme/project/project-10",
+              "updatedAt": "2026-11-17T23:00:48.997Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "a1aee31d-5a25-4660-ac99-5b099034b634"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "25bf214e-2687-40fd-ba7c-7e058be41e1f"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "9d9d9d43-c8e9-4425-9c00-aa6d20a4977d"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "6f7cd22a-ee90-48b9-9c56-9dadd42b2a77",
+            "identifier": "DATA-2651",
+            "title": "Issue DATA-2651",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2651",
+            "updatedAt": "2026-12-04T18:51:08.605Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "304c4efb-7a73-4f04-b490-36d1a77b0ba0"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "eb2b2b93-8266-46b1-8bb2-ba0c695007fc"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4125",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4125,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "b6d95842-2326-4c21-af10-9839b4e43aa7",
+            "identifier": "DATA-2638",
+            "title": "Issue DATA-2638",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2638",
+            "updatedAt": "2026-12-04T22:44:38.203Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "60e8f810-50d9-4d8f-8bd1-b5e14211cd76",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "5bf08e52-5892-4abd-865c-eeb8f9186017"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "e80e890b-d595-4c1e-a8d1-c58c4e05bb9e",
+            "identifier": "DATA-2635",
+            "title": "Issue DATA-2635",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2635",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0e6bc88b-6244-4e16-b6c9-ed9a44c38c27"
+                  }
+                },
+                {
+                  "type": "blocks",
+                  "issue": {
+                    "id": "aea2d985-f4c0-46a3-971d-46acaeb2706d"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "7730f87c-bb62-404c-a406-f44371f0196e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0fb39080-5f8b-4686-8630-7ad8c3ce375c"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "6f7cd22a-ee90-48b9-9c56-9dadd42b2a77"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c98fecdf-14a0-4b31-82fe-d7c1b3aaf48a"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "d2d1496c-cf7b-4810-bd90-f24899bdb8ec"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "45ee4577-c53a-4759-a705-6c41bd750315"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4010",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4010,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "4ca4cd35-a3d4-41ff-8ed8-27758994add2",
+            "identifier": "DATA-2633",
+            "title": "Issue DATA-2633",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2633",
+            "updatedAt": "2026-12-04T20:57:28.616Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "2ff5ee4e-c2eb-4acd-9d96-9f5ac6702746",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "579f6ce1-4605-4ff2-a59d-08a9e9fbb486"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "8f03e2a1-307a-4386-8225-bfc78f46f182",
+            "identifier": "DATA-2632",
+            "title": "Issue DATA-2632",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2632",
+            "updatedAt": "2026-12-09T21:39:17.029Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "2ff5ee4e-c2eb-4acd-9d96-9f5ac6702746",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "18f8ab34-d3df-4b0d-a489-f5fd0daf86e1"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4b0c48f0-bc29-485a-af9e-ecbcc68f0510"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "a49d5c49-a57b-466a-b230-a978be8a9463"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4ca4cd35-a3d4-41ff-8ed8-27758994add2"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5050",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5050,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4822",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4822,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "18f8ab34-d3df-4b0d-a489-f5fd0daf86e1",
+            "identifier": "DATA-2629",
+            "title": "Issue DATA-2629",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2629",
+            "updatedAt": "2026-12-09T00:51:10.179Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "2ff5ee4e-c2eb-4acd-9d96-9f5ac6702746",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c0dd7ac8-b4e5-4b6e-94be-60cfc723c90e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c98fecdf-14a0-4b31-82fe-d7c1b3aaf48a"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e80e890b-d595-4c1e-a8d1-c58c4e05bb9e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4ca4cd35-a3d4-41ff-8ed8-27758994add2"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4b0c48f0-bc29-485a-af9e-ecbcc68f0510"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/5152",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 5152,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4904",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4904,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4843",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4843,
+                    "linkKind": "closes"
+                  }
+                },
+                {
+                  "url": "https://github.com/crexi/data/pull/4818",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4818,
+                    "linkKind": "closes"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "54c90a48-1d88-489c-b367-4f541cdbfe02",
+            "identifier": "DATA-2616",
+            "title": "Issue DATA-2616",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2616",
+            "updatedAt": "2026-12-04T18:51:08.605Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "444712f2-2508-4307-911d-4785076143c3",
+              "name": "Project 14",
+              "url": "https://linear.app/acme/project/project-14",
+              "updatedAt": "2026-11-13T19:38:33.962Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "304c4efb-7a73-4f04-b490-36d1a77b0ba0"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "20d209e3-1cc7-4689-a64c-ee845b05ea75"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "18d6e635-3aee-4800-8583-7bb5fa0d26f1"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "6f7cd22a-ee90-48b9-9c56-9dadd42b2a77"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e80e890b-d595-4c1e-a8d1-c58c4e05bb9e"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "603cd41b-ff96-4be6-9db4-fe5208f2b1a3"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/3924",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 3924,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "8c264928-1cef-434b-962d-d901b52f05e4",
+            "identifier": "DATA-2600",
+            "title": "Issue DATA-2600",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2600",
+            "updatedAt": "2026-12-07T20:50:29.950Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "af773eae-4881-47f2-980e-2c5c11c86b2e",
+              "name": "Project 6",
+              "url": "https://linear.app/acme/project/project-6",
+              "updatedAt": "2026-10-22T00:50:37.729Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "5bf08e52-5892-4abd-865c-eeb8f9186017"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "e7a49f19-78a0-4001-9f1f-9035025c3a62"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "3c4d933a-4c85-46b7-bb9d-79c584fd8f73"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "4076eefe-528d-4fa9-9b21-d858366f60ff"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "719e6a38-2e16-4de4-906e-850ee423ad79"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "4076eefe-528d-4fa9-9b21-d858366f60ff",
+            "identifier": "DATA-2586",
+            "title": "Issue DATA-2586",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2586",
+            "updatedAt": "2026-12-04T22:48:10.928Z",
+            "state": {
+              "type": "started"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "60e8f810-50d9-4d8f-8bd1-b5e14211cd76",
+              "name": "Project 8",
+              "url": "https://linear.app/acme/project/project-8",
+              "updatedAt": "2026-12-04T22:50:03.590Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c5b6295c-85f4-47fb-80d6-57c16bab0a1a"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "9c04e9ba-2dde-41d0-8a52-2e46e2668775"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "3c4d933a-4c85-46b7-bb9d-79c584fd8f73"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "aea2d985-f4c0-46a3-971d-46acaeb2706d",
+            "identifier": "DATA-2575",
+            "title": "Issue DATA-2575",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2575",
+            "updatedAt": "2026-12-10T01:04:23.240Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "58ace446-cbf7-444a-b71e-d977e67540c0",
+              "name": "Project 3",
+              "url": "https://linear.app/acme/project/project-3",
+              "updatedAt": "2026-12-02T00:36:42.640Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0e6bc88b-6244-4e16-b6c9-ed9a44c38c27"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "cdb39166-52e2-41e6-bf85-f84e8408d46b"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "6f7cd22a-ee90-48b9-9c56-9dadd42b2a77"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "0fb39080-5f8b-4686-8630-7ad8c3ce375c"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": [
+                {
+                  "url": "https://github.com/crexi/data/pull/4900",
+                  "metadata": {
+                    "repoLogin": "crexi",
+                    "repoName": "data",
+                    "number": 4900,
+                    "linkKind": "links"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "94f031d6-74cc-429e-a76c-4d65c80f8b88",
+            "identifier": "DATA-2573",
+            "title": "Issue DATA-2573",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2573",
+            "updatedAt": "2026-12-04T21:26:48.641Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "fbeb1e08-9ca6-48e0-a00b-62597491e7b1",
+              "name": "Project 15",
+              "url": "https://linear.app/acme/project/project-15",
+              "updatedAt": "2026-11-17T23:03:08.878Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "41e2d061-288e-494e-9138-e55c884325d3"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "d2eed89a-1da3-448e-9861-b79cbbab07b4",
+            "identifier": "DATA-2405",
+            "title": "Issue DATA-2405",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2405",
+            "updatedAt": "2026-11-17T23:22:19.861Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "952d1cd1-0f04-43fc-b5fa-5acfed277a74",
+              "name": "Project 5",
+              "url": "https://linear.app/acme/project/project-5",
+              "updatedAt": "2026-11-19T20:24:15.458Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e8b03b25-a1a4-4b59-a995-def7c15b7add"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "c0c19f17-fad6-4c82-9197-9c77a56fcda8",
+            "identifier": "DATA-2399",
+            "title": "Issue DATA-2399",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2399",
+            "updatedAt": "2026-12-09T00:51:17.657Z",
+            "state": {
+              "type": "unstarted"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "8a725fab-f262-4b64-a93a-90ab60b75046",
+              "name": "Project 11",
+              "url": "https://linear.app/acme/project/project-11",
+              "updatedAt": "2026-11-17T23:01:03.556Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "9d9d9d43-c8e9-4425-9c00-aa6d20a4977d"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "cdb39166-52e2-41e6-bf85-f84e8408d46b"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "579f6ce1-4605-4ff2-a59d-08a9e9fbb486"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "95a873c1-a8c8-46cd-9ccf-26c608a35034"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "f422a664-ef26-45b5-a9b6-56ba2d0975dd",
+            "identifier": "DATA-2295",
+            "title": "Issue DATA-2295",
+            "description": "The body of the Issue.",
+            "url": "https://linear.app/acme/issue/DATA-2295",
+            "updatedAt": "2026-11-17T22:40:42.431Z",
+            "state": {
+              "type": "backlog"
+            },
+            "team": {
+              "key": "DATA"
+            },
+            "project": {
+              "id": "2ff5ee4e-c2eb-4acd-9d96-9f5ac6702746",
+              "name": "Project 9",
+              "url": "https://linear.app/acme/project/project-9",
+              "updatedAt": "2026-11-17T23:02:28.730Z"
+            },
+            "inverseRelations": {
+              "nodes": [
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "c086b946-7d3e-4270-89ec-757da5b65249"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "e82f573b-b370-4ccb-99fe-e09f53d4cb39"
+                  }
+                },
+                {
+                  "type": "duplicate",
+                  "issue": {
+                    "id": "4d43ca85-1446-4b28-a95c-98d85851a6fc"
+                  }
+                },
+                {
+                  "type": "related",
+                  "issue": {
+                    "id": "f959ce75-5f6e-4151-82c0-69d2ac16a15a"
+                  }
+                }
+              ]
+            },
+            "attachments": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -23,7 +23,7 @@ export class RateLimited extends Error {
 /** The REST API and the GraphQL API of GitHub. Each call parses the response into its shape, or throws a GitHubError. */
 export type GitHub = {
   get<S extends z.ZodType>(path: string, shape: S): Promise<z.output<S>>;
-  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number>, shape: S): Promise<z.output<S>>;
+  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number | string[] | null>, shape: S): Promise<z.output<S>>;
 };
 
 type Init = { method: "GET" | "POST"; headers: Record<string, string>; body?: string };

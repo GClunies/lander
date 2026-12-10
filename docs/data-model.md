@@ -17,7 +17,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 erDiagram
   repo {
     INTEGER id PK
-    TEXT name UK "the key of the Repo in config.toml"
+    TEXT name UK "the name of the folder of the Repo in config.toml"
   }
   rung {
     INTEGER id PK

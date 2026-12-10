@@ -10,9 +10,11 @@
     "check:architecture": "bun scripts/check-architecture.ts",
     "test": "bun test --path-ignore-patterns='tests/tui/**'",
     "test:tui": "bun run build && bun test tests/tui",
-    "record:github": "bun scripts/record-github.ts"
+    "record:github": "bun scripts/record-github.ts",
+    "record:issues": "bun scripts/record-issues.ts"
   },
   "dependencies": {
+    "@linear/sdk": "104.2.0",
     "@opentui/solid": "0.9.17",
     "solid-js": "1.9.20",
     "zod": "4.6.7"
