@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import { Terminal } from "@xterm/headless";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const lander = `${import.meta.dir}/../../dist/lander`;
 const cols = 80;
@@ -25,7 +28,8 @@ test(
     const screen = new Terminal({ cols, rows, allowProposedApi: true });
     await using terminal = new Bun.Terminal({ cols, rows, data: (_, data) => screen.write(data) });
     screen.onData((reply) => terminal.write(reply));
-    const board = Bun.spawn([lander], { terminal });
+    const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+    const board = Bun.spawn([lander], { terminal, env: { ...process.env, HOME: home } });
 
     try {
       const frame = await waitForScreen(screen, (l) => l.some((line) => line.includes("No Repos yet.")));
