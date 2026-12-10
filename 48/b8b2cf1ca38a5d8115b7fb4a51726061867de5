@@ -1,0 +1,21 @@
+src/core/config/kind.ts
+  s_b584d196c477db::t_363f16ae614279 55
+src/core/rows.ts
+  s_b584d196c477db::t_e4ba92f590b594 88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "48b8b2cf1ca38a5d8115b7fb4a51726061867de5",
+  "prompts": {},
+  "sessions": {
+    "s_b584d196c477db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b584d196c477db",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
