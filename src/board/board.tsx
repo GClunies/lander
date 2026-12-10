@@ -1,4 +1,3 @@
-import type { Database } from "bun:sqlite";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
 import { ConfigError } from "../core/config/field.ts";
@@ -75,7 +74,7 @@ function MenuPopup(props: { menu: Menu }) {
 export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
-  const db: Database = props.control.db;
+  const { db } = props.control;
   const read = () => ({ work: readWork(db, props.control.config.mission), now: Date.now() });
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
@@ -240,7 +239,7 @@ export function Board(props: BoardProps) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue", list: start },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission of the selected line, and resume a lost mission first", list: goToTab },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
   ];
 
   const typeFilter = (key: Key) => {
