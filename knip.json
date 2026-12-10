@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/cli/main.ts"
+    "src/cli/main.ts",
+    "src/core/config/kinds/**/*.ts"
   ]
 }
