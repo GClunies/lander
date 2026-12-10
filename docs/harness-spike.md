@@ -626,7 +626,7 @@ flywheel --headless --task 'Reply with the word ok and nothing else.' --disable-
 {"kind":"chat.terminal","completed":true,"finalMessage":"ok","costUsd":0.068536,"tools":["mcp__runtime__checkpoint_decide","mcp__runtime__checkpoint_read","mcp__runtime__checkpoint_replace","mcp__runtime__list","mcp__runtime__papercut_dispose","mcp__runtime__papercut_log","mcp__runtime__process","mcp__runtime__read","mcp__runtime__recall","mcp__runtime__search"]}
 ```
 
-With `--disable-tool process` added, the task gave `Headless task error: Unknown active first-party tool: process` and exit 1.
+With `--disable-tool process` added, the run gave `Headless task error: Unknown active first-party tool: process` and exit 1.
 
 ```sh
 env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" PATH="$PATH" SHELL=/bin/zsh TMPDIR="$TMPDIR" CLAUDE_CONFIG_DIR=~/.claude-personal claude -p --model haiku --tools Read,Grep,Glob --no-session-persistence --output-format json 'Reply with the word ok and nothing else.'
@@ -804,7 +804,7 @@ Each point where one harness needs a fallback:
 | start, new folder | Claude, Codex | A folder that the harness does not trust opens a trust dialog. Status is needs_user with reason permission. In Claude, the default choice is `❯ No, exit`, so Enter exits Claude. The adapter types nothing into the dialog. The user answers in the tab. | E5 |
 | deliver | Claude | ACP forks the session, so the adapter types into the tab with `com.superlogical.terminal.write`. Text typed while Claude works goes into the turn that runs: both prompts showed in one turn, and Claude replied `⏺ two`. | E10, E11 |
 | deliver while working | Flywheel | A second `session/prompt` on the same ACP connection gave `{"code":-32600,"message":"A prompt is already running in this session"}`. A prompt from a second process went into the turn that ran. Both clients got `two` and `end_turn`. | E11 |
-| ask, read-only | Flywheel | `--disable-tool process` gave `Headless task error: Unknown active first-party tool: process`. The `mcp__runtime__process` tool stays in the task. | E13 |
+| ask, read-only | Flywheel | `--disable-tool process` gave `Headless task error: Unknown active first-party tool: process`. The `mcp__runtime__process` tool stays in the run. | E13 |
 | ask | Codex | `codex exec` printed `Reading additional input from stdin...`, so the adapter closes stdin. | E13 |
 | probes | Flywheel, Codex | Subagents share the folder by default. The prompt of the mission tells each probe to make its own git worktree. Lander adds no code for it. | E14 |
 | environment | Claude | The adapter starts each program with the environment of a Rex tab. Another `CLAUDE_CONFIG_DIR` or Code Mode setting hides the session. | E9, E10 |
