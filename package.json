@@ -7,7 +7,7 @@
     "build": "bun scripts/build.ts",
     "lint": "tsc --noEmit && oxlint --deny-warnings && knip",
     "check:boundaries": "bun scripts/check-boundaries.ts",
-    "check:architecture": "echo 'check:architecture has no rules yet.'",
+    "check:architecture": "bun scripts/check-architecture.ts",
     "test": "bun test --path-ignore-patterns='tests/tui/**'",
     "test:tui": "bun run build && bun test tests/tui"
   },

@@ -1,7 +1,5 @@
-import { dirname, join, relative, resolve } from "node:path";
-import { parseSync } from "oxc-parser";
+import { readSources, type Import } from "./sources.ts";
 
-type Import = { file: string; specifier: string; target: string | undefined };
 type Rule = { id: string; description: string; match: (i: Import) => boolean };
 
 const layers = ["core", "harness", "telemetry", "board", "cli"];
@@ -36,38 +34,13 @@ function layerRank(path: string): number {
   return top === "src" ? layers.indexOf(layer) : -1;
 }
 
-function specifiers(file: string, source: string): string[] {
-  const { module } = parseSync(file, source);
-  return [
-    ...module.staticImports.map((i) => i.moduleRequest.value),
-    ...module.staticExports.flatMap((e) => e.entries.flatMap((entry) => entry.moduleRequest?.value ?? [])),
-    ...module.dynamicImports.flatMap((i) => {
-      const literal = /^(["'`])(.*)\1$/.exec(source.slice(i.moduleRequest.start, i.moduleRequest.end));
-      return literal?.[2] ?? [];
-    }),
-  ];
-}
-
-const root = process.cwd();
-
-function resolveTarget(file: string, specifier: string): string | undefined {
-  if (!specifier.startsWith(".") && !specifier.startsWith("/")) return undefined;
-  return relative(root, resolve(root, dirname(file), specifier));
-}
-
-const files = await Array.fromAsync(new Bun.Glob("{src,scripts,tests}/**/*.{ts,tsx}").scan({ cwd: root }));
-const imports = await Promise.all(
-  files.map(async (file) => {
-    const source = await Bun.file(join(root, file)).text();
-    return specifiers(file, source).map((specifier) => ({ file, specifier, target: resolveTarget(file, specifier) }));
-  }),
-);
-const violations = imports
-  .flat()
+const sources = await readSources(process.cwd());
+const violations = sources
+  .flatMap((source) => source.imports)
   .flatMap((i) => rules.filter((rule) => rule.match(i)).map((rule) => `${rule.id} ${i.file} imports "${i.specifier}". ${rule.description}`));
 
 if (violations.length > 0) {
   console.error(violations.join("\n"));
   process.exit(1);
 }
-console.log(`Checked ${files.length} files. No boundary violations.`);
+console.log(`Checked ${sources.length} files. No boundary violations.`);
