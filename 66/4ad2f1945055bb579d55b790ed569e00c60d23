@@ -1,0 +1,57 @@
+docs/architecture-intent/claude.md
+  s_5c2393f409ab5d::t_a66706f244887c 1-7
+docs/architecture-intent/program-status.md
+  s_5c2393f409ab5d::t_069194afeea699 1-7
+package.json
+  s_5c2393f409ab5d::t_f425cfa71b3e88 14
+src/harness/README.md
+  s_5c2393f409ab5d::t_fbc419eec387e0 9-10,12,21,24-25
+src/harness/adapters.ts
+  s_5c2393f409ab5d::t_fb1893c52ee730 1,6
+src/harness/claude/index.ts
+  s_5c2393f409ab5d::t_edc237c843818a 1-51
+src/harness/program-status.ts
+  s_5c2393f409ab5d::t_b0a49f38837c87 1-86
+src/harness/rex.ts
+  s_5c2393f409ab5d::t_5341ef73b270da 5
+tests/harness/adapters.test.ts
+  s_5c2393f409ab5d::t_1503601599ca85 3,10-14
+tests/harness/claude/answer.test.ts
+  s_5c2393f409ab5d::t_a62a8e001935bf 1-13
+tests/harness/claude/fixtures/ask-ok.json
+  s_5c2393f409ab5d::t_aa4b6fe5333c9f 1
+tests/harness/claude/fixtures/status-done.json
+  s_5c2393f409ab5d::t_6a95dd7c21e257 1
+tests/harness/claude/fixtures/status-none.json
+  s_5c2393f409ab5d::t_832df92d5b542e 1
+tests/harness/claude/fixtures/status-question.json
+  s_5c2393f409ab5d::t_e14673c8c0f4e0 1
+tests/harness/claude/fixtures/status-startup.json
+  s_5c2393f409ab5d::t_8c430ab54660a6 1
+tests/harness/claude/fixtures/status-tool.json
+  s_5c2393f409ab5d::t_aff5fa72066af0 1
+tests/harness/claude/fixtures/status-trust.json
+  s_5c2393f409ab5d::t_8e3500990914ac 1
+tests/harness/claude/fixtures/status-turn.json
+  s_5c2393f409ab5d::t_d224808acbd5b8 1
+tests/harness/claude/status.test.ts
+  s_5c2393f409ab5d::t_24f0a3e89e95f3 1-27
+tests/integration/claude.test.ts
+  s_5c2393f409ab5d::t_0f9d87716462a0 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "664ad2f1945055bb579d55b790ed569e00c60d23",
+  "prompts": {},
+  "sessions": {
+    "s_5c2393f409ab5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ee9d900-e6e3-4a4a-b44e-6cd5228e476c",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
