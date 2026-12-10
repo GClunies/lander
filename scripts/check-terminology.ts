@@ -3,7 +3,18 @@ import { join } from "node:path";
 const glossary = "GLOSSARY.md";
 const heading = "## Words to avoid";
 const row = /^\| *(?<word>[a-z]+) *\| *(?<write>.+?) *\|$/;
+const flag = /--[a-z][a-z-]*/gi;
+const codeSpan = /`[^`]*`/g;
 const patterns = ["*.md", "{src,scripts,tests,docs}/**/*.{ts,tsx,md}"];
+
+function quotedLines(file: string, text: string): string[] {
+  let fenced = false;
+  return text.split("\n").map((line) => {
+    if (!file.endsWith(".md")) return line.replace(flag, " ");
+    if (line.trimStart().startsWith("```")) fenced = !fenced;
+    return fenced ? "" : line.replace(codeSpan, " ").replace(flag, " ");
+  });
+}
 
 function words(line: string): string[] {
   return line
@@ -28,7 +39,7 @@ const files = (await Promise.all(patterns.map((pattern) => Array.fromAsync(new B
   .filter((file) => file !== glossary);
 const texts = await Promise.all(files.map(async (file) => ({ file, text: await Bun.file(join(root, file)).text() })));
 const hits = texts.flatMap(({ file, text }) =>
-  text.split("\n").flatMap((line, index) =>
+  quotedLines(file, text).flatMap((line, index) =>
     words(line).flatMap((found) =>
       avoid
         .filter(({ word }) => found === word || found === `${word}s`)

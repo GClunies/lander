@@ -32,6 +32,8 @@ test("passes when code and docs use the words of the glossary", async () => {
     "src/core/mission.ts": "export const screwdriver = 1;\nexport const missionCount = 2;",
     "docs/product-intent/board.md": "# Board\n\nA mission runs in one tab.",
     "README.md": "Lander starts a mission.",
+    "docs/harness.md": "Run `tool --headless --crew`. It gave `crew error`.\n\n```sh\ntool crew\n```\n\nA mission ran.",
+    "src/harness/tool/adapter.ts": 'export const args = ["--crew"];',
   });
   expect(result).toEqual({ exitCode: 0, errors: "" });
 });
