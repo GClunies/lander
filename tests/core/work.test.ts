@@ -46,6 +46,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         stage: { kind: "ci", reason: "waiting for CI: check `test` is running" },
         changed_at: 300,
         mission_id: 1,
+        plan_id: null,
       },
       {
         id: 2,
@@ -58,11 +59,13 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         stage: { kind: "planned", reason: "blocked by #9" },
         changed_at: 900,
         mission_id: null,
+        plan_id: null,
       },
     ],
     requests: [],
     blockedBy: [{ issue_id: 2, blocker_id: 1 }],
     missions: [],
+    plans: [],
   });
 });
 
