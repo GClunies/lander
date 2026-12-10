@@ -1,0 +1,118 @@
+bun.lock
+  s_71524d9354db5a::t_091eee341da840 9,90-91,102-103,338-339
+docs/architecture-intent/doctor.md
+  s_71524d9354db5a::t_c2e6a150dc2f73 1-6
+docs/architecture-intent/tracker.md
+  s_71524d9354db5a::t_1ad725a162e62e 1-7
+docs/configuration.md
+  s_71524d9354db5a::t_12771ed1b87d01 58-59,83-87
+docs/data-model.md
+  s_71524d9354db5a::t_0e92b9fe804f0e 22
+docs/product-intent/doctor.md
+  s_71524d9354db5a::t_0b33bb0bf8389e 1-10
+docs/product-intent/tracker.md
+  s_71524d9354db5a::t_35015e42b57da5 1-4
+package.json
+  s_71524d9354db5a::t_20168ec2e917ff 14-15,19
+scripts/pseudonyms.ts
+  s_71524d9354db5a::t_1a02f9d447bbd4 1-26
+scripts/record-issues.ts
+  s_71524d9354db5a::t_4624705b3e4631 1-84
+src/cli/main.ts
+  s_71524d9354db5a::t_5f277c20397f38 4,8,12-15,18-22,51
+src/core/config/field.ts
+  s_71524d9354db5a::t_c9e7e33fe6d82d 6-8,11
+src/core/config/load.ts
+  s_71524d9354db5a::t_4243ce6e7dcd9c 1,4,6-7,9-18,25-29,32,34-39,41-47
+src/core/config/user-file.ts
+  s_71524d9354db5a::t_4dd0617d050f49 2,4,69-117,210
+src/core/database.ts
+  s_71524d9354db5a::t_fb13ba40a424c8 25-30,32
+src/harness/command.ts
+  s_71524d9354db5a::t_ca95abd7f5ee79 5,18-19
+src/telemetry/README.md
+  s_71524d9354db5a::t_391e63fdcfefdc 7-22,28-30,34-52
+src/telemetry/doctor.ts
+  s_71524d9354db5a::t_5fd67f375b5f3c 1-128
+src/telemetry/github-issues.ts
+  s_71524d9354db5a::t_e6d08b2943b57e 1-84
+src/telemetry/github.ts
+  s_71524d9354db5a::t_ed9ccfe5d8da08 26
+src/telemetry/issues.ts
+  s_71524d9354db5a::t_4ed3946119d0bf 1-180
+src/telemetry/linear-issues.ts
+  s_71524d9354db5a::t_c487aa84d0ec2b 1-98
+src/telemetry/linear.ts
+  s_71524d9354db5a::t_f54bb5c49e7f40 1-85
+src/telemetry/mission.ts
+  s_71524d9354db5a::t_359020f1f44c30 9,11-16,22,131,136-137
+src/telemetry/pull-request.ts
+  s_71524d9354db5a::t_345c4009c6c1dd 6,70-81,83,86,89-108
+src/telemetry/shapes.ts
+  s_71524d9354db5a::t_73e0bfe244d44d 16
+src/telemetry/telemetry.ts
+  s_71524d9354db5a::t_e45902820641a9 5-6,19-39,48,54-57,60-61,67,69-70,76
+src/telemetry/tracker.ts
+  s_71524d9354db5a::t_db75b7f48d87d7 1-52
+tests/config.test.ts
+  s_71524d9354db5a::t_7255f302b98602 78,130,161,274-293
+tests/harness/command.test.ts
+  s_71524d9354db5a::t_d5d0f3bcce19b2 1-14
+tests/telemetry/before.ts
+  s_71524d9354db5a::t_7d09544b11fa5a 1-29
+tests/telemetry/doctor.test.ts
+  s_71524d9354db5a::t_8f230269cbef6a 1-137
+tests/telemetry/fake-github.ts
+  s_71524d9354db5a::t_dd1d9780b7f43e 48
+tests/telemetry/fake-linear.ts
+  s_71524d9354db5a::t_6133625034214f 1-31
+tests/telemetry/fake-mac.ts
+  s_71524d9354db5a::t_ecaeee538a467a 1-80
+tests/telemetry/issues.test.ts
+  s_71524d9354db5a::t_2a4dd26234efc8 1-167
+tests/telemetry/linear.test.ts
+  s_71524d9354db5a::t_26abfa03de75b0 1-40
+tests/telemetry/mission.test.ts
+  s_71524d9354db5a::t_a33728a4959a3f 64-76
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_71524d9354db5a::t_c5388f9621b309 70
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_71524d9354db5a::t_075ca4de1d1ecd 1130
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_71524d9354db5a::t_26c0fddcddcafa 600
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  s_71524d9354db5a::t_cf5c8ecfbda8e4 1-948
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_71524d9354db5a::t_fb4145b8b67715 1216
+tests/telemetry/recordings/linear-DATA-issues.json
+  s_71524d9354db5a::t_5017e85b67e96e 1-2733
+tests/telemetry/scene.ts
+  s_71524d9354db5a::t_5bc365213f8b58 38
+tests/tui/doctor.test.ts
+  s_71524d9354db5a::t_83038e0e9fe225 1-104
+tests/tui/telemetry.test.ts
+  s_71524d9354db5a::t_f13cf85fe1be02 27,37
+tests/tui/tracker.test.ts
+  s_71524d9354db5a::t_68694badd51d7e 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "02d30d13b9b92557f9a89dad97cc06b79a365e05",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_71524d9354db5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b3a65c4-8129-4283-931d-1526468e873d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
