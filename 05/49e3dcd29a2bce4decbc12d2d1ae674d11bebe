@@ -1,0 +1,29 @@
+docs/architecture-intent/harness.md
+  s_4d13ed1954aa41::t_a30b90916b6cc3 1-16
+src/harness/README.md
+  s_4d13ed1954aa41::t_acd1fcc66e7d3f 4-12
+src/harness/contract.ts
+  s_4d13ed1954aa41::t_0ad36dfb5452a9 1-40
+tests/harness/contract.ts
+  s_4d13ed1954aa41::t_789e72b714c22f 1-130
+tests/harness/fake.test.ts
+  s_4d13ed1954aa41::t_30efd5515e8eb8 1-27
+tests/harness/fake.ts
+  s_4d13ed1954aa41::t_dbf49b82c02be1 1-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0549e3dcd29a2bce4decbc12d2d1ae674d11bebe",
+  "prompts": {},
+  "sessions": {
+    "s_4d13ed1954aa41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4d13ed1954aa41",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
