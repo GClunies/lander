@@ -1,0 +1,29 @@
+.github/workflows/ci.yml
+  s_f43fe9593418ef::t_0500762b7f2c81 1-38
+package.json
+  s_f43fe9593418ef::t_66a775eb0325b5 9-11
+scripts/check-boundaries.ts
+  s_f43fe9593418ef::t_e9182d56e9e2b1 1-69
+scripts/check-title.ts
+  s_f43fe9593418ef::t_c122c0cc8c5a64 1-9
+tests/check-boundaries.test.ts
+  s_f43fe9593418ef::t_2d1670405dd915 1-39
+tests/check-title.test.ts
+  s_f43fe9593418ef::t_527f90b9360a70 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5950ffcbcb743100ebf532c8115447efc4efa643",
+  "prompts": {},
+  "sessions": {
+    "s_f43fe9593418ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d41e0bd-00a7-4c4c-a5dd-e1dce909234d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
