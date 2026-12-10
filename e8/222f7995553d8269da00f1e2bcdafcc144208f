@@ -1,0 +1,21 @@
+src/telemetry/prompt.ts
+  s_4426fcbaeb016f::t_22d07ca2c06fdc 105-106
+src/telemetry/tracker/close.ts
+  s_4426fcbaeb016f::t_715b1723c1342c 3,11,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e8222f7995553d8269da00f1e2bcdafcc144208f",
+  "prompts": {},
+  "sessions": {
+    "s_4426fcbaeb016f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4426fcbaeb016f",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
