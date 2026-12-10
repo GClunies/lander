@@ -1,0 +1,100 @@
+import { expect, test } from "bun:test";
+import * as fc from "fast-check";
+import { gatesOf } from "../src/core/config/gates.ts";
+import { repoFile } from "../src/core/config/repo-file.ts";
+import { userFile } from "../src/core/config/user-file.ts";
+
+const gateNames = ["merge", "promote_prod", "start_project", "post_review"] as const;
+type Gate = (typeof gateNames)[number];
+type Mode = "ask" | "auto";
+type SomeGates = { [G in Gate]?: Mode };
+
+/** The defaults of the Brief, for a gate that no table sets. */
+const defaults = { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" } as const;
+
+/** Parses the `[gates]` table of config.toml and the gate keys of a .lander.toml, as TOML gives them. */
+function parse(gates: Record<string, unknown>, lander: Record<string, unknown>) {
+  const user = userFile.parse({ gates }, { file: "config.toml", key: "" });
+  return { user: user.gates, repo: repoFile.parse({ rungs: [], ...lander }, { file: ".lander.toml", key: "" }) };
+}
+
+function gates(table: Record<string, unknown>, repo: string, lander: Record<string, unknown>) {
+  const parsed = parse(table, lander);
+  return gatesOf(parsed.user, repo, parsed.repo);
+}
+
+const mode = fc.constantFrom<Mode>("ask", "auto");
+const someGates: fc.Arbitrary<SomeGates> = fc.record({ merge: mode, promote_prod: mode, start_project: mode, post_review: mode }, { requiredKeys: [] });
+const ask = fc.constant("ask");
+const asks = fc.record({ merge: ask, promote_prod: ask, start_project: ask, post_review: ask }, { requiredKeys: [] });
+
+const owners = ["crexi", "GClunies", "octocat"];
+const names = ["data", "lander"];
+/** A Repo as GitHub names it, or in lowercase, because a table matches the name in any case. */
+const repo = fc
+  .tuple(fc.constantFrom(...owners), fc.constantFrom(...names), fc.boolean())
+  .map(([owner, name, lower]) => (lower ? `${owner}/${name}`.toLowerCase() : `${owner}/${name}`));
+
+/** The [gates] table of config.toml: its own gates, a table for some owners, and a table for some Repos. */
+const config = fc.record({
+  each: someGates,
+  owners: fc.dictionary(fc.constantFrom(...owners), someGates),
+  repos: fc.dictionary(
+    fc.tuple(fc.constantFrom(...owners), fc.constantFrom(...names)).map(([owner, name]) => `${owner}/${name}`),
+    someGates,
+  ),
+});
+type Config = { each: SomeGates; owners: Record<string, SomeGates>; repos: Record<string, SomeGates> };
+
+function toml({ each, owners, repos }: Config): Record<string, unknown> {
+  return { ...each, ...Object.fromEntries(Object.entries(owners).map(([owner, table]) => [`${owner}/*`, table])), ...repos };
+}
+
+/** The table of a record whose key is `key` in any case. */
+function tableOf(tables: Record<string, SomeGates>, key: string): SomeGates | undefined {
+  return Object.entries(tables).find(([name]) => name.toLowerCase() === key)?.[1];
+}
+
+test("with no table, merge is auto and each other gate is ask", () => {
+  expect(gatesOf(userFile.parse({}, { file: "config.toml", key: "" }).gates, "crexi/data", parse({}, {}).repo)).toEqual(defaults);
+});
+
+test('with [gates."crexi/*"] merge = "ask" and no table for crexi/data, crexi/data gets merge = "ask" and each other gate from [gates]', () => {
+  const table = Bun.TOML.parse('[gates]\npost_review = "auto"\n[gates."crexi/*"]\nmerge = "ask"\n');
+  const gatesTable = "gates" in table && typeof table.gates === "object" && table.gates !== null ? { ...table.gates } : {};
+  expect(gates(gatesTable, "crexi/data", {})).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto" });
+});
+
+test("the same input gives the same result", () => {
+  fc.assert(
+    fc.property(config, repo, asks, (table, name, lander) => {
+      const parsed = parse(toml(table), lander);
+      const first = gatesOf(parsed.user, name, parsed.repo);
+      expect(gatesOf(parsed.user, name, parsed.repo)).toEqual(first);
+      expect(gates(toml(structuredClone(table)), name, structuredClone(lander))).toEqual(first);
+    }),
+  );
+});
+
+test("a more specific table wins, key by key, and a gate that no table sets has its default", () => {
+  fc.assert(
+    fc.property(config, repo, (table, name) => {
+      const [owner = "", short = ""] = name.toLowerCase().split("/");
+      const ownerTable = tableOf(table.owners, owner);
+      const repoTable = tableOf(table.repos, `${owner}/${short}`);
+      const result = gates(toml(table), name, {});
+      for (const gate of gateNames) {
+        expect(result[gate]).toBe(repoTable?.[gate] ?? ownerTable?.[gate] ?? table.each[gate] ?? defaults[gate]);
+      }
+    }),
+  );
+});
+
+test("an ask in the .lander.toml of the Repo always gives ask", () => {
+  fc.assert(
+    fc.property(config, repo, asks, (table, name, lander) => {
+      const result = gates(toml(table), name, lander);
+      for (const gate of gateNames) if (lander[gate] === "ask") expect(result[gate]).toBe("ask");
+    }),
+  );
+});

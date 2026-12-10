@@ -17,6 +17,7 @@ import {
   text,
   withDefault,
 } from "./field.ts";
+import { userGates } from "./gates.ts";
 
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
@@ -99,6 +100,7 @@ export const userFile = table({
       writing_skill: skill,
     }),
   ),
+  gates: userGates,
   review_queue: table({
     enabled: withDefault(flag, true),
     only_matching: withDefault(flag, false),

@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, type Field } from "../src/core/config/field.ts";
+import { gatesOf } from "../src/core/config/gates.ts";
 import { kinds } from "../src/core/config/kinds.ts";
 import { loadConfig } from "../src/core/config/load.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
@@ -35,6 +36,8 @@ async function loadError(files: { config?: string; repo?: string }) {
 }
 
 const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
+const defaultGates = { each: { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
+const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 const defaultHarnesses = {
   flywheel: { command: "flywheel", ...noSkills },
   claude: { command: "claude", ...noSkills },
@@ -69,7 +72,8 @@ test("reads each key of the config.toml example in docs/configuration.md", async
         { match: "paths", paths: ["models/**"] },
       ],
     },
-    repos: [{ path: join(root, "repo"), rungs: [], merge: "github" }],
+    gates: defaultGates,
+    repos: [{ path: join(root, "repo"), rungs: [], ...noRepoGates }],
   });
 });
 
@@ -79,6 +83,7 @@ test("starts with the defaults when config.toml does not exist", async () => {
     mission: { harness: "flywheel" },
     chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
     harness: defaultHarnesses,
+    gates: defaultGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
   });
@@ -120,7 +125,6 @@ test("a Repo path that starts with ~/ is in the home folder", () => {
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
   const { config } = await load({ repo: docsExample(".lander.toml") });
   const [repo] = (await config).repos;
-  expect(repo?.merge).toBe("github");
   expect(repo?.rungs).toEqual([
     {
       name: "dev",
@@ -146,12 +150,22 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect((await config).repos).toEqual([{ path: lander, rungs: [], merge: "github" }]);
+  expect((await config).repos).toEqual([{ path: lander, rungs: [], ...noRepoGates }]);
 });
 
-test("merge = \"ask\" makes the merge wait for the user", async () => {
-  const { config } = await load({ repo: 'rungs = []\nmerge = "ask"\n' });
-  expect((await config).repos[0]?.merge).toBe("ask");
+test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {
+  const { config } = await load({ config: '[gates."crexi/*"]\nmerge = "auto"\n[[repos]]\npath = "<root>/repo"\n', repo: 'rungs = []\nmerge = "ask"\n' });
+  const { gates, repos: [repo] } = await config;
+  expect(repo === undefined ? undefined : gatesOf(gates, "crexi/data", repo).merge).toBe("ask");
+});
+
+test("the gates example in docs/configuration.md gives the Repos of work more stops than personal Repos", () => {
+  const { gates } = userFile.parse(Bun.TOML.parse(docsExample("Work gates and personal gates")), { file: "config.toml", key: "" });
+  const none = noRepoGates;
+  expect(gatesOf(gates, "octocat/dotfiles", none)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/web", none)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", none)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", { ...none, merge: "ask" }).merge).toBe("ask");
 });
 
 /** Loads a Repo with one dev rung, with the given parts and a default for each other part. */
@@ -252,7 +266,24 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "review_queue", "repos".',
+    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "gates", "review_queue", "repos".',
+  },
+  {
+    config: '[gates]\nmerge = "maybe"\n',
+    message: '<root>/config.toml: gates.merge must be one of "ask", "auto".',
+  },
+  {
+    config: '[gates]\nmerj = "ask"\n',
+    message:
+      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
+  },
+  {
+    config: '[gates."crexi/*"]\nmerge = "yes"\n',
+    message: '<root>/config.toml: gates."crexi/*".merge must be one of "ask", "auto".',
+  },
+  {
+    config: '[gates."crexi/*"]\nmerge = "ask"\n[gates."Crexi/*"]\nmerge = "auto"\n',
+    message: '<root>/config.toml: gates."Crexi/*" must be a key that no other table of [gates] has, because Lander matches the names of Repos in any case.',
   },
   {
     config: "[chat]\nheight_percent = = 30\n",
@@ -302,7 +333,11 @@ test.each([
   },
   {
     repo: 'rungs = []\nmerge = "auto"\n',
-    message: '<root>/repo/.lander.toml: merge must be one of "github", "ask".',
+    message: '<root>/repo/.lander.toml: merge must be "ask", because only config.toml can set a gate to "auto".',
+  },
+  {
+    repo: 'rungs = []\npost_review = "auto"\n',
+    message: '<root>/repo/.lander.toml: post_review must be "ask", because only config.toml can set a gate to "auto".',
   },
 ])("a bad file gives one error: $message", async ({ message, ...files }) => {
   const error = await loadError(files);

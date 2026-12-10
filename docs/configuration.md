@@ -3,7 +3,7 @@
 Lander reads two TOML files when it starts:
 
 - `~/.config/lander/config.toml` holds the choices of the user.
-- `.lander.toml` in each Repo holds the rungs and the merge mode of the Repo. The team commits this file.
+- `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
 Lander reads each file one time, at start. A bad file stops Lander with one error. The error names the file, the key, and the correct form:
 
@@ -89,14 +89,57 @@ A rule of the review queue has one key:
 
 The order of the rules gives the order of the queue. A PR that matches no rule goes last.
 
+## Gates
+
+A gate is a stop that Lander adds. Each gate is `"ask"` or `"auto"`. With `"ask"`, Lander waits for the yes of the user on the board. With `"auto"`, Lander goes on.
+
+| Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
+|---|---|---|
+| `merge` | `"auto"` | merges a PR. With `"auto"`, GitHub decides the merge. |
+| `promote_prod` | `"ask"` | promotes a commit to prod. |
+| `start_project` | `"ask"` | starts a mission for a Project. |
+| `post_review` | `"ask"` | posts a review of the PR of another person. |
+
+`config.toml` sets the gates in three layers:
+
+- `[gates]` sets the gates of each Repo.
+- `[gates."<owner>/*"]` sets the gates of each Repo of one owner.
+- `[gates."<owner>/<repo>"]` sets the gates of one Repo.
+
+For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
+
+This example gives the Repos of work more stops than personal Repos:
+
+```toml
+# Work gates and personal gates
+[gates]
+promote_prod = "auto"
+start_project = "auto"
+
+[gates."crexi/*"]
+merge = "ask"
+promote_prod = "ask"
+start_project = "ask"
+post_review = "ask"
+
+[gates."crexi/data"]
+merge = "auto"
+```
+
+| Repo | `merge` | `promote_prod` | `start_project` | `post_review` |
+|---|---|---|---|---|
+| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` |
+| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
+| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` |
+
+The `.lander.toml` of a Repo can also set a gate to `"ask"`. That `"ask"` wins over each table of `config.toml`. See the next section.
+
 ## .lander.toml
 
 This example is the Crexi data repo:
 
 ```toml
 # .lander.toml
-merge = "github"
-
 [[rungs]]
 name = "dev"
 live = [
@@ -123,7 +166,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.live` | `live = [{ kind = "branch", branch = "main" }]` | None. The key is necessary. | One or more `live` strategies. The commit is live on the rung when all of them hold. |
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
-| `merge` | `merge = "ask"` | `"github"` | With `"github"`, GitHub decides the merge. With `"ask"`, the merge waits for the yes of the user on the board. |
+| `merge`, `promote_prod`, `start_project`, `post_review` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
 
 ### Strategies
 
