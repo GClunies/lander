@@ -1,0 +1,131 @@
+bun.lock
+  s_3f2b6ccb2179e6::t_6967869e0a278d 8,82-83
+docs/architecture-intent/boundaries.md
+  s_3f2b6ccb2179e6::t_0b96e6014dc6ed 6
+docs/architecture-intent/flywheel.md
+  s_3f2b6ccb2179e6::t_49cd9933f76898 1-7
+docs/architecture-intent/harness.md
+  s_3f2b6ccb2179e6::t_cf9fd54cff1d43 4-5,8,13,20-23
+docs/configuration.md
+  s_3f2b6ccb2179e6::t_31876fe7d88f69 6,22-24,28,32,39-45,65-67,69,71,77-78,89-106,120-164,197
+docs/data-model.md
+  s_3f2b6ccb2179e6::t_ca75ba391bcca9 13,47,61
+docs/harness-spike.md
+  s_3f2b6ccb2179e6::t_4f86d20dbcd89d 745,748,750,752-755,767,769-770,775-776,782,786-787,790,808
+docs/product-intent/config-menu.md
+  s_3f2b6ccb2179e6::t_faddcadb7a0148 1-13
+docs/product-intent/configuration.md
+  s_3f2b6ccb2179e6::t_3c4b5fc7b5d300 4
+docs/product-intent/hands-off.md
+  s_3f2b6ccb2179e6::t_e884aa47517425 1-17
+package.json
+  s_3f2b6ccb2179e6::t_95c9b9fcbfe6ab 11,13,18
+scripts/check-boundaries.ts
+  s_3f2b6ccb2179e6::t_aacad72a9d9ba4 1,3,40-68,75-82
+src/board/README.md
+  s_3f2b6ccb2179e6::t_4a242c29c12e52 3
+src/board/board.tsx
+  s_3f2b6ccb2179e6::t_23701a9eae9a33 3-5,9,14-15,21,28-34,43-68,95,132-157,170,179-180,183-188,193,201-203,212-216,224-225,241,247-248
+src/board/lines.ts
+  s_3f2b6ccb2179e6::t_5d503c7abd314c 7,46,81
+src/board/menu.ts
+  s_3f2b6ccb2179e6::t_37ffe17e9668b8 1-93
+src/cli/main.ts
+  s_3f2b6ccb2179e6::t_8e9e9ef8fffe6c 9-11,19
+src/core/README.md
+  s_3f2b6ccb2179e6::t_42d189fc7a6b8d 5
+src/core/config/field.ts
+  s_3f2b6ccb2179e6::t_c687f5a92b044e 50,52,84,87-88,90,94,98
+src/core/config/gates.ts
+  s_3f2b6ccb2179e6::t_f7dcba185e47f1 1-70
+src/core/config/load.ts
+  s_3f2b6ccb2179e6::t_bb1d91ab256bd2 2,4,6,10,14-19,22-23,25-26,29-30,32-36,38,41-42
+src/core/config/repo-file.ts
+  s_3f2b6ccb2179e6::t_36a2570518a243 2-3,49-50
+src/core/config/settings.ts
+  s_3f2b6ccb2179e6::t_ccc8eee22a4b6d 1-106
+src/core/config/user-file.ts
+  s_3f2b6ccb2179e6::t_3e44a402f2fb93 21,26-40,43,46-47,143-181,184,187,190-198,200-204
+src/core/schema.sql
+  s_3f2b6ccb2179e6::t_54726db5f59bc7 182-187
+src/harness/README.md
+  s_3f2b6ccb2179e6::t_9c40c9d9300776 7-10,18-20
+src/harness/adapters.ts
+  s_3f2b6ccb2179e6::t_21d46bdca0dad6 1-5
+src/harness/command.ts
+  s_3f2b6ccb2179e6::t_a1d96ab67d8e90 1-22
+src/harness/contract.ts
+  s_3f2b6ccb2179e6::t_0b0c8fb6a466ef 1-2,8-12,14,27,29-30,35-36
+src/harness/flywheel/acp.ts
+  s_3f2b6ccb2179e6::t_007d39ef0debe2 1-66
+src/harness/flywheel/facts.ts
+  s_3f2b6ccb2179e6::t_e2e911bd5939ef 1-69
+src/harness/flywheel/index.ts
+  s_3f2b6ccb2179e6::t_fbbb945a427af9 1-103
+src/harness/rex.ts
+  s_3f2b6ccb2179e6::t_33ab0dce15f534 1-37
+tests/check-boundaries.test.ts
+  s_3f2b6ccb2179e6::t_7d1b44931cf8f5 21,54-63
+tests/config.test.ts
+  s_3f2b6ccb2179e6::t_1975f7dfc4731e 6,40-46,51-53,56,63-64,66-67,78,84-89,100-117,125,130,161-167,170-175,239-247,296-337,387-391,397,405
+tests/core/database.test.ts
+  s_3f2b6ccb2179e6::t_a786f9e4e42618 69,84,93-129
+tests/gates.test.ts
+  s_3f2b6ccb2179e6::t_f9103898c944ca 1-102
+tests/harness/adapters.test.ts
+  s_3f2b6ccb2179e6::t_c9e8c7cb05d21d 1-8
+tests/harness/contract.ts
+  s_3f2b6ccb2179e6::t_2c5ae653d3accd 2-3,8,10-13,36-38,47-49,59-60,74-75,88-89,102-104,107,120,122-125,127
+tests/harness/fake.test.ts
+  s_3f2b6ccb2179e6::t_96a36bbacc6715 5,9-12,15-16,19,24-25,28
+tests/harness/fake.ts
+  s_3f2b6ccb2179e6::t_69f0c2b08c0913 1,44-45,59,62,66,68,76
+tests/harness/flywheel/acp.test.ts
+  s_3f2b6ccb2179e6::t_5b7e396d9ed5bd 1-32
+tests/harness/flywheel/answer.test.ts
+  s_3f2b6ccb2179e6::t_1934d05ef72d40 1-13
+tests/harness/flywheel/bin/flywheel
+  s_3f2b6ccb2179e6::t_30d6a416219718 1-25
+tests/harness/flywheel/facts.test.ts
+  s_3f2b6ccb2179e6::t_6e6d2ff4a08178 1-24
+tests/harness/flywheel/fixtures/acp-prompt.jsonl
+  s_3f2b6ccb2179e6::t_f51da334cf0ad0 1-13
+tests/harness/flywheel/fixtures/acp-refused.jsonl
+  s_3f2b6ccb2179e6::t_ea421afdb210d1 1-8
+tests/harness/flywheel/fixtures/ask-ok.jsonl
+  s_3f2b6ccb2179e6::t_28215c53be03bb 1-3
+tests/harness/flywheel/fixtures/ask-refused.txt
+  s_3f2b6ccb2179e6::t_5aebe17eca1eb5 1-2
+tests/harness/flywheel/fixtures/question.jsonl
+  s_3f2b6ccb2179e6::t_353f876ba2347d 1-5
+tests/harness/flywheel/fixtures/two-turns.jsonl
+  s_3f2b6ccb2179e6::t_1a04da0865c735 1-9
+tests/integration/flywheel.test.ts
+  s_3f2b6ccb2179e6::t_293ea2dff11354 1-27
+tests/settings.test.ts
+  s_3f2b6ccb2179e6::t_69fed66ff8efe5 1-153
+tests/tui/board.test.ts
+  s_3f2b6ccb2179e6::t_bc890dd13acb5c 171,182
+tests/tui/config-menu.test.ts
+  s_3f2b6ccb2179e6::t_9ce14b524fc631 1-154
+tests/tui/config.test.ts
+  s_3f2b6ccb2179e6::t_75b2991a616583 24-32,51,53
+tests/tui/screen.ts
+  s_3f2b6ccb2179e6::t_8ba0d451667a9f 6,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1841ce95a5f3a1b2ca09b7a680a9914364523842",
+  "prompts": {},
+  "sessions": {
+    "s_3f2b6ccb2179e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7d5335e-c149-4d5a-8000-5a0065b07186",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
