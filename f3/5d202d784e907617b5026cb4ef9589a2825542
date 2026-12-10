@@ -1,0 +1,19 @@
+docs/audits/audit-2.md
+  s_a15dcb4a717c30::t_b7b11c8f028f20 142-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f35d202d784e907617b5026cb4ef9589a2825542",
+  "prompts": {},
+  "sessions": {
+    "s_a15dcb4a717c30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_a15dcb4a717c30",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
