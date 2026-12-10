@@ -1,0 +1,63 @@
+README.md
+  s_b5bf76dab139a7::t_2186d72af32330 15,19-20
+docs/architecture-intent/board.md
+  s_b5bf76dab139a7::t_e22ca89848c817 1-5
+docs/audits/audit-1.md
+  s_b5bf76dab139a7::t_2942bd010541ef 5-6,143
+docs/data-model.md
+  s_b5bf76dab139a7::t_f8b5a37c66cd4b 5-6,173,179-180
+docs/product-intent/board.md
+  s_b5bf76dab139a7::t_7da4a2ee81541e 1-23
+scripts/check-boundaries.ts
+  s_b5bf76dab139a7::t_a2017a57277ed0 27-31
+src/board/README.md
+  s_b5bf76dab139a7::t_66f48814c6efa4 3
+src/board/board.tsx
+  s_b5bf76dab139a7::t_9528114608c183 1-7,9-32,34-123,125-129,131-158,160-163,165,170-172
+src/board/lines.ts
+  s_b5bf76dab139a7::t_336ebdac001439 1-188
+src/board/tree.ts
+  s_b5bf76dab139a7::t_d46e2bfe873ec0 1-54
+src/cli/main.ts
+  s_b5bf76dab139a7::t_3b37fbe3e4adcb 6,16
+src/core/README.md
+  s_b5bf76dab139a7::t_b51e5e601178ad 3
+src/core/database.ts
+  s_b5bf76dab139a7::t_034ddc59e6b4e0 2-3,9-10,20-39
+src/core/rows.ts
+  s_b5bf76dab139a7::t_e43b914e3d4a69 34-36,48-49,52-56,61,63-72,79,84,89,94-96,99-110
+src/core/stage.ts
+  s_b5bf76dab139a7::t_e5515fa491a876 1,7-9,11,22,27
+src/core/work.ts
+  s_b5bf76dab139a7::t_0a55fa4adaef7b 1-71
+tests/check-boundaries.test.ts
+  s_b5bf76dab139a7::t_b0d66ed5e3c848 19,43-44
+tests/core/database.test.ts
+  s_b5bf76dab139a7::t_e0711f83523d67 2-3,6,83-123
+tests/core/stage.test.ts
+  s_b5bf76dab139a7::t_ce13fec8b9d6e3 4,20-26,167-178,264-287
+tests/core/work.test.ts
+  s_b5bf76dab139a7::t_1faa03f1b56812 1-80
+tests/tui/board.test.ts
+  s_b5bf76dab139a7::t_256588ca34ede8 1-250
+tests/tui/empty-board.test.ts
+  s_b5bf76dab139a7::t_c6b7c6bac5c299 5,11-18,20-22
+tests/tui/screen.ts
+  s_b5bf76dab139a7::t_d91c9e3e61a102 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0002b9f5932cb3aba3342cae3e1a78eb0b93103a",
+  "prompts": {},
+  "sessions": {
+    "s_b5bf76dab139a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b5bf76dab139a7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
