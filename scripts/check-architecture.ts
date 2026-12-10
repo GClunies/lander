@@ -1,6 +1,6 @@
 import { basename, dirname, join } from "node:path";
-import type { EcmaScriptModule, Program } from "oxc-parser";
-import { readSources, type Source } from "./sources.ts";
+import type { EcmaScriptModule } from "oxc-parser";
+import { readSources, topLevelFunctions, type Source } from "./sources.ts";
 
 const mostShown = 7;
 const mostLines = 500;
@@ -61,19 +61,6 @@ function moduleCycles(sources: Source[]): Finding[] {
   return [...circles].map((key): Finding => ({ rule: "ARCH-STRUCTURE-001", key, message: "These modules import each other in a circle." }));
 }
 
-function topLevelFunctions(program: Program): Set<string> {
-  const names = new Set<string>();
-  for (const statement of program.body) {
-    const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-    if (declaration?.type === "FunctionDeclaration" && declaration.id !== null) names.add(declaration.id.name);
-    if (declaration?.type !== "VariableDeclaration") continue;
-    for (const { id, init } of declaration.declarations) {
-      if (id.type === "Identifier" && (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")) names.add(id.name);
-    }
-  }
-  return names;
-}
-
 function localExports(module: EcmaScriptModule): Map<string, string> {
   return new Map(
     module.staticExports.flatMap(({ entries }) =>
@@ -85,7 +72,7 @@ function localExports(module: EcmaScriptModule): Map<string, string> {
 }
 
 function shallowModules(sources: Source[]): Finding[] {
-  const files = new Map(sources.map((source) => [source.file, { functions: topLevelFunctions(source.program), exports: localExports(source.module) }]));
+  const files = new Map(sources.map((source) => [source.file, { functions: new Set(topLevelFunctions(source.program).map(({ name }) => name)), exports: localExports(source.module) }]));
   const total = new Map<string, number>();
   for (const [file, { functions }] of files) {
     for (const folder of foldersOf(file)) total.set(folder, (total.get(folder) ?? 0) + functions.size);

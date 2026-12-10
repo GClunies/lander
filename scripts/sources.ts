@@ -1,5 +1,5 @@
 import { dirname, join, relative, resolve } from "node:path";
-import { parseSync, type EcmaScriptModule, type Program } from "oxc-parser";
+import { parseSync, type ArrowFunctionExpression, type EcmaScriptModule, type Function as FunctionNode, type Program } from "oxc-parser";
 
 export type Import = {
   file: string;
@@ -10,6 +10,8 @@ export type Import = {
 };
 
 export type Source = { file: string; text: string; program: Program; module: EcmaScriptModule; imports: Import[] };
+
+export type TopLevelFunction = { name: string; node: FunctionNode | ArrowFunctionExpression };
 
 export async function readSources(root: string): Promise<Source[]> {
   const files = await Array.fromAsync(new Bun.Glob("{src,scripts,tests}/**/*.{ts,tsx}").scan({ cwd: root }));
@@ -46,4 +48,15 @@ function importsOf(root: string, file: string, text: string, module: EcmaScriptM
       return literal === undefined ? [] : [toImport(literal, false, "all")];
     }),
   ];
+}
+
+export function topLevelFunctions(program: Program): TopLevelFunction[] {
+  return program.body.flatMap((statement): TopLevelFunction[] => {
+    const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+    if (declaration?.type === "FunctionDeclaration") return declaration.id === null ? [] : [{ name: declaration.id.name, node: declaration }];
+    if (declaration?.type !== "VariableDeclaration") return [];
+    return declaration.declarations.flatMap(({ id, init }) =>
+      id.type === "Identifier" && (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression") ? [{ name: id.name, node: init }] : [],
+    );
+  });
 }
