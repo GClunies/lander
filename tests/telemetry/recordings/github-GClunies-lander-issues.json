@@ -1,0 +1,948 @@
+{
+  "GET /repos/GClunies/lander/git/commits/101c2751cc0194cd387a45e99292078b4e45fda6": {
+    "committer": {
+      "date": "2026-12-10T16:57:52Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/23b2e35a10c61e1fbae5acc70716b630b521b6d8": {
+    "committer": {
+      "date": "2026-12-10T17:34:30Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/2b8d87429adef7c89c85c2fc50cd115fffc24141": {
+    "committer": {
+      "date": "2026-12-10T17:40:43Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/364fac678876225aacd66c13fcf16a4a54ad8902": {
+    "committer": {
+      "date": "2026-12-10T16:47:19Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/3a9b0a7fe7c2ba4987f9ba706f66965de7ec6431": {
+    "committer": {
+      "date": "2026-12-10T17:45:02Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/cd92958f45bed9559bb1ab3728348bda500ceb14": {
+    "committer": {
+      "date": "2026-12-10T15:43:32Z"
+    }
+  },
+  "GET /repos/GClunies/lander/git/commits/ea19c536d4f8f53d5036bd326ea7919b7dfe926d": {
+    "committer": {
+      "date": "2026-12-10T17:21:25Z"
+    }
+  },
+  "GET /repos/GClunies/lander/pulls/28": {
+    "html_url": "https://github.com/GClunies/lander/pull/28",
+    "created_at": "2026-12-10T15:03:11Z",
+    "state": "closed",
+    "head": {
+      "sha": "cd92958f45bed9559bb1ab3728348bda500ceb14"
+    },
+    "merged": true,
+    "merge_commit_sha": "49c2129fcbe78bdde35a30cc33e045cf57c2671f"
+  },
+  "GET /repos/GClunies/lander/pulls/35": {
+    "html_url": "https://github.com/GClunies/lander/pull/35",
+    "created_at": "2026-12-10T16:48:16Z",
+    "state": "closed",
+    "head": {
+      "sha": "364fac678876225aacd66c13fcf16a4a54ad8902"
+    },
+    "merged": true,
+    "merge_commit_sha": "51cf97b1c1603863b3858e0c0b4e2657d42b6401"
+  },
+  "GET /repos/GClunies/lander/pulls/36": {
+    "html_url": "https://github.com/GClunies/lander/pull/36",
+    "created_at": "2026-12-10T16:59:06Z",
+    "state": "closed",
+    "head": {
+      "sha": "101c2751cc0194cd387a45e99292078b4e45fda6"
+    },
+    "merged": true,
+    "merge_commit_sha": "cd8a325963799d2b71d1779d2dd39899fd0b00fe"
+  },
+  "GET /repos/GClunies/lander/pulls/38": {
+    "html_url": "https://github.com/GClunies/lander/pull/38",
+    "created_at": "2026-12-10T17:18:14Z",
+    "state": "closed",
+    "head": {
+      "sha": "ea19c536d4f8f53d5036bd326ea7919b7dfe926d"
+    },
+    "merged": true,
+    "merge_commit_sha": "b2aa8e96e8a328971b0c930318d39af4676c25d0"
+  },
+  "GET /repos/GClunies/lander/pulls/40": {
+    "html_url": "https://github.com/GClunies/lander/pull/40",
+    "created_at": "2026-12-10T17:32:43Z",
+    "state": "closed",
+    "head": {
+      "sha": "23b2e35a10c61e1fbae5acc70716b630b521b6d8"
+    },
+    "merged": true,
+    "merge_commit_sha": "68f6911c638522a950546de19c4bd4fcd9175110"
+  },
+  "GET /repos/GClunies/lander/pulls/41": {
+    "html_url": "https://github.com/GClunies/lander/pull/41",
+    "created_at": "2026-12-10T17:37:21Z",
+    "state": "open",
+    "head": {
+      "sha": "3a9b0a7fe7c2ba4987f9ba706f66965de7ec6431"
+    },
+    "merged": false
+  },
+  "GET /repos/GClunies/lander/pulls/42": {
+    "html_url": "https://github.com/GClunies/lander/pull/42",
+    "created_at": "2026-12-10T17:39:24Z",
+    "state": "closed",
+    "head": {
+      "sha": "2b8d87429adef7c89c85c2fc50cd115fffc24141"
+    },
+    "merged": true,
+    "merge_commit_sha": "943dfd19a33c45be6b81b695c948a24b474ec483"
+  },
+  "POST /graphql {\"ids\":[\"I_kwDOWNlZO88AAAABnB8Fuw\",\"I_kwDOWNlZO88AAAABnB8Jew\",\"I_kwDOWNlZO88AAAABnB8RdQ\",\"I_kwDOWNlZO88AAAABnB8VCA\",\"I_kwDOWNlZO88AAAABnB8YdA\",\"I_kwDOWNlZO88AAAABnJyd1Q\"]}": {
+    "data": {
+      "nodes": [
+        {
+          "id": "I_kwDOWNlZO88AAAABnB8Fuw",
+          "number": 4,
+          "title": "Configuration: the two TOML files and the typed rung strategies",
+          "body": "## Goal\n\nLoad and check the configuration of the user and of each Repo.\n\n## Acceptance criteria\n\n- [ ] Lander reads `~/.config/lander/config.toml`: the harness, the chat harness, the skills of each harness, the default height of the chat box, the Repos, and the review queue (`enabled`, `only_matching`, and an ordered list of rules that match a title regex, a GitHub team, an author, or changed paths).\n- [ ] Lander reads `.lander.toml` in each Repo: `rungs`, and `merge` (`\"github\"` by default, or `\"ask\"`).\n- [ ] Each harness has its own skills: the plan skill, the work skill, the QA skill, the review skill, and the writing skill. For example, `[harness.flywheel]` has `work_skill = \"...\"`. A skill key with no value means that the harness uses its built-in behavior, or the default of Lander for the writing skill.\n- [ ] Each rung has a name (dev, staging, or prod) and three parts. Each part is a typed strategy with a `kind`: `live` (`branch`, `workflow`, `deployment`, `command`), `promote` (`none`, `pull_request`, `workflow`, `command`), and `qa` (`skill`, `command`, `instructions`). A rung can give more than one `live` strategy, and all of them must hold. `skill` is the default `qa` kind, and a rung with no `qa` part is correct.\n- [ ] A new kind is one new module that registers itself. No other code changes.\n- [ ] A bad file gives one error that names the file, the key, and the correct form. Lander does not start with a bad file.\n- [ ] A test loads this example of the Crexi data repo with no error: dev is live when `develop` contains the commit and the deploy workflow passed. Prod is promoted with a pull request from `develop` to `main`, and it is live when `main` contains the commit and the deploy workflow passed.\n- [ ] `docs/configuration.md` shows each key with one example.\n\n## Depends on\n\n- #1 (Scaffold): it needs the project, the layers, and the Checks.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/4",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T15:44:20Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB77Gg"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 28,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "I_kwDOWNlZO88AAAABnB8Jew",
+          "number": 5,
+          "title": "Harness contract, a fake adapter, and the contract test suite",
+          "body": "## Goal\n\nWrite the one contract that each harness adapter meets, and the tests that prove it.\n\n## Acceptance criteria\n\n- [ ] `src/harness` exports one interface with the operations start, resume, deliver, status, ask, and probes, as the approved `docs/harness-spike.md` proposes.\n- [ ] The contract uses ACP where the spike showed that it works, and the Rex primitives (OSC 7501, OSC 7577, `rex events`, `com.superlogical.terminal.write`) where it does not.\n- [ ] A fake adapter meets the contract with no real harness. Other Issues use it in tests.\n- [ ] One contract test suite takes an adapter and checks each operation. It passes for the fake adapter. A real adapter runs the same suite.\n- [ ] An adapter registers itself by name. The core gets an adapter from the registry and never branches on the name.\n- [ ] `bun run check:boundaries` fails if code outside `src/harness` imports an adapter.\n- [ ] `docs/architecture-intent` has the rules of the contract, each with an ID.\n- [ ] `start` takes the `command` of the harness from the config and runs it as the user wrote it, in the environment of the Repo. The contract and each adapter add no permission flag, and they never read or change the permissions, the trust list, the sign-in, or the settings of a harness.\n- [ ] `bun run check:boundaries`, or a test, fails if code writes to a configuration folder of a harness.\n\n## Depends on\n\n- #1 (Scaffold): it needs the project and `check:boundaries`.\n- #2 (Spike): the contract comes from the approved record of the spike.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/5",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T16:50:15Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB7-sA"
+              },
+              {
+                "id": "I_kwDOWNlZO88AAAABnB77Gg"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 35,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "I_kwDOWNlZO88AAAABnB8RdQ",
+          "number": 7,
+          "title": "Telemetry for GitHub PRs: checks, reviews, threads, comments, merges, and deploys",
+          "body": "## Goal\n\nBuild the background process that polls GitHub and writes each fact of a PR as a typed row and a signal.\n\n## Acceptance criteria\n\n- [ ] `lander telemetry` runs one process. A second start does nothing, and says that telemetry runs.\n- [ ] For each PR of a payload, and each promotion PR, telemetry writes: check runs, reviews from people and from bots (for example Greptile, Claude, and Copilot) with the state of each, review threads with their resolved state, comments, the merge with its commit, deployments and their statuses, and workflow runs.\n- [ ] A review row states if its author is a person or a bot. The code decides this from the account type that GitHub gives, not from a list of names.\n- [ ] Each change is one `signal` row with a unique source ID. A poll that sees no change writes nothing.\n- [ ] Telemetry parses each GitHub response one time, at the boundary, into typed shapes. A response that does not fit gives a typed error and a warning, and telemetry continues.\n- [ ] Telemetry uses the sign-in of the `gh` CLI. It respects the rate limit of GitHub and uses conditional requests.\n- [ ] Tests use recorded responses. No unit test calls the network.\n- [ ] The stage function gives the correct stage for a recorded PR that goes from open, to a failed check, to a passed check, to a change request, to an approval, to merged.\n\n## Depends on\n\n- #3 (Data model): it writes the rows of the data model.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/7",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T17:23:50Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB8COQ"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 38,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "I_kwDOWNlZO88AAAABnB8VCA",
+          "number": 8,
+          "title": "Flywheel adapter",
+          "body": "## Goal\n\nMake Flywheel the first real harness of Lander.\n\n## Acceptance criteria\n\n- [ ] `src/harness/flywheel` meets the contract, as `docs/harness-spike.md` records for Flywheel.\n- [ ] The contract test suite passes for this adapter against the installed `flywheel` binary. This run is an integration test, and the unit tests use recorded messages.\n- [ ] start opens the Flywheel session in a Rex tab. resume opens a lost session again by its session ID.\n- [ ] deliver and status use ACP, if the spike showed that the TUI and an ACP client can use one chat. If not, they use the fallback that the spike recorded.\n- [ ] ask answers one read-only question with `flywheel --headless --task`, with the tools that write turned off.\n- [ ] If this work shows a fault in the contract, fix the contract and the fake adapter in a separate PR first.\n\n## Depends on\n\n- #5 (Harness contract, a fake adapter, and the contract test suite): it meets the harness contract and runs its test suite.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/8",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T17:43:26Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB8Jew"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 42,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "I_kwDOWNlZO88AAAABnB8YdA",
+          "number": 9,
+          "title": "Board: the repo view",
+          "body": "## Goal\n\nBuild the one view of Lander: each Repo, its Projects, its Issues, and the stage of each payload. The design follows the repo view of lineup.\n\n## Acceptance criteria\n\n- [ ] `lander` opens the board with OpenTUI and Solid. Solid is imported only in `src/board`.\n- [ ] The board groups rows by Repo, then by Project. A Project line shows its count of landed payloads, for example \"3/10 landed\".\n- [ ] Each row shows the Issue ID, the title, the stage with its reason, and the age.\n- [ ] A header line shows counts, for example how many rows need the user.\n- [ ] Keys: `j` and `k` move, `enter` opens the selected Project or Issue in a detail pane, `esc` closes the pane, left and right (`h` and `l`) close and open a group, `/` filters, `d` shows landed rows, `R` reads the database again, `?` shows all keys, `q` quits.\n- [ ] The detail pane of an Issue shows its body, its PR, its signals, and the reason of its stage. The detail pane of a Project shows its Issues and their blocked-by links.\n- [ ] The board has as few keys as possible. Each key is the natural key for its action, and `?` lists all of them.\n- [ ] The board reads only SQLite. It updates when the rows change, with no restart.\n- [ ] The first frame and the first key work with no wait for the network.\n- [ ] `bun run test:tui` checks the screen for a seeded database. The PR shows the pane output of the built binary in Rex.\n- [ ] `docs/product-intent` has the rules of the board, each with an ID.\n\n## Depends on\n\n- #3 (Data model): it reads the rows and the stage function.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/9",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T17:02:17Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB8COQ"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 36,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "I_kwDOWNlZO88AAAABnJyd1Q",
+          "number": 24,
+          "title": "Config menu: change settings from the board",
+          "body": "## Goal\n\nLet the user change each setting of Lander from the board, with no editor. The pattern is the interactive config menu of Flywheel.\n\n## Acceptance criteria\n\n- [ ] One key on the board opens a config menu as a popup. `esc` closes it.\n- [ ] The menu shows each key of `~/.config/lander/config.toml` with its current value: the harness, the chat harness, the skills of each harness, the default height of the chat box, the review queue, and the Repos.\n- [ ] The user moves with `j` and `k`, and changes a value with `enter`. A key with a fixed set of values shows a list. Other keys show a text input.\n- [ ] Each change goes through the same check as the config loader. A bad value shows the error of the loader, and the menu writes nothing.\n- [ ] A good change writes `config.toml`, and the board uses the new value with no restart.\n- [ ] The menu and the loader read the keys from one typed definition. A new config key shows in the menu with no change to the menu code.\n- [ ] The menu does not edit `.lander.toml`. The team commits that file.\n- [ ] `bun run test:tui` checks one change in the menu and the file that it writes. The PR shows the pane output of the built binary in Rex.\n- [ ] `docs/product-intent` has the rules of the config menu, each with an ID.\n\n## Depends on\n\n- #4 (Configuration): it reads and writes the typed configuration.\n- #9 (Board): the menu is a popup of the board.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+          "url": "https://github.com/GClunies/lander/issues/24",
+          "state": "CLOSED",
+          "updatedAt": "2026-12-10T17:37:19Z",
+          "repository": {
+            "nameWithOwner": "GClunies/lander"
+          },
+          "projectItems": {
+            "nodes": [
+              {
+                "project": {
+                  "id": "PVT_kwHOAbpLvs4BvSHm",
+                  "title": "Lander",
+                  "url": "https://github.com/users/GClunies/projects/2",
+                  "updatedAt": "2026-12-10T17:43:30Z"
+                }
+              }
+            ]
+          },
+          "blockedBy": {
+            "nodes": [
+              {
+                "id": "I_kwDOWNlZO88AAAABnB8Fuw"
+              },
+              {
+                "id": "I_kwDOWNlZO88AAAABnB8YdA"
+              }
+            ]
+          },
+          "closedByPullRequestsReferences": {
+            "nodes": [
+              {
+                "number": 40,
+                "repository": {
+                  "nameWithOwner": "GClunies/lander"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "POST /graphql {\"owner\":\"GClunies\",\"name\":\"lander\",\"after\":null}": {
+    "data": {
+      "repository": {
+        "issues": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xMFQxNjo0Njo1N1rPAAAAAZzL3ic="
+          },
+          "nodes": [
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8fsw",
+              "number": 11,
+              "title": "Telemetry for Issues, Projects, and dependencies in GitHub and Linear",
+              "body": "## Goal\n\nRead the planned work from both Trackers, so that the board shows it and a mission can use the dependency graph.\n\n## Acceptance criteria\n\n- [ ] Telemetry writes `project`, `issue`, and blocked-by rows from GitHub Issues and GitHub Projects, with the native blocked-by links.\n- [ ] Telemetry writes the same rows from Linear, with its blocking relations, through the Linear SDK. It uses the sign-in of the user.\n- [ ] Config states which GitHub repositories and which Linear teams belong to each Repo.\n- [ ] Each change is one `signal` row with a unique source ID.\n- [ ] A PR is linked to its Issue by typed data: the closing reference of GitHub, or the attachment of Linear. No code searches free text for an ID.\n- [ ] The board shows an Issue that has no mission, with the stage planned, or blocked with the ID of its blocker.\n- [ ] Tests use recorded responses from both Trackers.\n\n## Depends on\n\n- #7 (Telemetry for GitHub PRs): it adds sources to the telemetry process and its signal path.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/11",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T06:59:34Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8RdQ"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8jhw",
+              "number": 12,
+              "title": "Claude adapter",
+              "body": "## Goal\n\nMake Claude the second harness of Lander.\n\n## Acceptance criteria\n\n- [ ] `src/harness/claude` meets the contract, as `docs/harness-spike.md` records for Claude.\n- [ ] The contract test suite passes for this adapter against the installed harness.\n- [ ] The adapter adds no branch on a harness name outside its folder, and `bun run check:boundaries` passes.\n- [ ] If this work shows a fault in the contract, fix the contract in a separate PR first, and run the suite again for each adapter.\n\n## Depends on\n\n- #8 (Flywheel adapter): the first real adapter can change the contract, so this one waits for it.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/12",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T06:59:39Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8VCA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8nOA",
+              "number": 13,
+              "title": "OpenAI adapter",
+              "body": "## Goal\n\nMake the OpenAI harness the third harness of Lander.\n\n## Acceptance criteria\n\n- [ ] `src/harness/openai` meets the contract, as `docs/harness-spike.md` records for OpenAI.\n- [ ] The contract test suite passes for this adapter against the installed harness.\n- [ ] The adapter adds no branch on a harness name outside its folder, and `bun run check:boundaries` passes.\n- [ ] If this work shows a fault in the contract, fix the contract in a separate PR first, and run the suite again for each adapter.\n\n## Depends on\n\n- #8 (Flywheel adapter): the first real adapter can change the contract, so this one waits for it.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/13",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T06:59:43Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8VCA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8rMA",
+              "number": 14,
+              "title": "Mission for one payload: start, status, signal delivery, resume, and lost contact",
+              "body": "## Goal\n\nLet the user start a mission that executes one payload, and keep that mission informed with signals.\n\n## Acceptance criteria\n\n- [ ] `shift+enter` on the board starts a mission for the selected Issue. `lander mission start <issue>` does the same. `lander mission start --repo <repo> \"<text>\"` starts a mission for a task with no Issue.\n- [ ] The start creates a worktree and a branch, opens one Rex tab, and starts the configured harness there through the contract. The first prompt gives the Issue, its acceptance criteria, and the rule that only signals move the payload. It tells the mission to load the work skill that the config names for the harness, if there is one. It tells the mission to split the work into as many parallel parts as possible, for speed and for a small context in each part.\n- [ ] The start writes one `mission` row and one `payload` row.\n- [ ] Telemetry delivers each new signal of the payload to its mission as a fact, for example: \"check `test` failed on PR 12\", with a link. It writes a `delivery` row. It delivers only when the status of the mission permits it, and it never delivers one signal two times.\n- [ ] Lander sends no stage prompt, and it has no code that tells a mission how to do its work. The guidance on parallel parts in the first prompt is the one exception. Lander states no rule about when a mission uses subagents.\n- [ ] The board shows the status of each mission from the contract: working, idle, or needs the user. A key moves the focus to the Rex tab of the mission.\n- [ ] If the session or the tab of a mission is gone, the board shows lost contact. A key resumes the mission with its history.\n- [ ] A mission opens no Rex tab for a probe.\n- [ ] Tests use the fake adapter. One integration test uses Flywheel.\n- [ ] `docs/product-intent` has the rules of a mission, each with an ID.\n- [ ] When a mission reports `blocked`, Lander sends one notification with the mission, the reason that the harness gave, and the way to its tab. It sends no second notification for the same stop, and none in the quiet time of the config.\n- [ ] If a mission is lost, Lander resumes it one time by itself and delivers the signals that it missed. If the resume fails, the board shows lost contact. `auto_resume = false` turns this off.\n- [ ] A manual mission, which the user starts with a key or with `lander mission start`, always starts. No limit blocks it or counts it. Each `mission` row records how it started: manual or auto.\n- [ ] If `auto_start_label` has a value, an Issue with that label starts an auto mission when no Issue blocks it and fewer than `max_auto_missions` auto missions run. If not, the board shows the reason, for example \"waiting for an auto slot (3/3)\", and the Issue starts when an auto mission ends. With no label in the config, no mission starts by itself.\n- [ ] A test covers: three labeled Issues with `max_auto_missions = 2` start two auto missions, a manual start then runs as a third mission, and the third labeled Issue starts after one auto mission ends.\n- [ ] A trust dialog or a permission prompt of the harness shows on the board as needs the user. Lander does not answer it.\n\n## Depends on\n\n- #33 (Configuration 2): it reads the harness command, the notification keys, `auto_resume`, `auto_start_label`, and `max_auto_missions`.\n\n- #5 (Harness contract, a fake adapter, and the contract test suite): it starts and reads a mission through the contract.\n- #7 (Telemetry for GitHub PRs): it delivers the signals of telemetry.\n- #8 (Flywheel adapter): it needs one real harness.\n- #9 (Board): the user starts a mission from the board.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/14",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T16:46:59Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnMvZ6A"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8YdA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8VCA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8RdQ"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8Jew"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8uiA",
+              "number": 15,
+              "title": "Board chat input",
+              "body": "## Goal\n\nLet the user ask about the planned work from the board.\n\n## Acceptance criteria\n\n- [ ] The bottom of the board has one chat box. A key moves the focus to it and back.\n- [ ] The chat box has a default height that is a percentage of the board height. The config holds the percentage. Keys make the chat box taller and shorter.\n- [ ] One key hides the chat box and shows it again.\n- [ ] A question goes to the `ask` operation of the chat harness in the config, with the current rows and stages as context. The answer shows in a pane of the board.\n- [ ] The chat is read-only. It cannot start, stop, or change a mission, a payload, an Issue, or a PR.\n- [ ] The board stays usable while an answer loads.\n- [ ] `bun run test:tui` checks a question and its answer with the fake adapter. The PR shows the pane output of the built binary in Rex.\n\n## Depends on\n\n- #9 (Board): it adds an input to the board.\n- #14 (Mission for one payload): it changes the same board code as the mission keys, and it reports on missions.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/15",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:23:23Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8rMA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8YdA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB8yNQ",
+              "number": 16,
+              "title": "PR stage: answer threads, the writing skill, gh pr merge --auto, and merge = \"ask\"",
+              "body": "## Goal\n\nTake a payload from an open PR to a merge, with GitHub in control of the merge, and with text that a person wants to read.\n\n## Acceptance criteria\n\n- [ ] The stage function knows when a PR is ready: each required check passed, and each review thread from a person or a bot has an answer. A thread has an answer when the mission pushed a change after it, replied to it, or both.\n- [ ] When the PR is ready, telemetry delivers that fact, and the mission runs `gh pr merge --auto`. Branch protection, auto-merge, and the merge queue of the repository decide the rest.\n- [ ] With `merge = \"ask\"` in `.lander.toml`, the payload waits on the board for the yes of the user, and the mission merges only after it.\n- [ ] Only the merge signal from GitHub moves the payload to merged.\n- [ ] Lander ships a default writing skill: a human tone, simple English, a practical example only if the reader needs one, and no filler. The `writing_skill` key can name another skill.\n- [ ] The first prompt of a mission names the writing skill for each PR title, PR body, thread reply, and Issue text, and the work skill that the config names for the harness, if there is one. Lander states the preference. It does not state how the harness must apply it.\n- [ ] Thread replies on the PR of a mission post with no approval from the user.\n- [ ] Each text that a mission posts is a `comment` row. A key on the board shows the last texts of the selected mission.\n- [ ] Tests cover: a bot thread with no answer blocks the merge, a reply clears it, and `merge = \"ask\"` waits.\n\n## Depends on\n\n- #14 (Mission for one payload): it adds the PR rules to a running mission.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/16",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:54:54Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8rMA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB82nw",
+              "number": 17,
+              "title": "Project mission: the dependency graph and parallel payloads in one tab",
+              "body": "## Goal\n\nLet one mission in one Rex tab execute a full Project.\n\n## Acceptance criteria\n\n- [ ] `shift+enter` on a Project line of the board starts one mission for the Project. The board first asks for a confirmation that states the count of Issues. The mission starts only after the yes of the user. `lander mission start --project <project>` does the same.\n- [ ] The mission has one `payload` row for each Issue of the Project.\n- [ ] The first prompt tells the mission to split the work into as many parallel parts as possible. Lander states no rule about when the mission uses subagents.\n- [ ] If the Issues have no blocked-by links, the first prompt tells the mission to help the user define them in the Tracker before work starts.\n- [ ] Lander gives the mission the list of ready payloads: each Issue whose blockers are merged. The list comes from the rows, and it updates with each merge signal.\n- [ ] The mission executes the ready payloads in parallel, in the way that its harness chooses, for example with subagents or with a workflow. Lander fixes two results only: one PR for each Issue, and no Rex tab for a probe.\n- [ ] Each payload has its own stage on the board, in the one mission.\n- [ ] Lander has no code that divides the work or that starts a subagent. If the `probes` operation of the harness states that it has no parallel work, the first prompt says to execute the payloads one at a time.\n- [ ] A test with the fake adapter runs a Project of three Issues with one dependency: two payloads start at once, and the third starts after the merge signal of its blocker.\n\n## Depends on\n\n- #11 (Telemetry for Issues, Projects, and dependencies in GitHub and Linear): it reads the Issues and the blocked-by links of a Project.\n- #14 (Mission for one payload): it extends the mission for one payload.\n\n## Related\n\n- \"Plan mission: plan an Issue or a Project\": the two share the mission start code path, and they run apart.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/17",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:54:58Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8rMA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8fsw"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB871A",
+              "number": 18,
+              "title": "Plan mission: plan an Issue or a Project",
+              "body": "## Goal\n\nLet the user start a mission that plans work and writes the plan to the Tracker.\n\n## Acceptance criteria\n\n- [ ] A key on the board starts a plan mission for the selected Issue or Project. `lander mission plan <issue or project>` does the same.\n- [ ] The mission starts in the main checkout of the Repo, with the plan mode of the harness, or with the plan skill that the config names for the harness, for example `grilling`.\n- [ ] The first prompt states the result: the Issue or the Issues in the Tracker have a goal and acceptance criteria, and the Issues of a Project have blocked-by links.\n- [ ] A plan mission has no payload, and it opens no PR.\n- [ ] The board shows the plan mission and its status. New Issues show on the board after telemetry reads them.\n\n## Depends on\n\n- #11 (Telemetry for Issues, Projects, and dependencies in GitHub and Linear): it reads the Issue or the Project to plan.\n- #14 (Mission for one payload): it extends the mission start.\n\n## Related\n\n- #17: the two share the mission start code path, and they run apart.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/18",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:23:27Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8rMA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8fsw"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB9AIw",
+              "number": 19,
+              "title": "Review queue",
+              "body": "## Goal\n\nLet the user review the PRs of other people, one at a time, in the order of the rules.\n\n## Acceptance criteria\n\n- [ ] The queue holds each open PR that asks for the review of the user, and each PR that matches a rule. It leaves out each PR that the user or a mission opened.\n- [ ] The rules of the config give the order. A PR that matches no rule goes last, or stays out with `only_matching = true`.\n- [ ] The queue shows one PR at a time. A review mission in one Rex tab reads the PR and writes a draft review, with the writing skill. It loads the review skill that the config names for the harness, if there is one.\n- [ ] Nothing posts to GitHub before the yes of the user. The user can edit the draft first.\n- [ ] A key skips the current PR. The next PR loads only after the user finishes or skips the current one.\n- [ ] Each PR review starts with a fresh context, in the way that `docs/harness-spike.md` recommends.\n- [ ] `enabled = false` turns the queue off: Lander reads no PR for review and shows no queue.\n- [ ] The board shows the count of PRs in the queue.\n- [ ] Tests cover the order of the rules, the skip, the exclusion of own PRs, and `enabled = false`.\n\n## Depends on\n\n- #4 (Configuration): it reads the review queue rules.\n- #7 (Telemetry for GitHub PRs): it reads the open PRs of other people.\n- #14 (Mission for one payload): each review is a mission.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/19",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:23:29Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8rMA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8RdQ"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8Fuw"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB9ESA",
+              "number": 20,
+              "title": "Rungs: the live and promote strategies, and promotion PRs",
+              "body": "## Goal\n\nFollow each merged payload up the rungs of its Repo, with signals as the only proof.\n\n## Acceptance criteria\n\n- [ ] After the merge, the stage function gives \"waiting for <rung>\" and then \"live on <rung>\", from the `live` strategies of the rung: `branch`, `workflow`, `deployment`, and `command`.\n- [ ] Each `promote` kind works: `none` waits, `pull_request` opens a PR from one branch to another, `workflow` starts a named workflow, and `command` runs a command.\n- [ ] A promotion PR is a `pull_request` row with the role `promotion`. It links to each payload whose commits it carries. It gets the same CI, review, and merge tracking as a change PR.\n- [ ] If a promotion PR is open for the rung, the mission joins it and opens no second one.\n- [ ] A promotion to prod waits for the user. For the `pull_request` kind, the approval of the promotion PR on GitHub is that yes. For the other kinds, the payload waits on the board for the yes.\n- [ ] A Repo with `rungs = []` shows its merged payloads as \"no QA rungs\".\n- [ ] A test uses the Crexi data repo example: a merge to `develop` gives live on dev after the deploy workflow passes, a promotion PR to `main` opens, and its merge gives live on prod.\n- [ ] `docs/product-intent` has the rules of the rungs, each with an ID.\n\n## Depends on\n\n- #4 (Configuration): it executes the rung strategies of the configuration.\n- #16 (PR stage): it continues the payload after the merge.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/20",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T07:00:13Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8yNQ"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8Fuw"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB9Ixw",
+              "number": 21,
+              "title": "Audit 2: slop and architecture",
+              "body": "## Goal\n\nCheck the merged code for slop and for signs of poor architecture a second time.\n\n## Acceptance criteria\n\n- [ ] `docs/audits/audit-2.md` gives each finding with its file, the rule of `docs/elegance.md` or of the Brief that it breaks, and the fix.\n- [ ] The audit checks the same points as Audit 1, and also: a stage prompt in the mission code, a feature that copies the harness, and a Rex tab for a probe.\n- [ ] The audit reads the texts in the `comment` rows of test missions and reports each one that is filler.\n- [ ] The audit states the count of Rex tabs that a Project of five Issues needs. The correct count is two: the board and one mission.\n- [ ] The PR fixes each finding that is a design fault, however large the refactor.\n\n## Depends on\n\n- #15 (Board chat input): it audits the chat.\n- #16 (PR stage): it audits the PR stage.\n- #17 (Project mission): it audits the Project mission.\n- #18 (Plan mission): it audits the plan mission.\n- #19 (Review queue): it audits the review queue.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/21",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T07:00:17Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB9AIw"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB871A"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB82nw"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8yNQ"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8uiA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB9Myg",
+              "number": 22,
+              "title": "QA: the qa strategies, the QA report, evidence, and fix PRs",
+              "body": "## Goal\n\nCheck each payload on each rung where it is live, and make a QA pass on the last rung the only way to land.\n\n## Acceptance criteria\n\n- [ ] When a payload is live on a rung, telemetry delivers that fact to the mission. The harness chooses how to run the QA. Lander fixes the result only: one QA report for the live commit, with evidence.\n- [ ] The mission gets the acceptance criteria of the Issue and the `qa` strategy of the rung: a `skill`, a `command`, or an `instructions` file. `skill` is the default kind. If the rung has no `qa` part, the mission gets the QA skill that the config names for the harness. If the config names none, the mission gets a generic direction and decides how to check the change. The QA checks that the live change works with no failure and no warning.\n- [ ] `lander qa report <payload> <rung> pass|fail` writes one `qa_run` row for the live commit, with `evidence` rows: each command and its output. Lander refuses a report with no evidence, and a report for a commit that is not live on that rung.\n- [ ] Lander posts the evidence to the Issue, with the writing skill.\n- [ ] After a QA pass on a rung, the payload moves to the promotion of the next rung.\n- [ ] After a QA failure, the stage is QA failed, and the mission opens a fix PR for the same payload. After the fix merges, the climb starts again at the first rung.\n- [ ] A payload is landed only after a QA pass on the last rung of its Repo. The board shows landed, and Lander closes the Issue if GitHub or Linear did not close it.\n- [ ] Tests cover: a pass on each rung in order, a failure on staging that starts a fix PR and a new climb, and a refused report with no evidence.\n\n## Depends on\n\n- #20 (Rungs): QA starts when a commit is live on a rung.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/22",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:55:01Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB9ESA"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnB9Q4Q",
+              "number": 23,
+              "title": "Proof: the four Done when items, with evidence, and the final audit",
+              "body": "## Goal\n\nProve that the Project is done, with the user. A Worker cannot approve a promotion to prod, so the user takes part in item 1.\n\n## Acceptance criteria\n\n- [ ] `docs/proof.md` has the evidence of each item under Done when in the Brief.\n- [ ] Item 1: with Flywheel, one real Issue in the Crexi data repo goes from its start to a QA pass on prod. The record shows each stage of the board and the signal that caused it. The `.lander.toml` of that repo is in a PR that the user opens there.\n- [ ] Item 2: the output of the contract test suite for Flywheel, Claude, and OpenAI.\n- [ ] Item 3: one Project with at least three Issues and one dependency runs in one mission tab. The record shows the Rex tabs in use.\n- [ ] Item 4: the review queue shows one PR, skips it on the key, and follows the priority rules.\n- [ ] A final audit against `docs/elegance.md` has no open finding, and the allowlist of `check:architecture` is empty or each entry has a reason.\n- [ ] `README.md` states how to install Lander, how to configure it, and how to start a mission.\n\n## Depends on\n\n- #12 (Claude adapter): it runs the contract suite for Claude.\n- #13 (OpenAI adapter): it runs the contract suite for OpenAI.\n- #21 (Audit 2): it follows the second audit.\n- #22 (QA): it needs QA on each rung.\n- #24 (Config menu): the README states how to configure Lander with it.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/23",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T14:23:33Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnJyd1Q"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB9Myg"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB9Ixw"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8nOA"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8jhw"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnMvZ6A",
+              "number": 33,
+              "title": "Configuration 2: the harness command, gates for each Repo, notifications, and auto missions",
+              "body": "## Goal\n\nAdd the configuration that makes Lander hands-off, as the section \"Hands-off operation\" of the Brief decides. Issue #4 (Configuration) is closed, so this Issue extends its loader.\n\n## Acceptance criteria\n\n- [ ] Each harness in `config.toml` has a `command`, for example `command = \"claude --model fable --permission-mode auto\"`. The chat harness has its own `command`. The loader keeps the command as the user wrote it. No code adds a permission flag to it.\n- [ ] Gates have three layers in `config.toml`: `[gates]` for each Repo, `[gates.\"<owner>/*\"]` for each Repo of one owner, and `[gates.\"<owner>/<repo>\"]` for one Repo. The keys are `merge`, `promote_prod`, `start_project`, and `post_review`, each `ask` or `auto`.\n- [ ] With no table, the defaults are `merge = \"auto\"`, `promote_prod = \"ask\"`, `start_project = \"ask\"`, and `post_review = \"ask\"`.\n- [ ] One function gives the gates of a Repo. The most specific match wins, key by key. For example, with `[gates.\"crexi/*\"] merge = \"ask\"` and no table for `crexi/data`, that Repo gets `merge = \"ask\"` and each other gate from `[gates]`.\n- [ ] A Repo can set a gate to `ask` in its `.lander.toml`, and that `ask` wins over an `auto` of the user. A gate set to `auto` in `.lander.toml` is an error that names the file and the key. The existing `merge = \"ask\"` of `.lander.toml` is this same rule.\n- [ ] Property tests check the gate function: the result is the same for the same input, a more specific table wins, and an `ask` of the Repo always gives `ask`.\n- [ ] The config has the notification keys: the channel and a quiet time.\n- [ ] The config has `auto_resume` (default `true`), `auto_start_label` (no value by default), and `max_auto_missions`. If `auto_start_label` has a value and `max_auto_missions` has none, Lander gives one error that names both keys, and it does not start.\n- [ ] The `mission` rows record how each mission started: manual or auto. The `issue` rows hold the labels of each Issue. If the schema has no such column, add a migration, and keep the rule that no column stores a stage.\n- [ ] The config menu on the board, if it exists when this Issue starts, shows each new key.\n- [ ] `docs/configuration.md` shows each new key with one example, and one example of work gates and personal gates.\n- [ ] `docs/product-intent` has the rules of the gates and of the auto missions, each with an ID.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/33",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T17:37:22Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": []
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": [
+                  {
+                    "number": 41,
+                    "repository": {
+                      "nameWithOwner": "GClunies/lander"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "I_kwDOWNlZO88AAAABnMveJw",
+              "number": 34,
+              "title": "lander doctor: check the harness commands, the sign-ins, Rex, and each .lander.toml",
+              "body": "## Goal\n\nLet the user find a fault before a mission stops on it. `lander doctor` checks what Lander can see, and it changes nothing.\n\n## Acceptance criteria\n\n- [ ] `lander doctor` checks: the `command` of each harness in the config exists on the `PATH`, `gh` is signed in, Linear is signed in if a Repo uses it, Rex runs, telemetry runs, and each Repo of the config has a `.lander.toml` that loads.\n- [ ] Each fault is one line that names the fault and the command that repairs it, for example `gh auth login`.\n- [ ] The command exits with 0 if it finds no fault, and with 1 if it finds one.\n- [ ] `lander doctor` never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. It checks only that the command exists.\n- [ ] `lander doctor` changes no file and no row.\n- [ ] Before a mission starts, Lander runs the same checks for that mission. A fault shows on the board with its repair command, and the mission does not start.\n- [ ] Tests cover each check with a fake environment.\n\n## Depends on\n\n- #5 (Harness contract): it checks the command of each registered harness.\n- #33 (Configuration 2): it reads the `command` of each harness.\n\nRead the Brief in the readme of the Project before you start: https://github.com/users/GClunies/projects/2\n",
+              "url": "https://github.com/GClunies/lander/issues/34",
+              "state": "OPEN",
+              "updatedAt": "2026-12-10T16:46:57Z",
+              "repository": {
+                "nameWithOwner": "GClunies/lander"
+              },
+              "projectItems": {
+                "nodes": [
+                  {
+                    "project": {
+                      "id": "PVT_kwHOAbpLvs4BvSHm",
+                      "title": "Lander",
+                      "url": "https://github.com/users/GClunies/projects/2",
+                      "updatedAt": "2026-12-10T17:43:30Z"
+                    }
+                  }
+                ]
+              },
+              "blockedBy": {
+                "nodes": [
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnMvZ6A"
+                  },
+                  {
+                    "id": "I_kwDOWNlZO88AAAABnB8Jew"
+                  }
+                ]
+              },
+              "closedByPullRequestsReferences": {
+                "nodes": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

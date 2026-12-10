@@ -11,14 +11,12 @@ if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
 
 const configFile = userConfigFile(homedir());
 
-try {
-  await loadConfig(configFile);
-} catch (error) {
+const config = await loadConfig(configFile).catch((error: unknown) => {
   if (!(error instanceof ConfigError)) throw error;
   console.error(error.message);
   process.exit(1);
-}
+});
 
 const db = openUserDatabase(homedir());
-if (Bun.argv[2] === "telemetry") await runTelemetry(db);
+if (Bun.argv[2] === "telemetry") await runTelemetry(db, config);
 else await openBoard(db, configFile);

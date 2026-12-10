@@ -13,7 +13,7 @@ const ciConclusion = z.enum(["success", "failure", "neutral", "cancelled", "skip
 /** The progress of a check run or a workflow run. */
 export type CiProgress = { status: z.output<typeof ciStatus>; conclusion: z.output<typeof ciConclusion> };
 
-const pullFields = { html_url: z.string(), state: z.enum(["open", "closed"]), head: z.object({ sha }) };
+const pullFields = { html_url: z.string(), created_at: time, state: z.enum(["open", "closed"]), head: z.object({ sha }) };
 export const pull = z.discriminatedUnion("merged", [
   z.object({ ...pullFields, merged: z.literal(true), merge_commit_sha: sha }),
   z.object({ ...pullFields, merged: z.literal(false) }),

@@ -42,6 +42,17 @@ test("lander doctor exits with 0 when it finds no fault", async () => {
   expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault."] });
 }, { timeout: 30_000 });
 
+test("lander doctor checks the sign-in of Linear for a Repo with a Linear team, and prints no API key", async () => {
+  using mac = fakeMac();
+  // A socket of the test, so that no telemetry reads Linear with the fake API key.
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\nlinear = ["DATA"]\n`);
+  mac.program("linear", scripts.linearSignedIn);
+  expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault."] });
+  mac.program("linear", scripts.fails);
+  expect(await doctor(mac)).toEqual({ code: 1, lines: ["linear is not signed in to Linear. Repair: linear auth login"] });
+}, { timeout: 30_000 });
+
 test("lander doctor gives one line for each fault with the command that repairs it, and exits with 1", async () => {
   using mac = fakeMac();
   const other = join(mac.root, "other");
@@ -79,13 +90,14 @@ test("lander doctor changes no file and no row, makes no database, and never run
   expect(existsSync(join(mac.home, ".local"))).toBe(false);
 
   await using _telemetry = await startTelemetry(mac);
+  // The first poll of telemetry writes the `repo` row of the Repo, and then telemetry writes nothing for a minute.
   const db = openDatabase(mac.database);
-  db.run("INSERT INTO repo (name) VALUES ('acme/data')");
+  while (db.query("SELECT id FROM repo WHERE name = 'repo'").get() === null) await Bun.sleep(50);
   db.close();
   mac.program("gh", scripts.fails);
   mac.write(join(mac.repo, ".lander.toml"), 'rungs = "none"\n');
   const before = snapshot(mac.root, mac.database);
-  expect(before.rows.find(({ name }) => name === "repo")?.rows).toEqual([{ id: 1, name: "acme/data" }]);
+  expect(before.rows.find(({ name }) => name === "repo")?.rows).toEqual([{ id: 1, name: "repo" }]);
   expect((await doctor(mac)).code).toBe(1);
   expect(snapshot(mac.root, mac.database)).toEqual(before);
   expect(existsSync(mac.ran)).toBe(false);

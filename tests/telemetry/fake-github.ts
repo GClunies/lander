@@ -45,5 +45,5 @@ export function fakeGitHub(respond: (request: string) => unknown) {
     return new Response(body, { headers: { etag, "content-type": "application/json" } });
   };
   const github = connectGitHub(async () => "test-token", fetch, () => 0);
-  return { requests, warnings, poll: (db: Database) => pollPullRequests(db, github, (message) => warnings.push(message), () => 1) };
+  return { requests, warnings, github, poll: (db: Database) => pollPullRequests(db, github, (message) => warnings.push(message), () => 1) };
 }

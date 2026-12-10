@@ -5,9 +5,10 @@ import { userConfigFile } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { userDatabaseFile } from "../../src/core/database.ts";
 
-/** The scripts of the fake programs. A fake gh and a fake rex exit with 0 only for the arguments that Lander must send. */
+/** The scripts of the fake programs. A fake gh, linear, and rex exit with 0 only for the arguments that Lander must send. */
 export const scripts = {
   signedIn: '[ "$*" = "auth status --active --hostname github.com --no-refresh" ]',
+  linearSignedIn: '[ "$*" = "auth token" ] && echo lin_api_fake',
   rexRuns: '[ "$*" = "--autostart=false server status" ]',
   fails: "exit 1",
 };

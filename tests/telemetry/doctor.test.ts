@@ -2,15 +2,17 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
+import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { missionFaults } from "../../src/telemetry/doctor.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
-/** The faults of a mission in the Repo of the fake Mac, with the harness that its config.toml gives. */
-async function faults(mac: Mac) {
-  return missionFaults(await loadUserConfig(userConfigFile(mac.home)), mac.repo, mac.env);
+/** The faults of a mission in the Repo of the fake Mac, with the harness that its config.toml gives, and the Linear teams of the Repo. */
+async function faults(mac: Mac, linear: string[] = []) {
+  const repo: RepoEntry = { name: "repo", path: mac.repo, github: [], linear };
+  return missionFaults(await loadUserConfig(userConfigFile(mac.home)), repo, mac.env);
 }
 
 const editConfig = (mac: Mac) => `$EDITOR '${userConfigFile(mac.home)}'`;
@@ -54,6 +56,34 @@ test("gh must be on the PATH and signed in to github.com", async () => {
   expect(await faults(mac)).toEqual([notSignedIn]);
   rmSync(join(mac.bin, "gh"));
   expect(await faults(mac)).toEqual([notSignedIn]);
+});
+
+test("a Repo with no Linear team runs no Linear check", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const ran = join(mac.root, "linear-ran");
+  mac.program("linear", `touch '${ran}'\nexit 1`);
+  expect(await faults(mac)).toEqual([]);
+  expect(existsSync(ran)).toBe(false);
+});
+
+test("a Repo with a Linear team needs a linear that is signed in", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.program("linear", scripts.linearSignedIn);
+  expect(await faults(mac, ["DATA"])).toEqual([]);
+});
+
+test("a linear that is not on the PATH or not signed in is a fault, with the command that repairs it", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const notSignedIn = { fault: "linear is not signed in to Linear.", repair: "linear auth login" };
+  expect(await faults(mac, ["DATA"])).toEqual([notSignedIn]);
+  mac.program("linear", scripts.fails);
+  expect(await faults(mac, ["DATA"])).toEqual([notSignedIn]);
+  // This linear exits with 0 only for a command that Lander does not send.
+  mac.program("linear", '[ "$*" = "auth whoami" ]');
+  expect(await faults(mac, ["DATA"])).toEqual([notSignedIn]);
 });
 
 test("the Rex server must run, and the check never starts one", async () => {

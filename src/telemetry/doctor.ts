@@ -1,9 +1,10 @@
 import { homedir } from "node:os";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
-import type { AbsolutePath, Command } from "../core/config/user-file.ts";
+import type { Command, RepoEntry } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
 import { quote } from "../harness/command.ts";
+import { linearTokenCommand } from "./linear.ts";
 import { telemetryRuns } from "./telemetry.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
@@ -18,12 +19,26 @@ type HarnessCommand = { readonly key: string; readonly command: Command };
 /** A program that exits with 0 when Lander can use what the program checks. */
 type ProgramCheck = { readonly run: readonly [program: string, ...args: string[]]; readonly fault: string; readonly repair: string };
 
-/** The sign-in of each Tracker of the Repos. Telemetry reads GitHub with the sign-in of gh, and `--no-refresh` keeps gh from writing a new token. */
-const signIns: readonly ProgramCheck[] = [
+/** The sign-in of a Tracker, and whether the Repos of a check use the Tracker. */
+type SignIn = ProgramCheck & { readonly usedBy: (repos: readonly RepoEntry[]) => boolean };
+
+/**
+ * The sign-in of each Tracker of the Repos. Telemetry reads GitHub with the sign-in of gh, and `--no-refresh` keeps gh
+ * from writing a new token. Telemetry reads Linear with the API key that `linearTokenCommand` prints, so the check runs
+ * the same command, and the key goes nowhere.
+ */
+const signIns: readonly SignIn[] = [
   {
     run: ["gh", "auth", "status", "--active", "--hostname", "github.com", "--no-refresh"],
     fault: "gh is not signed in to github.com.",
     repair: "gh auth login",
+    usedBy: () => true,
+  },
+  {
+    run: linearTokenCommand,
+    fault: "linear is not signed in to Linear.",
+    repair: "linear auth login",
+    usedBy: (repos) => repos.some(({ linear }) => linear.length > 0),
   },
 ];
 
@@ -70,10 +85,10 @@ async function configFault(error: unknown): Promise<Fault> {
 }
 
 /** The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, and telemetry. */
-async function faultsOf(commands: readonly HarnessCommand[], repos: readonly AbsolutePath[], env: Environment): Promise<Fault[]> {
+async function faultsOf(commands: readonly HarnessCommand[], repos: readonly RepoEntry[], env: Environment): Promise<Fault[]> {
   const found = await Promise.all([
     ...commands.map((command) => harnessFault(command, env)),
-    ...signIns.map((check) => programFault(check, env)),
+    ...signIns.filter(({ usedBy }) => usedBy(repos)).map((check) => programFault(check, env)),
     programFault(rexServer, env),
     telemetryFault(env),
     ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
@@ -89,7 +104,7 @@ function missionCommand({ mission, harness }: MissionHarness): HarnessCommand {
 }
 
 /** The faults that stop a mission in the Repo: the checks of `lander doctor` for the harness and the Repo of the mission. A mission starts only with no fault. */
-export function missionFaults(config: MissionHarness, repo: AbsolutePath, env = userEnvironment()): Promise<Fault[]> {
+export function missionFaults(config: MissionHarness, repo: RepoEntry, env = userEnvironment()): Promise<Fault[]> {
   return faultsOf([missionCommand(config)], [repo], env);
 }
 
@@ -102,7 +117,7 @@ async function doctorFaults(env: Environment): Promise<Fault[]> {
     return [await configFault(error), ...(await faultsOf([], [], env))];
   }
   const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
-  return faultsOf(commands, config.repos.map(({ path }) => path), env);
+  return faultsOf(commands, config.repos, env);
 }
 
 /** `lander doctor`: prints one line for each fault, with the command that repairs it, and gives the exit code, 0 with no fault and 1 with one. */

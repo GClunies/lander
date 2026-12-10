@@ -1,0 +1,84 @@
+// Records the responses that telemetry reads for the Issues of one source, as a fixture for the tests:
+//
+//   bun run record:issues github <owner/name>
+//   bun run record:issues linear <team>
+//
+// It records the open Issues of the source, and the Issues as they are now that block an open Issue and are closed, so
+// that a test can show a blocker open at an earlier time. For GitHub, it also records the responses of each PR that
+// closes one of these Issues. The recording keeps each response as its shape parsed it. Linear data of the user is
+// private, so a Linear recording has neutral text in place of each title, body, Project name, and Linear URL, and
+// made-up values in place of each UUID, Issue ID, and PR link.
+import { openDatabase } from "../src/core/database.ts";
+import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
+import { githubIssues } from "../src/telemetry/github-issues.ts";
+import { connectLinear, type Linear, linearToken } from "../src/telemetry/linear.ts";
+import { linearIssues } from "../src/telemetry/linear-issues.ts";
+import { linkPullRequest } from "../src/telemetry/pull-request.ts";
+import { pseudonyms } from "./pseudonyms.ts";
+
+const [tracker, source] = Bun.argv.slice(2);
+if ((tracker !== "github" && tracker !== "linear") || source === undefined) {
+  console.error("Usage: bun run record:issues github <owner/name>, or bun run record:issues linear <team>");
+  process.exit(2);
+}
+
+const recording: Record<string, unknown> = {};
+const github = connectGitHub(ghToken, fetch, Date.now);
+const linear = connectLinear(linearToken, Date.now);
+const recordingGitHub: GitHub = {
+  async get(path, shape) {
+    const body = await github.get(path, shape);
+    recording[`GET ${path}`] = body;
+    return body;
+  },
+  async graphql(query, variables, shape) {
+    const data = await github.graphql(query, variables, shape);
+    recording[`POST /graphql ${JSON.stringify(variables)}`] = { data };
+    return data;
+  },
+};
+const recordingLinear: Linear = {
+  async graphql(query, variables, shape) {
+    const data = await linear.graphql(query, variables, shape);
+    recording[`POST /graphql ${JSON.stringify(variables)}`] = { data };
+    return data;
+  },
+};
+
+const reads = tracker === "github" ? githubIssues(recordingGitHub) : linearIssues(recordingLinear);
+const open = await reads.open(source);
+const openIds = new Set(open.map((issue) => issue.source_id));
+const closedBlockers = [...new Set(open.flatMap((issue) => issue.blockers))].filter((id) => !openIds.has(id));
+const blockers = closedBlockers.length === 0 ? [] : await reads.current(closedBlockers);
+
+if (tracker === "github") {
+  // The read of a PR writes its row, so each PR goes to a payload in a database in memory.
+  const db = openDatabase(":memory:");
+  db.run("INSERT INTO repo (id, name) VALUES (1, 'recording')");
+  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'recording')");
+  db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'recording')");
+  for (const ref of [...open, ...blockers].flatMap((issue) => issue.pullRequests)) await linkPullRequest(db, recordingGitHub, Date.now, 1, ref);
+}
+
+const projects = new Map<string, number>();
+
+/** A JSON replacer that puts neutral text in place of each title, body, Project name, and Linear URL. */
+function neutral(this: Record<string, unknown>, key: string, value: unknown) {
+  if (typeof this.identifier === "string") {
+    if (key === "title") return `Issue ${this.identifier}`;
+    if (key === "description") return value === null ? null : "The body of the Issue.";
+    if (key === "url") return `https://linear.app/acme/issue/${this.identifier}`;
+  }
+  if (typeof this.id === "string" && "name" in this && (key === "name" || key === "url")) {
+    const number = projects.get(this.id) ?? projects.size + 1;
+    projects.set(this.id, number);
+    return key === "name" ? `Project ${number}` : `https://linear.app/acme/project/project-${number}`;
+  }
+  return value;
+}
+
+const file = `tests/telemetry/recordings/${tracker}-${source.replace("/", "-")}-issues.json`;
+const sorted = Object.fromEntries(Object.entries(recording).sort());
+const text = JSON.stringify(sorted, tracker === "linear" ? neutral : undefined, 2);
+await Bun.write(file, `${tracker === "linear" ? pseudonyms(text, source) : text}\n`);
+console.log(`Recorded ${Object.keys(recording).length} responses in ${file}.`);

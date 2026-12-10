@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
-import { type AbsolutePath, type Command, defaultCommand, type HarnessName, userFile } from "./user-file.ts";
+import { type Command, defaultCommand, type HarnessName, type RepoEntry, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its folder, with the rungs and the gate keys of its `.lander.toml`. */
-type Repo = { path: AbsolutePath } & RepoSettings;
+/** A Repo of the user: its name, its folder, and the sources of its Issues, with the rungs and the gate keys of its `.lander.toml`. */
+type Repo = RepoEntry & RepoSettings;
 
-/** The keys of `config.toml`. Each key has its value or its default. Each Repo is only its folder. */
+/** The keys of `config.toml`. Each key has its value or its default. Each Repo has no key of its `.lander.toml`. */
 export type UserConfig = Parsed<typeof userFile> & { chat: { harness: HarnessName; command: Command } };
 
 /** The configuration of Lander: the keys of `config.toml`, and the `.lander.toml` of each Repo. */
@@ -31,7 +31,7 @@ export async function loadUserConfig(file: string): Promise<UserConfig> {
 export async function checkConfig(file: string, text: string): Promise<Config> {
   const user = checkUserConfig(file, text);
   const repos: Repo[] = [];
-  for (const { path } of user.repos) repos.push(await loadRepo(path));
+  for (const repo of user.repos) repos.push(await loadRepo(repo));
   return { ...user, repos };
 }
 
@@ -41,10 +41,10 @@ function checkUserConfig(file: string, text: string): UserConfig {
   return { ...user, chat: { ...user.chat, harness: chat, command: user.chat.command ?? defaultCommand[chat] } };
 }
 
-/** Reads the `.lander.toml` of the Repo in the folder. A bad file throws one ConfigError. */
-export async function loadRepo(path: AbsolutePath): Promise<Repo> {
-  const file = join(path, ".lander.toml");
-  return { path, ...repoFile.parse(readToml(file, await readText(file)), { file, key: "" }) };
+/** Reads the `.lander.toml` in the folder of the Repo. A bad file throws one ConfigError. */
+export async function loadRepo(repo: RepoEntry): Promise<Repo> {
+  const file = join(repo.path, ".lander.toml");
+  return { ...repo, ...repoFile.parse(readToml(file, await readText(file)), { file, key: "" }) };
 }
 
 /** The text of a file. A missing file reads as an empty file. */

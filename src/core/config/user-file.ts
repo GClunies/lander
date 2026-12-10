@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
+  type At,
   child,
   choice,
   type Field,
@@ -63,6 +64,55 @@ const title: Field<RegExp> = {
 const team: Field<string> = {
   form: 'a GitHub team as "org/team", for example "crexi/data-eng"',
   parse: (value, at) => (typeof value === "string" && /^[\w.-]+\/[\w.-]+$/.test(value) ? value : fail(at, team.form)),
+};
+
+const githubRepository: Field<string> = {
+  form: 'a GitHub repository as "owner/name", for example "crexi/data"',
+  parse: (value, at) => (typeof value === "string" && /^[\w.-]+\/[\w.-]+$/.test(value) ? value : fail(at, githubRepository.form)),
+};
+
+const linearTeam: Field<string> = {
+  form: 'the key of a Linear team, for example "DATA"',
+  parse: (value, at) => (typeof value === "string" && /^[A-Z0-9]+$/.test(value) ? value : fail(at, linearTeam.form)),
+};
+
+const repoList = list(
+  table({
+    path: folder,
+    github: withDefault(list(githubRepository, 'a list of GitHub repositories, for example github = ["crexi/data"]'), []),
+    linear: withDefault(list(linearTeam, 'a list of Linear team keys, for example linear = ["DATA"]'), []),
+  }),
+  'a list of Repos, for example repos = [{ path = "~/repos/data" }]',
+);
+
+/** A Repo of the user, with the name of its folder, which is the name of the Repo on the board. */
+export type RepoEntry = Parsed<typeof repoList>[number] & { name: string };
+
+/**
+ * The Repos of the user. Each Repo has its own folder name, and each GitHub repository and each Linear team belongs
+ * to one Repo, so each Issue belongs to one Repo.
+ */
+const repos: Omit<typeof repoList, "parse"> & Field<RepoEntry[]> = {
+  ...repoList,
+  parse(value, at) {
+    const parsed = repoList.parse(value, at).map((repo) => ({ name: basename(repo.path), ...repo }));
+    const taken = new Set<string>();
+    const claim = (owner: string, key: At, form: string) => {
+      if (taken.has(owner)) fail(key, form);
+      taken.add(owner);
+    };
+    parsed.forEach((repo, index) => {
+      const entry = child(at, index);
+      claim(`folder ${repo.name}`, child(entry, "path"), "a folder whose name no other Repo has, because the board shows each Repo by the name of its folder");
+      repo.github.forEach((name, item) => {
+        claim(`github ${name.toLowerCase()}`, child(child(entry, "github"), item), "a GitHub repository that no other Repo names, because each Issue belongs to one Repo");
+      });
+      repo.linear.forEach((key, item) => {
+        claim(`linear ${key}`, child(child(entry, "linear"), item), "a Linear team that no other Repo names, because each Issue belongs to one Repo");
+      });
+    });
+    return parsed;
+  },
 };
 
 const matchers = {
@@ -157,5 +207,5 @@ export const userFile = table({
     only_matching: withDefault(flag, false),
     rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
   }),
-  repos: withDefault(list(table({ path: folder }), 'a list of Repos, for example repos = [{ path = "~/repos/data" }]'), []),
+  repos: withDefault(repos, []),
 });
