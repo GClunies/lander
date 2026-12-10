@@ -1,0 +1,23 @@
+scripts/check-architecture.ts
+  s_0d555733e2cde4::t_b9aaed63688feb 82-84
+scripts/check-slop.ts
+  s_0d555733e2cde4::t_5af7588bdf1bae 10-11,83-85,100-101,122-131,133-134
+scripts/sources.ts
+  s_0d555733e2cde4::t_987e9a6ad6ccf4 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8900724d176fc5d298554b47ccfadcfe99204dce",
+  "prompts": {},
+  "sessions": {
+    "s_0d555733e2cde4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_0d555733e2cde4",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
