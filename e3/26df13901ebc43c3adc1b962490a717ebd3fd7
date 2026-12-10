@@ -1,0 +1,21 @@
+src/harness/command.ts
+  s_45a38129966e1b::t_a7efe1ae79ec57 18-19
+tests/harness/command.test.ts
+  s_45a38129966e1b::t_3eb3a8a1063d6f 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e326df13901ebc43c3adc1b962490a717ebd3fd7",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
