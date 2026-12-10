@@ -1,0 +1,92 @@
+docs/architecture-intent/merge.md
+  h_54e5c83907823d 4
+docs/architecture-intent/rungs.md
+  h_54e5c83907823d 1-9
+docs/configuration.md
+  h_54e5c83907823d 127,190,208-214,219-220,231,236,239-243
+docs/data-model.md
+  h_54e5c83907823d 12-14,19,21,220-225,230,236
+docs/product-intent/rungs.md
+  h_54e5c83907823d 1-24
+src/board/board.tsx
+  h_54e5c83907823d 7,237-243,351
+src/core/README.md
+  h_54e5c83907823d 9-10,13
+src/core/config/kind.ts
+  h_54e5c83907823d 19-31,33-48,53,55
+src/core/config/kinds/live/branch.ts
+  h_54e5c83907823d 11
+src/core/config/kinds/live/command.ts
+  h_54e5c83907823d 6,11
+src/core/config/kinds/live/deployment.ts
+  h_54e5c83907823d 6,11-21
+src/core/config/kinds/live/workflow.ts
+  h_54e5c83907823d 6,11-24
+src/core/config/kinds/promote/command.ts
+  h_54e5c83907823d 6,11
+src/core/config/kinds/promote/none.ts
+  h_54e5c83907823d 5,10
+src/core/config/kinds/promote/pull-request.ts
+  h_54e5c83907823d 6,11-22
+src/core/config/kinds/promote/workflow.ts
+  h_54e5c83907823d 6,11
+src/core/merge.ts
+  h_54e5c83907823d 49-60,63,70
+src/core/promote.ts
+  h_54e5c83907823d 1-105
+src/core/rows.ts
+  h_54e5c83907823d 67-69,88-116,125
+src/core/rungs.ts
+  h_54e5c83907823d 1-82
+src/core/schema.sql
+  h_54e5c83907823d 220-228
+src/core/stage.ts
+  h_54e5c83907823d 1-14,17,20-23,41,67,81,94-95,102-112,127,138-139,143-145
+src/core/work.ts
+  h_54e5c83907823d 6,48,54,56-62,77,96,105,131
+src/harness/command.ts
+  h_54e5c83907823d 7,12-14,16
+src/telemetry/README.md
+  h_54e5c83907823d 7,29-38,45
+src/telemetry/mission.ts
+  h_54e5c83907823d 182
+src/telemetry/prompt.ts
+  h_54e5c83907823d 6,22-38,83-84,88,90-104
+src/telemetry/pull-request.ts
+  h_54e5c83907823d 89,181,187-190
+src/telemetry/rungs.ts
+  h_54e5c83907823d 1-171
+src/telemetry/shapes.ts
+  h_54e5c83907823d 106-114
+src/telemetry/supervise.ts
+  h_54e5c83907823d 2,20-22,115
+src/telemetry/telemetry.ts
+  h_54e5c83907823d 10,56,79
+tests/core/database.test.ts
+  h_54e5c83907823d 39,69,84,105
+tests/core/promote.test.ts
+  h_54e5c83907823d 1-109
+tests/core/stage.test.ts
+  h_54e5c83907823d 43-45,163,167,175,189
+tests/telemetry/pull-request.test.ts
+  h_54e5c83907823d 137-149
+tests/telemetry/rungs.test.ts
+  h_54e5c83907823d 1-354
+tests/telemetry/stage.test.ts
+  h_54e5c83907823d 13,60-64
+tests/tui/board-promote.test.tsx
+  h_54e5c83907823d 1-56
+tests/tui/config.test.ts
+  h_54e5c83907823d 65,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c4f5bcbb7fea13db0eaa8191b99ce88aded8751",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
