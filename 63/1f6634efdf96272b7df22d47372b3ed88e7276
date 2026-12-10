@@ -1,0 +1,21 @@
+scripts/check-slop.ts
+  s_8837724f015acd::t_fd0d90beaffc4e 120
+tests/check-slop.test.ts
+  s_8837724f015acd::t_001ff702a7884c 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "631f6634efdf96272b7df22d47372b3ed88e7276",
+  "prompts": {},
+  "sessions": {
+    "s_8837724f015acd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_8837724f015acd",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
