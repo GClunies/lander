@@ -1,0 +1,248 @@
+import type { Database } from "bun:sqlite";
+import type { z } from "zod";
+import { recordSignal } from "../core/signal.ts";
+import { type GitHub, GitHubError } from "./github.ts";
+import * as shapes from "./shapes.ts";
+
+/** The row of a PR that telemetry follows. */
+type PullRequest = { id: number; github_repo: string; number: number; head_sha: string; merge_sha: string | null };
+type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
+/** One change that telemetry saw: the ID of the change, the sentence that the mission gets, and a link. */
+type Change = { source_id: string; fact: string; url: string };
+
+const ciPhrases = { queued: "is queued", running: "is running", passed: "passed", failed: "failed" } as const;
+type CiState = keyof typeof ciPhrases;
+
+/** The account type that GitHub gives tells a person from a bot. */
+const authorKinds = { User: "person", Bot: "bot" } as const;
+
+const reviewStates = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented", DISMISSED: "dismissed" } as const;
+type ReviewState = (typeof reviewStates)[keyof typeof reviewStates];
+const reviewFacts: Record<ReviewState, (author: string, number: number) => string> = {
+  approved: (author, number) => `${author} approved PR ${number}`,
+  changes_requested: (author, number) => `${author} requested changes on PR ${number}`,
+  commented: (author, number) => `${author} commented on PR ${number} in a review`,
+  dismissed: (author, number) => `the review of ${author} on PR ${number} is dismissed`,
+};
+
+const deploymentPhrases = {
+  queued: "is queued",
+  pending: "is pending",
+  in_progress: "is in progress",
+  success: "succeeded",
+  failure: "failed",
+  error: "failed with an error",
+  inactive: "is inactive",
+} as const;
+
+const short = (sha: string) => sha.slice(0, 7);
+
+function ciState({ status, conclusion }: shapes.CiProgress): CiState {
+  if (status === "in_progress") return "running";
+  if (status !== "completed") return "queued";
+  return conclusion === "success" || conclusion === "neutral" || conclusion === "skipped" ? "passed" : "failed";
+}
+
+/** Writes the signal of a change, when the write of its row changed the row. Call it in the transaction of that write. */
+function signal(poll: Poll, pr: PullRequest, changes: number, change: Change): void {
+  if (changes > 0) recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: pr.id, issue_id: null });
+}
+
+/** Calls `read` for each item, one at a time, because GitHub asks for no parallel requests. */
+async function inTurn<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (const item of items) results.push(await read(item));
+  return results;
+}
+
+/** The commits of a PR whose workflow runs and deployments telemetry reads: the head commit, and the merge commit. */
+function commitsOf(pr: PullRequest): string[] {
+  return [...new Set([pr.head_sha, ...(pr.merge_sha === null ? [] : [pr.merge_sha])])];
+}
+
+function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; fact: string } {
+  if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}` };
+  if (pull.state === "closed") return { state: "closed", merge_sha: null, fact: `PR ${number} closed with no merge` };
+  return { state: "open", merge_sha: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
+}
+
+async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullRequest> {
+  const pull = await poll.github.get(`/repos/${pr.github_repo}/pulls/${pr.number}`, shapes.pull);
+  const commit = await poll.github.get(`/repos/${pr.github_repo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
+  const { state, merge_sha, fact } = pullState(pr.number, pull);
+  const row = { id: pr.id, state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha };
+  poll.db.transaction(() => {
+    const { changes } = poll.db
+      .query<never, typeof row>(
+        "UPDATE pull_request SET state = $state, head_sha = $head_sha, head_committed_at = $head_committed_at, merge_sha = $merge_sha WHERE id = $id AND (state, head_sha, head_committed_at, merge_sha) IS NOT ($state, $head_sha, $head_committed_at, $merge_sha)",
+      )
+      .run(row);
+    signal(poll, pr, changes, { source_id: `pull_request:${pr.github_repo}#${pr.number}:${state}:${merge_sha ?? row.head_sha}`, fact, url: pull.html_url });
+  })();
+  return { ...pr, head_sha: row.head_sha, merge_sha };
+}
+
+async function checkRuns(poll: Poll, pr: PullRequest): Promise<void> {
+  const { check_runs } = await poll.github.get(`/repos/${pr.github_repo}/commits/${pr.head_sha}/check-runs?per_page=100`, shapes.checkRuns);
+  const upsert = poll.db.query<never, { pull_request_id: number; commit_sha: string; name: string; state: CiState }>(
+    "INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES ($pull_request_id, $commit_sha, $name, $state) ON CONFLICT (pull_request_id, commit_sha, name) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
+  );
+  // GitHub can give two runs with one name, for example from two workflows. The newest run gives the state of the name.
+  const newest = new Map(check_runs.toSorted((a, b) => a.id - b.id).map((run) => [run.name, run]));
+  poll.db.transaction(() => {
+    for (const run of newest.values()) {
+      const state = ciState(run);
+      const { changes } = upsert.run({ pull_request_id: pr.id, commit_sha: pr.head_sha, name: run.name, state });
+      signal(poll, pr, changes, { source_id: `check_run:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on PR ${pr.number}`, url: run.html_url });
+    }
+  })();
+}
+
+async function reviews(poll: Poll, pr: PullRequest): Promise<void> {
+  const list = await poll.github.get(`/repos/${pr.github_repo}/pulls/${pr.number}/reviews?per_page=100`, shapes.reviews);
+  const upsert = poll.db.query<never, { source_id: string; pull_request_id: number; author: string; author_kind: string; state: ReviewState; submitted_at: number }>(
+    "INSERT INTO review (source_id, pull_request_id, author, author_kind, state, submitted_at) VALUES ($source_id, $pull_request_id, $author, $author_kind, $state, $submitted_at) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
+  );
+  poll.db.transaction(() => {
+    for (const review of list) {
+      if (review.state === "PENDING") continue;
+      const state = reviewStates[review.state];
+      const { changes } = upsert.run({
+        source_id: review.node_id,
+        pull_request_id: pr.id,
+        author: review.user.login,
+        author_kind: authorKinds[review.user.type],
+        state,
+        submitted_at: Date.parse(review.submitted_at),
+      });
+      signal(poll, pr, changes, { source_id: `review:${review.node_id}:${state}`, fact: reviewFacts[state](review.user.login, pr.number), url: review.html_url });
+    }
+  })();
+}
+
+type CommentRow = { source_id: string; pull_request_id: number | null; thread: string | null; author: string; author_kind: string; body: string; posted_at: number };
+
+/** Writes a comment on a PR, or a comment in the review thread `thread`, which is the GitHub ID of the thread. */
+function upsertComment(poll: Poll, comment: CommentRow): number {
+  return poll.db
+    .query<never, CommentRow>(
+      "INSERT INTO comment (source_id, pull_request_id, thread_id, author, author_kind, body, posted_at) VALUES ($source_id, $pull_request_id, (SELECT id FROM thread WHERE source_id = $thread), $author, $author_kind, $body, $posted_at) ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body",
+    )
+    .run(comment).changes;
+}
+
+async function comments(poll: Poll, pr: PullRequest): Promise<void> {
+  const list = await poll.github.get(`/repos/${pr.github_repo}/issues/${pr.number}/comments?per_page=100`, shapes.issueComments);
+  poll.db.transaction(() => {
+    for (const comment of list) {
+      const changes = upsertComment(poll, {
+        source_id: comment.node_id,
+        pull_request_id: pr.id,
+        thread: null,
+        author: comment.user.login,
+        author_kind: authorKinds[comment.user.type],
+        body: comment.body,
+        posted_at: Date.parse(comment.created_at),
+      });
+      signal(poll, pr, changes, { source_id: `comment:${comment.node_id}:${comment.updated_at}`, fact: `${comment.user.login} commented on PR ${pr.number}`, url: comment.html_url });
+    }
+  })();
+}
+
+async function threads(poll: Poll, pr: PullRequest): Promise<void> {
+  const slash = pr.github_repo.indexOf("/");
+  const variables = { owner: pr.github_repo.slice(0, slash), name: pr.github_repo.slice(slash + 1), number: pr.number };
+  const { repository } = await poll.github.graphql(shapes.threadsQuery, variables, shapes.threads);
+  const upsert = poll.db.query<never, { source_id: string; pull_request_id: number; resolved: number }>(
+    "INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ($source_id, $pull_request_id, $resolved) ON CONFLICT (source_id) DO UPDATE SET resolved = excluded.resolved WHERE resolved IS NOT excluded.resolved",
+  );
+  poll.db.transaction(() => {
+    for (const thread of repository.pullRequest.reviewThreads.nodes) {
+      const comments = thread.comments.nodes;
+      const state = thread.isResolved ? "resolved" : "open";
+      const changes = upsert.run({ source_id: thread.id, pull_request_id: pr.id, resolved: Number(thread.isResolved) }).changes;
+      // A thread can be resolved, opened again, and resolved again. The count of its comments is part of the ID, so the
+      // second resolve gets its own signal when the thread has a new comment.
+      signal(poll, pr, changes, { source_id: `thread:${thread.id}:${state}:${comments.length}`, fact: `a review thread on PR ${pr.number} is ${state}`, url: comments[0].url });
+      for (const comment of comments) {
+        const author = comment.author.__typename === "Bot" ? `${comment.author.login}[bot]` : comment.author.login;
+        const changes = upsertComment(poll, {
+          source_id: comment.id,
+          pull_request_id: null,
+          thread: thread.id,
+          author,
+          author_kind: authorKinds[comment.author.__typename],
+          body: comment.body,
+          posted_at: Date.parse(comment.createdAt),
+        });
+        signal(poll, pr, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${author} commented in a review thread on PR ${pr.number}`, url: comment.url });
+      }
+    }
+  })();
+}
+
+async function workflowRuns(poll: Poll, pr: PullRequest): Promise<void> {
+  const runs = (await inTurn(commitsOf(pr), (sha) => poll.github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${sha}&per_page=100`, shapes.workflowRuns))).flatMap(
+    (page) => page.workflow_runs,
+  );
+  const upsert = poll.db.query<never, { source_id: string; github_repo: string; workflow: string; branch: string; commit_sha: string; state: CiState }>(
+    "INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
+  );
+  poll.db.transaction(() => {
+    for (const run of runs) {
+      const state = ciState(run);
+      const { changes } = upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, branch: run.head_branch, commit_sha: run.head_sha, state });
+      signal(poll, pr, changes, {
+        source_id: `workflow_run:${run.id}:${run.run_attempt}:${state}`,
+        fact: `workflow \`${run.path}\` ${ciPhrases[state]} on \`${run.head_branch}\` at ${short(run.head_sha)}`,
+        url: run.html_url,
+      });
+    }
+  })();
+}
+
+async function deployments(poll: Poll, pr: PullRequest): Promise<void> {
+  const list = (await inTurn(commitsOf(pr), (sha) => poll.github.get(`/repos/${pr.github_repo}/deployments?sha=${sha}&per_page=100`, shapes.deployments))).flat();
+  const found = await inTurn(list, async (deployment) => {
+    const [status] = await poll.github.get(`/repos/${pr.github_repo}/deployments/${deployment.id}/statuses?per_page=1`, shapes.deploymentStatuses);
+    return { deployment, status };
+  });
+  const upsert = poll.db.query<never, { source_id: string; github_repo: string; environment: string; commit_sha: string; state: string }>(
+    "INSERT INTO github_deployment (source_id, github_repo, environment, commit_sha, state) VALUES ($source_id, $github_repo, $environment, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
+  );
+  poll.db.transaction(() => {
+    for (const { deployment, status } of found) {
+      // A new deployment has no status yet, so it has no state to write.
+      if (status === undefined) continue;
+      const row = { source_id: String(deployment.id), github_repo: pr.github_repo, environment: deployment.environment, commit_sha: deployment.sha, state: status.state };
+      signal(poll, pr, upsert.run(row).changes, {
+        source_id: `deployment_status:${status.node_id}`,
+        fact: `the deployment of ${short(deployment.sha)} to \`${deployment.environment}\` ${deploymentPhrases[status.state]}`,
+        url: `https://github.com/${pr.github_repo}/pull/${pr.number}`,
+      });
+    }
+  })();
+}
+
+/** Runs one source of facts. A GitHubError gives a warning, and the poll goes on with the next source. */
+async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof GitHubError)) throw error;
+    poll.warn(error.message);
+    return undefined;
+  }
+}
+
+/**
+ * Reads each fact of each PR from GitHub, and writes it as a typed row. Each row that changed gets one signal, so a
+ * poll that sees no change writes nothing. RateLimited stops the poll.
+ */
+export async function pollPullRequests(db: Database, github: GitHub, warn: (message: string) => void, now: () => number): Promise<void> {
+  const poll: Poll = { db, github, warn, now };
+  for (const row of db.query<PullRequest, []>("SELECT id, github_repo, number, head_sha, merge_sha FROM pull_request ORDER BY id").all()) {
+    const pr = (await attempt(poll, () => pullRequestState(poll, row))) ?? row;
+    for (const source of [checkRuns, reviews, comments, threads, workflowRuns, deployments]) await attempt(poll, () => source(poll, pr));
+  }
+}

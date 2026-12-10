@@ -1,0 +1,1240 @@
+{
+  "GET /repos/devopness/devopness/actions/runs?head_sha=2258adcc43386870d2413db4ce750ccff2e28014&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48576612890,
+        "path": ".github/workflows/ci-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612890"
+      },
+      {
+        "id": 48576612719,
+        "path": ".github/workflows/ci-sdk-javascript.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612719"
+      },
+      {
+        "id": 48576612773,
+        "path": ".github/workflows/ci-sdk-python.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612773"
+      },
+      {
+        "id": 48576612838,
+        "path": ".github/workflows/ci-app-api-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612838"
+      },
+      {
+        "id": 48576612965,
+        "path": ".github/workflows/ci-ui-react.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612965"
+      },
+      {
+        "id": 48576612852,
+        "path": ".github/workflows/sync-package-versions.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852"
+      },
+      {
+        "id": 48576612783,
+        "path": ".github/workflows/ci-app-web.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612783"
+      },
+      {
+        "id": 48576612754,
+        "path": ".github/workflows/pr-auto-merge-dependabot.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612754"
+      },
+      {
+        "id": 48576608827,
+        "path": ".github/workflows/pr-labeler.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576608827"
+      },
+      {
+        "id": 48576609246,
+        "path": ".github/workflows/ci-cla-assistant.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576609246"
+      },
+      {
+        "id": 48576608812,
+        "path": ".github/workflows/pr-lint.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "2258adcc43386870d2413db4ce750ccff2e28014",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576608812"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/actions/runs?head_sha=2826a8fc7fe36888ed867d0743de049d128f6a22&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592681327,
+        "path": "dynamic/github-code-scanning/codeql",
+        "head_branch": "main",
+        "head_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592681327"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/actions/runs?head_sha=51aee48f7083a1f0c05b183d7f19be3a9be525cf&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592692466,
+        "path": ".github/workflows/ci-cla-assistant.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592692466"
+      },
+      {
+        "id": 48588931326,
+        "path": ".github/workflows/pr-lint.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588931326"
+      },
+      {
+        "id": 48588930012,
+        "path": ".github/workflows/pr-auto-merge-dependabot.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588930012"
+      },
+      {
+        "id": 48588852857,
+        "path": ".github/workflows/ci-app-web.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852857"
+      },
+      {
+        "id": 48588852945,
+        "path": ".github/workflows/pr-labeler.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852945"
+      },
+      {
+        "id": 48588852820,
+        "path": ".github/workflows/ci-ui-react.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852820"
+      },
+      {
+        "id": 48588852872,
+        "path": ".github/workflows/ci-sdk-javascript.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852872"
+      },
+      {
+        "id": 48588852928,
+        "path": ".github/workflows/pr-lint.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852928"
+      },
+      {
+        "id": 48588853037,
+        "path": ".github/workflows/ci-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853037"
+      },
+      {
+        "id": 48588852923,
+        "path": ".github/workflows/ci-sdk-python.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852923"
+      },
+      {
+        "id": 48588853061,
+        "path": ".github/workflows/ci-app-api-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853061"
+      },
+      {
+        "id": 48588852866,
+        "path": ".github/workflows/ci-cla-assistant.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852866"
+      },
+      {
+        "id": 48588853442,
+        "path": ".github/workflows/sync-package-versions.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442"
+      },
+      {
+        "id": 48588852815,
+        "path": ".github/workflows/pr-auto-merge-dependabot.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852815"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/actions/runs?head_sha=85ae0e92f804b35f44d7c82439f64e63089d8610&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48583568479,
+        "path": ".github/workflows/pr-lint.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583568479"
+      },
+      {
+        "id": 48583567857,
+        "path": ".github/workflows/pr-auto-merge-dependabot.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583567857"
+      },
+      {
+        "id": 48583254521,
+        "path": ".github/workflows/ci-sdk-javascript.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254521"
+      },
+      {
+        "id": 48583254239,
+        "path": ".github/workflows/pr-lint.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254239"
+      },
+      {
+        "id": 48583254350,
+        "path": ".github/workflows/pr-labeler.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254350"
+      },
+      {
+        "id": 48583254285,
+        "path": ".github/workflows/sync-package-versions.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285"
+      },
+      {
+        "id": 48583254453,
+        "path": ".github/workflows/pr-auto-merge-dependabot.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254453"
+      },
+      {
+        "id": 48583254380,
+        "path": ".github/workflows/ci-ui-react.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254380"
+      },
+      {
+        "id": 48583254376,
+        "path": ".github/workflows/ci-app-api-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254376"
+      },
+      {
+        "id": 48583254383,
+        "path": ".github/workflows/ci-cla-assistant.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254383"
+      },
+      {
+        "id": 48583254345,
+        "path": ".github/workflows/ci-docs.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254345"
+      },
+      {
+        "id": 48583254390,
+        "path": ".github/workflows/ci-sdk-python.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254390"
+      },
+      {
+        "id": 48583254494,
+        "path": ".github/workflows/ci-app-web.yml",
+        "head_branch": "fix-show-field-error-on-cronjob-frequency-field",
+        "head_sha": "85ae0e92f804b35f44d7c82439f64e63089d8610",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254494"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/commits/2258adcc43386870d2413db4ce750ccff2e28014/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149259845224,
+        "name": "Verify Web App CI",
+        "status": "completed",
+        "conclusion": "failure",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612783/job/149259845224"
+      },
+      {
+        "id": 149258859855,
+        "name": "Build and Test API Docs",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612838/job/149258859855"
+      },
+      {
+        "id": 149258859488,
+        "name": "Sync shared API spec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612838/job/149258859488"
+      },
+      {
+        "id": 149258857812,
+        "name": "Verify API docs build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612838/job/149258857812"
+      },
+      {
+        "id": 149258841548,
+        "name": "Verify sync of package versions",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852/job/149258841548"
+      },
+      {
+        "id": 149258841534,
+        "name": "Sync the package-lock.json",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852/job/149258841534"
+      },
+      {
+        "id": 149258841057,
+        "name": "Sync pyproject.toml",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852/job/149258841057"
+      },
+      {
+        "id": 149258839196,
+        "name": "Load Python packages matrix",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852/job/149258839196"
+      },
+      {
+        "id": 149258827126,
+        "name": "Build SDK-Python",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612773/job/149258827126"
+      },
+      {
+        "id": 149258823834,
+        "name": "Verify build of SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612773/job/149258823834"
+      },
+      {
+        "id": 149258823262,
+        "name": "Build Docs web app",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612890/job/149258823262"
+      },
+      {
+        "id": 149258822786,
+        "name": "Build Web App",
+        "status": "completed",
+        "conclusion": "failure",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612783/job/149258822786"
+      },
+      {
+        "id": 149258821444,
+        "name": "Build SDK-JS",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612719/job/149258821444"
+      },
+      {
+        "id": 149258821245,
+        "name": "Verify build of Docs web app",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612890/job/149258821245"
+      },
+      {
+        "id": 149258818683,
+        "name": "Verify build of SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612719/job/149258818683"
+      },
+      {
+        "id": 149258800092,
+        "name": "Build UI-React",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612965/job/149258800092"
+      },
+      {
+        "id": 149258797976,
+        "name": "Verify build of UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612965/job/149258797976"
+      },
+      {
+        "id": 149258728952,
+        "name": "Greptile Review",
+        "status": "completed",
+        "conclusion": "failure",
+        "html_url": "https://github.com/devopness/devopness/runs/149258728952"
+      },
+      {
+        "id": 149258727247,
+        "name": "auto-merge",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612754/job/149258727247"
+      },
+      {
+        "id": 149258725164,
+        "name": "Detect changes in API Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612838/job/149258725164"
+      },
+      {
+        "id": 149258724838,
+        "name": "Detect changes in package.json files",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612852/job/149258724838"
+      },
+      {
+        "id": 149258724621,
+        "name": "Detect changes in Web App",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612783/job/149258724621"
+      },
+      {
+        "id": 149258724143,
+        "name": "Detect changes in SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612773/job/149258724143"
+      },
+      {
+        "id": 149258723570,
+        "name": "Detect changes in Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612890/job/149258723570"
+      },
+      {
+        "id": 149258723515,
+        "name": "Detect changes in UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612965/job/149258723515"
+      },
+      {
+        "id": 149258722796,
+        "name": "Detect changes in SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576612719/job/149258722796"
+      },
+      {
+        "id": 149258709704,
+        "name": "Validate PR Description",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576608812/job/149258709704"
+      },
+      {
+        "id": 149258709538,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576609246/job/149258709538"
+      },
+      {
+        "id": 149258709293,
+        "name": "Label PR - Triage",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576608827/job/149258709293"
+      },
+      {
+        "id": 149258708910,
+        "name": "Validate PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48576608812/job/149258708910"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/commits/51aee48f7083a1f0c05b183d7f19be3a9be525cf/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149316684522,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592692466/job/149316684522"
+      },
+      {
+        "id": 149304009299,
+        "name": "Verify Web App CI",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852857/job/149304009299"
+      },
+      {
+        "id": 149303091321,
+        "name": "Validate PR Description",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588931326/job/149303091321"
+      },
+      {
+        "id": 149303090586,
+        "name": "Validate PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588931326/job/149303090586"
+      },
+      {
+        "id": 149303090178,
+        "name": "auto-merge",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588930012/job/149303090178"
+      },
+      {
+        "id": 149302931309,
+        "name": "Build UI-React",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852820/job/149302931309"
+      },
+      {
+        "id": 149302929791,
+        "name": "Verify sync of package versions",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442/job/149302929791"
+      },
+      {
+        "id": 149302927550,
+        "name": "Verify build of UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852820/job/149302927550"
+      },
+      {
+        "id": 149302927414,
+        "name": "Sync the package-lock.json",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442/job/149302927414"
+      },
+      {
+        "id": 149302926719,
+        "name": "Build SDK-Python",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852923/job/149302926719"
+      },
+      {
+        "id": 149302926035,
+        "name": "Sync pyproject.toml",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442/job/149302926035"
+      },
+      {
+        "id": 149302924956,
+        "name": "Load Python packages matrix",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442/job/149302924956"
+      },
+      {
+        "id": 149302924206,
+        "name": "Verify build of SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852923/job/149302924206"
+      },
+      {
+        "id": 149302916681,
+        "name": "Build Web App",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852857/job/149302916681"
+      },
+      {
+        "id": 149302909041,
+        "name": "Build Docs web app",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853037/job/149302909041"
+      },
+      {
+        "id": 149302906825,
+        "name": "Verify build of Docs web app",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853037/job/149302906825"
+      },
+      {
+        "id": 149302901440,
+        "name": "Build SDK-JS",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852872/job/149302901440"
+      },
+      {
+        "id": 149302898298,
+        "name": "Sync shared API spec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853061/job/149302898298"
+      },
+      {
+        "id": 149302897400,
+        "name": "Build and Test API Docs",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853061/job/149302897400"
+      },
+      {
+        "id": 149302896338,
+        "name": "Verify API docs build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853061/job/149302896338"
+      },
+      {
+        "id": 149302892652,
+        "name": "Verify build of SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852872/job/149302892652"
+      },
+      {
+        "id": 149302890511,
+        "name": "auto-merge",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852815/job/149302890511"
+      },
+      {
+        "id": 149302814111,
+        "name": "Detect changes in package.json files",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853442/job/149302814111"
+      },
+      {
+        "id": 149302813350,
+        "name": "Detect changes in Web App",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852857/job/149302813350"
+      },
+      {
+        "id": 149302812959,
+        "name": "Detect changes in API Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853061/job/149302812959"
+      },
+      {
+        "id": 149302812373,
+        "name": "Detect changes in Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588853037/job/149302812373"
+      },
+      {
+        "id": 149302812276,
+        "name": "Detect changes in SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852872/job/149302812276"
+      },
+      {
+        "id": 149302811637,
+        "name": "Validate PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852928/job/149302811637"
+      },
+      {
+        "id": 149302810914,
+        "name": "Validate PR Description",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852928/job/149302810914"
+      },
+      {
+        "id": 149302810598,
+        "name": "Detect changes in SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852923/job/149302810598"
+      },
+      {
+        "id": 149302810422,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852866/job/149302810422"
+      },
+      {
+        "id": 149302810342,
+        "name": "Detect changes in UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852820/job/149302810342"
+      },
+      {
+        "id": 149302809899,
+        "name": "Label PR - Triage",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48588852945/job/149302809899"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/commits/85ae0e92f804b35f44d7c82439f64e63089d8610/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149283713380,
+        "name": "Verify Web App CI",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254494/job/149283713380"
+      },
+      {
+        "id": 149283648690,
+        "name": "auto-merge",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583567857/job/149283648690"
+      },
+      {
+        "id": 149283648089,
+        "name": "Validate PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583568479/job/149283648089"
+      },
+      {
+        "id": 149283647349,
+        "name": "Validate PR Description",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583568479/job/149283647349"
+      },
+      {
+        "id": 149282888534,
+        "name": "Build UI-React",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254380/job/149282888534"
+      },
+      {
+        "id": 149282885318,
+        "name": "Verify build of UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254380/job/149282885318"
+      },
+      {
+        "id": 149282646905,
+        "name": "Verify sync of package versions",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285/job/149282646905"
+      },
+      {
+        "id": 149282644626,
+        "name": "Sync the package-lock.json",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285/job/149282644626"
+      },
+      {
+        "id": 149282644003,
+        "name": "Sync pyproject.toml",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285/job/149282644003"
+      },
+      {
+        "id": 149282643290,
+        "name": "Load Python packages matrix",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285/job/149282643290"
+      },
+      {
+        "id": 149282629762,
+        "name": "Build Docs web app",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254345/job/149282629762"
+      },
+      {
+        "id": 149282627488,
+        "name": "Build SDK-Python",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254390/job/149282627488"
+      },
+      {
+        "id": 149282626017,
+        "name": "Verify build of Docs web app",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254345/job/149282626017"
+      },
+      {
+        "id": 149282625898,
+        "name": "Build Web App",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254494/job/149282625898"
+      },
+      {
+        "id": 149282624688,
+        "name": "Verify build of SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254390/job/149282624688"
+      },
+      {
+        "id": 149282610187,
+        "name": "Sync shared API spec",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254376/job/149282610187"
+      },
+      {
+        "id": 149282609340,
+        "name": "Build and Test API Docs",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254376/job/149282609340"
+      },
+      {
+        "id": 149282607940,
+        "name": "Verify API docs build",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254376/job/149282607940"
+      },
+      {
+        "id": 149282596506,
+        "name": "Build SDK-JS",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254521/job/149282596506"
+      },
+      {
+        "id": 149282594708,
+        "name": "Verify build of SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254521/job/149282594708"
+      },
+      {
+        "id": 149282528976,
+        "name": "Detect changes in Web App",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254494/job/149282528976"
+      },
+      {
+        "id": 149282528882,
+        "name": "auto-merge",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254453/job/149282528882"
+      },
+      {
+        "id": 149282527679,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254383/job/149282527679"
+      },
+      {
+        "id": 149282525300,
+        "name": "Detect changes in API Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254376/job/149282525300"
+      },
+      {
+        "id": 149282525253,
+        "name": "Detect changes in package.json files",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254285/job/149282525253"
+      },
+      {
+        "id": 149282524948,
+        "name": "Validate PR title",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254239/job/149282524948"
+      },
+      {
+        "id": 149282524633,
+        "name": "Detect changes in SDK-JS",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254521/job/149282524633"
+      },
+      {
+        "id": 149282524571,
+        "name": "Label PR - Triage",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254350/job/149282524571"
+      },
+      {
+        "id": 149282524315,
+        "name": "Detect changes in SDK-Python",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254390/job/149282524315"
+      },
+      {
+        "id": 149282524164,
+        "name": "Validate PR Description",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254239/job/149282524164"
+      },
+      {
+        "id": 149282524109,
+        "name": "Detect changes in UI-React",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254380/job/149282524109"
+      },
+      {
+        "id": 149282524071,
+        "name": "Detect changes in Docs",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48583254345/job/149282524071"
+      }
+    ]
+  },
+  "GET /repos/devopness/devopness/deployments?sha=2258adcc43386870d2413db4ce750ccff2e28014&per_page=100": [],
+  "GET /repos/devopness/devopness/deployments?sha=2826a8fc7fe36888ed867d0743de049d128f6a22&per_page=100": [],
+  "GET /repos/devopness/devopness/deployments?sha=51aee48f7083a1f0c05b183d7f19be3a9be525cf&per_page=100": [],
+  "GET /repos/devopness/devopness/deployments?sha=85ae0e92f804b35f44d7c82439f64e63089d8610&per_page=100": [],
+  "GET /repos/devopness/devopness/git/commits/2258adcc43386870d2413db4ce750ccff2e28014": {
+    "committer": {
+      "date": "2026-12-10T15:00:51Z"
+    }
+  },
+  "GET /repos/devopness/devopness/git/commits/51aee48f7083a1f0c05b183d7f19be3a9be525cf": {
+    "committer": {
+      "date": "2026-12-10T16:07:54Z"
+    }
+  },
+  "GET /repos/devopness/devopness/git/commits/85ae0e92f804b35f44d7c82439f64e63089d8610": {
+    "committer": {
+      "date": "2026-12-10T15:40:07Z"
+    }
+  },
+  "GET /repos/devopness/devopness/issues/4014/comments?per_page=100": [
+    {
+      "node_id": "IC_kwDOD5N0Ms8AAAABxG4RTg",
+      "user": {
+        "login": "changeset-bot[bot]",
+        "type": "Bot"
+      },
+      "body": "### ⚠️ No Changeset found\n\nLatest commit: 51aee48f7083a1f0c05b183d7f19be3a9be525cf\n\nMerging this PR will not cause a version bump for any packages. If these changes should not result in a new version, you're good to go. **If these changes should result in a version bump, you need to add a changeset.**\n\n<details><summary>This PR includes no changesets</summary>\n\n  When changesets are added to this PR, you'll see the packages that this PR includes changesets for and the associated semver types\n\n</details>\n\n[Click here to learn what changesets are, and how to add one](https://changesets.dev/faq).\n\n[Click here if you're a maintainer who wants to add a changeset to this PR](https://github.com/therealrinku/devopness/new/fix-show-field-error-on-cronjob-frequency-field?filename=.changeset/vast-snails-show.md&value=---%0A%0A---%0A%0Afix(web-app)%3A%20show%20form%20field%20error%20on%20frequency%20dropdown%20on%20add%20cronjob%20form%0A)\n\n",
+      "created_at": "2026-12-10T15:09:04Z",
+      "updated_at": "2026-12-10T16:08:17Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590515022"
+    },
+    {
+      "node_id": "IC_kwDOD5N0Ms8AAAABxG7_xA",
+      "user": {
+        "login": "greptile-apps[bot]",
+        "type": "Bot"
+      },
+      "body": "<!-- greptile_summary -->\n\n<h2>Confidence Score: 5/5<a href=\"https://app.greptile.com/api/retrigger?id=137577813&amp;sig=f93adca5d63cc190b296f70870acb68e0dfcaf31f277517f4dfc81664ca19803\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/RetriggerDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\"><img alt=\"Retrigger\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\" align=\"right\"></picture></a><a href=\"https://app.greptile.com/-/switch-tenant?tenant=devopness&amp;next=%2Fdevopness%2Fdevopness%2Fpull%2F4014&amp;utm_source=greptile_review&amp;utm_medium=github&amp;utm_campaign=view_in_greptile\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptileDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\"><img alt=\"View in Greptile\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\" align=\"right\"></picture></a></h2>\n\n**[Low impact]** The PR appears safe to merge.\n\n<details open><summary><h3>Summary</h3></summary>\n\nThe PR shows a red border on the cron job frequency field when form validation fails.\n- The cron job form shows an error style when Frequency is missing.\n</details>\n\n<!-- greptile_confidence_score:5 -->\n\n<sub>Reviews (2) · Last reviewed commit: [\"chore: remove comment\"](https://github.com/devopness/devopness/commit/e6889060f9e309542541e438d8f781e01c6cf346) · [Reviewed by Greptile](https://www.greptile.com/?utm_source=greptile_review&utm_medium=github&utm_campaign=review_public&utm_content=devopness/devopness)</sub>",
+      "created_at": "2026-12-10T15:11:06Z",
+      "updated_at": "2026-12-10T15:13:35Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590576068"
+    }
+  ],
+  "GET /repos/devopness/devopness/pulls/4014": {
+    "html_url": "https://github.com/devopness/devopness/pull/4014",
+    "state": "closed",
+    "head": {
+      "sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf"
+    },
+    "merged": true,
+    "merge_commit_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22"
+  },
+  "GET /repos/devopness/devopness/pulls/4014/reviews?per_page=100": [
+    {
+      "node_id": "PRR_kwDOD5N0Ms8AAAABdnhcuw",
+      "user": {
+        "login": "greptile-apps[bot]",
+        "type": "Bot"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T15:11:11Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#pullrequestreview-6282566843"
+    },
+    {
+      "node_id": "PRR_kwDOD5N0Ms8AAAABdoZMIQ",
+      "user": {
+        "login": "jfoliveira",
+        "type": "User"
+      },
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-12-10T16:02:12Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#pullrequestreview-6283480097"
+    },
+    {
+      "node_id": "PRR_kwDOD5N0Ms8AAAABdojq5g",
+      "user": {
+        "login": "therealrinku",
+        "type": "User"
+      },
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-10T16:11:25Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#pullrequestreview-6283651814"
+    },
+    {
+      "node_id": "PRR_kwDOD5N0Ms8AAAABdozXGg",
+      "user": {
+        "login": "jfoliveira",
+        "type": "User"
+      },
+      "state": "APPROVED",
+      "submitted_at": "2026-12-10T16:25:50Z",
+      "html_url": "https://github.com/devopness/devopness/pull/4014#pullrequestreview-6283908890"
+    }
+  ],
+  "POST /graphql {\"owner\":\"devopness\",\"name\":\"devopness\",\"number\":4014}": {
+    "data": {
+      "repository": {
+        "pullRequest": {
+          "reviewThreads": {
+            "nodes": [
+              {
+                "id": "PRRT_kwDOD5N0Ms7CZJFj",
+                "isResolved": true,
+                "comments": {
+                  "nodes": [
+                    {
+                      "id": "PRRC_kwDOD5N0Ms8AAAABIos3ig",
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4874516362",
+                      "body": "<a href=\"\"><img alt=\"P2\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/p2.svg?v=9\" align=\"top\"></a> **Comment repeats the prop**\n\n`/** Form validation error (e.g. from react-hook-form `fieldState.error`) */` repeats what `fieldError` already says and names its caller without explaining a decision. The repository requires comments to explain why, not repeat names or types.\n\nIssue: redundant. Action: delete this comment before merging to meet that requirement.\n\n```suggestion\n\n```\n\n**Context Used:** ## Code comment review  When reviewing diffs, **treat comments as part of the change** — flag bad comments with the same priority as confusing code.  ### Required bar  Comments must capture **why** or **what was decided**, not **what the code literal... ([source](https://app.greptile.com/custom-context?memory=instruction-0))\n\n<details><summary>Prompt To Fix With AI</summary>\n\n`````markdown\nThis is a comment left during a code review.\nPath: apps/web/src/routes/projects/$projectId/environments/$environmentId/cronjobs/-components/CronExpressionEditor/index.tsx\nLine: 17\n\nComment:\n**Comment repeats the prop**\n\n`/** Form validation error (e.g. from react-hook-form `fieldState.error`) */` repeats what `fieldError` already says and names its caller without explaining a decision. The repository requires comments to explain why, not repeat names or types.\n\nIssue: redundant. Action: delete this comment before merging to meet that requirement.\n\n```suggestion\n\n```\n\n**Context Used:** ## Code comment review  When reviewing diffs, **treat comments as part of the change** — flag bad comments with the same priority as confusing code.  ### Required bar  Comments must capture **why** or **what was decided**, not **what the code literal... ([source](https://app.greptile.com/custom-context?memory=instruction-0))\n\n---\n\nFor each issue above, determine whether it is valid and should be fixed. If so, fix it directly.\n`````\n</details>\n\nNote: If this suggestion doesn't match your team's coding style, reply to this and let me know. I'll remember it for next time!",
+                      "createdAt": "2026-12-10T15:11:10Z",
+                      "updatedAt": "2026-12-10T15:11:11Z",
+                      "author": {
+                        "login": "greptile-apps",
+                        "__typename": "Bot"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "PRRT_kwDOD5N0Ms7Ca1cY",
+                "isResolved": true,
+                "comments": {
+                  "nodes": [
+                    {
+                      "id": "PRRC_kwDOD5N0Ms8AAAABIpaJDQ",
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875258125",
+                      "body": "@therealrinku that's a nice fix ... however, as we no longer need to keep backwards compatibility with older SDK versions, perhaps the fix in https://github.com/devopness/devopness/pull/4016 could be enough?",
+                      "createdAt": "2026-12-10T16:02:08Z",
+                      "updatedAt": "2026-12-10T16:02:12Z",
+                      "author": {
+                        "login": "jfoliveira",
+                        "__typename": "User"
+                      }
+                    },
+                    {
+                      "id": "PRRC_kwDOD5N0Ms8AAAABIpibVw",
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875393879",
+                      "body": "@jfoliveira yeah, in that case seems fix in #4016 is good! \r\n\r\nI've updated this PR now to remove that change.",
+                      "createdAt": "2026-12-10T16:11:25Z",
+                      "updatedAt": "2026-12-10T16:11:25Z",
+                      "author": {
+                        "login": "therealrinku",
+                        "__typename": "User"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
