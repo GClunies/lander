@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { AbsolutePath, Command, HarnessAdapter, Launch, Mission, Status } from "../../src/harness/contract.ts";
+import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
+import type { HarnessAdapter, Launch, Mission, Status } from "../../src/harness/contract.ts";
 
 /** What the suite needs to run against one adapter. */
 type Subject = {

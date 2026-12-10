@@ -1,12 +1,9 @@
+import type { AbsolutePath, Command, SkillName } from "../core/config/user-file.ts";
+
 /** The ID of a session of a harness, for example a Claude session UUID. Lander stores it and never reads inside it. */
 export type SessionId = string & { readonly __brand: "SessionId" };
 /** The ID of the Rex block of a tab. */
 export type RexBlockId = string & { readonly __brand: "RexBlockId" };
-export type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
-type SkillName = string & { readonly __brand: "SkillName" };
-
-/** The command of a harness as the user wrote it in the config, for example "claude --model fable --permission-mode auto". */
-export type Command = string & { readonly __brand: "Command" };
 
 /** How Lander runs a harness: the command that the user wrote, in a folder of a Repo. */
 export type Launch = { readonly command: Command; readonly folder: AbsolutePath };

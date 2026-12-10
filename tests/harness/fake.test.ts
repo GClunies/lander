@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AbsolutePath, Command } from "../../src/harness/contract.ts";
+import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
 import { testContract } from "./contract.ts";
 import { fakeHarness } from "./fake.ts";
 
