@@ -17,9 +17,14 @@ export function openDatabase(path: string): Database {
   return db;
 }
 
-/** The database of the user, `.local/share/lander/lander.db` in the home folder. The first open makes the file and its folder. */
+/** The database file of the user, `.local/share/lander/lander.db` in the home folder. */
+export function userDatabaseFile(home: string): string {
+  return join(home, ".local", "share", "lander", "lander.db");
+}
+
+/** Opens the database of the user. The first open makes the file and its folder. */
 export function openUserDatabase(home: string): Database {
-  const file = join(home, ".local", "share", "lander", "lander.db");
+  const file = userDatabaseFile(home);
   mkdirSync(dirname(file), { recursive: true });
   return openDatabase(file);
 }

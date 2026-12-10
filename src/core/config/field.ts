@@ -3,8 +3,12 @@ export type At = { file: string; key: string };
 
 /** The one error of a bad config file. Its message names the file, the key, and the correct form. */
 export class ConfigError extends Error {
+  /** The config file that has the bad value. */
+  readonly file: string;
+
   constructor(at: At, form: string) {
     super(`${at.file}: ${at.key} must be ${form}.`);
+    this.file = at.file;
   }
 }
 

@@ -14,6 +14,27 @@ function isAddressInUse(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EADDRINUSE";
 }
 
+/** The socket of telemetry, next to the database file. */
+function socketOf(databaseFile: string): string {
+  return join(dirname(databaseFile), "telemetry.sock");
+}
+
+/** Whether a process listens on the socket. */
+async function answers(socket: string): Promise<boolean> {
+  try {
+    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
+    return true;
+  } catch {
+    // No process listens: the socket file does not exist, or a process that stopped left it.
+    return false;
+  }
+}
+
+/** Whether the telemetry of the database file runs, that is, whether a process listens on its socket. */
+export function telemetryRuns(databaseFile: string): Promise<boolean> {
+  return answers(socketOf(databaseFile));
+}
+
 /** Listens on the socket of telemetry, so that one process runs. Gives undefined when another process listens there. */
 async function claim(socket: string) {
   const listen = () => Bun.listen({ unix: socket, socket: { data() {} } });
@@ -22,12 +43,7 @@ async function claim(socket: string) {
   } catch (error) {
     if (!isAddressInUse(error)) throw error;
   }
-  try {
-    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
-    return undefined;
-  } catch {
-    // No process answers, so the socket file is left from a process that stopped.
-  }
+  if (await answers(socket)) return undefined;
   rmSync(socket);
   return listen();
 }
@@ -38,7 +54,7 @@ async function claim(socket: string) {
  * file: it listens on the socket `telemetry.sock` next to the file.
  */
 export async function runTelemetry(db: Database, config: Config): Promise<void> {
-  const listener = await claim(join(dirname(db.filename), "telemetry.sock"));
+  const listener = await claim(socketOf(db.filename));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
     return;

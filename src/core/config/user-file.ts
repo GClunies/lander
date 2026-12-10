@@ -86,7 +86,7 @@ const repoList = list(
 );
 
 /** A Repo of the user, with the name of its folder, which is the name of the Repo on the board. */
-type RepoEntry = Parsed<typeof repoList>[number] & { name: string };
+export type RepoEntry = Parsed<typeof repoList>[number] & { name: string };
 
 /**
  * The Repos of the user. Each Repo has its own folder name, and each GitHub repository and each Linear team belongs
