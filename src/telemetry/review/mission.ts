@@ -4,7 +4,7 @@ import type { SkillName } from "../../core/config/user-file.ts";
 import { type Candidate, lastReviewMission, recordReview } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
 import type { Mission, RexBlockId } from "../../harness/contract.ts";
-import { checkRepo, type Control, missionOf, parallelRule, worktree } from "../mission.ts";
+import { type Control, missionOf, parallelRule, stopOnFaults, worktree } from "../mission.ts";
 
 type Repo = Config["repos"][number];
 type PullRequest = Pick<Candidate, "github_repo" | "number" | "title" | "author" | "url">;
@@ -41,7 +41,7 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
 export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
   const repo = repoOf(control.config, pr);
-  await checkRepo(control, repo);
+  await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
   const { command, review_skill, writing_skill } = control.config.harness[harness];
   const folder = await worktree(control.home, repo, `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}`, ["--detach"]);

@@ -196,6 +196,15 @@ ALTER TABLE mission ADD COLUMN started_at INTEGER CHECK ((session IS NULL) = (bl
 
 PRAGMA user_version = 4;
 
+CREATE TABLE plan (
+  mission_id INTEGER NOT NULL UNIQUE REFERENCES mission (id),
+  issue_id INTEGER REFERENCES issue (id),
+  project_id INTEGER REFERENCES project (id),
+  CHECK ((issue_id IS NULL) <> (project_id IS NULL))
+) STRICT;
+
+PRAGMA user_version = 5;
+
 CREATE TABLE review_candidate (
   id INTEGER PRIMARY KEY,
   github_repo TEXT NOT NULL,
@@ -219,9 +228,9 @@ CREATE TABLE review_skip (
 ) STRICT;
 
 CREATE TABLE review_mission (
-  mission_id INTEGER NOT NULL PRIMARY KEY REFERENCES mission (id),
+  mission_id INTEGER NOT NULL UNIQUE REFERENCES mission (id),
   github_repo TEXT NOT NULL,
   number INTEGER NOT NULL CHECK (number > 0)
 ) STRICT;
 
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;

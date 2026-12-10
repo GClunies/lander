@@ -33,10 +33,9 @@ type Payload = { kind: "issue"; issue: IssueRow } | { kind: "request"; request: 
 
 const signalRule =
   "Only signals from GitHub and Linear move the payload to its next stage. You cannot mark the payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
-/** The guidance on parallel parts that the first prompt of each mission gives. */
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
-function repoNamed(config: Config, name: string): Repo {
+export function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
   if (repo === undefined) throw new Error(`config.toml has no Repo with the name ${name}. The name of a Repo is the last part of its path.`);
   return repo;
@@ -51,6 +50,12 @@ function payloadOf({ db, config }: Control, target: Target): { repo: Repo; paylo
   }
   if (issue.mission_id !== null) throw new Error(`The Issue ${issue.key} has the mission ${issue.mission_id} already.`);
   return { repo: repoNamed(config, issue.repo), payload: { kind: "issue", issue } };
+}
+
+/** Stops a start before it makes anything when the checks of `lander doctor` find a fault for the Repo. */
+export async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
+  const faults = await control.faultsOf(repo);
+  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
 }
 
 /** A part of a branch name: the lowercase letters and digits of the text, with a hyphen between words. */
@@ -126,12 +131,6 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
   };
 }
 
-/** Runs the checks of `lander doctor` for the Repo of a mission. A fault stops the start before it makes anything. */
-export async function checkRepo(control: Control, repo: Repo): Promise<void> {
-  const faults = await control.faultsOf(repo);
-  if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
-}
-
 /**
  * Starts a mission for the target: a worktree on a new branch, one Rex tab with the harness of the config, and its first prompt.
  * Then it writes one `mission` row and one `payload` row. The work skill of the harness goes to the contract when the config names one.
@@ -140,7 +139,7 @@ export async function checkRepo(control: Control, repo: Repo): Promise<void> {
 export async function startMission(control: Control, target: Target, start: Start): Promise<{ id: number; mission: Mission }> {
   const started_at = control.now();
   const { repo, payload } = payloadOf(control, target);
-  await checkRepo(control, repo);
+  await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
   const { command, work_skill } = control.config.harness[harness];
   const branch = branchOf(payload, started_at);

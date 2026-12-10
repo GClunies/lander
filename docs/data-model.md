@@ -12,6 +12,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
+- A mission with a `plan` row is a plan mission. It plans one Issue, or one Project in the Repo of the mission, and it has no `payload` row. Its `folder` is the main checkout of the Repo. A plan mission runs until a later mission has a payload of its Issue, or of an Issue of its Project in its Repo. A later mission has a higher ID.
 - A `review_candidate` row is an open PR of another person in a GitHub repository of the config, as telemetry read it. A PR that the signed-in user opened has no row, and a PR that closed loses its row. `teams` and `paths` are JSON arrays of names.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_mission` row links a mission to the PR that it reviews. A review mission has no `payload` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
 
@@ -194,6 +195,14 @@ erDiagram
     TEXT commit_sha
     TEXT state "the state of the newest status of the deployment, from GitHub"
   }
+  plan {
+    INTEGER mission_id FK, UK "the plan mission"
+    INTEGER issue_id FK "the Issue that the mission plans, else null"
+    INTEGER project_id FK "the Project that the mission plans in the Repo of the mission, else null"
+  }
+  mission ||--o| plan : "mission_id"
+  issue |o--o{ plan : "issue_id"
+  project |o--o{ plan : "project_id"
   review_candidate {
     INTEGER id PK
     TEXT github_repo "owner/name, unique with number"
@@ -213,11 +222,11 @@ erDiagram
     INTEGER skipped_at "the time of the last skip"
   }
   review_mission {
-    INTEGER mission_id PK, FK
+    INTEGER mission_id FK, UK "the review mission"
     TEXT github_repo "owner/name of the PR that the mission reviews"
     INTEGER number
   }
-  mission ||--o{ review_mission : "mission_id"
+  mission ||--o| review_mission : "mission_id"
 ```
 
 ## Stages

@@ -1,7 +1,7 @@
 import type { Stage } from "../core/stage.ts";
 import type { IssueDetail, IssueWork, RequestWork, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/mission.ts";
-import { byKey, type Item } from "./tree.ts";
+import { byKey, type Item, missionIdOf } from "./tree.ts";
 
 /** The color of a part of a line. A part with no color has the color of the terminal. */
 export type Color = "dim" | "good" | "bad";
@@ -110,7 +110,7 @@ export function headerLine(work: Work, size: number): Line {
 type Columns = { key: number; stage: number; contact: number };
 
 /** The work of a line of an Issue or of a payload with no Issue. A payload with no Issue has no ID, and its request is its title. */
-type Row = { key: string; title: string; stage: Stage; changed_at: number | null; mission_id: number | null };
+type Row = { key: string; title: string; stage: Stage; changed_at: number | null };
 
 function requestRow(request: RequestWork): Row {
   return { ...request, key: "", title: request.request };
@@ -135,14 +135,15 @@ function contactText(contact: Contact): string {
   }
 }
 
-function contactOf(row: Row, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
-  return row.mission_id === null ? undefined : contacts.get(row.mission_id);
+function contactOf(item: Item, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
+  const id = missionIdOf(item);
+  return id === null ? undefined : contacts.get(id);
 }
 
 /** The width of the ID column, the stage column, and the contact column, from the lines of the list. A list with no contact has no contact column. */
 export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
   const rows = items.flatMap(rowsOf);
-  const known = rows.flatMap((row) => contactOf(row, contacts) ?? []);
+  const known = items.flatMap((item) => (rowsOf(item).length === 0 ? [] : (contactOf(item, contacts) ?? [])));
   return {
     key: Math.max(0, ...rows.map((row) => Bun.stringWidth(plain(row.key)))),
     stage: Math.min(Math.floor(size * 0.45), Math.max(0, ...rows.map((row) => Bun.stringWidth(stageText(row.stage))))),
@@ -186,21 +187,23 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
   const marker = selected ? "▸ " : "  ";
   switch (item.kind) {
     case "review":
-      return reviewLine(item, item.mission === undefined ? undefined : contacts.get(item.mission.id), size, selected);
+      return reviewLine(item, contactOf(item, contacts), size, selected);
     case "repo":
       return line([{ text: `${marker}${plain(item.name)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
-    case "project":
+    case "project": {
+      const contact = contactOf(item, contacts);
+      const status = contact === undefined ? [] : [{ text: "  " }, colored(contactText(contact), contactColors[contact.kind])];
+      const plan = item.plan === null ? [] : [{ text: " · planning" }, ...status];
       return line(
-        [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, { text: item.open ? "" : " …" }],
+        [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, ...plan, { text: item.open ? "" : " …" }],
         size,
         selected,
       );
-    case "issue":
-      return rowLine(item.issue, contactOf(item.issue, contacts), columns, now, size, selected);
-    case "request": {
-      const row = requestRow(item.request);
-      return rowLine(row, contactOf(row, contacts), columns, now, size, selected);
     }
+    case "issue":
+      return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected);
+    case "request":
+      return rowLine(requestRow(item.request), contactOf(item, contacts), columns, now, size, selected);
   }
 }
 
