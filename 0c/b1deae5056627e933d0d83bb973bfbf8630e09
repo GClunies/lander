@@ -1,0 +1,108 @@
+bun.lock
+  h_54e5c83907823d 9,90-91,102-103,338-339
+docs/architecture-intent/doctor.md
+  h_54e5c83907823d 1-6
+docs/architecture-intent/tracker.md
+  h_54e5c83907823d 1-7
+docs/configuration.md
+  h_54e5c83907823d 58-59,83-87
+docs/data-model.md
+  h_54e5c83907823d 22
+docs/product-intent/doctor.md
+  h_54e5c83907823d 1-10
+docs/product-intent/tracker.md
+  h_54e5c83907823d 1-4
+package.json
+  h_54e5c83907823d 14-15,19
+scripts/pseudonyms.ts
+  h_54e5c83907823d 1-26
+scripts/record-issues.ts
+  h_54e5c83907823d 1-84
+src/cli/main.ts
+  h_54e5c83907823d 4,8,12-15,18-22,51
+src/core/config/field.ts
+  h_54e5c83907823d 6-8,11
+src/core/config/load.ts
+  h_54e5c83907823d 1,4,6-7,9-18,25-29,32,34-39,41-47
+src/core/config/user-file.ts
+  h_54e5c83907823d 2,4,69-117,210
+src/core/database.ts
+  h_54e5c83907823d 25-30,32
+src/harness/command.ts
+  h_54e5c83907823d 5,18-19
+src/telemetry/README.md
+  h_54e5c83907823d 7-22,28-30,34-52
+src/telemetry/doctor.ts
+  h_54e5c83907823d 1-128
+src/telemetry/github-issues.ts
+  h_54e5c83907823d 1-84
+src/telemetry/github.ts
+  h_54e5c83907823d 26
+src/telemetry/issues.ts
+  h_54e5c83907823d 1-180
+src/telemetry/linear-issues.ts
+  h_54e5c83907823d 1-98
+src/telemetry/linear.ts
+  h_54e5c83907823d 1-85
+src/telemetry/mission.ts
+  h_54e5c83907823d 9,11-16,22,131,136-137
+src/telemetry/pull-request.ts
+  h_54e5c83907823d 6,70-81,83,86,89-108
+src/telemetry/shapes.ts
+  h_54e5c83907823d 16
+src/telemetry/telemetry.ts
+  h_54e5c83907823d 5-6,19-39,48,54-57,60-61,67,69-70,76
+src/telemetry/tracker.ts
+  h_54e5c83907823d 1-52
+tests/config.test.ts
+  h_54e5c83907823d 78,130,161,274-293
+tests/harness/command.test.ts
+  h_54e5c83907823d 1-14
+tests/telemetry/before.ts
+  h_54e5c83907823d 1-29
+tests/telemetry/doctor.test.ts
+  h_54e5c83907823d 1-137
+tests/telemetry/fake-github.ts
+  h_54e5c83907823d 48
+tests/telemetry/fake-linear.ts
+  h_54e5c83907823d 1-31
+tests/telemetry/fake-mac.ts
+  h_54e5c83907823d 1-80
+tests/telemetry/issues.test.ts
+  h_54e5c83907823d 1-167
+tests/telemetry/linear.test.ts
+  h_54e5c83907823d 1-40
+tests/telemetry/mission.test.ts
+  h_54e5c83907823d 64-76
+tests/telemetry/recordings/GClunies-lander-29.json
+  h_54e5c83907823d 70
+tests/telemetry/recordings/devopness-devopness-4014.json
+  h_54e5c83907823d 1130
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  h_54e5c83907823d 600
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  h_54e5c83907823d 1-948
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  h_54e5c83907823d 1216
+tests/telemetry/recordings/linear-DATA-issues.json
+  h_54e5c83907823d 1-2733
+tests/telemetry/scene.ts
+  h_54e5c83907823d 38
+tests/tui/doctor.test.ts
+  h_54e5c83907823d 1-104
+tests/tui/telemetry.test.ts
+  h_54e5c83907823d 27,37
+tests/tui/tracker.test.ts
+  h_54e5c83907823d 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0cb1deae5056627e933d0d83bb973bfbf8630e09",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
