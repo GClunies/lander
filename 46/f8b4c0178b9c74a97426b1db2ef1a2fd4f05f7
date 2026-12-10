@@ -1,0 +1,19 @@
+knip.json
+  s_35089187a090b4::t_44bbecd6f23b2d 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "46f8b4c0178b9c74a97426b1db2ef1a2fd4f05f7",
+  "prompts": {},
+  "sessions": {
+    "s_35089187a090b4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_35089187a090b4",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
