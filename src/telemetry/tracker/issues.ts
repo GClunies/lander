@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
+import { readPayloadRows } from "../../core/rows.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
+import { isFinal, stage } from "../../core/stage.ts";
 import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
@@ -142,13 +144,16 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Pro
   const repoOf = new Map(sources.map(({ source, repo_id }) => [source.toLowerCase(), repo_id]));
   const open: TrackerIssue[] = [];
   for (const { source } of sources) open.push(...((await attempt(poll, () => tracker.open(source))) ?? []));
-  // An Issue that was open, and that the Tracker no longer gives as open, closed or moved. Its read tells which.
+  // An Issue that was open, and that the Tracker no longer gives as open, closed or moved. Its read tells which. A closed Issue whose
+  // payload is not in a final stage is read too, because its next PR, for example a fix PR after a QA failure, links to it.
   const seen = new Set(open.map((issue) => issue.source_id));
   const gone = poll.db
-    .query<{ source_id: string }, [string, string]>("SELECT source_id FROM issue WHERE tracker = ? AND state = 'open' AND repo_id IN (SELECT value FROM json_each(?))")
+    .query<{ source_id: string; state: "open" | "closed"; payload_id: number | null }, [string, string]>(
+      "SELECT issue.source_id, issue.state, payload.id AS payload_id FROM issue LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR payload.id IS NOT NULL)",
+    )
     .all(tracker.name, JSON.stringify([...new Set(repoOf.values())]))
-    .map((row) => row.source_id)
-    .filter((id) => !seen.has(id));
+    .filter(({ source_id, state, payload_id }) => !seen.has(source_id) && (state === "open" || (payload_id !== null && !isFinal(stage(readPayloadRows(poll.db, payload_id))))))
+    .map((row) => row.source_id);
   const current = gone.length === 0 ? [] : ((await attempt(poll, () => tracker.current(gone))) ?? []);
   const issues = [...open, ...current].flatMap((issue) => {
     const repo_id = repoOf.get(issue.source.toLowerCase());

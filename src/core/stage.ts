@@ -10,7 +10,7 @@ import {
   type UnstartedRows,
 } from "./rows.ts";
 
-/** The merge commit of the newest PR, the ID of that PR, and the rung that the commit climbs to next. */
+/** The merge commit of the newest PR, the ID of that PR, and one rung of its climb. */
 export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
@@ -20,7 +20,9 @@ export type Stage =
   /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
   | { kind: "merged"; next: Climb; reason: string }
   | { kind: "live"; rung: RungName; next: Climb; reason: string }
-  | { kind: "qa" | "qa-failed"; rung: RungName; reason: string };
+  /** The merge commit is live on the rung of `climb`, and it waits for its QA report there. */
+  | { kind: "qa"; rung: RungName; climb: Climb; reason: string }
+  | { kind: "qa-failed"; rung: RungName; reason: string };
 
 /** A payload in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
 export function isFinal({ kind }: Stage): boolean {
@@ -145,7 +147,7 @@ function climb({ rungs, deployments, qaRuns }: PayloadRows, pullRequestId: numbe
       return { kind: "live", rung: passed.name, next, reason: `QA passed on ${passed.name}, waiting for ${rung.name}` };
     }
     const qa = qaRuns.find((q) => q.rung_id === rung.id && q.commit_sha === commit);
-    if (qa === undefined) return { kind: "qa", rung: rung.name, reason: `live on ${rung.name}, waiting for the QA report` };
+    if (qa === undefined) return { kind: "qa", rung: rung.name, climb: { pull_request_id: pullRequestId, commit, rung }, reason: `live on ${rung.name}, waiting for the QA report` };
     if (qa.result === "fail") return { kind: "qa-failed", rung: rung.name, reason: `QA failed on ${rung.name}, waiting for a fix PR` };
     passed = rung;
   }

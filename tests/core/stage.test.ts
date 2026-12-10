@@ -166,14 +166,14 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m0" }] },
     { kind: "merged", next: toDev, reason: "waiting for dev" },
   ],
-  ["a merge commit live on dev", liveOnDev, { kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" }],
+  ["a merge commit live on dev", liveOnDev, { kind: "qa", rung: "dev", climb: toDev, reason: "live on dev, waiting for the QA report" }],
   [
     "a QA failure on dev",
     { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }] },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
   ],
   ["a QA pass on dev", passedOnDev, { kind: "live", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
-  ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", reason: "live on prod, waiting for the QA report" }],
+  ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", climb: toProd, reason: "live on prod, waiting for the QA report" }],
   [
     "a QA pass on each rung",
     { ...liveOnProd, qaRuns: [...liveOnProd.qaRuns, { rung_id: 2, commit_sha: "m1", result: "pass" }] },

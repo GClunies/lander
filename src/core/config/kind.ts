@@ -39,19 +39,23 @@ type Behaviors<S> = {
    * promotion. A kind whose promotion is a PR gives the open PRs that promote to the rung, and the approval of such a PR is the yes of the user.
    */
   promote: { preference(strategy: S): string | undefined; pullRequests?(strategy: S, facts: Facts): Promise<number[]> };
-  qa: Record<never, never>;
+  /**
+   * A qa kind gives the QA that the team prefers, for the first prompt, from the strategy and the QA skill that the config names for the
+   * harness, or undefined when the team prefers no method, so that the mission chooses how to check the change.
+   */
+  qa: { preference(strategy: S, qaSkill: string | undefined): string | undefined };
 };
 
 /** One kind of one part. `settings` parses a table of the kind, with its `kind` key, and the behavior of the kind gets only the strategies of its kind. */
 export type Kind = { [P in Part]: { part: P; name: string; settings: Field<unknown> } & Behaviors<Strategy<P>>[P] }[Part];
 
-/** A kind of a part, with the check of each key, and with what the kind does for a live or a promote part. */
+/** A kind of a part, with the check of each key, and with what the kind does. */
 export function defineKind<P extends Part, K extends KindName<P>>(
   part: P,
   name: K,
   fields: { [F in keyof Kinds[P][K]]: Field<Kinds[P][K][F]> },
-  ...behavior: P extends "qa" ? [] : [Behaviors<{ kind: K } & Kinds[P][K]>[P]]
+  behavior: Behaviors<{ kind: K } & Kinds[P][K]>[P],
 ): Kind {
   // Each caller picks a kind by the `kind` of its strategy, so the behavior gets only the strategies that `settings` parsed for this kind.
-  return { part, name, settings: table({ kind: choice([name]), ...fields }), ...behavior[0] } as Kind;
+  return { part, name, settings: table({ kind: choice([name]), ...fields }), ...behavior } as Kind;
 }

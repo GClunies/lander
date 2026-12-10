@@ -29,13 +29,16 @@ type NewMission = NewTab & { payloads: readonly NewPayload[] };
 /** A new plan mission and what it plans: one Issue, or one Project in the Repo of the mission. */
 type NewPlanMission = NewTab & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
-/** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
-export function findIssues(db: Database, reference: string): IssueRow[] {
-  return db
+/** The one Issue whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. No Issue, or two Issues with the key, throw the reason. */
+export function findIssue(db: Database, reference: string): IssueRow {
+  const [issue, ...others] = db
     .query<IssueRow, [string]>(
       "SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
     )
     .all(reference);
+  if (issue === undefined) throw new Error(`No Issue has the key or the URL ${reference}.`);
+  if (others.length > 0) throw new Error(`${others.length + 1} Issues have the key ${reference}. Give the URL of one: ${[issue, ...others].map((i) => i.url).join(", ")}.`);
+  return issue;
 }
 
 /** The missions that run, oldest first. A mission from before migration 4 has no tab, so it is not in the list. */

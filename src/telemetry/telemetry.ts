@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
+import { closeLanded, connectClosers } from "./tracker/close.ts";
 import { pollIssues } from "./tracker/issues.ts";
 import { connectLinear, linearToken } from "./tracker/linear.ts";
 import type { Control } from "./mission.ts";
@@ -54,7 +55,8 @@ async function claim(socket: string) {
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
- * first the Issues of each Repo of the config, then the PRs, and then the rungs of each merged payload. It delivers each new signal to its mission, and it reads the
+ * first the Issues of each Repo of the config, then the PRs, and then the rungs of each merged payload. Then it closes the Issue of
+ * each landed payload that its Tracker did not close. It delivers each new signal to its mission, and it reads the
  * missions again after each poll and after each commit of another process, for example a mission start on the board. One
  * process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
  */
@@ -67,6 +69,7 @@ export async function runTelemetry(control: Control): Promise<void> {
   }
   const github = connectGitHub(ghToken, fetch, Date.now);
   const linear = connectLinear(linearToken, Date.now);
+  const closers = connectClosers(github, linear);
   const warn = (message: string) => console.warn(`warning: ${message}`);
   console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
   const notify = { macos: notifyMacOS, none: undefined }[config.notifications.channel];
@@ -79,6 +82,7 @@ export async function runTelemetry(control: Control): Promise<void> {
       await pollPullRequests(db, github, warn, Date.now);
       await pollReviewQueue(db, github, config.review_queue, config.repos.flatMap((repo) => repo.github), warn);
       await pollRungs(db, github, config, warn, Date.now);
+      await closeLanded(db, closers, warn, Date.now);
       missions.reconcile();
       await Bun.sleep(interval);
     } catch (error) {

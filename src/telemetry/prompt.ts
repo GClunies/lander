@@ -36,8 +36,24 @@ function promotionLines(rungs: readonly RungSettings[]): string[] {
   ];
 }
 
+/**
+ * What done means for QA on each rung, and the QA that the team prefers there, from the `.lander.toml` of the Repo and the QA skill of the
+ * harness. The harness chooses how to run the QA. A Repo with no rungs gives no line.
+ */
+function qaLines(rungs: readonly RungSettings[], qaSkill: string | undefined): string[] {
+  if (rungs.length === 0) return [];
+  return [
+    "",
+    "When the merge commit is live on a rung, Lander tells you. Then check the live change there. QA passes when the change meets each acceptance criterion of its Issue on the rung, with no failure and no warning. You choose how to run the QA. For QA, the team prefers:",
+    ...rungs.map(({ name, qa }) => `- ${name}: ${kindOf("qa", qa.kind).preference(qa, qaSkill) ?? "no method, so choose how to check the change"}.`),
+    'Lander needs one QA report for the live commit on each rung, with its evidence: each command that the QA ran, and its output. Run `lander qa report <the URL of the Issue> <rung> pass|fail`, and give the evidence on stdin, one JSON object on each line, for example: {"command": "curl -fsS https://dev.example.com/health", "output": "ok"}. Lander refuses a report with no evidence, and a report for a rung where the merge commit is not live or has a report already.',
+    "Then post the evidence to the Issue in one comment, with the writing skill for Issue text.",
+    "After a QA failure, open a fix PR for the same Issue. After the fix merges, its merge commit climbs again from the first rung.",
+  ];
+}
+
 /** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
-type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "writing_skill">;
+type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "qa_skill" | "writing_skill">;
 
 /** The writing skill that the user prefers for the texts `what`, as a preference. With no writing skill in the config, the writing skill of Lander follows the prompt, so this goes last. */
 export function writingPreference(what: string, writing_skill: Skills["writing_skill"]): string[] {
@@ -85,7 +101,8 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
 
 /**
  * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
- * that the team prefers for each rung, the guidance on parallel parts, and the skills that the user prefers. A Project
+ * and the QA that the team prefers for each rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that
+ * the user prefers. A Project
  * mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when `subagents`, the
  * `probes` fact of the harness, is false. The prompt states no stage and no method.
  */
@@ -100,6 +117,7 @@ export function firstPrompt(repo: string, assignment: Assignment, subagents: boo
     "",
     mergeRule,
     ...promotionLines(rungs),
+    ...qaLines(rungs, skills.qa_skill),
     "",
     parallelRule,
     ...project,

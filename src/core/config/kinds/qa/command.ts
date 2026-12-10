@@ -3,9 +3,9 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface QaKinds {
-    /** The QA probe runs the command. */
+    /** The team prefers the command for QA. */
     command: { command: string };
   }
 }
 
-export default defineKind("qa", "command", { command: text('a shell command, for example "./scripts/qa.sh"') });
+export default defineKind("qa", "command", { command: text('a shell command, for example "./scripts/qa.sh"') }, { preference: ({ command }) => `the command \`${command}\`` });

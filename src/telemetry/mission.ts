@@ -5,7 +5,7 @@ import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath, HarnessName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
-import { findIssues, type MissionRow, moveMission, type NewPayload, recordMission, type Start } from "../core/mission.ts";
+import { findIssue, type MissionRow, moveMission, type NewPayload, recordMission, type Start } from "../core/mission.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
@@ -65,11 +65,7 @@ function assignmentOf(control: Control, target: Target): { repo: Repo; assignmen
   const { db, config } = control;
   if (target.kind === "project") return projectOf(control, target);
   if (target.kind === "request") return { repo: repoNamed(config, target.repo), assignment: { kind: "request", request: target.text } };
-  const [issue, ...others] = findIssues(db, target.reference);
-  if (issue === undefined) throw new Error(`No Issue has the key or the URL ${target.reference}.`);
-  if (others.length > 0) {
-    throw new Error(`${others.length + 1} Issues have the key ${target.reference}. Give the URL of one: ${[issue, ...others].map((i) => i.url).join(", ")}.`);
-  }
+  const issue = findIssue(db, target.reference);
   if (issue.mission_id !== null) throw new Error(`The Issue ${issue.key} has the mission ${issue.mission_id} already.`);
   return { repo: repoNamed(config, issue.repo), assignment: { kind: "issue", issue } };
 }
@@ -176,11 +172,11 @@ export async function startMission(control: Control, target: Target, start: Star
   const { repo, assignment } = assignmentOf(control, target);
   await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
-  const { command, work_skill, writing_skill } = control.config.harness[harness];
+  const { command, work_skill, qa_skill, writing_skill } = control.config.harness[harness];
   const adapter = control.adapterFor(harness);
   const branch = branchOf(assignment, started_at);
   const folder = await worktree(control.home, repo, branch, ["-b", `lander/${branch}`]);
-  const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, writing_skill }, repo.rungs);
+  const prompt = firstPrompt(repo.name, assignment, adapter.probes().subagents, { work_skill, qa_skill, writing_skill }, repo.rungs);
   const mission = await adapter.start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, payloads: payloadsOf(assignment) }), mission };
 }

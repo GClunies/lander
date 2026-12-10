@@ -9,6 +9,7 @@ import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, startMission, startQuestion, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
+import { qaReport } from "./qa.ts";
 
 // The doctor runs before the load, because it reports a bad config file as a fault, and before the database opens, because it changes no file.
 if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
@@ -74,4 +75,5 @@ const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: (r
 const [command, ...args] = Bun.argv.slice(2);
 if (command === "telemetry") await runTelemetry(control);
 else if (command === "mission") process.exitCode = await mission(control, args);
+else if (command === "qa") process.exitCode = await qaReport(db, args);
 else await openBoard({ configFile, control, focus: focusTab, close: closeTab });

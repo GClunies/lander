@@ -12,6 +12,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_payload` row links it to each payload whose merge commit is in the commits of the PR.
+- A change PR and a fix PR belong to a payload. Telemetry writes a PR as a fix PR when its payload has a merged PR already, for example after a QA failure.
+- A `qa_run` row is the QA report of a mission for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the payload is QA on that rung, with one `evidence` row for each command that the QA ran.
+- A signal with the source ID `closed:<tracker>:<ID of the Issue>` records that Lander closed the Issue of a landed payload, so Lander closes each Issue one time.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
 - A mission with a `plan` row is a plan mission. It plans one Issue, or one Project in the Repo of the mission, and it has no `payload` row. Its `folder` is the main checkout of the Repo. A plan mission runs until a later mission has a payload of its Issue, or of an Issue of its Project in its Repo. A later mission has a higher ID.
@@ -253,7 +256,7 @@ erDiagram
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. The stages `merged` and `live` also give the merge commit, its PR, and the rung that the commit climbs to next. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. The stages `merged` and `live` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
 
 The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
