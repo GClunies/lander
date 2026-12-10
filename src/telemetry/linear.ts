@@ -1,4 +1,4 @@
-import { AuthenticationLinearError, LinearClient, RatelimitedLinearError } from "@linear/sdk";
+import type { LinearClient, RatelimitedLinearError } from "@linear/sdk";
 import { z } from "zod";
 
 /** A request to Linear that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
@@ -14,6 +14,9 @@ export type Linear = {
 };
 
 const minute = 60_000;
+
+/** The Linear SDK. The client loads it at its first request, so the board and a poll with no Linear team do not wait for its load. */
+type Sdk = typeof import("@linear/sdk");
 
 /** The API key of the linear CLI, so that telemetry uses the sign-in of the user. */
 export async function linearToken(): Promise<string> {
@@ -45,15 +48,18 @@ function blockedUntil(error: RatelimitedLinearError, at: number): number {
  * it is not given.
  */
 export function connectLinear(token: () => Promise<string>, now: () => number, apiUrl?: string): Linear {
-  let client: Promise<LinearClient> | undefined;
+  let connection: Promise<{ sdk: Sdk; client: LinearClient }> | undefined;
   let waitUntil = 0;
 
-  async function connected(): Promise<LinearClient> {
-    client ??= token().then((apiKey) => new LinearClient({ apiKey, ...(apiUrl === undefined ? {} : { apiUrl }) }));
+  async function connected(): Promise<{ sdk: Sdk; client: LinearClient }> {
+    connection ??= Promise.all([import("@linear/sdk"), token()]).then(([sdk, apiKey]) => ({
+      sdk,
+      client: new sdk.LinearClient({ apiKey, ...(apiUrl === undefined ? {} : { apiUrl }) }),
+    }));
     try {
-      return await client;
+      return await connection;
     } catch (error) {
-      client = undefined;
+      connection = undefined;
       throw error;
     }
   }
@@ -62,10 +68,10 @@ export function connectLinear(token: () => Promise<string>, now: () => number, a
     async graphql(query, variables, shape) {
       const request = `Linear ${JSON.stringify(variables)}`;
       if (now() < waitUntil) throw new LinearRequestError(request, `the rate limit is used up, so telemetry reads Linear again at ${new Date(waitUntil).toISOString()}.`);
-      const linear = await connected();
-      const response = await linear.client.rawRequest(query, variables).catch((error: unknown) => {
-        if (error instanceof RatelimitedLinearError) waitUntil = blockedUntil(error, now());
-        if (error instanceof AuthenticationLinearError) client = undefined;
+      const { sdk, client } = await connected();
+      const response = await client.client.rawRequest(query, variables).catch((error: unknown) => {
+        if (error instanceof sdk.RatelimitedLinearError) waitUntil = blockedUntil(error, now());
+        if (error instanceof sdk.AuthenticationLinearError) connection = undefined;
         throw new LinearRequestError(request, error instanceof Error ? error.message : String(error));
       });
       const parsed = shape.safeParse(response.data);
