@@ -46,6 +46,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>): 
       async () => {
         const { adapter, folder, command, exit } = await subject();
         const mission = await adapter.start({ command, folder, prompt: shortTurn });
+        expect(mission.folder).toBe(folder);
         expect(await reach(watch(adapter, mission), "idle")).toBe(true);
         await exit(mission);
       },

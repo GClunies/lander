@@ -1,3 +1,4 @@
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../../src/harness/contract.ts";
 
 /** One status of a tab, and a promise of the next one. The promise gives undefined when the program of the tab exits. */
@@ -40,8 +41,8 @@ export function fakeHarness(): FakeHarness {
   const prompts = new Map<SessionId, string[]>();
   const tabs = new Map<RexBlockId, Tab>();
 
-  function open(session: SessionId): { mission: Mission; tab: Tab } {
-    const mission = { session, block: crypto.randomUUID() as RexBlockId };
+  function open(session: SessionId, folder: AbsolutePath): { mission: Mission; tab: Tab } {
+    const mission = { session, block: crypto.randomUUID() as RexBlockId, folder };
     const tab: Tab = { latest: undefined, settle: () => undefined };
     report(tab, { kind: "idle" });
     tabs.set(mission.block, tab);
@@ -55,16 +56,16 @@ export function fakeHarness(): FakeHarness {
   }
 
   return {
-    async start({ prompt }) {
+    async start({ folder, prompt }) {
       const session = crypto.randomUUID() as SessionId;
       prompts.set(session, [prompt]);
-      const { mission, tab } = open(session);
+      const { mission, tab } = open(session, folder);
       turn(tab);
       return mission;
     },
-    async resume(session) {
+    async resume(session, { folder }) {
       if (!prompts.has(session)) throw new Error(`The fake harness has no session ${session}.`);
-      return open(session).mission;
+      return open(session, folder).mission;
     },
     async deliver(mission, fact) {
       const { tab, status } = current(mission);

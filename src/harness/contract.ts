@@ -8,8 +8,8 @@ export type RexBlockId = string & { readonly __brand: "RexBlockId" };
 /** How Lander runs a harness: the command that the user wrote, in a folder of a Repo. */
 export type Launch = { readonly command: Command; readonly folder: AbsolutePath };
 
-/** The session of a harness, and the Rex tab that it runs in. */
-export type Mission = { readonly session: SessionId; readonly block: RexBlockId };
+/** The session of a harness, the Rex tab that it runs in, and the folder that the session works in. */
+export type Mission = { readonly session: SessionId; readonly block: RexBlockId; readonly folder: AbsolutePath };
 
 type StartRequest = Launch & { readonly prompt: string; readonly skill?: SkillName };
 

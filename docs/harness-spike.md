@@ -747,7 +747,7 @@ type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
 type SkillName = string & { readonly __brand: "SkillName" };
 type Command = string & { readonly __brand: "Command" }; // the command of the harness, as the user wrote it
 
-type Mission = { readonly session: SessionId; readonly block: RexBlockId };
+type Mission = { readonly session: SessionId; readonly block: RexBlockId; readonly folder: AbsolutePath };
 
 // How Lander runs a harness: the command that the user wrote, in a folder of a Repo.
 type Launch = { readonly command: Command; readonly folder: AbsolutePath };
