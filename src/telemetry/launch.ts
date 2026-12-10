@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath, HarnessName, SkillName } from "../core/config/user-file.ts";
@@ -21,14 +22,20 @@ async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
   if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
 }
 
-/** The worktree of a mission in the data folder, made from the HEAD of the Repo. */
+/**
+ * The worktree of a mission in the data folder, made from the HEAD of the Repo. `git worktree add` reads the folder of each other
+ * worktree of the repo, and it fails when another add writes one at the same time. So each add holds the lock of its Repo with `lockf`,
+ * also when the board, `lander mission start`, and telemetry start missions at the same time. The kernel holds the lock, and it ends
+ * when the add ends, also when the process stops. The lock file holds no data.
+ */
 async function worktree(home: string, repo: Repo, place: Extract<Place, { name: string }>): Promise<AbsolutePath> {
   const worktrees = join(dataFolder(home), "worktrees");
   const folder = join(worktrees, repo.name, place.name) as AbsolutePath;
   // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
   if (existsSync(folder)) return folder;
+  await mkdir(worktrees, { recursive: true });
   const options = place.kind === "branch" ? ["-b", `lander/${place.name}`] : ["--detach"];
-  const made = await Bun.$`git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
+  const made = await Bun.$`lockf -k ${join(worktrees, `${repo.name}.lock`)} git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
   if (made.exitCode !== 0) throw new Error(`git could not make the worktree ${folder}: ${made.stderr.toString().trim()}`);
   return folder;
 }

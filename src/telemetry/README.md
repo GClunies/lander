@@ -30,7 +30,7 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 
 ## Missions
 
-`launch.ts` is the one start of each kind of mission. It runs `missionFaults` of `doctor.ts`, and a fault stops the start before it makes anything. Then it makes the folder, starts the harness of `mission.harness` through the harness contract, and writes the `mission` row and the rows of its subject.
+`launch.ts` is the one start of each kind of mission. It runs `missionFaults` of `doctor.ts`, and a fault stops the start before it makes anything. Then it makes the folder, starts the harness of `mission.harness` through the harness contract, and writes the `mission` row and the rows of its subject. Each `git worktree add` holds the lock of its Repo with `lockf`, so the board, `lander mission start`, and telemetry never add two worktrees to one repo at the same time.
 
 `mission.ts` prepares the start of a mission for an Issue, a request, or a Project, with the first prompt of `prompt.ts`. A Project mission has one payload for each open Issue of the Project that no mission has. When the gate `start_project` of the Repo is `"ask"`, `prepareMission` gives the question that the board and `lander mission start` ask before the start. `watchMissions` watches the status of each mission that runs, for the board and for telemetry.
 

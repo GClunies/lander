@@ -102,6 +102,26 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
   expect(db.query("SELECT id FROM mission").all()).toEqual([]);
 });
 
+test("two starts in one Repo never run git worktree add at the same time", async () => {
+  const { home, control } = await scene();
+  // A git that logs the start and the end of each worktree add, and holds each add for 300 ms.
+  const shims = join(home, "shims");
+  const log = join(home, "adds.log");
+  await Bun.write(
+    join(shims, "git"),
+    `#!/bin/sh\nif [ "$3" = worktree ] && [ "$4" = add ]; then echo start >> "${log}"; sleep 0.3; "${Bun.which("git")}" "$@"; code=$?; echo end >> "${log}"; exit $code; fi\nexec "${Bun.which("git")}" "$@"\n`,
+  );
+  await Bun.$`chmod +x ${join(shims, "git")}`;
+  const path = process.env.PATH;
+  process.env.PATH = `${shims}:${path}`;
+  try {
+    await Promise.all([startMission(control, { kind: "issue", reference: "#14" }, "manual"), startMission(control, { kind: "request", repo: "data", text: "Fix the typo" }, "manual")]);
+  } finally {
+    process.env.PATH = path;
+  }
+  expect((await Bun.file(log).text()).trim().split("\n")).toEqual(["start", "end", "start", "end"]);
+});
+
 const project: Target = { kind: "project", reference: "Billing", repo: undefined };
 
 async function until(done: () => boolean): Promise<void> {
