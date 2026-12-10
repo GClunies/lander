@@ -1,24 +1,35 @@
 import type { Database } from "bun:sqlite";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { createMemo, createSignal, Index, onCleanup } from "solid-js";
+import { type Accessor, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
+import { ConfigError } from "../core/config/field.ts";
+import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { readIssueDetail, readWork } from "../core/work.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
+import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
 import { groupOf, itemsOf } from "./tree.ts";
 
 type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help goes back to the pane under it. */
-type Mode = Pane | { kind: "help"; under: Pane };
+/** What the board shows and how it reads keys. The help and the config menu go back to the pane under them. */
+type Mode = Pane | { kind: "help"; under: Pane } | { kind: "config"; under: Pane; menu: Menu };
 /** One key of the board, with its action in the list and in the detail pane. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
 
 const colors: Record<Color | "plain", string> = { plain: "#ffffff", dim: "#8a8a8a", good: "#87c38a", bad: "#e5787a" };
 const band = "#1d4a4f";
+const popup = "#141414";
 
 /** The name of a key, with a capital letter for shift and a letter, for example "R". */
 function nameOf(key: Key): string {
   return key.shift && /^[a-z]$/.test(key.name) ? key.name.toUpperCase() : key.name;
+}
+
+/** The text after a key of a text input: backspace removes the last character, and a key with one character adds it. */
+function edited(text: string, key: Key): string {
+  if (key.name === "backspace") return text.slice(0, -1);
+  if (!key.ctrl && !key.meta && [...key.sequence].length === 1 && key.sequence >= " ") return text + key.sequence;
+  return text;
 }
 
 function Row(props: { line: Line }) {
@@ -29,7 +40,32 @@ function Row(props: { line: Line }) {
   );
 }
 
-function Board(props: { db: Database }) {
+/** The config menu as a popup over the board, below the header and above the footer. */
+function MenuPopup(props: { menu: Menu }) {
+  const size = useTerminalDimensions();
+  const width = () => Math.min(size().width - 4, 100);
+  const lines = () => menuLines(props.menu, width() - 4, size().height - 4);
+  return (
+    <box
+      position="absolute"
+      top={1}
+      left={Math.floor((size().width - width()) / 2)}
+      width={width()}
+      height={lines().length + 2}
+      border
+      borderStyle="rounded"
+      title={menuTitle(props.menu)}
+      paddingX={1}
+      flexDirection="column"
+      backgroundColor={popup}
+      zIndex={1}
+    >
+      <Index each={lines()}>{(line) => <Row line={line()} />}</Index>
+    </box>
+  );
+}
+
+function Board(props: { db: Database; configFile: string }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const read = () => ({ work: readWork(props.db), now: Date.now() });
@@ -56,7 +92,7 @@ function Board(props: { db: Database }) {
   }, 0);
   const detail = createMemo((): Line[] => {
     const pane = mode();
-    const shown = pane.kind === "help" ? pane.under : pane;
+    const shown = pane.kind === "help" || pane.kind === "config" ? pane.under : pane;
     if (shown.kind !== "detail") return [];
     const { work, now } = data();
     if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
@@ -93,7 +129,32 @@ function Board(props: { db: Database }) {
   };
   const help = () => {
     const pane = mode();
-    if (pane.kind !== "help") setMode({ kind: "help", under: pane });
+    if (pane.kind !== "help" && pane.kind !== "config") setMode({ kind: "help", under: pane });
+  };
+  const showMenu = (menu: Menu) => {
+    const pane = mode();
+    if (pane.kind === "config") setMode({ ...pane, menu });
+  };
+  const openMenu = () => {
+    const under = mode();
+    if (under.kind === "help" || under.kind === "config") return;
+    const empty: Menu = { settings: [], index: 0, change: undefined, error: "" };
+    readSettings(props.configFile).then(
+      (settings) => setMode({ kind: "config", under, menu: { ...empty, settings } }),
+      (error: unknown) => {
+        if (!(error instanceof ConfigError)) throw error;
+        setMode({ kind: "config", under, menu: { ...empty, error: error.message } });
+      },
+    );
+  };
+  const save = (menu: Menu, setting: Setting, text: string) => {
+    changeSetting(props.configFile, setting, text).then(
+      (settings) => showMenu({ ...menu, settings, change: undefined, error: "" }),
+      (error: unknown) => {
+        if (!(error instanceof ConfigError)) throw error;
+        showMenu({ ...menu, error: error.message });
+      },
+    );
   };
 
   const bindings: Binding[] = [
@@ -106,6 +167,7 @@ function Board(props: { db: Database }) {
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the landed Issues", list: () => setLanded(!landed()) },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
+    { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
   ];
@@ -114,16 +176,21 @@ function Board(props: { db: Database }) {
     if (key.name === "return" || key.name === "escape") {
       if (key.name === "escape") setFilter("");
       setMode({ kind: "list" });
-    } else if (key.name === "backspace") {
-      setFilter(filter().slice(0, -1));
-    } else if (!key.ctrl && !key.meta && [...key.sequence].length === 1 && key.sequence >= " ") {
-      setFilter(filter() + key.sequence);
+    } else {
+      setFilter(edited(filter(), key));
     }
+  };
+  const typeMenu = (pane: Extract<Mode, { kind: "config" }>, key: Key) => {
+    const press = pressMenu(pane.menu, nameOf(key), (text) => edited(text, key));
+    if (press.kind === "close") setMode(pane.under);
+    if (press.kind === "menu") showMenu(press.menu);
+    if (press.kind === "save") save(pane.menu, press.setting, press.text);
   };
 
   useKeyboard((key) => {
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
+    else if (pane.kind === "config") typeMenu(pane, key);
     else if (pane.kind !== "help") bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind]?.();
     else if (nameOf(key) === "q") quit();
     else setMode(pane.under);
@@ -131,14 +198,20 @@ function Board(props: { db: Database }) {
 
   const body = (): Line[] => {
     const width = size().width;
-    const pane = mode();
-    if (pane.kind === "help") return [textLine("Keys", width, "dim"), ...bindings.map((b) => textLine(`  ${b.label.padEnd(7)}${b.does}`, width))];
+    const current = mode();
+    if (current.kind === "help") return [textLine("Keys", width, "dim"), ...bindings.map((b) => textLine(`  ${b.label.padEnd(7)}${b.does}`, width))];
+    const pane = current.kind === "config" ? current.under : current;
     if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
     if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "dim")];
     const columns = columnsOf(items(), width);
     return items()
       .slice(top(), top() + height())
       .map((item, at) => itemLine(item, columns, data().now, width, top() + at === index()));
+  };
+
+  const menu = () => {
+    const pane = mode();
+    return pane.kind === "config" ? pane.menu : undefined;
   };
 
   const footer = (): string => {
@@ -148,6 +221,8 @@ function Board(props: { db: Database }) {
         return `/${filter()}▏  enter keep · esc clear`;
       case "help":
         return "Press a key to close the help.";
+      case "config":
+        return menuFooter(pane.menu);
       case "detail":
         return "j k scroll · esc close · ? all keys · q quit";
       case "list":
@@ -163,11 +238,12 @@ function Board(props: { db: Database }) {
         <Index each={body()}>{(line) => <Row line={line()} />}</Index>
       </box>
       <Row line={textLine(footer(), size().width, "dim")} />
+      <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} />}</Show>
     </box>
   );
 }
 
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
-export function openBoard(db: Database): Promise<void> {
-  return render(() => <Board db={db} />);
+export function openBoard(db: Database, configFile: string): Promise<void> {
+  return render(() => <Board db={db} configFile={configFile} />);
 }

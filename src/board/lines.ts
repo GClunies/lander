@@ -4,7 +4,7 @@ import { byKey, type Item } from "./tree.ts";
 
 /** The color of a part of a line. A part with no color has the color of the terminal. */
 export type Color = "dim" | "good" | "bad";
-type Part = { text: string; color?: Color };
+export type Part = { text: string; color?: Color };
 /** One line of the screen, as wide as the screen. `band` marks the selected line. */
 export type Line = { parts: Part[]; band: boolean };
 
@@ -43,7 +43,7 @@ function fit(text: string, size: number): string {
 }
 
 /** The lines of the text, broken at spaces to the width. */
-function wrap(text: string, size: number): string[] {
+export function wrap(text: string, size: number): string[] {
   return text.split(/\r?\n/).flatMap((paragraph) => {
     const lines: string[] = [];
     let current = "";
@@ -78,7 +78,7 @@ function colored(text: string, color: Color | undefined): Part {
 }
 
 /** A line as wide as the screen: each part that does not fit is cut, and spaces fill the rest. OpenTUI draws an empty text one cell wide, so the line has no empty part. */
-function line(parts: Part[], size: number, band = false): Line {
+export function line(parts: Part[], size: number, band = false): Line {
   const fitted: Part[] = [];
   let left = size;
   for (const part of parts) {

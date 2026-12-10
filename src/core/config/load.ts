@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type At, ConfigError, type Field, type Parsed } from "./field.ts";
+import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { type HarnessName, userFile } from "./user-file.ts";
 
@@ -11,24 +11,33 @@ export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness:
 
 /** Reads `config.toml` and the `.lander.toml` of each Repo. A bad file throws one ConfigError. */
 export async function loadConfig(file: string): Promise<Config> {
-  const user = await readFile(file, userFile);
+  return checkConfig(file, await readText(file));
+}
+
+/** Checks a text of `config.toml` and the `.lander.toml` of each Repo, as `loadConfig` does. A bad file throws one ConfigError. */
+export async function checkConfig(file: string, text: string): Promise<Config> {
+  const user = userFile.parse(readToml(file, text), { file, key: "" });
   const repos: Repo[] = [];
   for (const { path } of user.repos) {
-    repos.push({ path, ...(await readFile(join(path, ".lander.toml"), repoFile)) });
+    const repo = join(path, ".lander.toml");
+    repos.push({ path, ...repoFile.parse(readToml(repo, await readText(repo)), { file: repo, key: "" }) });
   }
   return { ...user, chat: { ...user.chat, harness: user.chat.harness ?? user.mission.harness }, repos };
 }
 
-/** Reads one TOML file into its typed shape. A missing file reads as an empty file. */
-async function readFile<T>(file: string, shape: Pick<Field<T>, "parse">): Promise<T> {
-  const at: At = { file, key: "" };
+/** The text of a file. A missing file reads as an empty file. */
+export async function readText(file: string): Promise<string> {
   const source = Bun.file(file);
-  if (!(await source.exists())) return shape.parse(undefined, at);
-  const text = await source.text();
+  return (await source.exists()) ? source.text() : "";
+}
+
+/** The TOML of a text of the file. Bad TOML throws one ConfigError. */
+export function readToml(file: string, text: string): object {
   try {
-    return shape.parse(Bun.TOML.parse(text), at);
+    return Bun.TOML.parse(text);
   } catch (error) {
     if (!(error instanceof BuildMessage)) throw error;
-    throw new ConfigError({ file, key: `line ${error.position?.line}` }, `valid TOML, but the TOML parser says "${error.message}"`);
+    const at: At = { file, key: `line ${error.position?.line}` };
+    throw new ConfigError(at, `valid TOML, but the TOML parser says "${error.message}"`);
   }
 }
