@@ -1,0 +1,23 @@
+package.json
+  s_71524d9354db5a::t_fd07d8ecb7edb2 13
+src/harness/README.md
+  s_71524d9354db5a::t_2f372f1124426c 20
+tests/integration/mission.test.ts
+  s_71524d9354db5a::t_858cc8f63ae513 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1976414df8a2e7c83b9efb6f95f6b0a5fd2d5ae8",
+  "prompts": {},
+  "sessions": {
+    "s_71524d9354db5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b3a65c4-8129-4283-931d-1526468e873d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
