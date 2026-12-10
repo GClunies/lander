@@ -47,8 +47,9 @@ export function integer(min: number, max: number): Field<number> {
   };
 }
 
-export const flag: Field<boolean> = {
+export const flag: Field<boolean> & { options: readonly boolean[] } = {
   form: "true or false",
+  options: [true, false],
   parse: (value, at) => (typeof value === "boolean" ? value : fail(at, flag.form)),
 };
 
