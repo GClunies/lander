@@ -1,0 +1,71 @@
+docs/architecture-intent/claude.md
+  s_f4ffd13fa6abb7::t_a6858af2d03f16 1-7
+docs/architecture-intent/harness.md
+  s_f4ffd13fa6abb7::t_858e914d48eb4f 11
+docs/architecture-intent/openai.md
+  s_f4ffd13fa6abb7::t_9344bda89d52b4 8
+docs/architecture-intent/program-status.md
+  s_f4ffd13fa6abb7::t_2e70d135779583 1-9
+package.json
+  s_f4ffd13fa6abb7::t_dc8504435aa344 14
+src/harness/README.md
+  s_f4ffd13fa6abb7::t_37d610caacc538 9-10,13,23,25,29-30
+src/harness/adapters.ts
+  s_f4ffd13fa6abb7::t_fe59c4af332907 1,7
+src/harness/claude/index.ts
+  s_f4ffd13fa6abb7::t_bf9713e3fd9d94 1-51
+src/harness/command.ts
+  s_f4ffd13fa6abb7::t_4180c29eaaf570 14,18
+src/harness/openai/index.ts
+  s_f4ffd13fa6abb7::t_6d29a345faa93c 5-6,44,55
+src/harness/program-status.ts
+  s_f4ffd13fa6abb7::t_8b9bd4551207d7 1-101
+src/harness/rex.ts
+  s_f4ffd13fa6abb7::t_0f78ef07569089 3,5
+tests/harness/adapters.test.ts
+  s_f4ffd13fa6abb7::t_37163db6df9c3e 3,10-14
+tests/harness/claude/answer.test.ts
+  s_f4ffd13fa6abb7::t_43505176410f0d 1-13
+tests/harness/claude/fixtures/ask-ok.json
+  s_f4ffd13fa6abb7::t_a9bb067e6b590c 1
+tests/harness/claude/fixtures/status-done.json
+  s_f4ffd13fa6abb7::t_f2f1abcfce91f7 1
+tests/harness/claude/fixtures/status-none.json
+  s_f4ffd13fa6abb7::t_d8c80b5cacd8fc 1
+tests/harness/claude/fixtures/status-question.json
+  s_f4ffd13fa6abb7::t_270dffb81ec5db 1
+tests/harness/claude/fixtures/status-startup.json
+  s_f4ffd13fa6abb7::t_ad671c123e2626 1
+tests/harness/claude/fixtures/status-tool.json
+  s_f4ffd13fa6abb7::t_d9f71e0708f8a8 1
+tests/harness/claude/fixtures/status-trust.json
+  s_f4ffd13fa6abb7::t_dbf4b44ea9786f 1
+tests/harness/claude/fixtures/status-turn.json
+  s_f4ffd13fa6abb7::t_82060e090c4d47 1
+tests/harness/claude/status.test.ts
+  s_f4ffd13fa6abb7::t_ec967592515e0e 1-27
+tests/harness/command.test.ts
+  s_f4ffd13fa6abb7::t_dab74637e4ebb9 1-14
+tests/harness/fixtures/rex-clear-tree.jsonl
+  s_f4ffd13fa6abb7::t_578af798a9d5c9 1-9
+tests/harness/program-status.test.ts
+  s_f4ffd13fa6abb7::t_6ab9c8548384f0 3,10,13,15-20,37,50-68
+tests/integration/claude.test.ts
+  s_f4ffd13fa6abb7::t_7fa2d1b41bf2c1 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "680735ec6cc5ff9cb03e503531a0dbae87c7f70f",
+  "prompts": {},
+  "sessions": {
+    "s_f4ffd13fa6abb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b67df4db-aaf4-4c0f-9884-c29b1b437419",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
