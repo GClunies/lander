@@ -1,0 +1,21 @@
+scripts/sources.ts
+  s_258c551d53ec49::t_98d0424c59520c 4,28-30,32-41,43-44,47,49,52-61
+tests/check-boundaries.test.ts
+  s_258c551d53ec49::t_ed9ae3219b2e1f 34-39,45-46,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ea861672f867eb2d14b99e91ce19b6010e890f61",
+  "prompts": {},
+  "sessions": {
+    "s_258c551d53ec49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_258c551d53ec49",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
