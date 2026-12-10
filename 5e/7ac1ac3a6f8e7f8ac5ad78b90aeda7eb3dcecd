@@ -1,0 +1,49 @@
+src/core/README.md
+  s_3fd1f11f44b95a::t_20ec8b4c65206b 5
+src/core/config/user-file.ts
+  s_3fd1f11f44b95a::t_7234440f63075e 26-28
+src/core/mission.ts
+  s_3fd1f11f44b95a::t_1a91fa5ea90986 2,9-10,19-21,38,43-58
+src/core/plan.ts
+  s_3fd1f11f44b95a::t_858883bb1f6a18 2-3,5-6,13,26
+src/core/project.ts
+  s_3fd1f11f44b95a::t_f3ed01d00c1274 26
+src/core/rows.ts
+  s_3fd1f11f44b95a::t_b9bbff313e4b17 15-17
+src/core/stage.ts
+  s_3fd1f11f44b95a::t_e8ce9a35179b7e 1,45
+src/core/work.ts
+  s_3fd1f11f44b95a::t_3da4c9ce5fdee6 4
+src/harness/flywheel/acp.ts
+  s_3fd1f11f44b95a::t_affdeb6b874b85 4,35-37
+src/telemetry/github.ts
+  s_3fd1f11f44b95a::t_8cdfbcc4ed0ff1 43-48
+src/telemetry/pull-request.ts
+  s_3fd1f11f44b95a::t_69abcbaca7363f 4,6,12-13,205
+src/telemetry/review/poll.ts
+  s_3fd1f11f44b95a::t_874cddde301ae1 4-5,67
+src/telemetry/tracker/github-issues.ts
+  s_3fd1f11f44b95a::t_838d58c9bc9c5c 2-3,47,77
+src/telemetry/tracker/issues.ts
+  s_3fd1f11f44b95a::t_7252c7f271a218 3,9
+src/telemetry/tracker/linear-issues.ts
+  s_3fd1f11f44b95a::t_c928922fcc1233 3,58
+src/telemetry/tracker/tracker.ts
+  s_3fd1f11f44b95a::t_8577f609ea52da 1-3,30,37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e7ac1ac3a6f8e7f8ac5ad78b90aeda7eb3dcecd",
+  "prompts": {},
+  "sessions": {
+    "s_3fd1f11f44b95a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_3fd1f11f44b95a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
