@@ -15,7 +15,8 @@ export function commandLine(command: Command, args: readonly string[]): string {
 export async function runCommand({ command, folder }: Launch, args: readonly string[]): Promise<string> {
   const shell = Bun.env.SHELL;
   if (shell === undefined) throw new Error("Lander needs the SHELL variable to run the command of a harness.");
-  const run = Bun.spawn([shell, "-l", "-i"], { cwd: folder, stdin: new Blob([`${commandLine(command, args)}\n`]), stdout: "pipe", stderr: "pipe" });
+  // The shell starts in a session of its own, with no terminal. An interactive shell that has the terminal of Lander reads its input from the terminal, and not the line.
+  const run = Bun.spawn([shell, "-l", "-i"], { cwd: folder, detached: true, stdin: new Blob([`${commandLine(command, args)}\n`]), stdout: "pipe", stderr: "pipe" });
   const [output, errors, code] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   if (code !== 0) throw new Error(`"${command}" in ${folder} exited with code ${code}: ${errors.trim().split("\n").at(-1)}`);
   return output;
