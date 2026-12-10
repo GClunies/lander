@@ -14,3 +14,6 @@
 - `ARCH-HARNESS-012` An adapter whose harness has no channel of its own to a running session delivers a fact with `com.superlogical.terminal.write`.
 - `ARCH-HARNESS-013` An adapter resumes a session by the session ID that Lander stored, and not by the OSC 7577 record, because Flywheel and Codex send no OSC 7577 record.
 - `ARCH-HARNESS-014` Each adapter passes the contract test suite `testContract` in `tests/harness/contract.ts`, and the fake adapter in `tests/harness/fake.ts` passes it with no real harness.
+- `ARCH-HARNESS-015` Each adapter module exports one registration that holds the name of its harness and its adapter.
+- `ARCH-HARNESS-016` Code outside the adapters gets an adapter only from `registry` in `src/harness/registry.ts`, by a harness name, and never branches on the name.
+- `ARCH-HARNESS-017` The names in the registry have the type `HarnessName` of `src/core/config/user-file.ts`, which are the harness names of the configuration.

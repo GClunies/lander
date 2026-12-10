@@ -3,6 +3,7 @@
 The contract that each harness meets, and one folder for each adapter, for example `src/harness/flywheel`. Only `src/harness/<name>` imports the SDK or the files of the harness `<name>`.
 
 - `contract.ts` holds the interface `HarnessAdapter` and its types.
+- `registry.ts` gives the adapter of a harness name.
 - `docs/architecture-intent/harness.md` holds the rules of the contract.
 - `docs/harness-spike.md` records how each harness does each operation.
 
