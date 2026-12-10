@@ -24,3 +24,4 @@
 - `PROD-MISSION-022` Telemetry sends the notification to the channel of `notifications.channel`, sends none with `"none"`, and sends none in the `quiet_time` of the config.
 - `PROD-MISSION-023` Telemetry starts the auto missions with the oldest Issue first, and an auto start that fails gets a warning and no second try while telemetry runs.
 - `PROD-MISSION-024` An auto mission ends when each of its payloads is landed, or merged in a Repo with no QA rungs, and a lost auto mission counts toward `max_auto_missions` until it ends.
+- `PROD-MISSION-025` The first prompt for an Issue or a Project states that telemetry follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue.

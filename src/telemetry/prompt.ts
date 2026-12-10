@@ -18,6 +18,8 @@ const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
 const mergeRule =
   "Lander tells you when a PR is ready to merge: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is ready.";
+const closeRule =
+  "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 
 /**
  * The climb after the merge and the promotion that the team prefers for each rung that has one, from the `.lander.toml` of the Repo.
@@ -79,7 +81,7 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
-      return [`Your payload is the Issue ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The payload is done when the change meets each acceptance criterion of the Issue."];
+      return [`Your payload is the Issue ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The payload is done when the change meets each acceptance criterion of the Issue.", closeRule];
     }
     case "request":
       return [`Your payload is this request in the Repo ${repo}:`, "", assignment.request, "", "The payload is done when the change does what the request asks."];
@@ -91,6 +93,7 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
         ...issues.flatMap((issue) => ["", `${issue.key} ${issue.title}`, issue.url, ...(issue.blockers.length === 0 ? [] : [`Blocked by ${issue.blockers.join(", ")}.`]), "", issue.body]),
         "",
         "Each payload is done when its change meets each acceptance criterion of its Issue. Open one PR for each Issue.",
+        closeRule,
         "",
         `A payload is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another payload is ready.`,
         ...(issues.some((issue) => issue.blockers.length > 0) ? [] : ["", "The Issues have no blocked-by links. Before the work starts, help the user define them in the Tracker."]),
