@@ -1,0 +1,61 @@
+docs/architecture-intent/claude.md
+  s_71524d9354db5a::t_3dddfb6aafffb8 1-7
+docs/architecture-intent/program-status.md
+  s_71524d9354db5a::t_1f68769ecc9074 1-7
+package.json
+  s_71524d9354db5a::t_6733b0210a289e 14
+src/harness/README.md
+  s_71524d9354db5a::t_1db7b7699ce4e2 9-10,12,21,24-25
+src/harness/adapters.ts
+  s_71524d9354db5a::t_7c6174226b8a69 1,6
+src/harness/claude/index.ts
+  s_71524d9354db5a::t_925109a561318c 1-51
+src/harness/command.ts
+  s_71524d9354db5a::t_08a20226778f12 18-19
+src/harness/program-status.ts
+  s_71524d9354db5a::t_69d4da33d8d11b 1-86
+src/harness/rex.ts
+  s_71524d9354db5a::t_519bb810f44974 5
+tests/harness/adapters.test.ts
+  s_71524d9354db5a::t_b43cdd3671a958 3,10-14
+tests/harness/claude/answer.test.ts
+  s_71524d9354db5a::t_3821ed65431384 1-13
+tests/harness/claude/fixtures/ask-ok.json
+  s_71524d9354db5a::t_abfba87e959b2a 1
+tests/harness/claude/fixtures/status-done.json
+  s_71524d9354db5a::t_25d1442008e6b3 1
+tests/harness/claude/fixtures/status-none.json
+  s_71524d9354db5a::t_d7189ff859b18a 1
+tests/harness/claude/fixtures/status-question.json
+  s_71524d9354db5a::t_3efef2cce9116d 1
+tests/harness/claude/fixtures/status-startup.json
+  s_71524d9354db5a::t_7b9792c4bddd09 1
+tests/harness/claude/fixtures/status-tool.json
+  s_71524d9354db5a::t_57664a143fd16c 1
+tests/harness/claude/fixtures/status-trust.json
+  s_71524d9354db5a::t_4ccbe6da49a882 1
+tests/harness/claude/fixtures/status-turn.json
+  s_71524d9354db5a::t_e3140f3b17d39f 1
+tests/harness/claude/status.test.ts
+  s_71524d9354db5a::t_163055ba432ecc 1-27
+tests/harness/command.test.ts
+  s_71524d9354db5a::t_247ae9e2756f14 1-14
+tests/integration/claude.test.ts
+  s_71524d9354db5a::t_87404e2badd767 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bf7c69274d2d96e6f40ff8bf096cf5127b30377f",
+  "prompts": {},
+  "sessions": {
+    "s_71524d9354db5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b3a65c4-8129-4283-931d-1526468e873d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
