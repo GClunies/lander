@@ -1,0 +1,110 @@
+src/core/config/kinds/live/branch.ts
+  h_54e5c83907823d 11
+src/core/merge.ts
+  h_54e5c83907823d 49-60,63,70
+src/core/stage.ts
+  h_54e5c83907823d 1-14,17,20-23,41,67,81,94-95,102-112,127,138-139,143-145
+tests/telemetry/stage.test.ts
+  h_54e5c83907823d 13,60-64
+src/core/work.ts
+  h_54e5c83907823d 6,48,54,56-62,77,96,105,131
+src/core/config/kinds/promote/workflow.ts
+  h_54e5c83907823d 6,11
+src/core/config/kinds/live/command.ts
+  h_54e5c83907823d 6,11
+src/harness/command.ts
+  h_54e5c83907823d 7,12-14,16
+docs/data-model.md
+  h_54e5c83907823d 12-14,19,23,246-251,256,262
+src/board/board.tsx
+  h_54e5c83907823d 7,273-279
+  s_e31a25f02c06b2::t_ddeb05d9b24042 17,383
+src/core/config/kind.ts
+  h_54e5c83907823d 19-31,33-48,53,55
+src/telemetry/README.md
+  h_54e5c83907823d 7,31-40
+  s_e31a25f02c06b2::t_d4b977d9010611 47
+tests/telemetry/pull-request.test.ts
+  h_54e5c83907823d 137-149
+src/core/schema.sql
+  h_54e5c83907823d 251-257
+  s_e31a25f02c06b2::t_0da0a8ab0a9d5b 250,258
+src/telemetry/pull-request.ts
+  h_54e5c83907823d 89,181,187-190
+docs/product-intent/rungs.md
+  h_54e5c83907823d 1-24
+src/telemetry/rungs.ts
+  h_54e5c83907823d 1-171
+src/telemetry/prompt.ts
+  h_54e5c83907823d 6,22-38,87-88,92,94-108
+src/core/config/kinds/live/workflow.ts
+  h_54e5c83907823d 6,11-24
+src/telemetry/shapes.ts
+  h_54e5c83907823d 106-114
+tests/tui/config.test.ts
+  h_54e5c83907823d 65,81
+docs/architecture-intent/merge.md
+  h_54e5c83907823d 4
+tests/core/promote.test.ts
+  h_54e5c83907823d 1-109
+docs/architecture-intent/rungs.md
+  h_54e5c83907823d 1-9
+src/telemetry/supervise.ts
+  h_54e5c83907823d 2,117
+  s_e31a25f02c06b2::t_e368cbe6ad106b 20-22
+tests/core/stage.test.ts
+  h_54e5c83907823d 43-45,163,167,175,189
+src/telemetry/telemetry.ts
+  h_54e5c83907823d 11,57,81
+src/core/config/kinds/promote/command.ts
+  h_54e5c83907823d 6,11
+src/core/rows.ts
+  h_54e5c83907823d 67-69,88-116,125
+tests/telemetry/rungs.test.ts
+  h_54e5c83907823d 1-354
+docs/configuration.md
+  h_54e5c83907823d 127,190,208-214,219-220,231,236,239-243
+src/core/config/kinds/promote/none.ts
+  h_54e5c83907823d 5,10
+src/core/promote.ts
+  h_54e5c83907823d 1-105
+src/core/config/kinds/promote/pull-request.ts
+  h_54e5c83907823d 6,11-22
+src/telemetry/mission.ts
+  h_54e5c83907823d 183
+src/core/config/kinds/live/deployment.ts
+  h_54e5c83907823d 6,11-21
+src/core/README.md
+  h_54e5c83907823d 9-10,13
+src/core/rungs.ts
+  h_54e5c83907823d 1-82
+src/board/README.md
+  s_e31a25f02c06b2::t_9654cfc57b0c2b 3,5
+src/board/keys.ts
+  s_e31a25f02c06b2::t_570c70d1e85b69 1-17
+tests/core/database.test.ts
+  s_e31a25f02c06b2::t_e7ad60cb735a26 39,69,84,105
+tests/tui/board-merge.test.tsx
+  s_e31a25f02c06b2::t_c63e29423e8418 5,62-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3bb56cd82f356bcf5358cf1df96e56987c742a02",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_e31a25f02c06b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e31a25f02c06b2",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
