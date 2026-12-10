@@ -1,0 +1,23 @@
+README.md
+  s_f53868e8bbaf93::t_7a23634e8747c5 5,7-15,18-20,22-92,95-115,117,123
+docs/audits/audit-3.md
+  s_f53868e8bbaf93::t_5331a2ec1d16b0 1-109
+docs/proof.md
+  s_f53868e8bbaf93::t_55fc5d4f35daf0 1-595
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8eee9f5e4f1e14e4ad84cc2ca6155af809aead07",
+  "prompts": {},
+  "sessions": {
+    "s_f53868e8bbaf93": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f53868e8bbaf93",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
