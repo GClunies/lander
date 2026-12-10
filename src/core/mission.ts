@@ -15,11 +15,20 @@ export type IssueRow = { id: number; repo: string; key: string; title: string; b
  */
 export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
 
-/** A new mission and its one payload: an Issue, or a request with no Issue. The session, the block, and the folder are the `Mission` of the harness contract. */
-type NewMission = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number } & (
-  | { issue_id: number; request: null }
-  | { issue_id: null; request: string }
-);
+/** A payload of a new mission: an Issue, or a request with no Issue. */
+export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
+
+/** A new mission and its payloads. The session, the block, and the folder are the `Mission` of the harness contract. */
+type NewMission = {
+  repo: string;
+  harness: HarnessName;
+  start: Start;
+  session: string;
+  block: string;
+  folder: AbsolutePath;
+  started_at: number;
+  payloads: readonly NewPayload[];
+};
 
 /** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
 export function findIssues(db: Database, reference: string): IssueRow[] {
@@ -103,17 +112,18 @@ export function moveMission(db: Database, id: number, from: string, to: { sessio
   );
 }
 
-/** Writes the mission and its payload in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
-export function recordMission(db: Database, { repo, issue_id, request, ...mission }: NewMission): number {
+/** Writes the mission and its payloads in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
+export function recordMission(db: Database, { repo, payloads, ...mission }: NewMission): number {
   return db.transaction(() => {
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(repo);
     const { lastInsertRowid } = db
-      .query<never, Omit<NewMission, "issue_id" | "request">>(
+      .query<never, Omit<NewMission, "payloads">>(
         "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
       )
       .run({ repo, ...mission });
     const id = Number(lastInsertRowid);
-    db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)").run(id, issue_id, request);
+    const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)");
+    for (const { issue_id, request } of payloads) insert.run(id, issue_id, request);
     return id;
   })();
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { gatesOf } from "../src/core/config/gates.ts";
+import { gateOf, gatesOf } from "../src/core/config/gates.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
 import { userFile } from "../src/core/config/user-file.ts";
 
@@ -65,6 +65,14 @@ test("with no table, merge is auto and each other gate is ask", () => {
 test('with [gates."crexi/*"] merge = "ask" and no table for crexi/data, crexi/data gets merge = "ask" and each other gate from [gates]', () => {
   const { gates: user } = userFile.parse(Bun.TOML.parse('[gates]\npost_review = "auto"\n[gates."crexi/*"]\nmerge = "ask"\n'), configAt);
   expect(gatesOf(user, "crexi/data", noAsks)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto" });
+});
+
+test("a gate of a Repo with two GitHub repositories is ask when the tables of one of them give ask, and a Repo with no GitHub repository gets [gates] and its .lander.toml", () => {
+  const { user, repo: none } = parse({ start_project: "auto", "crexi/*": { start_project: "ask" } }, {});
+  expect(gateOf(user, { github: ["octocat/data", "crexi/data"], ...none }, "start_project")).toBe("ask");
+  expect(gateOf(user, { github: ["octocat/data"], ...none }, "start_project")).toBe("auto");
+  expect(gateOf(user, { github: [], ...none }, "start_project")).toBe("auto");
+  expect(gateOf(user, { github: [], ...parse({}, { start_project: "ask" }).repo }, "start_project")).toBe("ask");
 });
 
 test("the same input gives the same result", () => {

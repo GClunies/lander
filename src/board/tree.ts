@@ -3,7 +3,7 @@ import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 /** One line of the list: a Repo, a Project group under its Repo, an Issue, or a payload with no Issue. */
 export type Item =
   | { kind: "repo"; id: string; name: string; count: number; open: boolean }
-  | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; open: boolean }
+  | { kind: "project"; id: string; projectId: number | null; repo: string; title: string; landed: number; total: number; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
   | { kind: "request"; id: string; request: RequestWork };
 
@@ -49,7 +49,7 @@ export function itemsOf(work: Work, view: View): Item[] {
           if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
           const landed = group.filter((issue) => issue.stage.kind === "landed").length;
-          const head: Item = { kind: "project", id: groupId, projectId, title: titleOf(projectId), landed, total: group.length, open: isOpen(groupId) };
+          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: titleOf(projectId), landed, total: group.length, open: isOpen(groupId) };
           if (!head.open) return [head];
           return [
             head,
