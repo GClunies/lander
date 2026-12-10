@@ -1,0 +1,95 @@
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  child,
+  choice,
+  type Field,
+  fail,
+  flag,
+  integer,
+  isTable,
+  list,
+  optional,
+  type Parsed,
+  quoted,
+  record,
+  table,
+  text,
+  withDefault,
+} from "./field.ts";
+
+const harnessName = choice(["flywheel", "claude", "openai"]);
+export type HarnessName = Parsed<typeof harnessName>;
+
+const skill = optional(text('the name of a skill, for example "grilling"'));
+
+/** A folder of the Mac: an absolute path, or a path in the home folder. */
+const folder: Field<string> = {
+  form: 'an absolute path, or a path that starts with "~/", for example "~/repos/data"',
+  parse(value, at) {
+    if (typeof value === "string" && value.startsWith("/")) return resolve(value);
+    if (typeof value === "string" && value.startsWith("~/")) return join(homedir(), value.slice(2));
+    return fail(at, folder.form);
+  },
+};
+
+const title: Field<RegExp> = {
+  form: 'a regular expression, for example "^fix"',
+  parse(value, at) {
+    if (typeof value !== "string") return fail(at, title.form);
+    try {
+      return new RegExp(value);
+    } catch {
+      return fail(at, title.form);
+    }
+  },
+};
+
+const team: Field<string> = {
+  form: 'a GitHub team as "org/team", for example "crexi/data-eng"',
+  parse: (value, at) => (typeof value === "string" && /^[\w.-]+\/[\w.-]+$/.test(value) ? value : fail(at, team.form)),
+};
+
+const matchers = {
+  title,
+  team,
+  author: text('a GitHub login, for example "octocat"'),
+  paths: list(text('a glob, for example "models/**"'), 'a list of one or more globs, for example paths = ["models/**"]', 1),
+};
+type Matchers = typeof matchers;
+type Rule = { [K in keyof Matchers]: { match: K } & { [M in K]: Parsed<Matchers[K]> } }[keyof Matchers];
+
+function isMatcher(key: string | undefined): key is keyof Matchers {
+  return key !== undefined && Object.hasOwn(matchers, key);
+}
+
+/** A review queue rule matches one thing of a PR: its title, a team that it asks for review, its author, or its changed paths. */
+const rule: Field<Rule> & { fields: Matchers } = {
+  form: `a table with one of the keys ${quoted(Object.keys(matchers))}, for example { title = "^fix" }`,
+  fields: matchers,
+  parse(value, at) {
+    if (!isTable(value)) return fail(at, rule.form);
+    const [key, ...others] = Object.keys(value);
+    if (others.length > 0 || !isMatcher(key)) return fail(at, rule.form);
+    return { match: key, [key]: matchers[key].parse(value[key], child(at, key)) } as Rule;
+  },
+};
+
+/** The keys of `~/.config/lander/config.toml`, the choices of the user. */
+export const userFile = table({
+  mission: table({ harness: withDefault(harnessName, "flywheel") }),
+  chat: table({
+    harness: optional(harnessName),
+    height_percent: withDefault(integer(10, 90), 30),
+  }),
+  harness: record(
+    harnessName,
+    table({ plan_skill: skill, work_skill: skill, qa_skill: skill, review_skill: skill, writing_skill: skill }),
+  ),
+  review_queue: table({
+    enabled: withDefault(flag, true),
+    only_matching: withDefault(flag, false),
+    rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
+  }),
+  repos: withDefault(list(table({ path: folder }), 'a list of Repos, for example repos = [{ path = "~/repos/data" }]'), []),
+});

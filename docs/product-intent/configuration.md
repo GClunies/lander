@@ -1,0 +1,7 @@
+# Configuration
+
+- `PROD-CONFIGURATION-001` `~/.config/lander/config.toml` holds the choices of the user, and Lander starts with the defaults when the file does not exist.
+- `PROD-CONFIGURATION-002` Each Repo has a `.lander.toml` that declares its rungs and its merge mode, and `rungs = []` declares a Repo with no deploy target.
+- `PROD-CONFIGURATION-003` A bad file stops Lander at start with one error that names the file, the key, and the correct form.
+- `PROD-CONFIGURATION-004` A skill key with no value gives the built-in behavior of the harness, or the writing skill of Lander for `writing_skill`.
+- `PROD-CONFIGURATION-005` A rung with no `qa` part gets the `skill` kind with no skill, so the QA probe loads the QA skill of the harness or gets a generic direction.
