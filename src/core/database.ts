@@ -1,9 +1,13 @@
 import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import schema from "./schema.sql" with { type: "text" };
 
 export function openDatabase(path: string): Database {
   const db = new Database(path, { strict: true });
   db.exec("PRAGMA foreign_keys = ON");
+  // The board reads the file while telemetry writes it, so a read waits for a write to end.
+  db.exec("PRAGMA busy_timeout = 5000");
   const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version === 0) {
     db.transaction(() => {
@@ -12,4 +16,24 @@ export function openDatabase(path: string): Database {
     })();
   }
   return db;
+}
+
+/** The database of the user, `.local/share/lander/lander.db` in the home folder. The first open makes the file and its folder. */
+export function openUserDatabase(home: string): Database {
+  const file = join(home, ".local", "share", "lander", "lander.db");
+  mkdirSync(dirname(file), { recursive: true });
+  return openDatabase(file);
+}
+
+/** Calls `onChange` after each commit of another connection to the database, for example a write of telemetry. The returned function stops the watch. */
+export function watchDatabase(db: Database, onChange: () => void): () => void {
+  const version = db.query<{ data_version: number }, []>("PRAGMA data_version");
+  let seen = version.get()?.data_version;
+  const timer = setInterval(() => {
+    const now = version.get()?.data_version;
+    if (now === seen) return;
+    seen = now;
+    onChange();
+  }, 250);
+  return () => clearInterval(timer);
 }
