@@ -72,7 +72,7 @@ export function fakeHarness(): FakeHarness {
       if (status.kind !== "working") turn(tab);
     },
     status: (mission) => statuses(tabs.get(mission.block)),
-    ask: async (folder, question) => `The fake harness got the question "${question}" in ${folder}.`,
+    ask: async ({ folder }, question) => `The fake harness got the question "${question}" in ${folder}.`,
     probes: () => ({ subagents: false }),
     exit: (mission) => report(current(mission).tab, undefined),
     prompts: (session) => prompts.get(session) ?? [],

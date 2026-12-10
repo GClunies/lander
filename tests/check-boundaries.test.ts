@@ -18,6 +18,7 @@ test("passes when each import follows the rules", async () => {
     "src/harness/claude/adapter.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nexport { query };',
     "src/board/board.tsx": 'import { render } from "@opentui/solid";\nimport { createSignal } from "solid-js";\nimport { model } from "../core/model.ts";\nexport { createSignal, model, render };',
     "src/harness/registry.ts": 'import "./claude/adapter.ts";',
+    "src/harness/claude/model.ts": 'export const model = "us.anthropic.claude-sonnet-5";',
     "src/cli/main.ts": 'import "../board/board.tsx";\nimport "../harness/registry.ts";',
     "tests/claude.test.ts": 'import "../src/harness/claude/adapter.ts";',
     "tests/board.test.ts": 'import "../src/board/board.tsx";',
@@ -38,6 +39,9 @@ test.each([
   ["OpenTUI Solid outside the board", "src/cli/main.ts", 'import { render } from "@opentui/solid";', "ARCH-BOARD-001"],
   ["a higher layer from a lower layer", "src/core/model.ts", 'import "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
   ["a type from a higher layer", "src/telemetry/poll.ts", 'import type { Board } from "../board/board.tsx";', "ARCH-BOUNDARIES-003"],
+  ["a write to the settings of a harness", "src/harness/claude/adapter.ts", 'await Bun.write(`${Bun.env.HOME}/.claude/settings.json`, "{}");', "ARCH-BOUNDARIES-004"],
+  ["a path in the state folder of a harness", "src/harness/flywheel/adapter.ts", 'const store = join(folder, ".flywheel", "flywheel.sqlite");', "ARCH-BOUNDARIES-004"],
+  ["the variable that moves a configuration folder", "src/harness/openai/adapter.ts", "const home = Bun.env.CODEX_HOME;", "ARCH-BOUNDARIES-004"],
 ])("fails on %s", async (_, path, source, ruleId) => {
   const result = await check({ "src/board/board.tsx": "export type Board = 1;", [path]: source });
   expect(result.exitCode).toBe(1);
