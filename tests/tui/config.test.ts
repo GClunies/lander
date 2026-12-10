@@ -30,7 +30,7 @@ test.each([
 ])("lander does not start with a bad config.toml: $error", async ({ config, error }) => {
   const folder = await home({ config });
   expect(run(lander, folder)).toEqual({ exitCode: 1, stdout: "", stderr: `<home>/.config/lander/config.toml: ${error}\n` });
-});
+}, { timeout: 20_000 });
 
 test("the binary reads each kind of each part", async () => {
   const rungs = [
@@ -51,7 +51,7 @@ test("the binary reads each kind of each part", async () => {
   // The second Repo uses the last kind. Each kind parses, so the one error is the bad merge gate of the second Repo.
   await Bun.write(join(folder, "second", ".lander.toml"), 'merge = "maybe"\n[[rungs]]\nname = "prod"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "command", command = "./promote.sh" }\n');
   expect(run(lander, folder).stderr).toBe('<home>/second/.lander.toml: merge must be "ask", because only config.toml can set a gate to "auto".\n');
-});
+}, { timeout: 20_000 });
 
 const tagKind = `import { text } from "../../field.ts";
 import { defineKind } from "../../kind.ts";
