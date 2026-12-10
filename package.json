@@ -9,12 +9,14 @@
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "check:architecture": "bun scripts/check-architecture.ts",
     "test": "bun test --path-ignore-patterns='tests/tui/**'",
-    "test:tui": "bun run build && bun test tests/tui"
+    "test:tui": "bun run build && bun test tests/tui",
+    "record:github": "bun scripts/record-github.ts"
   },
   "dependencies": {
     "@decimalturn/toml-patch": "3.3.5",
     "@opentui/solid": "0.9.17",
-    "solid-js": "1.9.20"
+    "solid-js": "1.9.20",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "1.3.12",
