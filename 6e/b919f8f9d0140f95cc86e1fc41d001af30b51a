@@ -1,0 +1,33 @@
+docs/audits/audit-2.md
+  s_ed85263a17fb65::t_ba46167599546b 1-235
+docs/configuration.md
+  s_ed85263a17fb65::t_fee30a0dbbc175 74,215-217
+docs/harness-spike.md
+  s_ed85263a17fb65::t_f7043ce94f28c5 810
+docs/product-intent/configuration.md
+  s_ed85263a17fb65::t_dc651eed26af9c 7
+docs/product-intent/mission.md
+  s_ed85263a17fb65::t_be448c69389191 23
+src/core/config/kinds/qa/command.ts
+  s_ed85263a17fb65::t_db729154652771 6
+src/core/config/kinds/qa/instructions.ts
+  s_ed85263a17fb65::t_96aab3242f50d8 6
+src/core/config/kinds/qa/skill.ts
+  s_ed85263a17fb65::t_b53f7ab78afd6d 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6eb919f8f9d0140f95cc86e1fc41d001af30b51a",
+  "prompts": {},
+  "sessions": {
+    "s_ed85263a17fb65": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_ed85263a17fb65",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
