@@ -18,6 +18,8 @@ const rules = [
   "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
 ];
+/** The link that telemetry follows from a PR to its Issue. */
+const closing = "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /** The preference for the writing skill of Lander, which follows it at the end of the prompt. */
 const landerWriting = [
   "For each PR title, PR body, thread reply, and Issue text, the user prefers the writing skill of Lander, at the end of this prompt.",
@@ -43,6 +45,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "- [ ] A start writes one mission row.",
     "",
     "The payload is done when the change meets each acceptance criterion of the Issue.",
+    closing,
     "",
     ...rules,
     "",
@@ -169,6 +172,7 @@ test("a Project start writes one mission row and one payload row for each open I
       "Mail each invoice.",
       "",
       "Each payload is done when its change meets each acceptance criterion of its Issue. Open one PR for each Issue.",
+      closing,
       "",
       "A payload is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another payload is ready.",
       "",
