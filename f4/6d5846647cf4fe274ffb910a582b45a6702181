@@ -1,0 +1,33 @@
+docs/architecture-intent/boundaries.md
+  s_e9c7cd66175e0a::t_03144a503c8d8f 6
+docs/architecture-intent/harness.md
+  s_e9c7cd66175e0a::t_494085ffdde039 4-5,8,13,20-23
+scripts/check-boundaries.ts
+  s_e9c7cd66175e0a::t_b0236b8230eed2 1-2,38-66,73-80
+src/harness/contract.ts
+  s_e9c7cd66175e0a::t_692e37abd6895a 8-13,17,30,32-33,38-39
+tests/check-boundaries.test.ts
+  s_e9c7cd66175e0a::t_afc6d797d4ed81 21,42-44
+tests/harness/contract.ts
+  s_e9c7cd66175e0a::t_473f777bde8b8b 2,7,9-12,35-37,46-47,57-58,72-73,86-87,100-102,105,118,120-123,125
+tests/harness/fake.test.ts
+  s_e9c7cd66175e0a::t_160b025b189fb2 5,9-12,15-16,19,24-25,28
+tests/harness/fake.ts
+  s_e9c7cd66175e0a::t_194be793552ff0 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f46d5846647cf4fe274ffb910a582b45a6702181",
+  "prompts": {},
+  "sessions": {
+    "s_e9c7cd66175e0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e9c7cd66175e0a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
