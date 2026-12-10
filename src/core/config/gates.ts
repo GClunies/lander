@@ -59,6 +59,15 @@ export const userGates: Field<UserGates> & { fields: typeof each.fields; item: t
 };
 
 /**
+ * The mode of one gate of a Repo of the config. A Repo can take the Issues of more than one GitHub repository, so the gate
+ * is "ask" when the gates of one of them give "ask". A Repo with no GitHub repository matches no table of an owner or of a Repo.
+ */
+export function gateOf(user: UserGates, repo: { readonly github: readonly string[] } & RepoGates, gate: Gate): Mode {
+  const names = repo.github.length === 0 ? [""] : repo.github;
+  return names.some((name) => gatesOf(user, name, repo)[gate] === "ask") ? "ask" : "auto";
+}
+
+/**
  * The gates of the Repo "<owner>/<repo>". Key by key, the most specific table of `config.toml` that sets a gate wins:
  * the table of the Repo, then the table of its owner, then `[gates]`. An "ask" in the `.lander.toml` of the Repo wins over all of them.
  */

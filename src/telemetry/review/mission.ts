@@ -4,7 +4,8 @@ import type { SkillName } from "../../core/config/user-file.ts";
 import { type Candidate, lastReviewMission, recordReview } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
 import type { Mission, RexBlockId } from "../../harness/contract.ts";
-import { type Control, missionOf, parallelRule, repoNamed, stopOnFaults, worktree } from "../mission.ts";
+import { type Control, missionOf, repoNamed, stopOnFaults, worktree } from "../mission.ts";
+import { parallelRule } from "../prompt.ts";
 
 type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
 

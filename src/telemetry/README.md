@@ -10,6 +10,8 @@ Each minute, telemetry reads the Issues of each Repo of the config, and then eac
 
 `config.toml` gives the GitHub repositories and the Linear teams of each Repo. `docs/configuration.md` gives the keys.
 
+The folder `tracker` holds the reads of both Trackers:
+
 - `tracker.ts` holds `TrackerIssue`, the one shape of an Issue from GitHub or from Linear.
 - `github-issues.ts` reads the open Issues of a GitHub repository with the GraphQL API: the native blocked-by links, the first Project of the Issue, and the PRs that close the Issue.
 - `linear.ts` is the client of Linear. It uses the Linear SDK with the API key that `linear auth token` gives, so telemetry uses the sign-in of the user. After Linear says that a rate limit is used up, the client sends no request until the reset.
@@ -24,10 +26,11 @@ Each row that changed gets one `signal` row, so a poll that sees no change write
 - `github.ts` is the client. It uses the token of the gh CLI and sends one request at a time. A GET sends the ETag of the last response, so an answer with no change is a 304, and GitHub does not count it against the rate limit. When GitHub says that the rate limit is used up, telemetry waits until the reset.
 - `shapes.ts` holds the shape of each response. The client parses each response one time into its shape. A response that does not fit gives a warning, and the poll goes on.
 - `pull-request.ts` writes each fact as a row: the state and the merge of the PR, the check runs of its head commit, its reviews, review threads, and comments, and the workflow runs and the GitHub deployments of its head commit and its merge commit. Each row that changed gets one `signal` row, so a poll that sees no change writes nothing.
+- A merge can make a payload ready: the payload has no PR, the Issue of the PR blocks its Issue, and no other Issue blocks it now. For each such payload, the merge writes one more signal on the Issue of the payload, so its mission gets the fact that the payload is ready.
 
 ## Missions
 
-`mission.ts` starts a mission: it makes the worktree, starts the harness through the harness contract with the first prompt, and writes the `mission` row and the `payload` row. It also watches the status of a mission. Before it makes anything, the start runs `missionFaults` of `doctor.ts`, and a fault stops the start. The board and `lander mission start` use it too.
+`mission.ts` starts a mission: it makes the worktree, starts the harness through the harness contract with the first prompt of `prompt.ts`, and writes the `mission` row and one `payload` row for each payload. A Project mission has one payload for each open Issue of the Project that no mission has. When the gate `start_project` of the Repo is `"ask"`, `startQuestion` gives the question that the board and `lander mission start` ask first. It also watches the status of a mission. Before it makes anything, the start runs `missionFaults` of `doctor.ts`, and a fault stops the start. The board and `lander mission start` use it too.
 
 `plan.ts` starts a plan mission. It opens the tab in the main checkout of the Repo with the plan skill of the harness, and writes the `mission` row and the `plan` row. A plan mission has no payload, so telemetry delivers no signal to it.
 

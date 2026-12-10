@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import { type GitHub, GitHubError } from "../github.ts";
-import { allPages } from "../tracker.ts";
+import { allPages } from "../tracker/tracker.ts";
 
 // The review queue reads the open PRs of each GitHub repository of the config, with the GraphQL API. A response gives the signed-in
 // user, so telemetry can leave out each PR that the user opened.

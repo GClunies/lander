@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { startMission } from "../../src/telemetry/mission.ts";
-import { scene } from "./scene.ts";
+import { readWork } from "../../src/core/work.ts";
+import { startMission, startQuestion, type Target } from "../../src/telemetry/mission.ts";
+import { linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import { superviseMissions } from "../../src/telemetry/supervise.ts";
+import { fakeGitHub } from "./fake-github.ts";
+import { billing, scene, withSubagents } from "./scene.ts";
 
 const rules = [
-  "Only signals from GitHub and Linear move the payload to its next stage. You cannot mark the payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.",
+  "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.",
   "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
 ];
@@ -73,4 +77,163 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
   expect(starts).toEqual([]);
   expect(await Bun.file(join(home, ".local", "share", "lander", "worktrees", "data", "14")).exists()).toBe(false);
   expect(db.query("SELECT id FROM mission").all()).toEqual([]);
+});
+
+const project: Target = { kind: "project", reference: "Billing", repo: undefined };
+
+async function until(done: () => boolean): Promise<void> {
+  for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
+    if (Date.now() > deadline) throw new Error("The condition did not hold in 5 seconds.");
+  }
+}
+
+const head = "a".repeat(40);
+const merge = "b".repeat(40);
+
+/** GitHub with the PR 31 of acme/data, merged as `merge`. Each other request gets 404, and the poll goes on with a warning. */
+function mergedGitHub() {
+  return fakeGitHub(
+    (request) =>
+      ({
+        "GET /repos/acme/data/pulls/31": {
+          html_url: "https://github.com/acme/data/pull/31",
+          created_at: "2026-12-10T10:00:00Z",
+          state: "closed",
+          head: { sha: head },
+          merged: true,
+          merge_commit_sha: merge,
+        },
+        [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+      })[request],
+  ).github;
+}
+
+test("a Project start writes one mission row and one payload row for each open Issue of the Project that has no mission, and the first prompt gives the Issues, the ready payloads, and the two results", async () => {
+  const { db, starts, control } = await billing();
+  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (24, 1, 1, 'github', 'i24', '#24', 'Old invoices', '', 'u24', 'closed')");
+  const { id } = await startMission(withSubagents(control), project, "manual");
+
+  expect(starts.map(({ prompt }) => prompt)).toEqual([
+    [
+      "Your payloads are 3 Issues of the Project Billing in the Repo data: https://github.com/orgs/acme/projects/1",
+      "",
+      "#21 Invoice table",
+      "https://github.com/acme/data/issues/21",
+      "",
+      "Add the invoice table.",
+      "",
+      "#22 Invoice export",
+      "https://github.com/acme/data/issues/22",
+      "",
+      "Export the invoices.",
+      "",
+      "#23 Invoice email",
+      "https://github.com/acme/data/issues/23",
+      "Blocked by #21.",
+      "",
+      "Mail each invoice.",
+      "",
+      "Each payload is done when its change meets each acceptance criterion of its Issue. Open one PR for each Issue.",
+      "",
+      "A payload is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another payload is ready.",
+      "",
+      ...rules,
+      "Open no Rex tab for a subagent.",
+    ].join("\n"),
+  ]);
+  expect(starts[0]?.folder.endsWith("/worktrees/data/billing-rs")).toBe(true);
+  expect(db.query("SELECT id, start FROM mission").all()).toEqual([{ id, start: "manual" }]);
+  expect(db.query("SELECT mission_id, issue_id, request FROM payload ORDER BY issue_id").all()).toEqual([
+    { mission_id: id, issue_id: 21, request: null },
+    { mission_id: id, issue_id: 22, request: null },
+    { mission_id: id, issue_id: 23, request: null },
+  ]);
+});
+
+test("with no blocked-by links, the first prompt asks the mission to help the user define them, and a harness with no subagents executes the payloads one at a time", async () => {
+  const { starts, control } = await billing("", false);
+  await startMission(control, project, "manual");
+  expect(starts[0]?.prompt.split("\n").slice(-10)).toEqual([
+    "",
+    "A payload is ready when no Issue blocks it. Ready now: #21, #22, #23. Lander tells you when another payload is ready.",
+    "",
+    "The Issues have no blocked-by links. Before the work starts, help the user define them in the Tracker.",
+    "",
+    ...rules,
+    "The harness has no subagents, so execute the payloads one at a time.",
+    "Open no Rex tab for a subagent.",
+  ]);
+});
+
+test("a Project of three Issues with one dependency: two payloads start at once, and the third starts after the merge signal of its blocker", async () => {
+  const { db, fake, control } = await billing();
+  const supervised = withSubagents(control);
+  const { id, mission } = await startMission(supervised, project, "manual");
+  const telemetry = superviseMissions(supervised, () => undefined, undefined);
+  telemetry.reconcile();
+  const stages = () => Object.fromEntries(readWork(db, control.config.mission).issues.filter((issue) => issue.mission_id === id).map((issue) => [issue.key, issue.stage]));
+  const facts = () => fake.prompts(mission.session).slice(1);
+
+  expect(fake.prompts(mission.session)[0]).toContain("Ready now: #21, #22.");
+  expect(stages()).toEqual({
+    "#21": { kind: "working", reason: "no PR yet" },
+    "#22": { kind: "working", reason: "no PR yet" },
+    "#23": { kind: "planned", reason: "blocked by #21" },
+  });
+
+  // The mission opens PR 31 for #21, telemetry follows it, and GitHub merges it.
+  db.run(
+    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 31, 'change', (SELECT id FROM payload WHERE issue_id = 21), 1500, ?, 1500, 'open')",
+    [head],
+  );
+  await pollPullRequests(db, mergedGitHub(), () => undefined, () => 2_000);
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual([
+    ["PR 31 merged as bbbbbbb: https://github.com/acme/data/pull/31", "#23 is ready, because no Issue blocks it now: https://github.com/acme/data/issues/23"].join("\n"),
+  ]);
+  expect(stages()).toEqual({
+    "#21": { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
+    "#22": { kind: "working", reason: "no PR yet" },
+    "#23": { kind: "working", reason: "no PR yet" },
+  });
+
+  await pollPullRequests(db, mergedGitHub(), () => undefined, () => 3_000);
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(facts()).toHaveLength(1);
+  telemetry.stop();
+});
+
+test("a PR that telemetry links after its merge makes the payloads that it unblocks ready too", async () => {
+  const { db, control } = await billing();
+  await startMission(control, project, "manual");
+  await linkPullRequest(db, mergedGitHub(), () => 2_000, 1, { github_repo: "acme/data", number: 31 });
+  expect(db.query("SELECT issue_id, fact FROM signal WHERE issue_id IS NOT NULL").all()).toEqual([{ issue_id: 23, fact: "#23 is ready, because no Issue blocks it now" }]);
+});
+
+test("a Project start asks for a yes that states the count of Issues when the gate start_project of the Repo is ask, and asks nothing with auto", async () => {
+  const ask = await billing();
+  expect(startQuestion(ask.control, project)).toBe("Start one mission for 3 Issues of Billing in data?");
+  expect(startQuestion(ask.control, { kind: "issue", reference: "#14" })).toBeUndefined();
+  const auto = await billing('[gates]\nstart_project = "auto"\n');
+  expect(startQuestion(auto.control, project)).toBeUndefined();
+});
+
+test("a Project start fails with the reason and opens no tab for an unknown Project, a title of two Projects, a Project with no open Issue that has no mission, and a Project in two Repos", async () => {
+  const { db, starts, control } = await billing();
+  const failure = (target: Target) => startMission(control, target, "manual").then(() => "started", (error: Error) => error.message);
+  expect(await failure({ kind: "project", reference: "Payments", repo: undefined })).toBe("No Project has the title or the URL Payments.");
+
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (2, 'web');
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (31, 2, 1, 'github', 'i31', '#31', 'Invoice page', '', 'u31', 'open');
+  `);
+  expect(await failure(project)).toBe("The Project Billing has Issues in the Repos data, web. A mission works in one Repo, so start it from the line of the Project under one Repo on the board.");
+  expect(await failure({ ...project, repo: "data" })).toBe("started");
+  expect(await failure({ ...project, repo: "data" })).toBe("The Project Billing has no open Issue with no mission in the Repo data.");
+
+  db.run("INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'linear', 'p2', 'Billing', 'https://linear.app/acme/project/billing')");
+  expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
+  expect(starts).toHaveLength(1);
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GitHub } from "./github.ts";
+import type { GitHub } from "../github.ts";
 import { allPages, inHundreds, type Tracker, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of GitHub, with the native blocked-by links of GitHub, the first Project of each Issue, and the PRs

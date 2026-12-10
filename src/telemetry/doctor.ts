@@ -4,7 +4,7 @@ import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../co
 import type { Command, RepoEntry } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
 import { quote } from "../harness/command.ts";
-import { linearTokenCommand } from "./linear.ts";
+import { linearTokenCommand } from "./tracker/linear.ts";
 import { telemetryRuns } from "./telemetry.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */

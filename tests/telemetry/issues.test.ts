@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import type { Config } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { readWork } from "../../src/core/work.ts";
-import { pollIssues } from "../../src/telemetry/issues.ts";
+import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { githubBefore, linearBefore } from "./before.ts";
 import { fakeGitHub, recording } from "./fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";

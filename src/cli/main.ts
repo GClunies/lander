@@ -6,7 +6,7 @@ import { openUserDatabase } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
-import { type Control, startMission, type Target } from "../telemetry/mission.ts";
+import { type Control, startMission, startQuestion, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
@@ -14,7 +14,8 @@ import { runTelemetry } from "../telemetry/telemetry.ts";
 if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
 
 const configFile = userConfigFile(homedir());
-const usage = 'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission plan <issue or project>';
+const usage =
+  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>';
 
 const config = await loadConfig(configFile).catch((error: unknown) => {
   if (!(error instanceof ConfigError)) throw error;
@@ -22,20 +23,28 @@ const config = await loadConfig(configFile).catch((error: unknown) => {
   process.exit(1);
 });
 
-/** The target of `lander mission start`: an Issue by its key or URL, or a request with no Issue in a Repo. */
+/** The target of `lander mission start`: an Issue by its key or URL, a request with no Issue in a Repo, or a Project by its title or URL. */
 function targetOf(args: string[]): Target | undefined {
-  const [verb, first, repo, text, ...rest] = args;
+  const [verb, first, second, third, ...rest] = args;
   if (verb !== "start" || first === undefined || rest.length > 0) return undefined;
-  if (first !== "--repo") return repo === undefined ? { kind: "issue", reference: first } : undefined;
-  return repo !== undefined && text !== undefined && text.trim() !== "" ? { kind: "request", repo, text } : undefined;
+  if (first === "--project") return second !== undefined && third === undefined ? { kind: "project", reference: second, repo: undefined } : undefined;
+  if (first !== "--repo") return second === undefined ? { kind: "issue", reference: first } : undefined;
+  return second !== undefined && third !== undefined && third.trim() !== "" ? { kind: "request", repo: second, text: third } : undefined;
 }
 
-/** The start of `lander mission start` or of `lander mission plan`, or undefined for other arguments. */
-function startOf(control: Control, args: string[]): ReturnType<typeof startMission> | undefined {
+/** Starts the mission after the yes of the user on the terminal when a gate asks for one. It gives undefined after a no. */
+async function confirmedStart(control: Control, target: Target) {
+  const question = startQuestion(control, target);
+  if (question !== undefined && !confirm(question)) return undefined;
+  return startMission(control, target, "manual");
+}
+
+/** The start of `lander mission start` or of `lander mission plan`, or undefined for other arguments. A start gives undefined after a no to its question. */
+function startOf(control: Control, args: string[]): ReturnType<typeof confirmedStart> | undefined {
   const [verb, reference, ...rest] = args;
   if (verb === "plan") return reference === undefined || rest.length > 0 ? undefined : startPlan(control, { reference });
   const target = targetOf(args);
-  return target === undefined ? undefined : startMission(control, target, "manual");
+  return target === undefined ? undefined : confirmedStart(control, target);
 }
 
 async function mission(control: Control, args: string[]): Promise<number> {
@@ -45,8 +54,12 @@ async function mission(control: Control, args: string[]): Promise<number> {
     return 1;
   }
   return started.then(
-    ({ id, mission }) => {
-      console.log(`Mission ${id} runs in the Rex tab ${mission.block}.`);
+    (result) => {
+      if (result === undefined) {
+        console.error("The mission did not start.");
+        return 1;
+      }
+      console.log(`Mission ${result.id} runs in the Rex tab ${result.mission.block}.`);
       return 0;
     },
     (error: Error) => {
