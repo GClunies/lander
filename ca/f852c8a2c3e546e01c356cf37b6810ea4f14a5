@@ -1,0 +1,59 @@
+docs/architecture-intent/openai.md
+  s_45a38129966e1b::t_e3d248f0c86e98 1-9
+package.json
+  s_45a38129966e1b::t_6840ab99e54498 14
+src/harness/README.md
+  s_45a38129966e1b::t_a83d0fbc5418d5 9-10,12,21-22,25-26
+src/harness/adapters.ts
+  s_45a38129966e1b::t_7516186e6c3311 2,6
+src/harness/lines.ts
+  s_45a38129966e1b::t_d775c67bcd2f29 1-10
+src/harness/openai/index.ts
+  s_45a38129966e1b::t_65a02da0ae3eaf 1-59
+src/harness/openai/threads.ts
+  s_45a38129966e1b::t_cdfd24a652fac6 1-54
+src/harness/rex.ts
+  s_45a38129966e1b::t_faf952ce46e5e3 1,4-5,40-131
+tests/harness/fixtures/rex-clear.jsonl
+  s_45a38129966e1b::t_144c4bf41b8bcc 1-8
+tests/harness/fixtures/rex-codex-trust.jsonl
+  s_45a38129966e1b::t_7ada817e3ac292 1-2
+tests/harness/fixtures/rex-codex-turns.jsonl
+  s_45a38129966e1b::t_3f44454af6a253 1-7
+tests/harness/fixtures/rex-program-status.json
+  s_45a38129966e1b::t_32c62eb70a4255 1
+tests/harness/openai/adapter.test.ts
+  s_45a38129966e1b::t_c9d549ef016e29 1-8
+tests/harness/openai/answer.test.ts
+  s_45a38129966e1b::t_8e1d8df163f0d6 1-12
+tests/harness/openai/bin/codex
+  s_45a38129966e1b::t_2c8386c56cecb0 1-30
+tests/harness/openai/fixtures/exec-ok.jsonl
+  s_45a38129966e1b::t_0a84f353c07976 1-4
+tests/harness/openai/fixtures/exec-read-only.jsonl
+  s_45a38129966e1b::t_be67c73cbc4e51 1-6
+tests/harness/openai/fixtures/thread-list.jsonl
+  s_45a38129966e1b::t_1361a750787fd7 1-11
+tests/harness/openai/threads.test.ts
+  s_45a38129966e1b::t_1161c003d39013 1-32
+tests/harness/rex.test.ts
+  s_45a38129966e1b::t_2ea6844e1c0c5a 1-58
+tests/integration/openai.test.ts
+  s_45a38129966e1b::t_e4da68d859430c 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "caf852c8a2c3e546e01c356cf37b6810ea4f14a5",
+  "prompts": {},
+  "sessions": {
+    "s_45a38129966e1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e28ac7be-80bf-484c-b922-6b6025c8f3c7",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
