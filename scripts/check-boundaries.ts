@@ -1,21 +1,23 @@
+import type { HarnessName } from "../src/core/config/user-file.ts";
 import { readSources, type Import } from "./sources.ts";
 
 type Rule = { id: string; description: string; match: (i: Import) => boolean };
 
 const layers = ["core", "harness", "telemetry", "board", "cli"];
 
-const harnesses = [
-  { name: "flywheel", pattern: /flywheel/ },
-  { name: "claude", pattern: /claude|@anthropic-ai\// },
-  { name: "openai", pattern: /openai|codex/ },
-];
+/** The packages and the files of each harness. The type keeps the names equal to the harness names of the configuration. */
+const harnesses = {
+  flywheel: /flywheel/,
+  claude: /claude|@anthropic-ai\//,
+  openai: /openai|codex/,
+} satisfies Record<HarnessName, RegExp>;
 
 const rules: Rule[] = [
   {
     id: "ARCH-BOUNDARIES-001",
     description: "Only code in src/harness/<name> imports the SDK or the files of the harness <name>.",
     match: ({ file, specifier, target }) =>
-      harnesses.some(({ name, pattern }) => {
+      Object.entries(harnesses).some(([name, pattern]) => {
         const adapter = `src/harness/${name}/`;
         if (file.startsWith(adapter)) return false;
         if (!target?.startsWith("src/")) return pattern.test(specifier);
