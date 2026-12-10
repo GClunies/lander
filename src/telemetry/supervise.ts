@@ -1,3 +1,4 @@
+import { recordReadyFacts } from "../core/merge.ts";
 import { autoQueue, forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
 import { type Contact, type Control, missionOf, resumeMission, startMission, watchContact } from "./mission.ts";
 import { isQuiet, type Notification } from "./notify.ts";
@@ -15,7 +16,8 @@ function permits(contact: Contact | undefined): boolean {
  * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
  * `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
  * time is in the quiet time. With an `auto_start_label`, it starts an auto mission for each Issue of the queue while fewer than
- * `max_auto_missions` auto missions run. `reconcile` reads the missions, the signals, and the queue again.
+ * `max_auto_missions` auto missions run. `reconcile` writes the fact of each PR that is ready to merge, and reads the missions, the
+ * signals, and the queue again. A yes of the user on the board commits a row, so the next `reconcile` writes the fact of that PR.
  */
 export function superviseMissions(
   control: Control,
@@ -107,6 +109,7 @@ export function superviseMissions(
   }
 
   function reconcile(): void {
+    recordReadyFacts(db, control.config, control.now);
     const missions = readMissions(db);
     for (const row of missions) {
       const known = watches.get(row.id);

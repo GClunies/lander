@@ -6,7 +6,7 @@
 - `PROD-REVIEW-QUEUE-004` With `only_matching = true`, a PR that matches no rule stays out of the queue, also when it asks the user for a review.
 - `PROD-REVIEW-QUEUE-005` The board shows the queue as one line above the Repos, with the count of its PRs and one PR with its author, and it shows no line for an empty queue.
 - `PROD-REVIEW-QUEUE-006` `shift+enter` on the line starts a review mission for its PR in a new session in a new Rex tab, and then closes the tab of the review before it, so each review starts with a fresh context.
-- `PROD-REVIEW-QUEUE-007` A review mission loads the `review_skill` of the harness when the config names one, and its first prompt names the `writing_skill`, or states the writing preference of Lander when the config names none.
+- `PROD-REVIEW-QUEUE-007` A review mission loads the `review_skill` of the harness when the config names one, and its first prompt names the `writing_skill` that the user prefers for the draft review, or gives the writing skill of Lander when the config names none.
 - `PROD-REVIEW-QUEUE-008` With `post_review = "ask"`, the first prompt tells the mission to post nothing to GitHub before the yes and to show the draft in its tab, where the user can ask for changes.
 - `PROD-REVIEW-QUEUE-009` `y` on the line gives the yes of the user to the review mission as a fact while the mission works or is idle, and with `post_review = "auto"` the first prompt tells the mission to post the review when the draft is done.
 - `PROD-REVIEW-QUEUE-010` The PR of a review mission stays on the line until the user finishes it, that is, until GitHub has a review of the user and asks for no new one, or until the user skips it.

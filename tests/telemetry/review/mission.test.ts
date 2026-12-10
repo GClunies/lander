@@ -4,6 +4,7 @@ import type { RexBlockId } from "../../../src/harness/contract.ts";
 import { giveYes, startReview } from "../../../src/telemetry/review/mission.ts";
 import { lastReviewMission } from "../../../src/core/review-queue.ts";
 import { scene } from "../scene.ts";
+import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
 
 const pr = { repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
@@ -32,11 +33,13 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
     "Your review is the PR acme/data#12 of mona: Fix the totals",
     "https://github.com/acme/data/pull/12",
     "",
-    "Write a draft review of the PR. Load the skill `simple-english` before you write it.",
+    "Write a draft review of the PR.",
     "",
     "Post nothing to GitHub before the yes of the user. Show the draft in this chat, so that the user can read it and ask you to change it. When the user says yes, Lander tells you, and then you post the review on GitHub.",
     "",
     parallelRule,
+    "",
+    "For the draft review, the user prefers the skill `simple-english`.",
   ].join("\n");
   expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "pr-review" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
@@ -47,7 +50,7 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
   expect(db.query("SELECT id FROM payload").all()).toEqual([]);
 });
 
-test("with no writing skill, the first prompt states the writing preference, and with post_review = auto the mission posts when the draft is done", async () => {
+test("with no writing skill, the first prompt gives the writing skill of Lander, and with post_review = auto the mission posts when the draft is done", async () => {
   const { starts, control, close } = await reviews('[gates]\npost_review = "auto"\n');
   await startReview(control, pr, close);
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
@@ -56,11 +59,15 @@ test("with no writing skill, the first prompt states the writing preference, and
         "Your review is the PR acme/data#12 of mona: Fix the totals",
         "https://github.com/acme/data/pull/12",
         "",
-        "Write a draft review of the PR. Write it in a human tone and in simple English, with a practical example only if the reader needs one, and with no filler.",
+        "Write a draft review of the PR.",
         "",
         "Post the review on GitHub when the draft is done.",
         "",
         parallelRule,
+        "",
+        "For the draft review, the user prefers the writing skill of Lander, at the end of this prompt.",
+        "",
+        writingSkill.trimEnd(),
       ].join("\n"),
       skill: undefined,
     },

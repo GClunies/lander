@@ -11,36 +11,50 @@ const first = "2258adcc43386870d2413db4ce750ccff2e28014";
 const fourth = "85ae0e92f804b35f44d7c82439f64e63089d8610";
 const last = "51aee48f7083a1f0c05b183d7f19be3a9be525cf";
 
-test("the stage of a recorded PR goes from open, to a failed check, to a passed check, to a change request, to an approval, to merged", async () => {
+test("the stage of a recorded PR goes from open, to a failed required check, to ready with a change request, to ready with an approval, to merged", async () => {
   const responses = await recording("devopness-devopness-4014");
   const pull = responses[`GET ${repo}/pulls/4014`];
   const reviews = z.array(z.unknown()).parse(responses[`GET ${repo}/pulls/4014/reviews?per_page=100`]);
   const open = (head: string) => Object.assign({}, pull, { state: "open", merged: false, head: { sha: head } });
   const views: { at: string; view: Record<string, unknown>; stage: ReturnType<typeof stage> }[] = [
     {
-      at: "15:08:57, the PR opens before CI starts",
+      at: "15:08:57, the PR opens before CI starts, and GitHub requires seven checks",
       view: { "pulls/4014": open(first), [`commits/${first}/check-runs?per_page=100`]: { check_runs: [] }, "pulls/4014/reviews?per_page=100": [] },
-      stage: { kind: "in-review", reason: "waiting for a review" },
+      stage: {
+        kind: "ci",
+        reason: [
+          "Validate PR title",
+          "Verify Web App CI",
+          "Verify build of Docs web app",
+          "Verify build of SDK-JS",
+          "Verify build of SDK-Python",
+          "Verify build of UI-React",
+          "Verify sync of package versions",
+        ]
+          .map((name) => `check \`${name}\` has not started`)
+          .join(", ")
+          .replace(/^/, "waiting for CI: "),
+      },
     },
     {
-      at: "15:11:14, three checks of the first commit failed",
+      at: "15:11:14, three checks of the first commit failed, and GitHub requires one of them",
       view: { "pulls/4014": open(first), "pulls/4014/reviews?per_page=100": [] },
-      stage: { kind: "ci", reason: "check `Build Web App` failed, check `Greptile Review` failed, check `Verify Web App CI` failed" },
+      stage: { kind: "ci", reason: "check `Verify Web App CI` failed" },
     },
     {
       at: "15:42:00, each check of the fourth commit passed, and Greptile commented",
       view: { "pulls/4014": open(fourth), "pulls/4014/reviews?per_page=100": reviews.slice(0, 1) },
-      stage: { kind: "in-review", reason: "waiting for a review" },
+      stage: { kind: "ready", pull_request_id: 1, reason: "waiting for a review" },
     },
     {
       at: "16:02:12, jfoliveira requested changes",
       view: { "pulls/4014": open(fourth), "pulls/4014/reviews?per_page=100": reviews.slice(0, 2) },
-      stage: { kind: "in-review", reason: "changes requested by jfoliveira" },
+      stage: { kind: "ready", pull_request_id: 1, reason: "changes requested by jfoliveira" },
     },
     {
       at: "16:25:50, jfoliveira approved the last commit",
       view: { "pulls/4014": open(last) },
-      stage: { kind: "in-review", reason: "approved by jfoliveira" },
+      stage: { kind: "ready", pull_request_id: 1, reason: "approved by jfoliveira" },
     },
     { at: "16:26:05, the PR merged", view: {}, stage: { kind: "merged", reason: "waiting for dev" } },
   ];

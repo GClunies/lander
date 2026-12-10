@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import { readWork } from "../../src/core/work.ts";
 import { startMission, startQuestion, type Target } from "../../src/telemetry/mission.ts";
 import { linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
@@ -10,7 +11,17 @@ import { billing, scene, withSubagents } from "./scene.ts";
 const rules = [
   "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.",
   "",
+  "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
+  "",
+  "Lander tells you when a PR is ready to merge: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is ready.",
+  "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
+];
+/** The preference for the writing skill of Lander, which follows it at the end of the prompt. */
+const landerWriting = [
+  "For each PR title, PR body, thread reply, and Issue text, the user prefers the writing skill of Lander, at the end of this prompt.",
+  "",
+  writingSkill.trimEnd(),
 ];
 
 test("a start makes a worktree on a new branch, opens one tab with the first prompt and the work skill, and writes one mission row and one payload row", async () => {
@@ -33,6 +44,9 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "The payload is done when the change meets each acceptance criterion of the Issue.",
     "",
     ...rules,
+    "",
+    "For the work, the user prefers the skill `pstack:poteto-mode`.",
+    ...landerWriting,
   ].join("\n");
   expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "pstack:poteto-mode" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
@@ -48,12 +62,20 @@ test("a start for a request with no Issue gives the request in the first prompt,
   const { id } = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
     {
-      prompt: ["Your payload is this request in the Repo data:", "", "Fix the typo in the README", "", "The payload is done when the change does what the request asks.", "", ...rules].join("\n"),
+      prompt: ["Your payload is this request in the Repo data:", "", "Fix the typo in the README", "", "The payload is done when the change does what the request asks.", "", ...rules, "", ...landerWriting].join("\n"),
       skill: undefined,
     },
   ]);
   expect(starts[0]?.folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
   expect(db.query("SELECT mission_id, issue_id, request FROM payload").all()).toEqual([{ mission_id: id, issue_id: null, request: "Fix the typo in the README" }]);
+});
+
+test("the first prompt names the writing skill of the config, and gives no text of the writing skill of Lander", async () => {
+  const { starts, control } = await scene('[harness.flywheel]\nwriting_skill = "simple-english"\n');
+  await startMission(control, { kind: "issue", reference: "#14" }, "manual");
+  const prompt = starts[0]?.prompt ?? "";
+  expect(prompt.split("\n").slice(-1)).toEqual(["For each PR title, PR body, thread reply, and Issue text, the user prefers the skill `simple-english`."]);
+  expect(prompt).not.toContain(writingSkill.trimEnd());
 });
 
 test("a start fails with a reason and opens no tab for an Issue that has a mission, an unknown Issue, or an unknown Repo", async () => {
@@ -139,6 +161,8 @@ test("a Project start writes one mission row and one payload row for each open I
       "",
       ...rules,
       "Open no Rex tab for a subagent.",
+      "",
+      ...landerWriting,
     ].join("\n"),
   ]);
   expect(starts[0]?.folder.endsWith("/worktrees/data/billing-rs")).toBe(true);
@@ -153,7 +177,9 @@ test("a Project start writes one mission row and one payload row for each open I
 test("with no blocked-by links, the first prompt asks the mission to help the user define them, and a harness with no subagents executes the payloads one at a time", async () => {
   const { starts, control } = await billing("", false);
   await startMission(control, project, "manual");
-  expect(starts[0]?.prompt.split("\n").slice(-10)).toEqual([
+  const prompt = starts[0]?.prompt ?? "";
+  const preference = `\n\n${landerWriting.join("\n")}`;
+  const tail = [
     "",
     "A payload is ready when no Issue blocks it. Ready now: #21, #22, #23. Lander tells you when another payload is ready.",
     "",
@@ -162,7 +188,9 @@ test("with no blocked-by links, the first prompt asks the mission to help the us
     ...rules,
     "The harness has no subagents, so execute the payloads one at a time.",
     "Open no Rex tab for a subagent.",
-  ]);
+  ];
+  expect(prompt.endsWith(preference)).toBe(true);
+  expect(prompt.slice(0, -preference.length).split("\n").slice(-tail.length)).toEqual(tail);
 });
 
 test("a Project of three Issues with one dependency: two payloads start at once, and the third starts after the merge signal of its blocker", async () => {
@@ -171,7 +199,7 @@ test("a Project of three Issues with one dependency: two payloads start at once,
   const { id, mission } = await startMission(supervised, project, "manual");
   const telemetry = superviseMissions(supervised, () => undefined, undefined);
   telemetry.reconcile();
-  const stages = () => Object.fromEntries(readWork(db, control.config.mission).issues.filter((issue) => issue.mission_id === id).map((issue) => [issue.key, issue.stage]));
+  const stages = () => Object.fromEntries(readWork(db, control.config).issues.filter((issue) => issue.mission_id === id).map((issue) => [issue.key, issue.stage]));
   const facts = () => fake.prompts(mission.session).slice(1);
 
   expect(fake.prompts(mission.session)[0]).toContain("Ready now: #21, #22.");

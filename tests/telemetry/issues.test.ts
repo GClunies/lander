@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
-import type { Config } from "../../src/core/config/load.ts";
+import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { readWork } from "../../src/core/work.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
@@ -11,7 +11,8 @@ import { fakeLinear, noLinear } from "./fake-linear.ts";
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY id").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
 /** The stage of each Issue on the board, by its key, from the rows that the board reads. */
-const noAutoMissions: Config["mission"] = { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined };
+/** The default config, with no Repo and no auto missions. */
+const noAutoMissions = await checkConfig("config.toml", "");
 const stages = (db: Database) => Object.fromEntries(readWork(db, noAutoMissions).issues.map((issue) => [issue.key, `${issue.stage.kind} · ${issue.stage.reason}`]));
 
 /** Gives the Issue a payload in a new mission of its Repo. */

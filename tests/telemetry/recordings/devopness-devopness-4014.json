@@ -1101,30 +1101,6 @@
       "date": "2026-12-10T15:40:07Z"
     }
   },
-  "GET /repos/devopness/devopness/issues/4014/comments?per_page=100": [
-    {
-      "node_id": "IC_kwDOD5N0Ms8AAAABxG4RTg",
-      "user": {
-        "login": "changeset-bot[bot]",
-        "type": "Bot"
-      },
-      "body": "### ⚠️ No Changeset found\n\nLatest commit: 51aee48f7083a1f0c05b183d7f19be3a9be525cf\n\nMerging this PR will not cause a version bump for any packages. If these changes should not result in a new version, you're good to go. **If these changes should result in a version bump, you need to add a changeset.**\n\n<details><summary>This PR includes no changesets</summary>\n\n  When changesets are added to this PR, you'll see the packages that this PR includes changesets for and the associated semver types\n\n</details>\n\n[Click here to learn what changesets are, and how to add one](https://changesets.dev/faq).\n\n[Click here if you're a maintainer who wants to add a changeset to this PR](https://github.com/therealrinku/devopness/new/fix-show-field-error-on-cronjob-frequency-field?filename=.changeset/vast-snails-show.md&value=---%0A%0A---%0A%0Afix(web-app)%3A%20show%20form%20field%20error%20on%20frequency%20dropdown%20on%20add%20cronjob%20form%0A)\n\n",
-      "created_at": "2026-12-10T15:09:04Z",
-      "updated_at": "2026-12-10T16:08:17Z",
-      "html_url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590515022"
-    },
-    {
-      "node_id": "IC_kwDOD5N0Ms8AAAABxG7_xA",
-      "user": {
-        "login": "greptile-apps[bot]",
-        "type": "Bot"
-      },
-      "body": "<!-- greptile_summary -->\n\n<h2>Confidence Score: 5/5<a href=\"https://app.greptile.com/api/retrigger?id=137577813&amp;sig=f93adca5d63cc190b296f70870acb68e0dfcaf31f277517f4dfc81664ca19803\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/RetriggerDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\"><img alt=\"Retrigger\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\" align=\"right\"></picture></a><a href=\"https://app.greptile.com/-/switch-tenant?tenant=devopness&amp;next=%2Fdevopness%2Fdevopness%2Fpull%2F4014&amp;utm_source=greptile_review&amp;utm_medium=github&amp;utm_campaign=view_in_greptile\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptileDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\"><img alt=\"View in Greptile\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\" align=\"right\"></picture></a></h2>\n\n**[Low impact]** The PR appears safe to merge.\n\n<details open><summary><h3>Summary</h3></summary>\n\nThe PR shows a red border on the cron job frequency field when form validation fails.\n- The cron job form shows an error style when Frequency is missing.\n</details>\n\n<!-- greptile_confidence_score:5 -->\n\n<sub>Reviews (2) · Last reviewed commit: [\"chore: remove comment\"](https://github.com/devopness/devopness/commit/e6889060f9e309542541e438d8f781e01c6cf346) · [Reviewed by Greptile](https://www.greptile.com/?utm_source=greptile_review&utm_medium=github&utm_campaign=review_public&utm_content=devopness/devopness)</sub>",
-      "created_at": "2026-12-10T15:11:06Z",
-      "updated_at": "2026-12-10T15:13:35Z",
-      "html_url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590576068"
-    }
-  ],
   "GET /repos/devopness/devopness/pulls/4014": {
     "html_url": "https://github.com/devopness/devopness/pull/4014",
     "created_at": "2026-12-10T15:08:57Z",
@@ -1181,6 +1157,42 @@
     "data": {
       "repository": {
         "pullRequest": {
+          "id": "PR_kwDOD5N0Ms8AAAABVyclxA",
+          "body": "## Issues resolved by this PR\r\nN/A\r\n\r\n## Problem and impact\r\nAdd cronjob form's frequency field doesn't show visually when it has form error, making it hard for users to understand why form cannot be submitted. so adding a red border when it has form error gives user visual clue and hint to correctly enter the value in this field.\r\n\r\n## Evidence\r\nBefore:\r\n\r\n\r\nhttps://github.com/user-attachments/assets/5d4fea6f-0bf9-43e5-83fd-3a8bbf7e1d5f\r\n\r\n\r\nAfter:\r\n\r\n\r\nhttps://github.com/user-attachments/assets/d832108c-3513-4d01-a00e-4b75c3b52335\r\n\r\n\r\n\r\n## Changes\r\nAdded red border during form validation error on frequency field.\r\n\r\n## Success criteria\r\nUsers can clearly see that they need to select frequency from the dropdown through red border now compared to no indication before.\r\n\r\n## Why this approach\r\nN/A\r\n\r\n## Verification\r\nValidated locally and on deployed test environment: https://therealrinku-app.devopness.com/projects/3/environments/3/cronjobs/add\r\n\r\n## Risks\r\nLow: small change\r\n\r\n## Follow-ups\r\nNone.",
+          "createdAt": "2026-12-10T15:08:57Z",
+          "viewerDidAuthor": false,
+          "author": {
+            "login": "therealrinku",
+            "__typename": "User"
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "IC_kwDOD5N0Ms8AAAABxG4RTg",
+                "body": "### ⚠️ No Changeset found\n\nLatest commit: 51aee48f7083a1f0c05b183d7f19be3a9be525cf\n\nMerging this PR will not cause a version bump for any packages. If these changes should not result in a new version, you're good to go. **If these changes should result in a version bump, you need to add a changeset.**\n\n<details><summary>This PR includes no changesets</summary>\n\n  When changesets are added to this PR, you'll see the packages that this PR includes changesets for and the associated semver types\n\n</details>\n\n[Click here to learn what changesets are, and how to add one](https://changesets.dev/faq).\n\n[Click here if you're a maintainer who wants to add a changeset to this PR](https://github.com/therealrinku/devopness/new/fix-show-field-error-on-cronjob-frequency-field?filename=.changeset/vast-snails-show.md&value=---%0A%0A---%0A%0Afix(web-app)%3A%20show%20form%20field%20error%20on%20frequency%20dropdown%20on%20add%20cronjob%20form%0A)\n\n",
+                "createdAt": "2026-12-10T15:09:04Z",
+                "viewerDidAuthor": false,
+                "author": {
+                  "login": "changeset-bot",
+                  "__typename": "Bot"
+                },
+                "url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590515022",
+                "updatedAt": "2026-12-10T16:08:17Z"
+              },
+              {
+                "id": "IC_kwDOD5N0Ms8AAAABxG7_xA",
+                "body": "<!-- greptile_summary -->\n\n<h2>Confidence Score: 5/5<a href=\"https://app.greptile.com/api/retrigger?id=137577813&amp;sig=f93adca5d63cc190b296f70870acb68e0dfcaf31f277517f4dfc81664ca19803\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/RetriggerDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\"><img alt=\"Retrigger\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/Retrigger.svg?v=2\" align=\"right\"></picture></a><a href=\"https://app.greptile.com/-/switch-tenant?tenant=devopness&amp;next=%2Fdevopness%2Fdevopness%2Fpull%2F4014&amp;utm_source=greptile_review&amp;utm_medium=github&amp;utm_campaign=view_in_greptile\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptileDark.svg?v=2\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\"><img alt=\"View in Greptile\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/ViewInGreptile.svg?v=2\" align=\"right\"></picture></a></h2>\n\n**[Low impact]** The PR appears safe to merge.\n\n<details open><summary><h3>Summary</h3></summary>\n\nThe PR shows a red border on the cron job frequency field when form validation fails.\n- The cron job form shows an error style when Frequency is missing.\n</details>\n\n<!-- greptile_confidence_score:5 -->\n\n<sub>Reviews (2) · Last reviewed commit: [\"chore: remove comment\"](https://github.com/devopness/devopness/commit/e6889060f9e309542541e438d8f781e01c6cf346) · [Reviewed by Greptile](https://www.greptile.com/?utm_source=greptile_review&utm_medium=github&utm_campaign=review_public&utm_content=devopness/devopness)</sub>",
+                "createdAt": "2026-12-10T15:11:06Z",
+                "viewerDidAuthor": false,
+                "author": {
+                  "login": "greptile-apps",
+                  "__typename": "Bot"
+                },
+                "url": "https://github.com/devopness/devopness/pull/4014#issuecomment-7590576068",
+                "updatedAt": "2026-12-10T15:13:35Z"
+              }
+            ]
+          },
           "reviewThreads": {
             "nodes": [
               {
@@ -1190,14 +1202,15 @@
                   "nodes": [
                     {
                       "id": "PRRC_kwDOD5N0Ms8AAAABIos3ig",
-                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4874516362",
                       "body": "<a href=\"\"><img alt=\"P2\" src=\"https://greptile-static-assets.s3.amazonaws.com/badges/p2.svg?v=9\" align=\"top\"></a> **Comment repeats the prop**\n\n`/** Form validation error (e.g. from react-hook-form `fieldState.error`) */` repeats what `fieldError` already says and names its caller without explaining a decision. The repository requires comments to explain why, not repeat names or types.\n\nIssue: redundant. Action: delete this comment before merging to meet that requirement.\n\n```suggestion\n\n```\n\n**Context Used:** ## Code comment review  When reviewing diffs, **treat comments as part of the change** — flag bad comments with the same priority as confusing code.  ### Required bar  Comments must capture **why** or **what was decided**, not **what the code literal... ([source](https://app.greptile.com/custom-context?memory=instruction-0))\n\n<details><summary>Prompt To Fix With AI</summary>\n\n`````markdown\nThis is a comment left during a code review.\nPath: apps/web/src/routes/projects/$projectId/environments/$environmentId/cronjobs/-components/CronExpressionEditor/index.tsx\nLine: 17\n\nComment:\n**Comment repeats the prop**\n\n`/** Form validation error (e.g. from react-hook-form `fieldState.error`) */` repeats what `fieldError` already says and names its caller without explaining a decision. The repository requires comments to explain why, not repeat names or types.\n\nIssue: redundant. Action: delete this comment before merging to meet that requirement.\n\n```suggestion\n\n```\n\n**Context Used:** ## Code comment review  When reviewing diffs, **treat comments as part of the change** — flag bad comments with the same priority as confusing code.  ### Required bar  Comments must capture **why** or **what was decided**, not **what the code literal... ([source](https://app.greptile.com/custom-context?memory=instruction-0))\n\n---\n\nFor each issue above, determine whether it is valid and should be fixed. If so, fix it directly.\n`````\n</details>\n\nNote: If this suggestion doesn't match your team's coding style, reply to this and let me know. I'll remember it for next time!",
                       "createdAt": "2026-12-10T15:11:10Z",
-                      "updatedAt": "2026-12-10T15:11:11Z",
+                      "viewerDidAuthor": false,
                       "author": {
                         "login": "greptile-apps",
                         "__typename": "Bot"
-                      }
+                      },
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4874516362",
+                      "updatedAt": "2026-12-10T15:11:11Z"
                     }
                   ]
                 }
@@ -1209,27 +1222,208 @@
                   "nodes": [
                     {
                       "id": "PRRC_kwDOD5N0Ms8AAAABIpaJDQ",
-                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875258125",
                       "body": "@therealrinku that's a nice fix ... however, as we no longer need to keep backwards compatibility with older SDK versions, perhaps the fix in https://github.com/devopness/devopness/pull/4016 could be enough?",
                       "createdAt": "2026-12-10T16:02:08Z",
-                      "updatedAt": "2026-12-10T16:02:12Z",
+                      "viewerDidAuthor": false,
                       "author": {
                         "login": "jfoliveira",
                         "__typename": "User"
-                      }
+                      },
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875258125",
+                      "updatedAt": "2026-12-10T16:02:12Z"
                     },
                     {
                       "id": "PRRC_kwDOD5N0Ms8AAAABIpibVw",
-                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875393879",
                       "body": "@jfoliveira yeah, in that case seems fix in #4016 is good! \r\n\r\nI've updated this PR now to remove that change.",
                       "createdAt": "2026-12-10T16:11:25Z",
-                      "updatedAt": "2026-12-10T16:11:25Z",
+                      "viewerDidAuthor": false,
                       "author": {
                         "login": "therealrinku",
                         "__typename": "User"
-                      }
+                      },
+                      "url": "https://github.com/devopness/devopness/pull/4014#discussion_r4875393879",
+                      "updatedAt": "2026-12-10T16:11:25Z"
                     }
                   ]
+                }
+              }
+            ]
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "contexts": {
+                      "nodes": [
+                        {
+                          "__typename": "CheckRun",
+                          "name": "auto-merge",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "auto-merge",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in API Docs",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Check CLA signatures",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Check CLA signatures",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in Docs",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in SDK-JS",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in SDK-Python",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in UI-React",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in Web App",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Label PR - Triage",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Validate PR title",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Validate PR title",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Detect changes in package.json files",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build and Test API Docs",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build Docs web app",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build SDK-JS",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build SDK-Python",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build UI-React",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Load Python packages matrix",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Build Web App",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Validate PR Description",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Validate PR Description",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Sync shared API spec",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Sync pyproject.toml",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify build of Docs web app",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify build of SDK-JS",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify build of SDK-Python",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify build of UI-React",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify Web App CI",
+                          "isRequired": true
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Sync the package-lock.json",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify API docs build",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "Verify sync of package versions",
+                          "isRequired": true
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             ]

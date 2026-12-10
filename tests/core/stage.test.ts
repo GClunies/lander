@@ -6,12 +6,35 @@ import { readIssueRows, readPayloadRows, type PayloadRows, type PullRequestRow, 
 import { stage, type Stage } from "../../src/core/stage.ts";
 import { payloadRows, seed } from "./fixtures.ts";
 
-const stages = ["planned", "working", "ci", "in-review", "merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const stages = ["planned", "working", "ci", "in-review", "ready", "merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const afterTheMerge = ["merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
 
-const none: PayloadRows = { rungs: [], pullRequests: [], checkRuns: [], reviews: [], deployments: [], qaRuns: [], blockers: [] };
+const none: PayloadRows = {
+  rungs: [],
+  pullRequests: [],
+  checkRuns: [],
+  requiredChecks: [],
+  workflowRuns: [],
+  reviews: [],
+  threads: [],
+  threadComments: [],
+  deployments: [],
+  qaRuns: [],
+  blockers: [],
+};
 const dev = { id: 1, name: "dev" } as const;
 const prod = { id: 2, name: "prod" } as const;
-const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", state: "open", merge_sha: null };
+const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null };
+const ready = (reason: string, pull_request_id = 1): Stage => ({ kind: "ready", pull_request_id, reason });
+const passed = (name: string) => ({ pull_request_id: 1, commit_sha: "h1", name, state: "passed" as const });
+/** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the mission at the given times. */
+const botThread = (...mission: number[]): Pick<PayloadRows, "threads" | "threadComments"> => ({
+  threads: [{ id: 1, pull_request_id: 1, resolved: 0 }],
+  threadComments: [
+    { thread_id: 1, author: "greptile-apps[bot]", mission_id: null, posted_at: 20 },
+    ...mission.map((posted_at) => ({ thread_id: 1, author: "GClunies", mission_id: 1, posted_at })),
+  ],
+});
 const merged: PullRequestRow = { ...open, state: "merged", merge_sha: "m1" };
 const climbing: PayloadRows = { ...none, rungs: [dev, prod], pullRequests: [merged] };
 const liveOnDev: PayloadRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
@@ -66,8 +89,37 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   [
     "a failed check on an earlier commit only",
     { ...none, pullRequests: [open], checkRuns: [{ pull_request_id: 1, commit_sha: "h0", name: "test", state: "failed" }] },
-    { kind: "in-review", reason: "waiting for a review" },
+    ready("waiting for a review"),
   ],
+  [
+    "a required check with no run on the head commit",
+    { ...none, pullRequests: [open], requiredChecks: [{ pull_request_id: 1, name: "test" }], checkRuns: [passed("lint")] },
+    { kind: "ci", reason: "waiting for CI: check `test` has not started" },
+  ],
+  [
+    "a passed required check and a failed check that GitHub does not require",
+    {
+      ...none,
+      pullRequests: [open],
+      requiredChecks: [{ pull_request_id: 1, name: "test" }],
+      checkRuns: [passed("test"), { pull_request_id: 1, commit_sha: "h1", name: "size", state: "failed" }],
+    },
+    ready("waiting for a review"),
+  ],
+  [
+    "no required check, and a workflow run of the head commit that is queued",
+    { ...none, pullRequests: [open], checkRuns: [passed("lint")], workflowRuns: [{ pull_request_id: 1, workflow: ".github/workflows/ci.yml", state: "queued" }] },
+    { kind: "ci", reason: "waiting for CI: workflow `.github/workflows/ci.yml` is queued" },
+  ],
+  ["a thread of a bot with no answer", { ...none, pullRequests: [open], ...botThread() }, { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" }],
+  ["a thread of a bot that the mission replied to", { ...none, pullRequests: [open], ...botThread(21) }, ready("waiting for a review")],
+  ["a thread of a bot with a push after it", { ...none, pullRequests: [{ ...open, head_committed_at: 30 }], ...botThread() }, ready("waiting for a review")],
+  [
+    "a thread of a bot with a reply of the mission before its last comment",
+    { ...none, pullRequests: [open], ...botThread(15) },
+    { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" },
+  ],
+  ["a resolved thread with no answer", { ...none, pullRequests: [open], threads: [{ id: 1, pull_request_id: 1, resolved: 1 }], threadComments: botThread().threadComments }, ready("waiting for a review")],
   [
     "a change request and an approval",
     {
@@ -78,7 +130,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 2, pull_request_id: 1, author: "bob", state: "changes_requested", submitted_at: 2 },
       ],
     },
-    { kind: "in-review", reason: "changes requested by bob" },
+    ready("changes requested by bob"),
   ],
   [
     "a change request that its author then approved",
@@ -91,7 +143,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 3, pull_request_id: 1, author: "bob", state: "approved", submitted_at: 3 },
       ],
     },
-    { kind: "in-review", reason: "approved by bob" },
+    ready("approved by bob"),
   ],
   [
     "a dismissed approval",
@@ -103,7 +155,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 2, pull_request_id: 1, author: "alice", state: "dismissed", submitted_at: 2 },
       ],
     },
-    { kind: "in-review", reason: "waiting for a review" },
+    ready("waiting for a review"),
   ],
   ["a merge that is on no rung", climbing, { kind: "merged", reason: "waiting for dev" }],
   [
@@ -140,7 +192,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
       pullRequests: [merged, { ...open, id: 2, number: 13, opened_at: 2 }],
       qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }],
     },
-    { kind: "in-review", reason: "waiting for a review" },
+    ready("waiting for a review", 2),
   ],
   ["a merge in a Repo with no rungs", { ...none, pullRequests: [merged] }, { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }],
 ];
@@ -148,6 +200,41 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
 describe("stage", () => {
   test.each(examples)("%s", (_, rows, expected) => {
     expect(stage(rows)).toEqual(expected);
+  });
+
+  test("only a merge from GitHub moves a payload to merged: an open newest PR gives CI, in review, or ready", () => {
+    fc.assert(
+      fc.property(payloadRows, (rows) => {
+        const newest = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0];
+        const result = stage(rows);
+        if (afterTheMerge.includes(result.kind)) expect(newest?.state).toBe("merged");
+        if (newest?.state === "open") expect(["ci", "in-review", "ready"]).toContain(result.kind);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  test("a new comment of a bot in a thread of a ready PR stops the merge, and a reply of the mission or a push clears it", () => {
+    fc.assert(
+      fc.property(
+        payloadRows.filter((rows) => stage(rows).kind === "ready"),
+        (rows) => {
+          const before = stage(rows);
+          if (before.kind !== "ready") throw new Error("the filter gives only ready rows");
+          const id = before.pull_request_id;
+          const later = 1 + Math.max(...rows.pullRequests.map((p) => p.head_committed_at), ...rows.threadComments.map((c) => c.posted_at));
+          const thread = { id: 99, pull_request_id: id, resolved: 0 as const };
+          const bot = { thread_id: 99, author: "copilot[bot]", mission_id: null, posted_at: later };
+          const commented = { ...rows, threads: [...rows.threads, thread], threadComments: [...rows.threadComments, bot] };
+          expect(stage(commented)).toEqual({ kind: "in-review", reason: "waiting for an answer to copilot[bot]" });
+          const reply = { thread_id: 99, author: "GClunies", mission_id: 1, posted_at: later + 1 };
+          expect(stage({ ...commented, threadComments: [...commented.threadComments, reply] })).toEqual(before);
+          const pushed = commented.pullRequests.map((p) => (p.id === id ? { ...p, head_committed_at: later + 1 } : p));
+          expect(stage({ ...commented, pullRequests: pushed })).toEqual(before);
+        },
+      ),
+      { numRuns: 300 },
+    );
   });
 
   test("the examples reach each stage", () => {
@@ -186,7 +273,11 @@ describe("stage", () => {
           rungs: permutation(rows.rungs),
           pullRequests: permutation(rows.pullRequests),
           checkRuns: permutation(rows.checkRuns),
+          requiredChecks: permutation(rows.requiredChecks),
+          workflowRuns: permutation(rows.workflowRuns),
           reviews: permutation(rows.reviews),
+          threads: permutation(rows.threads),
+          threadComments: permutation(rows.threadComments),
           deployments: permutation(rows.deployments),
           qaRuns: permutation(rows.qaRuns),
           blockers: permutation(rows.blockers),
@@ -225,7 +316,7 @@ describe("stage", () => {
       fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
       fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
     );
-    const beforeTheFirstRung = ["working", "ci", "in-review", "merged", "no-qa-rungs"];
+    const beforeTheFirstRung = ["working", "ci", "in-review", "ready", "merged", "no-qa-rungs"];
     fc.assert(
       fc.property(
         payloadRows.filter((rows) => rows.pullRequests.length > 0),
@@ -233,7 +324,7 @@ describe("stage", () => {
         (rows, state) => {
           const id = Math.max(...rows.pullRequests.map((p) => p.id)) + 1;
           const openedAt = Math.max(...rows.pullRequests.map((p) => p.opened_at)) + 1;
-          const fixPullRequest: PullRequestRow = { id, number: id, opened_at: openedAt, head_sha: "f0", ...state };
+          const fixPullRequest: PullRequestRow = { id, number: id, opened_at: openedAt, head_sha: "f0", head_committed_at: 0, ...state };
           expect(beforeTheFirstRung).toContain(stage({ ...rows, pullRequests: [...rows.pullRequests, fixPullRequest] }).kind);
         },
       ),

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
+import { withMergeGate } from "./merge.ts";
 import { autoQueue, type MissionRow, readMissions } from "./mission.ts";
 import { type PlanRow, readPlans } from "./plan.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
@@ -64,9 +65,12 @@ function waitingForSlots(db: Database, mission: Config["mission"]): Map<number, 
 
 const planning: Stage = { kind: "planned", reason: "planning" };
 
-/** The planned work. An Issue that a plan mission plans shows the reason `planning`, and an Issue that waits for an auto slot of `mission` shows that reason. */
-export function readWork(db: Database, mission: Config["mission"]): Work {
-  const waiting = waitingForSlots(db, mission);
+/**
+ * The planned work. An Issue that a plan mission plans shows the reason `planning`, an Issue that waits for an auto slot shows that
+ * reason, and so does a ready PR that waits for the yes of the user.
+ */
+export function readWork(db: Database, config: Config): Work {
+  const waiting = waitingForSlots(db, config.mission);
   const plans = readPlans(db);
   const planOf = new Map(plans.flatMap((plan) => (plan.issue_id === null ? [] : [[plan.issue_id, plan.mission_id]])));
   const issues = db
@@ -82,7 +86,7 @@ export function readWork(db: Database, mission: Config["mission"]): Work {
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => {
       const plan_id = planOf.get(issue.id) ?? null;
-      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? stage(readIssueRows(db, issue.id))) : planning };
+      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? withMergeGate(db, config, stage(readIssueRows(db, issue.id)))) : planning };
     }),
     requests: db
       .query<Omit<RequestWork, "stage">, []>(
@@ -91,11 +95,25 @@ export function readWork(db: Database, mission: Config["mission"]): Work {
         FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.request IS NOT NULL ORDER BY payload.id`,
       )
       .all()
-      .map((request) => ({ ...request, stage: stage(readPayloadRows(db, request.id)) })),
+      .map((request) => ({ ...request, stage: withMergeGate(db, config, stage(readPayloadRows(db, request.id))) })),
     blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
     missions: readMissions(db),
     plans,
   };
+}
+
+/** One text that a mission posted: where it is, for example "PR 12" or "a thread on PR 12", its time, and its body. */
+export type MissionText = { place: string; posted_at: number; body: string };
+
+/** The last texts that the mission posted, newest first. */
+export function readMissionTexts(db: Database, missionId: number, limit = 20): MissionText[] {
+  return db
+    .query<MissionText, [number, number]>(
+      `SELECT CASE WHEN comment.thread_id IS NULL THEN 'PR ' || pull_request.number ELSE 'a thread on PR ' || pull_request.number END AS place, comment.posted_at, comment.body
+      FROM comment LEFT JOIN thread ON thread.id = comment.thread_id JOIN pull_request ON pull_request.id = coalesce(comment.pull_request_id, thread.pull_request_id)
+      WHERE comment.mission_id = ? ORDER BY comment.posted_at DESC, comment.id DESC LIMIT ?`,
+    )
+    .all(missionId, limit);
 }
 
 /** The PRs and the signals of one Issue, newest first. */

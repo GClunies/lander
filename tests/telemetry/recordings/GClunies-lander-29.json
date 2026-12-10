@@ -52,19 +52,6 @@
       "date": "2026-12-10T16:25:27Z"
     }
   },
-  "GET /repos/GClunies/lander/issues/29/comments?per_page=100": [
-    {
-      "node_id": "IC_kwDOWNlZO88AAAABxGvNng",
-      "user": {
-        "login": "GClunies",
-        "type": "User"
-      },
-      "body": "Verification for the two commits. Each block runs the six Checks of the Brief. The last lines of each output follow each command.\n\n### cb76318 feat(core): add the SQLite schema and its migration\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 106 installs across 193 packages (no changes) [95.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 14 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 31 pass\n 0 fail\n 49 expect() calls\nRan 31 tests across 5 files. [630.00ms]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1421.00ms]\n```\n\n### 0fd7abc feat(core): add the stage function with property tests\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 108 installs across 195 packages (no changes) [48.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 18 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 60 pass\n 0 fail\n 4518 expect() calls\nRan 60 tests across 6 files. [1.59s]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1158.00ms]\n```\n\n### Mutation probe\n\nI changed one line at a time and ran `bun test tests/core/stage.test.ts`:\n\n| Change | Failing tests |\n|---|---|\n| landed without QA | 3 |\n| oldest PR decides | 3 |\n| checks of any commit | 1 |\n| rungs unsorted | 2 |\n| deployment of any commit | 4 |\n| closed blockers block | 1 |\n| qa of any commit | 3 |\n| loader, blocker PRs of the wrong payload | 1 |\n| loader, no deployments | 1 |\n| loader, checks of all PRs | 0 |\n\nThe last change reads the check runs of every PR. The stage filters them by PR, so the stage does not change.\n\n### Compiled binary\n\nA scratch entry imported `openDatabase`, built with `Bun.build({ compile })` and the re-sign step of `scripts/build.ts`, and printed `{ tables: 18 } { user_version: 1 }`.\n",
-      "created_at": "2026-12-10T15:04:08Z",
-      "updated_at": "2026-12-10T15:04:08Z",
-      "html_url": "https://github.com/GClunies/lander/pull/29#issuecomment-7590366622"
-    }
-  ],
   "GET /repos/GClunies/lander/pulls/29": {
     "html_url": "https://github.com/GClunies/lander/pull/29",
     "created_at": "2026-12-10T15:03:41Z",
@@ -80,8 +67,56 @@
     "data": {
       "repository": {
         "pullRequest": {
+          "id": "PR_kwDOWNlZO88AAAABVyWkGA",
+          "body": "## Why\n\nIssue #3 builds the one source of state. Your approval of this PR freezes the schema, so `docs/data-model.md` is the review surface: one ER diagram and one table of the stages. Tradeoffs lists each choice for you to judge, with the alternative I rejected.\n\n## What changed\n\n- `src/core/schema.sql` has the 17 tables of the Brief and `promotion_payload`. Each table is `STRICT`, with foreign keys and `CHECK` lists. `openDatabase` runs it as migration 1.\n- `recordSignal` writes a signal once, by its unique `source_id`.\n- `stage(rows)` is pure and total. It returns a `kind` and a reason. `readPayloadRows` reads its rows from SQLite.\n- A test fails if the diagram in `docs/data-model.md` and the schema differ.\n- `docs/architecture-intent/data-model.md` has the rules `ARCH-DATA-MODEL-001` to `010`.\n\n## Scope\n\nCloses #3. Nothing in `src/cli` calls these modules yet. Telemetry (#7) and the board (#9) do.\n\n## Tradeoffs\n\n- `promotion_payload` is a table that the Brief does not list. One promotion PR carries many payloads, so it needs a link. Rejected: one link table for all roles, which lets a change PR have two payloads.\n- A `deployment` row is the proof that a commit is live on a rung. Rejected: a copy of each GitHub deployment, because the `branch`, `workflow`, and `command` kinds have no GitHub deployment.\n- The rung name gives the order (dev, staging, prod). Rejected: a `position` column, a second source of the order.\n- One `qa_run` for each payload, rung, and commit. Rejected: many runs where the newest wins.\n- One payload for each Issue: `payload.issue_id` is `UNIQUE`.\n- A blocker stops holding a payload when its Issue is closed or a PR of its payload merged.\n- An open PR with no checks is in review, not in CI.\n- `mission` holds its Repo and its harness only. The subject of a plan or review mission, the Rex tab, and the session wait for #18, #19, and the spike (#2).\n\n## Blast Radius\n\nNew files, and `fast-check` 4.11.0 as a dev dependency. No current code imports `src/core`.\n\n## Verification\n\n- The six Checks pass on each of the two commits. The commands and outputs are in the first comment.\n- I broke `stage` in 7 ways and `readPayloadRows` in 3 ways. Each break that changes a stage failed at least one test.\n- A compiled probe binary ran the migration: 18 tables, `user_version` 1.\n- `mmdc` 12.2.0 (Mermaid 12.4.1) rendered the diagram with no error.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+          "createdAt": "2026-12-10T15:03:41Z",
+          "viewerDidAuthor": true,
+          "author": {
+            "login": "GClunies",
+            "__typename": "User"
+          },
+          "comments": {
+            "nodes": [
+              {
+                "id": "IC_kwDOWNlZO88AAAABxGvNng",
+                "body": "Verification for the two commits. Each block runs the six Checks of the Brief. The last lines of each output follow each command.\n\n### cb76318 feat(core): add the SQLite schema and its migration\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 106 installs across 193 packages (no changes) [95.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 14 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 31 pass\n 0 fail\n 49 expect() calls\nRan 31 tests across 5 files. [630.00ms]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1421.00ms]\n```\n\n### 0fd7abc feat(core): add the stage function with property tests\n\n```text\n$ bun install --frozen-lockfile   # exit 0\nbun install v1.3.12 (700fc117)\n\nChecked 108 installs across 195 packages (no changes) [48.00ms]\n\n$ bun run lint   # exit 0\n$ tsc --noEmit && oxlint --deny-warnings && knip\n\n$ bun run check:boundaries   # exit 0\n$ bun scripts/check-boundaries.ts\nChecked 18 files. No boundary violations.\n\n$ bun run check:architecture   # exit 0\n$ echo 'check:architecture has no rules yet.'\ncheck:architecture has no rules yet.\n\n$ bun run test   # exit 0\n 60 pass\n 0 fail\n 4518 expect() calls\nRan 60 tests across 6 files. [1.59s]\n\n$ bun run test:tui   # exit 0\n 1 pass\n 0 fail\n 5 expect() calls\nRan 1 test across 1 file. [1158.00ms]\n```\n\n### Mutation probe\n\nI changed one line at a time and ran `bun test tests/core/stage.test.ts`:\n\n| Change | Failing tests |\n|---|---|\n| landed without QA | 3 |\n| oldest PR decides | 3 |\n| checks of any commit | 1 |\n| rungs unsorted | 2 |\n| deployment of any commit | 4 |\n| closed blockers block | 1 |\n| qa of any commit | 3 |\n| loader, blocker PRs of the wrong payload | 1 |\n| loader, no deployments | 1 |\n| loader, checks of all PRs | 0 |\n\nThe last change reads the check runs of every PR. The stage filters them by PR, so the stage does not change.\n\n### Compiled binary\n\nA scratch entry imported `openDatabase`, built with `Bun.build({ compile })` and the re-sign step of `scripts/build.ts`, and printed `{ tables: 18 } { user_version: 1 }`.\n",
+                "createdAt": "2026-12-10T15:04:08Z",
+                "viewerDidAuthor": true,
+                "author": {
+                  "login": "GClunies",
+                  "__typename": "User"
+                },
+                "url": "https://github.com/GClunies/lander/pull/29#issuecomment-7590366622",
+                "updatedAt": "2026-12-10T15:04:08Z"
+              }
+            ]
+          },
           "reviewThreads": {
             "nodes": []
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "contexts": {
+                      "nodes": [
+                        {
+                          "__typename": "CheckRun",
+                          "name": "title",
+                          "isRequired": false
+                        },
+                        {
+                          "__typename": "CheckRun",
+                          "name": "checks",
+                          "isRequired": false
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }

@@ -168,63 +168,69 @@ async function reviews(poll: Poll, pr: PullRequest): Promise<void> {
   })();
 }
 
-type CommentRow = { source_id: string; pull_request_id: number | null; thread: string | null; author: string; author_kind: string; body: string; posted_at: number };
+type Text = z.output<typeof shapes.conversation>["repository"]["pullRequest"]["comments"]["nodes"][number] | z.output<typeof shapes.conversation>["repository"]["pullRequest"];
 
-/** Writes a comment on a PR, or a comment in the review thread `thread`, which is the GitHub ID of the thread. */
-function upsertComment(poll: Poll, comment: CommentRow): number {
+/** The login of the author of a text. The GraphQL API gives the login of a bot with no "[bot]" at its end. */
+function authorOf({ author }: Text): string {
+  return author.__typename === "Bot" ? `${author.login}[bot]` : author.login;
+}
+
+/**
+ * Writes a text of the PR: its body, a comment on it, or a comment in the review thread `thread`, which is the GitHub ID of the
+ * thread. A text that the account of the gh CLI wrote after the start of the mission of the payload of the PR is a text of that
+ * mission, because the mission uses the same sign-in.
+ */
+function upsertText(poll: Poll, pr: PullRequest, text: Text, thread: string | null): number {
   return poll.db
-    .query<never, CommentRow>(
-      "INSERT INTO comment (source_id, pull_request_id, thread_id, author, author_kind, body, posted_at) VALUES ($source_id, $pull_request_id, (SELECT id FROM thread WHERE source_id = $thread), $author, $author_kind, $body, $posted_at) ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body",
+    .query<never, { source_id: string; pr: number; on_pull_request: number | null; thread: string | null; by_user: number; author: string; author_kind: string; body: string; posted_at: number }>(
+      `INSERT INTO comment (source_id, pull_request_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ($source_id, $on_pull_request, (SELECT id FROM thread WHERE source_id = $thread),
+        (SELECT mission.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id JOIN mission ON mission.id = payload.mission_id WHERE $by_user AND pull_request.id = $pr AND mission.started_at <= $posted_at),
+        $author, $author_kind, $body, $posted_at)
+      ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
     )
-    .run(comment).changes;
+    .run({
+      source_id: text.id,
+      pr: pr.id,
+      on_pull_request: thread === null ? pr.id : null,
+      thread,
+      by_user: Number(text.viewerDidAuthor),
+      author: authorOf(text),
+      author_kind: authorKinds[text.author.__typename],
+      body: text.body,
+      posted_at: Date.parse(text.createdAt),
+    }).changes;
 }
 
-async function comments(poll: Poll, pr: PullRequest): Promise<void> {
-  const list = await poll.github.get(`/repos/${pr.github_repo}/issues/${pr.number}/comments?per_page=100`, shapes.issueComments);
-  poll.db.transaction(() => {
-    for (const comment of list) {
-      const changes = upsertComment(poll, {
-        source_id: comment.node_id,
-        pull_request_id: pr.id,
-        thread: null,
-        author: comment.user.login,
-        author_kind: authorKinds[comment.user.type],
-        body: comment.body,
-        posted_at: Date.parse(comment.created_at),
-      });
-      signal(poll, pr, changes, { source_id: `comment:${comment.node_id}:${comment.updated_at}`, fact: `${comment.user.login} commented on PR ${pr.number}`, url: comment.html_url });
-    }
-  })();
-}
-
-async function threads(poll: Poll, pr: PullRequest): Promise<void> {
+/** Writes the texts of the PR, its review threads, and the checks that GitHub requires before its merge. A required check stays required after a new push. */
+async function conversation(poll: Poll, pr: PullRequest): Promise<void> {
   const slash = pr.github_repo.indexOf("/");
   const variables = { owner: pr.github_repo.slice(0, slash), name: pr.github_repo.slice(slash + 1), number: pr.number };
-  const { repository } = await poll.github.graphql(shapes.threadsQuery, variables, shapes.threads);
-  const upsert = poll.db.query<never, { source_id: string; pull_request_id: number; resolved: number }>(
+  const { pullRequest } = (await poll.github.graphql(shapes.conversationQuery, variables, shapes.conversation)).repository;
+  const upsertThread = poll.db.query<never, { source_id: string; pull_request_id: number; resolved: number }>(
     "INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ($source_id, $pull_request_id, $resolved) ON CONFLICT (source_id) DO UPDATE SET resolved = excluded.resolved WHERE resolved IS NOT excluded.resolved",
   );
+  const require = poll.db.query<never, [number, string]>("INSERT INTO required_check (pull_request_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING");
   poll.db.transaction(() => {
-    for (const thread of repository.pullRequest.reviewThreads.nodes) {
+    // The state of the PR gives its signals, so a change of its body gives none.
+    upsertText(poll, pr, pullRequest, null);
+    for (const comment of pullRequest.comments.nodes) {
+      const changes = upsertText(poll, pr, comment, null);
+      signal(poll, pr, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${authorOf(comment)} commented on PR ${pr.number}`, url: comment.url });
+    }
+    for (const thread of pullRequest.reviewThreads.nodes) {
       const comments = thread.comments.nodes;
       const state = thread.isResolved ? "resolved" : "open";
-      const changes = upsert.run({ source_id: thread.id, pull_request_id: pr.id, resolved: Number(thread.isResolved) }).changes;
+      const changes = upsertThread.run({ source_id: thread.id, pull_request_id: pr.id, resolved: Number(thread.isResolved) }).changes;
       // A thread can be resolved, opened again, and resolved again. The count of its comments is part of the ID, so the
       // second resolve gets its own signal when the thread has a new comment.
       signal(poll, pr, changes, { source_id: `thread:${thread.id}:${state}:${comments.length}`, fact: `a review thread on PR ${pr.number} is ${state}`, url: comments[0].url });
       for (const comment of comments) {
-        const author = comment.author.__typename === "Bot" ? `${comment.author.login}[bot]` : comment.author.login;
-        const changes = upsertComment(poll, {
-          source_id: comment.id,
-          pull_request_id: null,
-          thread: thread.id,
-          author,
-          author_kind: authorKinds[comment.author.__typename],
-          body: comment.body,
-          posted_at: Date.parse(comment.createdAt),
-        });
-        signal(poll, pr, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${author} commented in a review thread on PR ${pr.number}`, url: comment.url });
+        const changes = upsertText(poll, pr, comment, thread.id);
+        signal(poll, pr, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${authorOf(comment)} commented in a review thread on PR ${pr.number}`, url: comment.url });
       }
+    }
+    for (const { commit } of pullRequest.commits.nodes) {
+      for (const context of commit.statusCheckRollup?.contexts.nodes ?? []) if (context.__typename === "CheckRun" && context.isRequired) require.run(pr.id, context.name);
     }
   })();
 }
@@ -291,6 +297,6 @@ export async function pollPullRequests(db: Database, github: GitHub, warn: (mess
   const poll: Poll = { db, github, warn, now };
   for (const row of db.query<PullRequest, []>("SELECT id, github_repo, number, head_sha, merge_sha FROM pull_request ORDER BY id").all()) {
     const pr = (await attempt(poll, () => pullRequestState(poll, row))) ?? row;
-    for (const source of [checkRuns, reviews, comments, threads, workflowRuns, deployments]) await attempt(poll, () => source(poll, pr));
+    for (const source of [checkRuns, reviews, conversation, workflowRuns, deployments]) await attempt(poll, () => source(poll, pr));
   }
 }

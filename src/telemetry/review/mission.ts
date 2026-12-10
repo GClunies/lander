@@ -5,25 +5,32 @@ import { type Candidate, lastReviewMission, recordReview } from "../../core/revi
 import type { MissionRow } from "../../core/mission.ts";
 import type { Mission, RexBlockId } from "../../harness/contract.ts";
 import { type Control, missionOf, repoNamed, stopOnFaults, worktree } from "../mission.ts";
-import { parallelRule } from "../prompt.ts";
+import { parallelRule, writingPreference } from "../prompt.ts";
 
 type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
-
-/** The writing preference when the config names no writing skill. */
-const plainWriting = "Write it in a human tone and in simple English, with a practical example only if the reader needs one, and with no filler.";
 
 /** Whether a review of the PR waits for the yes of the user: the gate `post_review` of its Repo is "ask". */
 function waitsForYes(config: Config, pr: PullRequest): boolean {
   return gatesOf(config.gates, pr.github_repo, repoNamed(config, pr.repo)).post_review === "ask";
 }
 
-/** The first prompt of a review: the PR, the writing skill, and when to post. It states no method. */
+/** The first prompt of a review: the PR, when to post, and the writing skill that the user prefers. It states no method. */
 function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: boolean): string {
-  const writing = writingSkill === undefined ? plainWriting : `Load the skill \`${writingSkill}\` before you write it.`;
   const post = ask
     ? "Post nothing to GitHub before the yes of the user. Show the draft in this chat, so that the user can read it and ask you to change it. When the user says yes, Lander tells you, and then you post the review on GitHub."
     : "Post the review on GitHub when the draft is done.";
-  return [`Your review is the PR ${pr.github_repo}#${pr.number} of ${pr.author}: ${pr.title}`, pr.url, "", `Write a draft review of the PR. ${writing}`, "", post, "", parallelRule].join("\n");
+  return [
+    `Your review is the PR ${pr.github_repo}#${pr.number} of ${pr.author}: ${pr.title}`,
+    pr.url,
+    "",
+    "Write a draft review of the PR.",
+    "",
+    post,
+    "",
+    parallelRule,
+    "",
+    ...writingPreference("the draft review", writingSkill),
+  ].join("\n");
 }
 
 /**

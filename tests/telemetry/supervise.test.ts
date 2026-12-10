@@ -14,7 +14,7 @@ async function until(done: () => boolean): Promise<void> {
   }
 }
 
-/** A scene with a mission for #14 that started at the time 1000, its PR 12, and telemetry that supervises it. */
+/** A scene with a mission for #14 that started at the time 1000, its PR 12 with a running check, and telemetry that supervises it. */
 async function supervised(change: (control: Control) => Control = (control) => control, toml = "") {
   const world = await scene(toml);
   const { id, mission } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
@@ -22,6 +22,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
     "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, 'h1', 1500, 'open')",
     [id],
   );
+  world.db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'running')");
   const warnings: string[] = [];
   const notifications: Notification[] = [];
   const notify = async (notification: Notification) => {

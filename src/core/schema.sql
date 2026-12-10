@@ -205,6 +205,19 @@ CREATE TABLE plan (
 
 PRAGMA user_version = 5;
 
+CREATE TABLE required_check (
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  name TEXT NOT NULL,
+  PRIMARY KEY (pull_request_id, name)
+) STRICT;
+
+CREATE TABLE merge_yes (
+  pull_request_id INTEGER PRIMARY KEY REFERENCES pull_request (id),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+PRAGMA user_version = 6;
+
 CREATE TABLE review_candidate (
   id INTEGER PRIMARY KEY,
   github_repo TEXT NOT NULL,
@@ -233,4 +246,4 @@ CREATE TABLE review_mission (
   number INTEGER NOT NULL CHECK (number > 0)
 ) STRICT;
 
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;
