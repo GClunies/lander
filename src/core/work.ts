@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { readIssueRows } from "./rows.ts";
+import { type MissionRow, readMissions } from "./mission.ts";
+import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
 
 type Repo = { id: number; name: string };
@@ -17,14 +18,21 @@ export type IssueWork = {
   stage: Stage;
   /** The time of the newest signal of the Issue or of its PRs, or null when it has no signal. */
   changed_at: number | null;
+  /** The mission of the payload of the Issue, or null when no mission has the Issue. */
+  mission_id: number | null;
 };
 
-/** The planned work: each Repo, Project, and Issue, the stage of each Issue, and the blocked-by links. */
+/** One payload with no Issue: its request, its stage, the time of the newest signal of its PRs, and its mission. */
+export type RequestWork = { id: number; repo_id: number; request: string; stage: Stage; changed_at: number | null; mission_id: number };
+
+/** The planned work: each Repo, Project, and Issue, the stage of each Issue, each payload with no Issue, the blocked-by links, and the missions that run. */
 export type Work = {
   repos: Repo[];
   projects: Project[];
   issues: IssueWork[];
+  requests: RequestWork[];
   blockedBy: { issue_id: number; blocker_id: number }[];
+  missions: MissionRow[];
 };
 
 /** The PRs of the payload of one Issue, and the signals of the Issue and of its PRs. */
@@ -42,7 +50,8 @@ export function readWork(db: Database): Work {
   const issues = db
     .query<Omit<IssueWork, "stage">, []>(
       `SELECT id, repo_id, project_id, key, title, body, url,
-        (SELECT max(observed_at) FROM signal WHERE signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")})) AS changed_at
+        (SELECT max(observed_at) FROM signal WHERE signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")})) AS changed_at,
+        (SELECT mission_id FROM payload WHERE payload.issue_id = issue.id) AS mission_id
       FROM issue`,
     )
     .all();
@@ -50,7 +59,16 @@ export function readWork(db: Database): Work {
     repos: db.query<Repo, []>("SELECT id, name FROM repo").all(),
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => ({ ...issue, stage: stage(readIssueRows(db, issue.id)) })),
+    requests: db
+      .query<Omit<RequestWork, "stage">, []>(
+        `SELECT payload.id, mission.repo_id, payload.request, payload.mission_id,
+          (SELECT max(observed_at) FROM signal WHERE signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.payload_id = payload.id)) AS changed_at
+        FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.request IS NOT NULL ORDER BY payload.id`,
+      )
+      .all()
+      .map((request) => ({ ...request, stage: stage(readPayloadRows(db, request.id)) })),
     blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
+    missions: readMissions(db),
   };
 }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { MissionError, startMission } from "../../src/telemetry/mission.ts";
+import { startMission } from "../../src/telemetry/mission.ts";
 import { scene } from "./scene.ts";
 
 const rules = [
@@ -55,12 +55,9 @@ test("a start for a request with no Issue gives the request in the first prompt,
 test("a start fails with a reason and opens no tab for an Issue that has a mission, an unknown Issue, or an unknown Repo", async () => {
   const { starts, control } = await scene();
   await startMission(control, { kind: "issue", reference: "https://github.com/acme/data/issues/14" }, "manual");
-  const failure = (target: Parameters<typeof startMission>[1]) => startMission(control, target, "manual").then(() => "started", (error: Error) => [error instanceof MissionError, error.message]);
-  expect(await failure({ kind: "issue", reference: "#14" })).toEqual([true, "The Issue #14 has the mission 1 already."]);
-  expect(await failure({ kind: "issue", reference: "#99" })).toEqual([true, "No Issue has the key or the URL #99."]);
-  expect(await failure({ kind: "request", repo: "web", text: "Fix it" })).toEqual([
-    true,
-    "config.toml has no Repo with the name web. The name of a Repo is the last part of its path.",
-  ]);
+  const failure = (target: Parameters<typeof startMission>[1]) => startMission(control, target, "manual").then(() => "started", (error: Error) => error.message);
+  expect(await failure({ kind: "issue", reference: "#14" })).toBe("The Issue #14 has the mission 1 already.");
+  expect(await failure({ kind: "issue", reference: "#99" })).toBe("No Issue has the key or the URL #99.");
+  expect(await failure({ kind: "request", repo: "web", text: "Fix it" })).toBe("config.toml has no Repo with the name web. The name of a Repo is the last part of its path.");
   expect(starts).toHaveLength(1);
 });

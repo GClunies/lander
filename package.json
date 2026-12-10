@@ -9,7 +9,7 @@
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "check:architecture": "bun scripts/check-architecture.ts",
     "test": "bun test --path-ignore-patterns='tests/tui/**' --path-ignore-patterns='tests/integration/**'",
-    "test:tui": "bun run build && bun test tests/tui",
+    "test:tui": "bun run build && bun test --preload @opentui/solid/preload tests/tui",
     "test:flywheel": "bun test tests/integration/flywheel.test.ts",
     "record:github": "bun scripts/record-github.ts"
   },

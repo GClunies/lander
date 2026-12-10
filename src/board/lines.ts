@@ -1,5 +1,6 @@
 import type { Stage } from "../core/stage.ts";
-import type { IssueDetail, IssueWork, Work } from "../core/work.ts";
+import type { IssueDetail, IssueWork, RequestWork, Work } from "../core/work.ts";
+import type { Contact } from "../telemetry/mission.ts";
 import { byKey, type Item } from "./tree.ts";
 
 /** The color of a part of a line. A part with no color has the color of the terminal. */
@@ -22,6 +23,8 @@ const stageWords: Record<Stage["kind"], string> = {
 };
 
 const stageColors: Partial<Record<Stage["kind"], Color>> = { planned: "dim", "qa-failed": "bad", landed: "good" };
+
+const contactColors: Record<Contact["kind"], Color> = { working: "good", idle: "dim", needs_user: "bad", lost: "bad" };
 
 const ageWidth = 3;
 
@@ -104,41 +107,82 @@ export function headerLine(work: Work, size: number): Line {
   return line([{ text: "Lander  " }, { text: [issues, ...counts].join(" · "), color: "dim" }], size);
 }
 
-type Columns = { key: number; stage: number };
+type Columns = { key: number; stage: number; contact: number };
 
-/** The width of the ID column and of the stage column, from the Issues of the list. */
-export function columnsOf(items: Item[], size: number): Columns {
-  const issues = items.flatMap((item) => (item.kind === "issue" ? [item.issue] : []));
+/** The work of a line of an Issue or of a payload with no Issue. A payload with no Issue has no ID, and its request is its title. */
+type Row = { key: string; title: string; stage: Stage; changed_at: number | null; mission_id: number | null };
+
+function requestRow(request: RequestWork): Row {
+  return { ...request, key: "", title: request.request };
+}
+
+function rowsOf(item: Item): Row[] {
+  if (item.kind === "issue") return [item.issue];
+  return item.kind === "request" ? [requestRow(item.request)] : [];
+}
+
+/** The contact of a mission, for example "◆ needs you · permission". */
+function contactText(contact: Contact): string {
+  switch (contact.kind) {
+    case "working":
+      return "● working";
+    case "idle":
+      return "○ idle";
+    case "needs_user":
+      return `◆ needs you · ${contact.reason}`;
+    case "lost":
+      return "✕ lost contact";
+  }
+}
+
+function contactOf(row: Row, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
+  return row.mission_id === null ? undefined : contacts.get(row.mission_id);
+}
+
+/** The width of the ID column, the stage column, and the contact column, from the lines of the list. A list with no contact has no contact column. */
+export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
+  const rows = items.flatMap(rowsOf);
+  const known = rows.flatMap((row) => contactOf(row, contacts) ?? []);
   return {
-    key: Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key)))),
-    stage: Math.min(Math.floor(size * 0.45), Math.max(0, ...issues.map((issue) => Bun.stringWidth(stageText(issue.stage))))),
+    key: Math.max(0, ...rows.map((row) => Bun.stringWidth(plain(row.key)))),
+    stage: Math.min(Math.floor(size * 0.45), Math.max(0, ...rows.map((row) => Bun.stringWidth(stageText(row.stage))))),
+    contact: Math.max(0, ...known.map((contact) => Bun.stringWidth(contactText(contact)))),
   };
 }
 
-export function itemLine(item: Item, columns: Columns, now: number, size: number, selected: boolean): Line {
+function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean): Line {
   const marker = selected ? "▸ " : "  ";
-  const closed = item.kind !== "issue" && !item.open ? " …" : "";
+  const contactWidth = columns.contact === 0 ? 0 : 2 + columns.contact;
+  const title = size - Bun.stringWidth(marker) - 4 - columns.key - 2 - 2 - columns.stage - contactWidth - 2 - ageWidth;
+  const contactParts = columns.contact === 0 ? [] : [{ text: "  " }, colored(fit(contact === undefined ? "" : contactText(contact), columns.contact), contact && contactColors[contact.kind])];
+  return line(
+    [
+      { text: `${marker}    ${fit(plain(row.key), columns.key)}  ${fit(plain(row.title), Math.max(1, title))}  ` },
+      colored(fit(stageText(row.stage), columns.stage), stageColors[row.stage.kind]),
+      ...contactParts,
+      { text: `  ${ago(row.changed_at, now).padStart(ageWidth)}`, color: "dim" },
+    ],
+    size,
+    selected,
+  );
+}
+
+export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, columns: Columns, now: number, size: number, selected: boolean): Line {
+  const marker = selected ? "▸ " : "  ";
   switch (item.kind) {
     case "repo":
-      return line([{ text: `${marker}${plain(item.name)} ` }, { text: String(item.count), color: "dim" }, { text: closed }], size, selected);
+      return line([{ text: `${marker}${plain(item.name)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
     case "project":
       return line(
-        [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, { text: closed }],
+        [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, { text: item.open ? "" : " …" }],
         size,
         selected,
       );
-    case "issue": {
-      const { issue } = item;
-      const title = size - Bun.stringWidth(marker) - 4 - columns.key - 2 - 2 - columns.stage - 2 - ageWidth;
-      return line(
-        [
-          { text: `${marker}    ${fit(plain(issue.key), columns.key)}  ${fit(plain(issue.title), Math.max(1, title))}  ` },
-          colored(fit(stageText(issue.stage), columns.stage), stageColors[issue.stage.kind]),
-          { text: `  ${ago(issue.changed_at, now).padStart(ageWidth)}`, color: "dim" },
-        ],
-        size,
-        selected,
-      );
+    case "issue":
+      return rowLine(item.issue, contactOf(item.issue, contacts), columns, now, size, selected);
+    case "request": {
+      const row = requestRow(item.request);
+      return rowLine(row, contactOf(row, contacts), columns, now, size, selected);
     }
   }
 }

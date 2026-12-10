@@ -1,0 +1,102 @@
+import { expect, test } from "bun:test";
+import { testRender } from "@opentui/solid";
+import { join } from "node:path";
+import { Board } from "../../src/board/board.tsx";
+import { readWork } from "../../src/core/work.ts";
+import { missionOf, startMission } from "../../src/telemetry/mission.ts";
+import { scene } from "../telemetry/scene.ts";
+
+const width = 100;
+
+/** The board of a scene, drawn in this process with the fake harness. `focused` holds each tab that the board focused. */
+async function board() {
+  const world = await scene();
+  const focused: string[] = [];
+  const focus = async (block: string) => {
+    focused.push(block);
+  };
+  const configFile = join(world.home, ".config", "lander", "config.toml");
+  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={focus} />, { width, height: 8, kittyKeyboard: true });
+  const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
+  const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
+    for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
+      await setup.renderOnce();
+      if (done(frame())) return frame();
+    }
+    throw new Error(`The board did not match:\n${frame().join("\n")}`);
+  };
+  const mission = () => {
+    const [row] = readWork(world.db).missions;
+    if (row === undefined) throw new Error("No mission runs.");
+    return missionOf(row);
+  };
+  return { ...world, setup, focused, waitFor, mission };
+}
+
+test("shift+enter starts a mission for the selected Issue, and its line shows the status from the harness, a prompt of the harness, and lost contact", async () => {
+  const { setup, fake, focused, waitFor, mission } = await board();
+  await waitFor((lines) => lines[3]?.includes("#14") === true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter({ shift: true });
+
+  const idle = await waitFor((lines) => lines[3]?.includes("idle") === true);
+  expect(idle.slice(0, 4)).toEqual([
+    "Lander  1 Issue · 1 working",
+    "  data 1",
+    "    No Project · 0/1 landed",
+    "▸     #14  Mission for one payload                                  working · no PR yet  ○ idle",
+  ]);
+  expect(idle[7]).toBe("Mission 1 runs for #14.");
+
+  fake.report(mission(), { kind: "needs_user", reason: "permission" });
+  expect((await waitFor((lines) => lines[3]?.includes("needs you") === true))[3]).toBe(
+    "▸     #14  Mission for one payload                working · no PR yet  ◆ needs you · permission",
+  );
+  setup.mockInput.pressKey("t");
+  await waitFor(() => focused.length > 0);
+  expect<unknown>(focused).toEqual([mission().block]);
+
+  fake.exit(mission());
+  expect((await waitFor((lines) => lines[3]?.includes("lost") === true))[3]).toBe(
+    "▸     #14  Mission for one payload                          working · no PR yet  ✕ lost contact",
+  );
+  setup.renderer.destroy();
+});
+
+test("a payload with no Issue shows last in No Project with its request as the title, and t goes to its tab", async () => {
+  const world = await scene();
+  await startMission(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+  const focused: string[] = [];
+  const setup = await testRender(
+    () => (
+      <Board
+        configFile={join(world.home, "config.toml")}
+        control={world.control}
+        focus={async (block) => {
+          focused.push(block);
+        }}
+      />
+    ),
+    { width, height: 8, kittyKeyboard: true },
+  );
+  let lines: string[] = [];
+  for (const deadline = Date.now() + 5_000; Date.now() < deadline && lines[4]?.includes("idle") !== true; await Bun.sleep(10)) {
+    await setup.renderOnce();
+    lines = setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
+  }
+  expect(lines.slice(0, 5)).toEqual([
+    "Lander  1 Issue · 1 planned",
+    "▸ data 1",
+    "    No Project · 0/1 landed",
+    "      #14  Mission for one payload                             planned · no mission yet",
+    "           Fix the typo in the README                          working · no PR yet       ○ idle",
+  ]);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("t");
+  for (const deadline = Date.now() + 5_000; Date.now() < deadline && focused.length === 0; await Bun.sleep(10)) await setup.renderOnce();
+  expect(focused).toEqual([readWork(world.db).missions[0]?.block ?? ""]);
+  setup.renderer.destroy();
+});

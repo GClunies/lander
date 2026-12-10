@@ -1,10 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { type Accessor, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
 import { ConfigError } from "../core/config/field.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { readIssueDetail, readWork } from "../core/work.ts";
+import type { RexBlockId } from "../harness/contract.ts";
+import { type Contact, type Control, missionOf, startMission, watchContact } from "../telemetry/mission.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
 import { groupOf, itemsOf } from "./tree.ts";
@@ -15,13 +17,18 @@ type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { 
 type Mode = Pane | { kind: "help"; under: Pane } | { kind: "config"; under: Pane; menu: Menu };
 /** One key of the board, with its action in the list and in the detail pane. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
+/** A line of text for the footer, until the next key, for example the result of a mission start. */
+type Notice = { text: string; color?: Color };
+/** What the board needs: the config file for the config menu, the control of the missions, and the way to focus a Rex tab. */
+type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void> };
 
 const colors: Record<Color | "plain", string> = { plain: "#ffffff", dim: "#8a8a8a", good: "#87c38a", bad: "#e5787a" };
 const band = "#1d4a4f";
 const popup = "#141414";
 
-/** The name of a key, with a capital letter for shift and a letter, for example "R". */
+/** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */
 function nameOf(key: Key): string {
+  if (key.shift && key.name === "return") return "shift+return";
   return key.shift && /^[a-z]$/.test(key.name) ? key.name.toUpperCase() : key.name;
 }
 
@@ -65,13 +72,39 @@ function MenuPopup(props: { menu: Menu }) {
   );
 }
 
-function Board(props: { db: Database; configFile: string }) {
+export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
-  const read = () => ({ work: readWork(props.db), now: Date.now() });
+  const db: Database = props.control.db;
+  const read = () => ({ work: readWork(db), now: Date.now() });
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
-  onCleanup(watchDatabase(props.db, reload));
+  onCleanup(watchDatabase(db, reload));
+
+  const [notice, setNotice] = createSignal<Notice>();
+  const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
+  // The contact of each mission that runs, from the status of its harness. A resume gives a mission a new tab, so its watch starts again.
+  const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
+  const watches = new Map<number, { block: string; stop: () => void }>();
+  createEffect(() => {
+    const missions = data().work.missions;
+    for (const row of missions) {
+      if (watches.get(row.id)?.block === row.block) continue;
+      watches.get(row.id)?.stop();
+      const onContact = (contact: Contact) => setContacts((all) => new Map(all).set(row.id, contact));
+      watches.set(row.id, { block: row.block, stop: watchContact(props.control.adapterFor(row.harness), missionOf(row), onContact, fail) });
+    }
+    for (const [id, watch] of watches) {
+      if (missions.some((row) => row.id === id)) continue;
+      watch.stop();
+      watches.delete(id);
+      setContacts((all) => new Map([...all].filter(([missionId]) => missionId !== id)));
+    }
+  });
+  onCleanup(() => {
+    for (const watch of watches.values()) watch.stop();
+  });
+  const [starting, setStarting] = createSignal<ReadonlySet<number>>(new Set());
 
   const [mode, setMode] = createSignal<Mode>({ kind: "list" });
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
@@ -97,11 +130,34 @@ function Board(props: { db: Database; configFile: string }) {
     const { work, now } = data();
     if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
     const issue = work.issues.find((i) => i.id === shown.target.id);
-    return issue === undefined ? [] : issueLines(issue, work, readIssueDetail(props.db, issue.id), now, size().width);
+    return issue === undefined ? [] : issueLines(issue, work, readIssueDetail(db, issue.id), now, size().width);
   });
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
+  /** The mission of the selected Issue or request, if it runs. */
+  const selectedMission = () => {
+    const item = selected();
+    const missionId = item?.kind === "issue" ? item.issue.mission_id : item?.kind === "request" ? item.request.mission_id : null;
+    return data().work.missions.find((row) => row.id === missionId);
+  };
+  const start = () => {
+    const item = selected();
+    if (item?.kind !== "issue" || item.issue.mission_id !== null || starting().has(item.issue.id)) return;
+    const { id, key, url } = item.issue;
+    setStarting(new Set([...starting(), id]));
+    setNotice({ text: `Starting a mission for ${key}…`, color: "dim" });
+    startMission(props.control, { kind: "issue", reference: url }, "manual")
+      .then(({ id: mission }) => {
+        setNotice({ text: `Mission ${mission} runs for ${key}.` });
+        reload();
+      }, fail)
+      .finally(() => setStarting(new Set([...starting()].filter((other) => other !== id))));
+  };
+  const goToTab = () => {
+    const row = selectedMission();
+    if (row !== undefined) props.focus(missionOf(row).block).catch(fail);
+  };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
     if (next !== undefined) setSelectedId(next.id);
@@ -170,6 +226,8 @@ function Board(props: { db: Database; configFile: string }) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
+    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue", list: start },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission of the selected line", list: goToTab },
   ];
 
   const typeFilter = (key: Key) => {
@@ -188,6 +246,7 @@ function Board(props: { db: Database; configFile: string }) {
   };
 
   useKeyboard((key) => {
+    setNotice(undefined);
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
@@ -203,10 +262,10 @@ function Board(props: { db: Database; configFile: string }) {
     const pane = current.kind === "config" ? current.under : current;
     if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
     if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "dim")];
-    const columns = columnsOf(items(), width);
+    const columns = columnsOf(items(), contacts(), width);
     return items()
       .slice(top(), top() + height())
-      .map((item, at) => itemLine(item, columns, data().now, width, top() + at === index()));
+      .map((item, at) => itemLine(item, contacts(), columns, data().now, width, top() + at === index()));
   };
 
   const menu = () => {
@@ -216,6 +275,8 @@ function Board(props: { db: Database; configFile: string }) {
 
   const footer = (): string => {
     const pane = mode();
+    const shown = notice();
+    if (shown !== undefined && pane.kind !== "filter" && pane.kind !== "config") return shown.text;
     switch (pane.kind) {
       case "filter":
         return `/${filter()}▏  enter keep · esc clear`;
@@ -237,13 +298,13 @@ function Board(props: { db: Database; configFile: string }) {
       <box flexDirection="column" flexGrow={1}>
         <Index each={body()}>{(line) => <Row line={line()} />}</Index>
       </box>
-      <Row line={textLine(footer(), size().width, "dim")} />
+      <Row line={textLine(footer(), size().width, notice() === undefined ? "dim" : notice()?.color)} />
       <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} />}</Show>
     </box>
   );
 }
 
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
-export function openBoard(db: Database, configFile: string): Promise<void> {
-  return render(() => <Board db={db} configFile={configFile} />);
+export function openBoard(props: BoardProps): Promise<void> {
+  return render(() => <Board {...props} />);
 }

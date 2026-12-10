@@ -5,7 +5,8 @@ import { ConfigError } from "../core/config/field.ts";
 import { type Config, loadConfig } from "../core/config/load.ts";
 import { openUserDatabase } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
-import { type Control, MissionError, startMission, type Target } from "../telemetry/mission.ts";
+import { focusTab } from "../harness/rex.ts";
+import { type Control, startMission, type Target } from "../telemetry/mission.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 
 const configFile = join(homedir(), ".config", "lander", "config.toml");
@@ -35,15 +36,16 @@ async function mission(control: Control, args: string[]): Promise<number> {
     console.error(usage);
     return 1;
   }
-  try {
-    const { id, mission } = await startMission(control, target, "manual");
-    console.log(`Mission ${id} runs in the Rex tab ${mission.block}.`);
-    return 0;
-  } catch (error) {
-    if (!(error instanceof MissionError)) throw error;
-    console.error(error.message);
-    return 1;
-  }
+  return startMission(control, target, "manual").then(
+    ({ id, mission }) => {
+      console.log(`Mission ${id} runs in the Rex tab ${mission.block}.`);
+      return 0;
+    },
+    (error: Error) => {
+      console.error(error.message);
+      return 1;
+    },
+  );
 }
 
 const config = await load();
@@ -52,4 +54,4 @@ const control: Control = { db, config, home: homedir(), adapterFor, now: Date.no
 const [command, ...args] = Bun.argv.slice(2);
 if (command === "telemetry") await runTelemetry(db);
 else if (command === "mission") process.exitCode = await mission(control, args);
-else await openBoard(db, configFile);
+else await openBoard({ configFile, control, focus: focusTab });

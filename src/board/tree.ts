@@ -1,10 +1,11 @@
-import type { IssueWork, Work } from "../core/work.ts";
+import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
-/** One line of the list: a Repo, a Project group under its Repo, or an Issue. */
+/** One line of the list: a Repo, a Project group under its Repo, an Issue, or a payload with no Issue. */
 export type Item =
   | { kind: "repo"; id: string; name: string; count: number; open: boolean }
   | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; open: boolean }
-  | { kind: "issue"; id: string; issue: IssueWork };
+  | { kind: "issue"; id: string; issue: IssueWork }
+  | { kind: "request"; id: string; request: RequestWork };
 
 /** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups. */
 export type View = { closed: ReadonlySet<string>; filter: string; landed: boolean };
@@ -18,11 +19,12 @@ export function byKey(a: IssueWork, b: IssueWork): number {
   return a.key.localeCompare(b.key, "en", { numeric: true });
 }
 
-/** The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. A filter opens each group with a match. */
+/** The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The payloads with no Issue are last in `No Project`. A filter opens each group with a match. */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
-  const matches = (issue: IssueWork) => `${issue.key} ${issue.title}`.toLowerCase().includes(filter);
-  const shows = (issue: IssueWork) => matches(issue) && (view.landed || filter !== "" || issue.stage.kind !== "landed");
+  const textOf = (row: IssueWork | RequestWork) => ("key" in row ? `${row.key} ${row.title}` : row.request);
+  const matches = (row: IssueWork | RequestWork) => textOf(row).toLowerCase().includes(filter);
+  const shows = (row: IssueWork | RequestWork) => matches(row) && (view.landed || filter !== "" || row.stage.kind !== "landed");
   const isOpen = (id: string) => filter !== "" || !view.closed.has(id);
   const titles = new Map(work.projects.map((project) => [project.id, project.title]));
   const titleOf = (projectId: number | null) => (projectId === null ? "No Project" : (titles.get(projectId) ?? ""));
@@ -30,11 +32,12 @@ export function itemsOf(work: Work, view: View): Item[] {
     .toSorted((a, b) => a.name.localeCompare(b.name))
     .flatMap((repo): Item[] => {
       const issues = work.issues.filter((issue) => issue.repo_id === repo.id).toSorted(byKey);
-      if (filter !== "" && !issues.some(matches)) return [];
+      const requests = work.requests.filter((request) => request.repo_id === repo.id);
+      if (filter !== "" && !issues.some(matches) && !requests.some(matches)) return [];
       const id = `repo:${repo.id}`;
       const line: Item = { kind: "repo", id, name: repo.name, count: issues.length, open: isOpen(id) };
       if (!line.open) return [line];
-      const projectIds = [...new Set(issues.map((issue) => issue.project_id))].toSorted(
+      const projectIds = [...new Set([...issues.map((issue) => issue.project_id), ...requests.map(() => null)])].toSorted(
         (a, b) => Number(a === null) - Number(b === null) || titleOf(a).localeCompare(titleOf(b)),
       );
       return [
@@ -42,12 +45,17 @@ export function itemsOf(work: Work, view: View): Item[] {
         ...projectIds.flatMap((projectId): Item[] => {
           const group = issues.filter((issue) => issue.project_id === projectId);
           const shown = group.filter(shows);
-          if (shown.length === 0) return [];
+          const extra = projectId === null ? requests.filter(shows) : [];
+          if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
           const landed = group.filter((issue) => issue.stage.kind === "landed").length;
           const head: Item = { kind: "project", id: groupId, projectId, title: titleOf(projectId), landed, total: group.length, open: isOpen(groupId) };
           if (!head.open) return [head];
-          return [head, ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, issue }))];
+          return [
+            head,
+            ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, issue })),
+            ...extra.map((request): Item => ({ kind: "request", id: `request:${request.id}`, request })),
+          ];
         }),
       ];
     });

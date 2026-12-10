@@ -21,6 +21,12 @@ export async function openTab({ command, folder }: Launch, args: readonly string
   return block as RexBlockId;
 }
 
+/** Moves the focus of Rex to the tab. */
+export async function focusTab(block: RexBlockId): Promise<void> {
+  const { code, errors } = await rex("block", "focus", "-s", block, block);
+  if (code !== 0) throw new Error(`Rex could not focus the tab ${block}: ${errors.trim()}`);
+}
+
 /** Whether the tab has a program that runs. A tab that is gone has none. */
 export async function isRunning(block: RexBlockId): Promise<boolean> {
   const { code, output } = await rex("api", "call", "-s", block, "com.superlogical.terminal.process", JSON.stringify({ block_id: block, args: {} }));

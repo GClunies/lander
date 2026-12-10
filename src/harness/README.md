@@ -6,7 +6,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `registry.ts` gives the adapter of a harness name.
 - `adapters.ts` lists the registration of each adapter, and gives the adapter of a harness name.
 - `command.ts` runs the command of a harness in the interactive login shell of the user.
-- `rex.ts` opens the tab of a mission, and tells when its program exits.
+- `rex.ts` opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `flywheel` is the Flywheel adapter. `docs/architecture-intent/flywheel.md` holds its rules.
 - `docs/architecture-intent/harness.md` holds the rules of the contract.
 - `docs/harness-spike.md` records how each harness does each operation.

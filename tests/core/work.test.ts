@@ -42,6 +42,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", reason: "waiting for CI: check `test` is running" },
         changed_at: 300,
+        mission_id: 1,
       },
       {
         id: 2,
@@ -53,10 +54,33 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "planned", reason: "blocked by #9" },
         changed_at: 900,
+        mission_id: null,
       },
     ],
+    requests: [],
     blockedBy: [{ issue_id: 2, blocker_id: 1 }],
+    missions: [],
   });
+});
+
+test("the work has each payload with no Issue, with its stage and its mission, and each mission that runs", () => {
+  const db = seeded();
+  db.exec(`
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES
+      (2, 1, 'flywheel', 's2', 'block:2', '/tmp/lander/2', 1),
+      (3, 1, 'flywheel', 's3', 'block:3', '/tmp/lander/3', 1);
+    INSERT INTO payload (id, mission_id, request) VALUES (2, 2, 'Fix the typo in the README'), (3, 3, 'Bump the version');
+    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+      (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3');
+    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
+  `);
+  const work = readWork(db);
+  expect(work.requests).toEqual([
+    { id: 2, repo_id: 1, request: "Fix the typo in the README", stage: { kind: "working", reason: "no PR yet" }, changed_at: null, mission_id: 2 },
+    { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, mission_id: 3 },
+  ]);
+  // Mission 1 has no tab, as a mission from before migration 4, and the payload of mission 3 is in a final stage.
+  expect<unknown>(work.missions).toEqual([{ id: 2, harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2" }]);
 });
 
 test("an Issue with no signal has no time of change", () => {
