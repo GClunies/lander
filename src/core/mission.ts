@@ -36,6 +36,43 @@ export function readMissions(db: Database): MissionRow[] {
     .filter((mission) => payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
 }
 
+/** A signal for a mission: the fact and its link. */
+export type SignalRow = { id: number; fact: string; url: string };
+
+/**
+ * The signals of the payloads of the mission that telemetry saw after the start and that the mission did not get, oldest first.
+ * A signal of a payload belongs to its Issue, to one of its PRs, or to a promotion PR that carries it.
+ */
+export function undeliveredSignals(db: Database, missionId: number): SignalRow[] {
+  return db
+    .query<SignalRow, [number]>(
+      `SELECT signal.id, signal.fact, signal.url FROM signal JOIN mission ON mission.id = ?1
+      WHERE signal.observed_at >= mission.started_at
+        AND (signal.issue_id IN (SELECT issue_id FROM payload WHERE mission_id = ?1)
+          OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.mission_id = ?1)
+          OR signal.pull_request_id IN (SELECT promotion_payload.pull_request_id FROM promotion_payload JOIN payload ON payload.id = promotion_payload.payload_id WHERE payload.mission_id = ?1))
+        AND NOT EXISTS (SELECT 1 FROM delivery WHERE delivery.signal_id = signal.id AND delivery.mission_id = ?1)
+      ORDER BY signal.observed_at, signal.id`,
+    )
+    .all(missionId);
+}
+
+/** Writes one `delivery` row for each signal. A signal that the mission got already makes the write fail, so no signal goes to a mission two times. */
+export function recordDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
+  const insert = db.query<never, [number, number]>("INSERT INTO delivery (signal_id, mission_id) VALUES (?, ?)");
+  db.transaction(() => {
+    for (const { id } of signals) insert.run(id, missionId);
+  })();
+}
+
+/** Removes the `delivery` rows of signals whose delivery failed, so that a later delivery gives them again. */
+export function forgetDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
+  const remove = db.query<never, [number, number]>("DELETE FROM delivery WHERE signal_id = ? AND mission_id = ?");
+  db.transaction(() => {
+    for (const { id } of signals) remove.run(id, missionId);
+  })();
+}
+
 /** Writes the mission and its payload in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
 export function recordMission(db: Database, { repo, issue_id, request, ...mission }: NewMission): number {
   return db.transaction(() => {

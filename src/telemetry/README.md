@@ -12,4 +12,6 @@ Each minute, telemetry reads each PR of the `pull_request` table from GitHub:
 
 `mission.ts` starts a mission: it makes the worktree, starts the harness through the harness contract with the first prompt, and writes the `mission` row and the `payload` row. It also watches the status of a mission. The board and `lander mission start` use it too.
 
+`supervise.ts` keeps each mission that runs informed. It watches the status of each mission through the harness contract. While the status is working or idle, it delivers each new signal of the payload in one message, with one fact and its link on each line. It writes the `delivery` rows before the delivery, so no signal goes to a mission two times. Telemetry reads the missions again after each poll, and after each commit of another process, for example a mission start on the board.
+
 `bun run record:github <owner/name> <number>` records the responses of one PR in `tests/telemetry/recordings`. The tests use these recordings. No test calls the network.

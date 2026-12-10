@@ -1,0 +1,109 @@
+import { expect, test } from "bun:test";
+import { recordSignal } from "../../src/core/signal.ts";
+import type { HarnessAdapter } from "../../src/harness/contract.ts";
+import { type Control, startMission } from "../../src/telemetry/mission.ts";
+import { superviseMissions } from "../../src/telemetry/supervise.ts";
+import { scene } from "./scene.ts";
+
+async function until(done: () => boolean): Promise<void> {
+  for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
+    if (Date.now() > deadline) throw new Error("The condition did not hold in 5 seconds.");
+  }
+}
+
+/** A scene with a mission for #14 that started at the time 1000, its PR 12, and telemetry that supervises it. */
+async function supervised(change: (control: Control) => Control = (control) => control) {
+  const world = await scene();
+  const { id, mission } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
+  world.db.run(
+    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, 'h1', 1500, 'open')",
+    [id],
+  );
+  const warnings: string[] = [];
+  const telemetry = superviseMissions(change(world.control), (message) => warnings.push(message));
+  const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
+    recordSignal(world.db, {
+      source_id: source,
+      observed_at,
+      pull_request_id: "pull_request_id" in of ? of.pull_request_id : null,
+      issue_id: "issue_id" in of ? of.issue_id : null,
+      fact,
+      url: `https://github.com/acme/data/${source}`,
+    });
+  const facts = () => world.fake.prompts(mission.session).slice(1);
+  const delivered = () => world.db.query("SELECT signal_id, mission_id FROM delivery ORDER BY signal_id").all();
+  // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  return { ...world, id, mission, telemetry, warnings, signal, facts, delivered };
+}
+
+test("telemetry delivers each new signal of the payload one time, as a fact with a link, and writes a delivery row", async () => {
+  const { db, telemetry, signal, facts, delivered } = await supervised();
+  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'Board chat input', '', 'u', 'open')");
+  signal("opened", 500, { issue_id: 1 }, "#14 opened");
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  signal("other", 2200, { issue_id: 2 }, "#15 opened");
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual([
+    ["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"].join("\n"),
+  ]);
+  expect(delivered()).toEqual([
+    { signal_id: 2, mission_id: 1 },
+    { signal_id: 3, mission_id: 1 },
+  ]);
+
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(facts()).toHaveLength(1);
+  signal("merged", 2300, { pull_request_id: 1 }, "PR 12 merged as abc1234");
+  telemetry.reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()[1]).toBe("PR 12 merged as abc1234: https://github.com/acme/data/merged");
+  telemetry.stop();
+});
+
+test("telemetry holds the signals while the mission needs the user, and delivers them when the status permits it", async () => {
+  const { fake, mission, telemetry, signal, facts, delivered } = await supervised();
+  fake.report(mission, { kind: "needs_user", reason: "permission" });
+  await Bun.sleep(20);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(facts()).toEqual([]);
+  expect(delivered()).toEqual([]);
+
+  fake.report(mission, { kind: "idle" });
+  await until(() => facts().length === 1);
+  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  telemetry.stop();
+});
+
+test("a delivery that fails leaves no delivery row, and the next try delivers the signal", async () => {
+  let failures = 1;
+  const failOnce = (control: Control): Control => ({
+    ...control,
+    adapterFor: (harness) => {
+      const adapter: HarnessAdapter = control.adapterFor(harness);
+      return {
+        ...adapter,
+        deliver: async (mission, fact) => {
+          if (failures-- > 0) throw new Error("Flywheel refused the prompt.");
+          return adapter.deliver(mission, fact);
+        },
+      };
+    },
+  });
+  const { telemetry, signal, facts, delivered, warnings } = await supervised(failOnce);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await until(() => warnings.length === 1);
+  expect(warnings).toEqual(["The delivery to mission 1 failed, and the next status of the mission tries again. Error: Flywheel refused the prompt."]);
+  expect(delivered()).toEqual([]);
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  telemetry.stop();
+});

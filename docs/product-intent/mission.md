@@ -13,3 +13,6 @@
 - `PROD-MISSION-011` `t` moves the focus of Rex to the tab of the mission of the selected line.
 - `PROD-MISSION-012` A payload with no Issue shows last in the `No Project` group of its Repo with its request as the title, and the filter matches its request.
 - `PROD-MISSION-013` A mission runs until each of its payloads is landed, or merged in a Repo with no QA rungs, and the board shows no status for a mission that does not run.
+- `PROD-MISSION-014` Telemetry delivers each signal of a payload that it saw after the start of the mission, from the Issue of the payload, from its PRs, or from a promotion PR that carries it, as the fact and its link, and it writes one `delivery` row for each signal.
+- `PROD-MISSION-015` Telemetry delivers only while the status of the mission is `working` or `idle`, and it holds each signal while the mission needs the user or is lost.
+- `PROD-MISSION-016` Telemetry never delivers one signal two times to one mission, because it writes the `delivery` rows before the delivery and removes them only when the delivery fails.

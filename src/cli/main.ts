@@ -52,6 +52,6 @@ const config = await load();
 const db = openUserDatabase(homedir());
 const control: Control = { db, config, home: homedir(), adapterFor, now: Date.now };
 const [command, ...args] = Bun.argv.slice(2);
-if (command === "telemetry") await runTelemetry(db);
+if (command === "telemetry") await runTelemetry(control);
 else if (command === "mission") process.exitCode = await mission(control, args);
 else await openBoard({ configFile, control, focus: focusTab });
