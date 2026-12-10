@@ -1,3 +1,6 @@
+import { z } from "zod";
+import type { TrackerName } from "../../core/config/user-file.ts";
+
 /** A PR that a Tracker links to an Issue by typed data: the closing reference of GitHub, or the attachment of Linear. */
 export type PullRequestRef = { github_repo: string; number: number };
 
@@ -24,14 +27,17 @@ export type TrackerIssue = {
 
 /** The reads of one Tracker. The name of the Tracker is also its key in each Repo of the config. */
 export type Tracker = {
-  name: "github" | "linear";
+  name: TrackerName;
   /** The open Issues of a source: a GitHub repository, or a Linear team. */
   open(source: string): Promise<TrackerIssue[]>;
   /** The Issues with these IDs, as they are now. */
   current(ids: string[]): Promise<TrackerIssue[]>;
 };
 
-type Page<T> = { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: T[] };
+/** The page info of a connection of the GraphQL APIs of GitHub and Linear. */
+export const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });
+
+type Page<T> = { pageInfo: z.output<typeof pageInfo>; nodes: T[] };
 
 /** Reads each page of a connection. The read of a page needs the cursor of the page before it. */
 export async function allPages<T>(read: (after: string | null) => Promise<Page<T>>): Promise<T[]> {

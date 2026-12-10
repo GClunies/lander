@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { GitHub } from "../github.ts";
-import { allPages, inHundreds, type Tracker, type TrackerIssue } from "./tracker.ts";
+import { type GitHub, ownerAndName } from "../github.ts";
+import { allPages, inHundreds, pageInfo, type Tracker, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of GitHub, with their labels, the native blocked-by links of GitHub, the first Project of each Issue, and
 // the PRs that close each Issue. The fields come from https://docs.github.com/en/graphql/reference/objects#issue.
@@ -44,7 +44,7 @@ const issue = z.object({
 
 const openIssues = z.object({
   repository: z.object({
-    issues: z.object({ pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }), nodes: z.array(issue) }),
+    issues: z.object({ pageInfo, nodes: z.array(issue) }),
   }),
 });
 
@@ -74,8 +74,7 @@ export function githubIssues(github: GitHub): Tracker {
   return {
     name: "github",
     async open(source) {
-      const slash = source.indexOf("/");
-      const [owner, name] = [source.slice(0, slash), source.slice(slash + 1)];
+      const { owner, name } = ownerAndName(source);
       const nodes = await allPages(async (after) => (await github.graphql(openQuery, { owner, name, after }, openIssues)).repository.issues);
       return nodes.map(fromGitHub);
     },

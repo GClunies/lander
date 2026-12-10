@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
-import { autoQueue, type MissionRow, readMissions } from "./mission.ts";
-import { type PlanRow, readPlans } from "./plan.ts";
+import { autoQueue, type MissionRow, type PlanRow, readMissions, readPlans } from "./mission.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
 

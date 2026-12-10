@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
-import { allPages, inHundreds, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
+import { allPages, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of Linear, with their labels, the blocking relations of Linear, the Project of each Issue, and the GitHub
 // PRs that Linear attaches to each Issue. The fields come from the schema of the Linear SDK.
@@ -55,7 +55,7 @@ const issue = z.object({
 });
 
 const issues = z.object({
-  issues: z.object({ pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }), nodes: z.array(issue) }),
+  issues: z.object({ pageInfo, nodes: z.array(issue) }),
 });
 
 /** The PRs that close the Issue. A PR that only mentions the Issue, or contributes to it, is not the PR of its payload. */

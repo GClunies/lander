@@ -12,7 +12,9 @@ export type PullRequestRow = { id: number; number: number; opened_at: number; he
   | { state: "merged"; merge_sha: string }
 );
 
-export type CiState = "queued" | "running" | "passed" | "failed";
+/** The words of each state of a check or a workflow run, for the reason of a stage and for the fact of a signal. */
+export const ciPhrases = { queued: "is queued", running: "is running", passed: "passed", failed: "failed" } as const;
+export type CiState = keyof typeof ciPhrases;
 
 export type CheckRunRow = { pull_request_id: number; commit_sha: string; name: string; state: CiState };
 

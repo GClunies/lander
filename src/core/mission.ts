@@ -1,14 +1,13 @@
 import type { Database } from "bun:sqlite";
-import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
-import { readPlans } from "./plan.ts";
+import type { AbsolutePath, HarnessName, TrackerName } from "./config/user-file.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { isBlocked, isFinal, stage } from "./stage.ts";
 
 /** How a mission started: `manual` with a key of the board or with `lander mission start`, or `auto` for an Issue with the label of `auto_start_label`. */
 export type Start = "manual" | "auto";
 
-/** An Issue that a mission can execute, with the name of its Repo, and the mission that has it, if one has it. */
-export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; mission_id: number | null };
+/** An Issue that a mission can execute or plan, with the name of its Repo, its Tracker, and the mission that has it, if one has it. */
+export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: string; title: string; body: string; url: string; mission_id: number | null };
 
 /**
  * A mission that runs: it has a tab, and a payload that is not in a final stage, or it is a plan mission that runs. The session, the
@@ -16,6 +15,9 @@ export type IssueRow = { id: number; repo: string; key: string; title: string; b
  * request of a payload with no Issue, or what a plan mission plans.
  */
 export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
+
+/** A plan mission that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the mission. */
+export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
 /** A new mission in its Repo. The session, the block, and the folder are the `Mission` of the harness contract. */
 type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
@@ -33,9 +35,25 @@ type NewPlanMission = NewTab & ({ issue_id: number; project_id: null } | { issue
 export function findIssues(db: Database, reference: string): IssueRow[] {
   return db
     .query<IssueRow, [string]>(
-      "SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
+      "SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
     )
     .all(reference);
+}
+
+/**
+ * The plan missions that run, oldest first. A plan mission runs until a later mission executes the Issue that it plans, or an Issue of
+ * the Project that it plans in its Repo. A later mission has a higher ID.
+ */
+export function readPlans(db: Database): PlanRow[] {
+  return db
+    .query<PlanRow, []>(
+      `SELECT plan.mission_id, mission.repo_id, plan.issue_id, plan.project_id FROM plan JOIN mission ON mission.id = plan.mission_id
+      WHERE NOT EXISTS (
+        SELECT 1 FROM payload JOIN issue ON issue.id = payload.issue_id
+        WHERE payload.mission_id > plan.mission_id AND (issue.id = plan.issue_id OR (issue.project_id = plan.project_id AND issue.repo_id = mission.repo_id)))
+      ORDER BY plan.mission_id`,
+    )
+    .all();
 }
 
 /** The missions that run, oldest first. A mission from before migration 4 has no tab, so it is not in the list. */
