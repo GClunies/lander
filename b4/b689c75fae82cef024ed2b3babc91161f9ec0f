@@ -1,0 +1,71 @@
+docs/architecture-intent/chat.md
+  s_9b9c2289e8182e::t_42f1b00493158a 1-4
+docs/architecture-intent/harness.md
+  s_9b9c2289e8182e::t_a2f77c9aab6b93 8
+docs/configuration.md
+  s_9b9c2289e8182e::t_f41a6d36f3bd45 93
+docs/product-intent/chat.md
+  s_9b9c2289e8182e::t_d0a1dffd157751 1-12
+docs/product-intent/merge.md
+  s_9b9c2289e8182e::t_bb1fdfc40e023e 12
+src/board/README.md
+  s_9b9c2289e8182e::t_5acd5657b95bb5 3,5
+src/board/board.tsx
+  s_9b9c2289e8182e::t_10c41c04da04c0 11,19-20,119-124,132,139,252,260,280-305,322-325,327,345-350,356,366,391-392,407-411,421
+src/board/chat.ts
+  s_9b9c2289e8182e::t_b806c32fbab15f 1-90
+src/board/lines.ts
+  s_9b9c2289e8182e::t_7cbc1670f2ba31 176,194-203,255
+src/board/tree.ts
+  s_9b9c2289e8182e::t_efa1a34906fb4d 3-9,11-12,56,75-76,81
+src/core/config/user-file.ts
+  s_9b9c2289e8182e::t_fd740daac1d9e4 182-184,191
+src/harness/README.md
+  s_9b9c2289e8182e::t_cd57631407825d 8
+src/harness/claude/index.ts
+  s_9b9c2289e8182e::t_e257b02526ca9c 47
+src/harness/command.ts
+  s_9b9c2289e8182e::t_4c9761f60ad5b1 14-18,23-29
+src/harness/contract.ts
+  s_9b9c2289e8182e::t_77c958701c2e6b 35-36
+src/harness/flywheel/index.ts
+  s_9b9c2289e8182e::t_dfab82601bca8f 99
+src/harness/openai/index.ts
+  s_9b9c2289e8182e::t_26eac344f0e270 56
+src/telemetry/mission.ts
+  s_9b9c2289e8182e::t_7f8c97d34e17b6 56,183
+tests/harness/command.test.ts
+  s_9b9c2289e8182e::t_11665b7e4e4996 2-4,18-38
+tests/tui/board-chat.test.tsx
+  s_9b9c2289e8182e::t_77e29a8d75f465 1-178
+tests/tui/board-merge.test.tsx
+  s_9b9c2289e8182e::t_d8c27f0eddf075 8,21,40,45,47
+tests/tui/board-mission.test.tsx
+  s_9b9c2289e8182e::t_593826edc23c8d 88
+tests/tui/board-plan.test.tsx
+  s_9b9c2289e8182e::t_58b8b0da9c0b8d 27-28,43,58
+tests/tui/board.test.ts
+  s_9b9c2289e8182e::t_2e4667867053c2 78-79,88,189-195,212-213,215,217,219
+tests/tui/config-menu.test.ts
+  s_9b9c2289e8182e::t_1ad7541ded78fe 39,58-60
+tests/tui/empty-board.test.ts
+  s_9b9c2289e8182e::t_ceddec0128e061 16-20
+tests/tui/tracker.test.ts
+  s_9b9c2289e8182e::t_5878d2b2f17ae6 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b4b689c75fae82cef024ed2b3babc91161f9ec0f",
+  "prompts": {},
+  "sessions": {
+    "s_9b9c2289e8182e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_9b9c2289e8182e",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
