@@ -76,7 +76,7 @@ export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const db: Database = props.control.db;
-  const read = () => ({ work: readWork(db), now: Date.now() });
+  const read = () => ({ work: readWork(db, props.control.config.mission), now: Date.now() });
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));

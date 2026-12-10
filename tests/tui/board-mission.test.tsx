@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
-import { readWork } from "../../src/core/work.ts";
+import { readMissions } from "../../src/core/mission.ts";
 import { missionOf, startMission } from "../../src/telemetry/mission.ts";
 import { scene } from "../telemetry/scene.ts";
 
@@ -26,7 +26,7 @@ async function board() {
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
   const mission = () => {
-    const [row] = readWork(world.db).missions;
+    const [row] = readMissions(world.db);
     if (row === undefined) throw new Error("No mission runs.");
     return missionOf(row);
   };
@@ -104,6 +104,6 @@ test("a payload with no Issue shows last in No Project with its request as the t
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("t");
   for (const deadline = Date.now() + 5_000; Date.now() < deadline && focused.length === 0; await Bun.sleep(10)) await setup.renderOnce();
-  expect(focused).toEqual([readWork(world.db).missions[0]?.block ?? ""]);
+  expect(focused).toEqual([readMissions(world.db)[0]?.block ?? ""]);
   setup.renderer.destroy();
 });

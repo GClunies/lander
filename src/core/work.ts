@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type MissionRow, readMissions } from "./mission.ts";
+import type { Config } from "./config/load.ts";
+import { autoQueue, type MissionRow, readMissions } from "./mission.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
 
@@ -46,7 +47,17 @@ function pullRequestsOf(issueId: string): string {
   return `SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.issue_id = ${issueId}`;
 }
 
-export function readWork(db: Database): Work {
+/** The stage of each Issue that waits for an auto slot: each Issue of the queue after the free slots. */
+function waitingForSlots(db: Database, mission: Config["mission"]): Map<number, Stage> {
+  if (mission.auto_start_label === undefined) return new Map();
+  const { ready, running } = autoQueue(db, mission.auto_start_label);
+  const waiting: Stage = { kind: "planned", reason: `waiting for an auto slot (${running}/${mission.max_auto_missions})` };
+  return new Map(ready.slice(Math.max(0, mission.max_auto_missions - running)).map(({ id }) => [id, waiting]));
+}
+
+/** The planned work. An Issue that waits for an auto slot of `mission` shows the reason. */
+export function readWork(db: Database, mission: Config["mission"]): Work {
+  const waiting = waitingForSlots(db, mission);
   const issues = db
     .query<Omit<IssueWork, "stage">, []>(
       `SELECT id, repo_id, project_id, key, title, body, url,
@@ -58,7 +69,7 @@ export function readWork(db: Database): Work {
   return {
     repos: db.query<Repo, []>("SELECT id, name FROM repo").all(),
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, stage: stage(readIssueRows(db, issue.id)) })),
+    issues: issues.map((issue) => ({ ...issue, stage: waiting.get(issue.id) ?? stage(readIssueRows(db, issue.id)) })),
     requests: db
       .query<Omit<RequestWork, "stage">, []>(
         `SELECT payload.id, mission.repo_id, payload.request, payload.mission_id,

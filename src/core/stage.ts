@@ -24,6 +24,11 @@ export function stage(rows: PayloadRows | UnstartedRows): Stage {
   }
 }
 
+/** Whether an open Issue with no merged PR blocks the Issue of the rows. */
+export function isBlocked(rows: UnstartedRows): boolean {
+  return blocked(rows) !== undefined;
+}
+
 function blocked({ blockers }: UnstartedRows): Stage | undefined {
   const open = blockers
     .filter(({ issue, pullRequests }) => issue.state === "open" && !pullRequests.some((p) => p.state === "merged"))
