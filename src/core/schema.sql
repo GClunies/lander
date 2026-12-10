@@ -179,3 +179,9 @@ CREATE TABLE github_deployment (
 ) STRICT;
 
 PRAGMA user_version = 2;
+
+ALTER TABLE mission ADD COLUMN start TEXT NOT NULL DEFAULT 'manual' CHECK (start IN ('manual', 'auto'));
+
+ALTER TABLE issue ADD COLUMN labels TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array');
+
+PRAGMA user_version = 3;

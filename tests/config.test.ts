@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, type Field } from "../src/core/config/field.ts";
+import { gatesOf } from "../src/core/config/gates.ts";
 import { kinds } from "../src/core/config/kinds.ts";
 import { loadConfig } from "../src/core/config/load.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
@@ -36,24 +37,34 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
+const defaultGates = { each: { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
+const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
+const defaultHarnesses = {
+  flywheel: { command: "flywheel", ...noSkills },
+  claude: { command: "claude", ...noSkills },
+  openai: { command: "codex", ...noSkills },
+};
 
 test("reads each key of the config.toml example in docs/configuration.md", async () => {
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect<unknown>(await config).toEqual({
-    mission: { harness: "flywheel" },
-    chat: { harness: "claude", height_percent: 40 },
+    mission: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_missions: 3 },
+    chat: { harness: "claude", command: "claude --model haiku --permission-mode plan", height_percent: 40 },
     harness: {
       flywheel: {
+        command: "flywheel",
         plan_skill: "grilling",
         work_skill: "pstack:poteto-mode",
         qa_skill: "qa",
         review_skill: "pr-review",
         writing_skill: "simple-english",
       },
-      claude: noSkills,
-      openai: noSkills,
+      claude: { command: "claude --model fable --permission-mode auto", ...noSkills },
+      openai: defaultHarnesses.openai,
     },
+    notifications: { channel: "macos", quiet_time: { from: 22 * 60, to: 7 * 60 } },
+    gates: defaultGates,
     review_queue: {
       enabled: true,
       only_matching: true,
@@ -64,16 +75,18 @@ test("reads each key of the config.toml example in docs/configuration.md", async
         { match: "paths", paths: ["models/**"] },
       ],
     },
-    repos: [{ path: join(root, "repo"), rungs: [], merge: "github" }],
+    repos: [{ path: join(root, "repo"), rungs: [], ...noRepoGates }],
   });
 });
 
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = await mkdtemp(join(tmpdir(), "lander-config-"));
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
-    mission: { harness: "flywheel" },
-    chat: { harness: "flywheel", height_percent: 30 },
-    harness: { flywheel: noSkills, claude: noSkills, openai: noSkills },
+    mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
+    chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
+    harness: defaultHarnesses,
+    notifications: { channel: "macos", quiet_time: undefined },
+    gates: defaultGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
   });
@@ -84,6 +97,24 @@ test("the chat harness is the mission harness when config.toml names no chat har
   expect(config.chat.harness).toBe("openai");
 });
 
+test("the loader keeps each command as the user wrote it", async () => {
+  const written = 'env TERM=xterm  claude --model fable "--append-system-prompt=a  b" ';
+  const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n[chat]\ncommand = 'codex  -s read-only'\n` }).then((loaded) => loaded.config);
+  expect<string>(config.harness.claude.command).toBe(written);
+  expect<string>(config.chat.command).toBe("codex  -s read-only");
+});
+
+test("with no chat command, the chat uses the program of its harness, not the command of the harness table", async () => {
+  const config = await load({ config: '[mission]\nharness = "openai"\n[harness.openai]\ncommand = "codex --model gpt-6"\n' }).then((loaded) => loaded.config);
+  expect<string>(config.harness.openai.command).toBe("codex --model gpt-6");
+  expect<unknown>(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
+});
+
+test("max_auto_missions can have a value with no auto_start_label, and then no mission starts by itself", async () => {
+  const config = await load({ config: "[mission]\nmax_auto_missions = 2\nauto_resume = false\n" }).then((loaded) => loaded.config);
+  expect(config.mission).toEqual({ harness: "flywheel", auto_resume: false, auto_start_label: undefined, max_auto_missions: 2 });
+});
+
 test("enabled = false turns off the review queue", async () => {
   const config = await load({ config: "[review_queue]\nenabled = false\n" }).then((loaded) => loaded.config);
   expect(config.review_queue.enabled).toBe(false);
@@ -91,7 +122,7 @@ test("enabled = false turns off the review queue", async () => {
 
 test("a skill key with no value gives the built-in behavior", async () => {
   const config = await load({ config: '[harness.claude]\nwork_skill = ""\n' }).then((loaded) => loaded.config);
-  expect(config.harness.claude).toEqual(noSkills);
+  expect<unknown>(config.harness.claude).toEqual(defaultHarnesses.claude);
 });
 
 test("a Repo path that starts with ~/ is in the home folder", () => {
@@ -102,7 +133,6 @@ test("a Repo path that starts with ~/ is in the home folder", () => {
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
   const { config } = await load({ repo: docsExample(".lander.toml") });
   const [repo] = (await config).repos;
-  expect(repo?.merge).toBe("github");
   expect(repo?.rungs).toEqual([
     {
       name: "dev",
@@ -128,12 +158,21 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
 test("loads the .lander.toml of Lander", async () => {
   const lander = join(import.meta.dir, "..");
   const { config } = await load({ config: `[[repos]]\npath = "${lander}"\n` });
-  expect<unknown>((await config).repos).toEqual([{ path: lander, rungs: [], merge: "github" }]);
+  expect<unknown>((await config).repos).toEqual([{ path: lander, rungs: [], ...noRepoGates }]);
 });
 
-test("merge = \"ask\" makes the merge wait for the user", async () => {
-  const { config } = await load({ repo: 'rungs = []\nmerge = "ask"\n' });
-  expect((await config).repos[0]?.merge).toBe("ask");
+test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {
+  const { config } = await load({ config: '[gates."crexi/*"]\nmerge = "auto"\n[[repos]]\npath = "<root>/repo"\n', repo: 'rungs = []\nmerge = "ask"\n' });
+  const { gates, repos: [repo] } = await config;
+  expect(repo === undefined ? undefined : gatesOf(gates, "crexi/data", repo).merge).toBe("ask");
+});
+
+test("the gates example in docs/configuration.md gives the Repos of work more stops than personal Repos", () => {
+  const { gates } = userFile.parse(Bun.TOML.parse(docsExample("Work gates and personal gates")), { file: "config.toml", key: "" });
+  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "crexi/data", { ...noRepoGates, merge: "ask" }).merge).toBe("ask");
 });
 
 /** Loads a Repo with one dev rung, with the given parts and a default for each other part. */
@@ -197,7 +236,15 @@ test.each([
   {
     config: '[harness.flywheel]\nwork_skil = "x"\n',
     message:
-      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill".',
+      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "command", "plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill".',
+  },
+  {
+    config: '[harness.claude]\ncommand = " "\n',
+    message: '<root>/config.toml: harness.claude.command must be a command that starts the harness, for example "claude --model fable".',
+  },
+  {
+    config: "[chat]\ncommand = 5\n",
+    message: '<root>/config.toml: chat.command must be a command that starts the harness, for example "claude --model fable".',
   },
   {
     config: '[review_queue]\nenabled = "yes"\n',
@@ -226,7 +273,48 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "review_queue", "repos".',
+    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "notifications", "gates", "review_queue", "repos".',
+  },
+  {
+    config: '[mission]\nauto_start_label = "lander"\n',
+    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+  },
+  {
+    config: "[mission]\nmax_auto_missions = 0\n",
+    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100.",
+  },
+  {
+    config: '[mission]\nauto_resume = "no"\n',
+    message: "<root>/config.toml: mission.auto_resume must be true or false.",
+  },
+  {
+    config: '[notifications]\nchannel = "slack"\n',
+    message: '<root>/config.toml: notifications.channel must be one of "macos", "none".',
+  },
+  {
+    config: '[notifications]\nquiet_time = "22:00-7:00"\n',
+    message: '<root>/config.toml: notifications.quiet_time must be a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00".',
+  },
+  {
+    config: '[notifications]\nquiet_time = { from = "22:00", to = "07:00" }\n',
+    message: '<root>/config.toml: notifications.quiet_time must be a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00".',
+  },
+  {
+    config: '[gates]\nmerge = "maybe"\n',
+    message: '<root>/config.toml: gates.merge must be one of "ask", "auto".',
+  },
+  {
+    config: '[gates]\nmerj = "ask"\n',
+    message:
+      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
+  },
+  {
+    config: '[gates."crexi/*"]\nmerge = "yes"\n',
+    message: '<root>/config.toml: gates."crexi/*".merge must be one of "ask", "auto".',
+  },
+  {
+    config: '[gates."crexi/*"]\nmerge = "ask"\n[gates."Crexi/*"]\nmerge = "auto"\n',
+    message: '<root>/config.toml: gates."Crexi/*" must be a key that no other table of [gates] has, because Lander matches the names of Repos in any case.',
   },
   {
     config: "[chat]\nheight_percent = = 30\n",
@@ -276,13 +364,17 @@ test.each([
   },
   {
     repo: 'rungs = []\nmerge = "auto"\n',
-    message: '<root>/repo/.lander.toml: merge must be one of "github", "ask".',
+    message: '<root>/repo/.lander.toml: merge must be "ask", because only config.toml can set a gate to "auto".',
+  },
+  {
+    repo: 'rungs = []\npost_review = "auto"\n',
+    message: '<root>/repo/.lander.toml: post_review must be "ask", because only config.toml can set a gate to "auto".',
   },
 ])("a bad file gives one error: $message", async ({ message, ...files }) => {
   expect(await loadError(files)).toBe(message);
 });
 
-type Node = { form: string; fields?: Record<string, Node>; item?: Node; keys?: { options: readonly string[] } };
+type Node = { form: string; fields?: Record<string, Node>; item?: Node; items?: Record<string, Node>; keys?: { options: readonly string[] } };
 
 /** A pattern for each key of the definition: the key in a TOML example, as `key = ` or as a table `[key]`. */
 function examples(node: Node, name = ""): RegExp[] {
@@ -290,6 +382,7 @@ function examples(node: Node, name = ""): RegExp[] {
     ...Object.entries(node.fields ?? {}).flatMap(([key, inner]) => [new RegExp(`\\b${key}( = |\\])`), ...examples(inner, key)]),
     ...(node.keys?.options ?? []).map((option) => new RegExp(`\\[${name}\\.${option}\\]`)),
     ...(node.item === undefined ? [] : examples(node.item, name)),
+    ...Object.values(node.items ?? {}).flatMap((inner) => examples(inner, name)),
   ];
 }
 

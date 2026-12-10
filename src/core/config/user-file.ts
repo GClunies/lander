@@ -17,6 +17,7 @@ import {
   text,
   withDefault,
 } from "./field.ts";
+import { userGates } from "./gates.ts";
 
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
@@ -27,6 +28,12 @@ export type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
 export type SkillName = string & { readonly __brand: "SkillName" };
 /** The command of a harness as the user wrote it in the config, for example "claude --model fable --permission-mode auto". */
 export type Command = string & { readonly __brand: "Command" };
+
+const commandText = text('a command that starts the harness, for example "claude --model fable"');
+const command: Field<Command> = { form: commandText.form, parse: (value, at) => commandText.parse(value, at) as Command };
+
+/** The command of each harness when `config.toml` gives none: the program of the harness, with no flag. */
+export const defaultCommand = { flywheel: "flywheel", claude: "claude", openai: "codex" } as Record<HarnessName, Command>;
 
 const skillName = text('the name of a skill, for example "grilling"');
 const skill = optional<Field<SkillName>>({ form: skillName.form, parse: (value, at) => skillName.parse(value, at) as SkillName });
@@ -83,17 +90,68 @@ const rule: Field<Rule> & { fields: Matchers } = {
   },
 };
 
+const maxAutoMissions = integer(1, 100);
+
+const missionKeys = table({
+  harness: withDefault(harnessName, "flywheel"),
+  auto_resume: withDefault(flag, true),
+  auto_start_label: optional(text('the name of a label, for example "lander"')),
+  max_auto_missions: optional(maxAutoMissions),
+});
+
+/** The keys of `[mission]`. A label for auto missions comes with a limit of auto missions. */
+type MissionKeys = Omit<Parsed<typeof missionKeys>, "auto_start_label" | "max_auto_missions"> &
+  ({ auto_start_label: string; max_auto_missions: number } | { auto_start_label: undefined; max_auto_missions: number | undefined });
+
+const mission: Field<MissionKeys> & { fields: typeof missionKeys.fields } = {
+  ...missionKeys,
+  parse(value, at) {
+    const { auto_start_label, max_auto_missions, ...keys } = missionKeys.parse(value, at);
+    if (auto_start_label === undefined) return { ...keys, auto_start_label, max_auto_missions };
+    if (max_auto_missions === undefined) {
+      return fail(child(at, "max_auto_missions"), `${maxAutoMissions.form}, because ${child(at, "auto_start_label").key} has a value`);
+    }
+    return { ...keys, auto_start_label, max_auto_missions };
+  },
+};
+
+/** A time of day as minutes after midnight on the clock of the Mac. */
+function minutes(hour: string | undefined, minute: string | undefined): number {
+  return Number(hour) * 60 + Number(minute);
+}
+
+/** The time of day when Lander sends no notification. `from` can be after `to`, for a quiet time past midnight. */
+const quietTime: Field<{ from: number; to: number }> = {
+  form: 'a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00"',
+  parse(value, at) {
+    const match = typeof value === "string" ? /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/.exec(value) : null;
+    return match === null ? fail(at, quietTime.form) : { from: minutes(match[1], match[2]), to: minutes(match[3], match[4]) };
+  },
+};
+
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table({
-  mission: table({ harness: withDefault(harnessName, "flywheel") }),
+  mission,
   chat: table({
     harness: optional(harnessName),
+    command: optional(command),
     height_percent: withDefault(integer(10, 90), 30),
   }),
-  harness: record(
-    harnessName,
-    table({ plan_skill: skill, work_skill: skill, qa_skill: skill, review_skill: skill, writing_skill: skill }),
+  harness: record(harnessName, (name) =>
+    table({
+      command: withDefault(command, defaultCommand[name]),
+      plan_skill: skill,
+      work_skill: skill,
+      qa_skill: skill,
+      review_skill: skill,
+      writing_skill: skill,
+    }),
   ),
+  notifications: table({
+    channel: withDefault(choice(["macos", "none"]), "macos"),
+    quiet_time: optional(quietTime),
+  }),
+  gates: userGates,
   review_queue: table({
     enabled: withDefault(flag, true),
     only_matching: withDefault(flag, false),

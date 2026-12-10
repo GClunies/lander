@@ -3,10 +3,13 @@ import { type At, ConfigError, type Field, isTable } from "./field.ts";
 import { checkConfig, readText, readToml } from "./load.ts";
 import { userFile } from "./user-file.ts";
 
-/** A part of the typed definition: a table has `fields`, a table for each harness has `keys` and `item`, and a key with a fixed set of values has `options`. */
+/**
+ * A part of the typed definition: a table has `fields`, a table for each harness has `items`, and a key with a fixed set of
+ * values has `options`. A table with `fields` and `item` also holds named tables of the shape `item`, for example `[gates."crexi/*"]`.
+ */
 type Definition = Field<unknown> & {
   fields?: Record<string, Definition>;
-  keys?: { options: readonly string[] };
+  items?: Record<string, Definition>;
   item?: Definition;
   options?: readonly (string | boolean)[];
 };
@@ -29,13 +32,18 @@ function toml(value: unknown): string {
   return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
 }
 
-/** The settings of each key of the definition, with the values of the TOML table. */
+/** The settings of each key of the definition, with the values of the TOML table. The named tables come after the fixed keys, in the order of the file. */
 function settingsIn(node: Definition, value: unknown, path: string[]): Setting[] {
   const inner = (key: string) => (isTable(value) ? value[key] : undefined);
-  if (node.fields !== undefined) return Object.entries(node.fields).flatMap(([key, field]) => settingsIn(field, inner(key), [...path, key]));
-  const { keys, item } = node;
-  if (keys !== undefined && item !== undefined) return keys.options.flatMap((key) => settingsIn(item, inner(key), [...path, key]));
-  const key = path.join(".");
+  const { fields, items, item } = node;
+  if (items !== undefined) return Object.entries(items).flatMap(([key, field]) => settingsIn(field, inner(key), [...path, key]));
+  if (fields !== undefined) {
+    const own = Object.entries(fields).flatMap(([key, field]) => settingsIn(field, inner(key), [...path, key]));
+    if (item === undefined || !isTable(value)) return own;
+    const named = Object.keys(value).filter((key) => !Object.hasOwn(fields, key));
+    return [...own, ...named.flatMap((key) => settingsIn(item, inner(key), [...path, key]))];
+  }
+  const key = path.map((part) => (/^[\w-]+$/.test(part) ? part : JSON.stringify(part))).join(".");
   // Lander starts with the defaults when config.toml does not exist, so each key has a default or can have no value.
   const fallback = node.parse(undefined, { file: "config.toml", key });
   const shown = value ?? fallback;

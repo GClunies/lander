@@ -1,13 +1,13 @@
 import { join } from "node:path";
 import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
-import { type AbsolutePath, type HarnessName, userFile } from "./user-file.ts";
+import { type AbsolutePath, type Command, defaultCommand, type HarnessName, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its folder, with the rungs and the merge mode of its `.lander.toml`. */
+/** A Repo of the user: its folder, with the rungs and the gate keys of its `.lander.toml`. */
 type Repo = { path: AbsolutePath } & RepoSettings;
 
 /** The configuration of Lander. Each key has its value or its default. */
-export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness: HarnessName }; repos: Repo[] };
+export type Config = Omit<Parsed<typeof userFile>, "repos"> & { chat: { harness: HarnessName; command: Command }; repos: Repo[] };
 
 /** Reads `config.toml` and the `.lander.toml` of each Repo. A bad file throws one ConfigError. */
 export async function loadConfig(file: string): Promise<Config> {
@@ -22,7 +22,8 @@ export async function checkConfig(file: string, text: string): Promise<Config> {
     const repo = join(path, ".lander.toml");
     repos.push({ path, ...repoFile.parse(readToml(repo, await readText(repo)), { file: repo, key: "" }) });
   }
-  return { ...user, chat: { ...user.chat, harness: user.chat.harness ?? user.mission.harness }, repos };
+  const chat = user.chat.harness ?? user.mission.harness;
+  return { ...user, chat: { ...user.chat, harness: chat, command: user.chat.command ?? defaultCommand[chat] }, repos };
 }
 
 /** The text of a file. A missing file reads as an empty file. */

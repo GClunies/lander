@@ -38,18 +38,48 @@ test("the settings are the keys of config.toml in the order of the definition, w
   const shown = (await readSettings(file)).map(({ key, text, isDefault, options }) => ({ key, text, isDefault, options }));
   const skill = (harness: string, name: string, text = "") => ({ key: `harness.${harness}.${name}_skill`, text, isDefault: text === "", options: [] });
   const skills = (harness: string) => ["plan", "work", "qa", "review", "writing"].map((name) => skill(harness, name, harness === "flywheel" && name === "plan" ? "grilling" : ""));
+  const harness = (name: string, command: string) => [{ key: `harness.${name}.command`, text: command, isDefault: true, options: [] }, ...skills(name)];
+  const gate = (name: string, text: string) => ({ key: `gates.${name}`, text, isDefault: true, options: ["ask", "auto"] });
   expect(shown).toEqual([
     { key: "mission.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
+    { key: "mission.auto_resume", text: "true", isDefault: true, options: ["true", "false"] },
+    { key: "mission.auto_start_label", text: "", isDefault: true, options: [] },
+    { key: "mission.max_auto_missions", text: "", isDefault: true, options: [] },
     { key: "chat.harness", text: "", isDefault: true, options: ["flywheel", "claude", "openai", ""] },
+    { key: "chat.command", text: "", isDefault: true, options: [] },
     { key: "chat.height_percent", text: "40", isDefault: false, options: [] },
-    ...skills("flywheel"),
-    ...skills("claude"),
-    ...skills("openai"),
+    ...harness("flywheel", "flywheel"),
+    ...harness("claude", "claude"),
+    ...harness("openai", "codex"),
+    { key: "notifications.channel", text: "macos", isDefault: true, options: ["macos", "none"] },
+    { key: "notifications.quiet_time", text: "", isDefault: true, options: [] },
+    gate("merge", "auto"),
+    gate("promote_prod", "ask"),
+    gate("start_project", "ask"),
+    gate("post_review", "ask"),
     { key: "review_queue.enabled", text: "true", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.only_matching", text: "false", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.rules", text: "[]", isDefault: true, options: [] },
     { key: "repos", text: "[]", isDefault: true, options: [] },
   ]);
+});
+
+test("the menu shows each gate table of config.toml after the fixed keys, and a change writes that table", async () => {
+  const { file, text } = await folder('[gates."crexi/*"]\nmerge = "ask"\n');
+  const settings = await readSettings(file);
+  expect(settings.map((s) => s.key).filter((key) => key.startsWith("gates."))).toEqual([
+    "gates.merge",
+    "gates.promote_prod",
+    "gates.start_project",
+    "gates.post_review",
+    'gates."crexi/*".merge',
+    'gates."crexi/*".promote_prod',
+    'gates."crexi/*".start_project',
+    'gates."crexi/*".post_review',
+  ]);
+  expect(find(settings, 'gates."crexi/*".merge')).toMatchObject({ text: "ask", isDefault: false, options: ["ask", "auto", ""] });
+  await change(file, 'gates."crexi/*".post_review', "auto");
+  expect(Bun.TOML.parse(await text())).toEqual({ gates: { "crexi/*": { merge: "ask", post_review: "auto" } } });
 });
 
 test("a change keeps the comments and the order of the file", async () => {
@@ -92,6 +122,11 @@ test("a bad value throws the error of the loader and writes nothing", async () =
     { key: "chat.height_percent", value: "120", message: "<root>/config.toml: chat.height_percent must be an integer from 10 to 90." },
     { key: "chat.height_percent", value: "tall", message: "<root>/config.toml: chat.height_percent must be an integer from 10 to 90." },
     { key: "review_queue.enabled", value: "yes", message: "<root>/config.toml: review_queue.enabled must be true or false." },
+    {
+      key: "mission.auto_start_label",
+      value: "lander",
+      message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+    },
     {
       key: "review_queue.rules",
       value: '[{ title = "(" }]',

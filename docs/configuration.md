@@ -3,7 +3,7 @@
 Lander reads two TOML files when it starts:
 
 - `~/.config/lander/config.toml` holds the choices of the user.
-- `.lander.toml` in each Repo holds the rungs and the merge mode of the Repo. The team commits this file.
+- `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
 Lander reads each file one time, at start. A bad file stops Lander with one error. The error names the file, the key, and the correct form:
 
@@ -19,17 +19,29 @@ If the file does not exist, Lander starts with the defaults. This example sets e
 # ~/.config/lander/config.toml
 [mission]
 harness = "flywheel"
+auto_resume = true
+auto_start_label = "lander"
+max_auto_missions = 3
 
 [chat]
 harness = "claude"
+command = "claude --model haiku --permission-mode plan"
 height_percent = 40
 
 [harness.flywheel]
+command = "flywheel"
 plan_skill = "grilling"
 work_skill = "pstack:poteto-mode"
 qa_skill = "qa"
 review_skill = "pr-review"
 writing_skill = "simple-english"
+
+[harness.claude]
+command = "claude --model fable --permission-mode auto"
+
+[notifications]
+channel = "macos"
+quiet_time = "22:00-07:00"
 
 [review_queue]
 enabled = true
@@ -48,18 +60,43 @@ path = "~/repos/data"
 | Key | Example | Default | Value |
 |---|---|---|---|
 | `mission.harness` | `harness = "claude"` | `"flywheel"` | The harness of each mission: `"flywheel"`, `"claude"`, or `"openai"`. |
+| `mission.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost mission one time by itself, and delivers the signals that it missed. `false` turns this off. |
+| `mission.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto mission for an Issue. With no value, no mission starts by itself. |
+| `mission.max_auto_missions` | `max_auto_missions = 3` | No value | The most auto missions that run at one time. It is an integer from 1 to 100. It counts only auto missions. If `auto_start_label` has a value, this key is necessary. |
 | `chat.harness` | `harness = "claude"` | The value of `mission.harness` | The harness that answers the board chat. |
+| `chat.command` | `command = "claude --model haiku --permission-mode plan"` | The program of the chat harness, for example `"claude"` | The command that answers the board chat. |
 | `chat.height_percent` | `height_percent = 40` | `30` | The default height of the chat box, as a percent of the board height. It is an integer from 10 to 90. |
+| `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
 | `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the mission uses the plan mode of the harness. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill for a rung with no `qa` part. With no skill, the QA probe gets a generic direction. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander | The skill that a mission loads before it writes text in the name of the user. |
+| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
+| `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
 | `repos` | `repos = [{ path = "~/repos/data" }]` | `[]` | The Repos of the user. |
 | `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. |
+
+### The command of a harness
+
+Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of a mission. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
+
+The chat has its own command, because the chat only answers questions. Make the chat command read-only, for example with `--permission-mode plan` for Claude. If `config.toml` has no `chat.command`, the chat uses the program of its harness with no flag. It does not use the command of `[harness.<name>]`.
+
+### Auto missions
+
+A manual mission is a mission that you start, with a key on the board or with `lander mission start`. Lander always starts a manual mission, and no limit counts it.
+
+An auto mission is a mission that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_missions` auto missions run. If `auto_start_label` has a value and `max_auto_missions` has none, Lander does not start:
+
+```text
+/Users/me/.config/lander/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.
+```
+
+### Skills
 
 Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives the writing skill of Lander. To give a skill key no value, leave out the key, or set it to `""`.
 
@@ -74,14 +111,57 @@ A rule of the review queue has one key:
 
 The order of the rules gives the order of the queue. A PR that matches no rule goes last.
 
+## Gates
+
+A gate is a stop that Lander adds. Each gate is `"ask"` or `"auto"`. With `"ask"`, Lander waits for the yes of the user on the board. With `"auto"`, Lander goes on.
+
+| Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
+|---|---|---|
+| `merge` | `"auto"` | merges a PR. With `"auto"`, GitHub decides the merge. |
+| `promote_prod` | `"ask"` | promotes a commit to prod. |
+| `start_project` | `"ask"` | starts a mission for a Project. |
+| `post_review` | `"ask"` | posts a review of the PR of another person. |
+
+`config.toml` sets the gates in three layers:
+
+- `[gates]` sets the gates of each Repo.
+- `[gates."<owner>/*"]` sets the gates of each Repo of one owner.
+- `[gates."<owner>/<repo>"]` sets the gates of one Repo.
+
+For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
+
+This example gives the Repos of work more stops than personal Repos:
+
+```toml
+# Work gates and personal gates
+[gates]
+promote_prod = "auto"
+start_project = "auto"
+
+[gates."crexi/*"]
+merge = "ask"
+promote_prod = "ask"
+start_project = "ask"
+post_review = "ask"
+
+[gates."crexi/data"]
+merge = "auto"
+```
+
+| Repo | `merge` | `promote_prod` | `start_project` | `post_review` |
+|---|---|---|---|---|
+| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` |
+| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
+| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` |
+
+The `.lander.toml` of a Repo can also set a gate to `"ask"`. That `"ask"` wins over each table of `config.toml`. See the next section.
+
 ## .lander.toml
 
 This example is the Crexi data repo:
 
 ```toml
 # .lander.toml
-merge = "github"
-
 [[rungs]]
 name = "dev"
 live = [
@@ -108,7 +188,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.live` | `live = [{ kind = "branch", branch = "main" }]` | None. The key is necessary. | One or more `live` strategies. The commit is live on the rung when all of them hold. |
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
-| `merge` | `merge = "ask"` | `"github"` | With `"github"`, GitHub decides the merge. With `"ask"`, the merge waits for the yes of the user on the board. |
+| `merge`, `promote_prod`, `start_project`, `post_review` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
 
 ### Strategies
 
