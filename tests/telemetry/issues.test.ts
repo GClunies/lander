@@ -103,18 +103,18 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
   let view: "before" | "now" = "before";
   const linear = fakeLinear((request) => (request.startsWith('POST /graphql {"team":') && view === "before" ? before : responses[request]));
   afterAll(() => linear.stop());
-  // The PR of DATA-2836 is in a private repository, so this answer of GitHub stands in for the real one.
+  // The PR of DATA-159 is in a private repository, so this answer of GitHub stands in for the real one.
   const github = fakeGitHub(
     (request) =>
       ({
-        "GET /repos/crexi/data/pulls/5544": {
-          html_url: "https://github.com/crexi/data/pull/5544",
+        "GET /repos/acme/data/pulls/1033": {
+          html_url: "https://github.com/acme/data/pull/1033",
           created_at: "2026-12-09T18:00:00Z",
           state: "open",
-          head: { sha: "5544000000000000000000000000000000000000" },
+          head: { sha: "1033000000000000000000000000000000000000" },
           merged: false,
         },
-        "GET /repos/crexi/data/git/commits/5544000000000000000000000000000000000000": { committer: { date: "2026-12-09T18:00:00Z" } },
+        "GET /repos/acme/data/git/commits/1033000000000000000000000000000000000000": { committer: { date: "2026-12-09T18:00:00Z" } },
       })[request],
   );
   const db = openDatabase(":memory:");
@@ -126,7 +126,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
   test("writes the same rows through the Linear SDK, with a blocked-by link for each blocking relation and none for another relation", () => {
     expect(db.query("SELECT count(*) AS n FROM issue WHERE tracker = 'linear'").get()).toEqual({ n: 63 });
     expect(db.query("SELECT count(*) AS n FROM project WHERE tracker = 'linear'").get()).toEqual({ n: 15 });
-    expect(db.query("SELECT key, url, state FROM issue WHERE key = 'DATA-2830'").get()).toEqual({ key: "DATA-2830", url: "https://linear.app/acme/issue/DATA-2830", state: "open" });
+    expect(db.query("SELECT key, url, state FROM issue WHERE key = 'DATA-154'").get()).toEqual({ key: "DATA-154", url: "https://linear.app/acme/issue/DATA-154", state: "open" });
     expect(db.query("SELECT count(*) AS n FROM blocked_by").get()).toEqual({ n: 14 });
     expect(linear.requests).toHaveLength(1);
     expect(warnings).toEqual([]);
@@ -134,11 +134,11 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
 
   test("writes one signal for each Issue, each Project, and each blocked-by link", () => {
     expect(signals(db)).toHaveLength(63 + 15 + 14);
-    expect(signals(db)).toContain("DATA-2659 blocks DATA-2830");
+    expect(signals(db)).toContain("DATA-117 blocks DATA-154");
   });
 
   test("the board shows an Issue with no mission as planned, blocked by the ID of each open blocker", () => {
-    expect(stages(db)).toMatchObject({ "DATA-2830": "planned · blocked by DATA-2659", "DATA-2763": "planned · blocked by DATA-2762" });
+    expect(stages(db)).toMatchObject({ "DATA-154": "planned · blocked by DATA-117", "DATA-134": "planned · blocked by DATA-133" });
   });
 
   test("when the blockers close, the next poll reads them again by ID, and the board shows each Issue that they blocked as planned", async () => {
@@ -146,20 +146,20 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     now = 2;
     await poll();
     expect(linear.requests.at(-1)).toStartWith('POST /graphql {"ids":');
-    expect(signals(db).slice(63 + 15 + 14)).toEqual(["DATA-2762 is closed", "DATA-2732 is closed", "DATA-2729 is closed", "DATA-2721 is closed", "DATA-2666 is closed", "DATA-2663 is closed"]);
-    expect(stages(db)).toMatchObject({ "DATA-2763": "planned · no mission yet", "DATA-2738": "planned · blocked by DATA-2719" });
+    expect(signals(db).slice(63 + 15 + 14)).toEqual(["DATA-133 is closed", "DATA-127 is closed", "DATA-126 is closed", "DATA-125 is closed", "DATA-119 is closed", "DATA-118 is closed"]);
+    expect(stages(db)).toMatchObject({ "DATA-134": "planned · no mission yet", "DATA-130": "planned · blocked by DATA-124" });
     expect(warnings).toEqual([]);
   });
 
   test("the PR that the attachment of an Issue with a payload closes becomes a change PR, and a PR that only contributes does not", async () => {
-    startMission(db, "DATA-2836");
-    startMission(db, "DATA-2830");
+    startMission(db, "DATA-159");
+    startMission(db, "DATA-154");
     now = 3;
     await poll();
     expect(db.query("SELECT github_repo, number, role, payload_id, state, opened_at FROM pull_request").all()).toEqual([
-      { github_repo: "crexi/data", number: 5544, role: "change", payload_id: 1, state: "open", opened_at: Date.parse("2026-12-09T18:00:00Z") },
+      { github_repo: "acme/data", number: 1033, role: "change", payload_id: 1, state: "open", opened_at: Date.parse("2026-12-09T18:00:00Z") },
     ]);
-    expect(signals(db).at(-1)).toBe("PR 5544 is open, with the head commit 5544000");
+    expect(signals(db).at(-1)).toBe("PR 1033 is open, with the head commit 1033000");
     expect(warnings).toEqual([]);
   });
 });

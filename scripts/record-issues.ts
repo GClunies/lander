@@ -6,13 +6,15 @@
 // It records the open Issues of the source, and the Issues as they are now that block an open Issue and are closed, so
 // that a test can show a blocker open at an earlier time. For GitHub, it also records the responses of each PR that
 // closes one of these Issues. The recording keeps each response as its shape parsed it. Linear data of the user is
-// private, so a Linear recording has neutral text in place of each title, body, Project name, and Linear URL.
+// private, so a Linear recording has neutral text in place of each title, body, Project name, and Linear URL, and
+// made-up values in place of each UUID, Issue ID, and PR link.
 import { openDatabase } from "../src/core/database.ts";
 import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
 import { githubIssues } from "../src/telemetry/github-issues.ts";
 import { connectLinear, type Linear, linearToken } from "../src/telemetry/linear.ts";
 import { linearIssues } from "../src/telemetry/linear-issues.ts";
 import { linkPullRequest } from "../src/telemetry/pull-request.ts";
+import { pseudonyms } from "./pseudonyms.ts";
 
 const [tracker, source] = Bun.argv.slice(2);
 if ((tracker !== "github" && tracker !== "linear") || source === undefined) {
@@ -77,5 +79,6 @@ function neutral(this: Record<string, unknown>, key: string, value: unknown) {
 
 const file = `tests/telemetry/recordings/${tracker}-${source.replace("/", "-")}-issues.json`;
 const sorted = Object.fromEntries(Object.entries(recording).sort());
-await Bun.write(file, `${JSON.stringify(sorted, tracker === "linear" ? neutral : undefined, 2)}\n`);
+const text = JSON.stringify(sorted, tracker === "linear" ? neutral : undefined, 2);
+await Bun.write(file, `${tracker === "linear" ? pseudonyms(text, source) : text}\n`);
 console.log(`Recorded ${Object.keys(recording).length} responses in ${file}.`);
