@@ -1,0 +1,27 @@
+docs/data-model.md
+  s_9e9799d3c9c800::t_f8944816112eea 3,12,46,60
+docs/product-intent/hands-off.md
+  s_9e9799d3c9c800::t_a8f14a26b193a7 17
+src/core/database.ts
+  s_9e9799d3c9c800::t_d3c82aaca3cf06 6-9,16
+src/core/schema.sql
+  s_9e9799d3c9c800::t_66b7dd721db27c 159-166
+tests/core/database.test.ts
+  s_9e9799d3c9c800::t_9554a1baef7f8b 1,8,69,76-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "420e022f0b19d1dcdaa3493bfd9a0121e125a000",
+  "prompts": {},
+  "sessions": {
+    "s_9e9799d3c9c800": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_9e9799d3c9c800",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
