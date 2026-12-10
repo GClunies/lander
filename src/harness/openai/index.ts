@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { HarnessName } from "../../core/config/user-file.ts";
 import { runCommand } from "../command.ts";
 import type { HarnessAdapter } from "../contract.ts";
-import { openTab, programStatus, waitForExit } from "../rex.ts";
+import { programStatuses } from "../program-status.ts";
+import { openTab, waitForExit } from "../rex.ts";
 import { threadOfTab } from "./threads.ts";
 
 const agentMessage = z.object({ type: z.literal("item.completed"), item: z.object({ type: z.literal("agent_message"), text: z.string() }) });
@@ -40,7 +41,7 @@ const adapter: HarnessAdapter = {
   // So resume returns when Codex reports its first status, and a fact that Lander delivers after that gets a turn that Codex reports.
   async resume(session, launch) {
     const block = await openTab(launch, ["resume", session]);
-    const statuses = programStatus(block);
+    const statuses = programStatuses(block);
     const first = await statuses.next();
     await statuses.return(undefined);
     if (first.done === true) throw new Error(`Codex exited before it opened the thread ${session} in ${launch.folder}.`);
@@ -51,7 +52,7 @@ const adapter: HarnessAdapter = {
     const [errors, code] = await Promise.all([run.stderr.text(), run.exited]);
     if (code !== 0) throw new Error(`codex queue for the thread ${session} exited with code ${code}: ${errors.trim()}`);
   },
-  status: ({ block }) => programStatus(block),
+  status: ({ block }) => programStatuses(block),
   ask: async (launch, question) => answerOf(await runCommand(launch, ["exec", "--ephemeral", "--json", question])),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
