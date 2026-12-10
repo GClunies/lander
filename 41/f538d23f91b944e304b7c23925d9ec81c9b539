@@ -1,0 +1,27 @@
+docs/configuration.md
+  s_770dac6f844cad::t_4c2ca4d227d727 25,29,36-38,57,59,71-78
+src/core/config/field.ts
+  s_770dac6f844cad::t_cc8a34e56d6a2f 90,93-94,96,100,104
+src/core/config/load.ts
+  s_770dac6f844cad::t_89843175a68e21 4,10,19-20
+src/core/config/user-file.ts
+  s_770dac6f844cad::t_5c31930b0d4732 24-29,89,92-100
+tests/config.test.ts
+  s_770dac6f844cad::t_0b50274752b946 38-42,49,52,59-60,80-81,92-104,112,218-226,313,321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "41f538d23f91b944e304b7c23925d9ec81c9b539",
+  "prompts": {},
+  "sessions": {
+    "s_770dac6f844cad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_770dac6f844cad",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
