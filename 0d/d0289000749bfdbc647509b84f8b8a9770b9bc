@@ -1,0 +1,60 @@
+docs/architecture-intent/plan.md
+  h_54e5c83907823d 1-5
+docs/configuration.md
+  h_54e5c83907823d 72
+docs/data-model.md
+  h_54e5c83907823d 15,199-206
+docs/product-intent/mission.md
+  h_54e5c83907823d 15
+docs/product-intent/plan.md
+  h_54e5c83907823d 1-12
+src/board/README.md
+  h_54e5c83907823d 5
+src/board/board.tsx
+  h_54e5c83907823d 10,13,109-111,143,146,151-153,160-181,287
+src/board/lines.ts
+  h_54e5c83907823d 4,114,139-141,147,177-180,182,187-190
+src/board/tree.ts
+  h_54e5c83907823d 3,6,18-31,66-67
+src/cli/README.md
+  h_54e5c83907823d 8
+src/cli/main.ts
+  h_54e5c83907823d 10,17,33-36,38-43,47
+src/core/README.md
+  h_54e5c83907823d 5
+src/core/mission.ts
+  h_54e5c83907823d 3,14-16,20-27,41,44-47,51,114-126,128,133-141
+src/core/plan.ts
+  h_54e5c83907823d 1-75
+src/core/schema.sql
+  h_54e5c83907823d 199-207,219
+src/core/work.ts
+  h_54e5c83907823d 5,26-27,33-36,44,66-71,74-75,77,87-90,101
+src/telemetry/README.md
+  h_54e5c83907823d 32-33
+src/telemetry/mission.ts
+  h_54e5c83907823d 37,56,73-78,163
+src/telemetry/plan.ts
+  h_54e5c83907823d 1-72
+tests/core/database.test.ts
+  h_54e5c83907823d 37,39,69,84,105
+tests/core/plan.test.ts
+  h_54e5c83907823d 1-163
+tests/core/work.test.ts
+  h_54e5c83907823d 50,63,69
+tests/tui/board-plan.test.tsx
+  h_54e5c83907823d 1-79
+tests/tui/mission.test.ts
+  h_54e5c83907823d 7,15,25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0dd0289000749bfdbc647509b84f8b8a9770b9bc",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
