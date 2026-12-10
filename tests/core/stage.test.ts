@@ -1,0 +1,253 @@
+import { describe, expect, test } from "bun:test";
+import * as fc from "fast-check";
+import { openDatabase } from "../../src/core/database.ts";
+import { readPayloadRows, type PayloadRows, type PullRequestRow } from "../../src/core/rows.ts";
+import { stage, type Stage } from "../../src/core/stage.ts";
+import { payloadRows, seed } from "./fixtures.ts";
+
+const stages = ["planned", "working", "ci", "in-review", "merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
+
+const none: PayloadRows = { rungs: [], pullRequests: [], checkRuns: [], reviews: [], deployments: [], qaRuns: [], blockers: [] };
+const dev = { id: 1, name: "dev" } as const;
+const prod = { id: 2, name: "prod" } as const;
+const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", state: "open", merge_sha: null };
+const merged: PullRequestRow = { ...open, state: "merged", merge_sha: "m1" };
+const climbing: PayloadRows = { ...none, rungs: [dev, prod], pullRequests: [merged] };
+const liveOnDev: PayloadRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
+const passedOnDev: PayloadRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
+const liveOnProd: PayloadRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
+
+const examples: [string, PayloadRows, Stage][] = [
+  [
+    "an open blocker with no merged PR",
+    { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [open] }] },
+    { kind: "planned", reason: "blocked by #2" },
+  ],
+  ["no PR", none, { kind: "working", reason: "no PR yet" }],
+  [
+    "a blocker with a merged PR",
+    { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [merged] }] },
+    { kind: "working", reason: "no PR yet" },
+  ],
+  [
+    "a closed blocker",
+    { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "closed" }, pullRequests: [] }] },
+    { kind: "working", reason: "no PR yet" },
+  ],
+  [
+    "a PR closed with no merge",
+    { ...none, pullRequests: [{ ...open, state: "closed" }] },
+    { kind: "working", reason: "PR 12 closed with no merge" },
+  ],
+  [
+    "a running check on the head commit",
+    { ...none, pullRequests: [open], checkRuns: [{ pull_request_id: 1, commit_sha: "h1", name: "test", state: "running" }] },
+    { kind: "ci", reason: "waiting for CI: check `test` is running" },
+  ],
+  [
+    "a failed check and a running check",
+    {
+      ...none,
+      pullRequests: [open],
+      checkRuns: [
+        { pull_request_id: 1, commit_sha: "h1", name: "test", state: "running" },
+        { pull_request_id: 1, commit_sha: "h1", name: "lint", state: "failed" },
+      ],
+    },
+    { kind: "ci", reason: "check `lint` failed" },
+  ],
+  [
+    "a failed check on an earlier commit only",
+    { ...none, pullRequests: [open], checkRuns: [{ pull_request_id: 1, commit_sha: "h0", name: "test", state: "failed" }] },
+    { kind: "in-review", reason: "waiting for a review" },
+  ],
+  [
+    "a change request and an approval",
+    {
+      ...none,
+      pullRequests: [open],
+      reviews: [
+        { id: 1, pull_request_id: 1, author: "alice", state: "approved", submitted_at: 1 },
+        { id: 2, pull_request_id: 1, author: "bob", state: "changes_requested", submitted_at: 2 },
+      ],
+    },
+    { kind: "in-review", reason: "changes requested by bob" },
+  ],
+  [
+    "a change request that its author then approved",
+    {
+      ...none,
+      pullRequests: [open],
+      reviews: [
+        { id: 1, pull_request_id: 1, author: "bob", state: "changes_requested", submitted_at: 1 },
+        { id: 2, pull_request_id: 1, author: "bob", state: "commented", submitted_at: 2 },
+        { id: 3, pull_request_id: 1, author: "bob", state: "approved", submitted_at: 3 },
+      ],
+    },
+    { kind: "in-review", reason: "approved by bob" },
+  ],
+  [
+    "a dismissed approval",
+    {
+      ...none,
+      pullRequests: [open],
+      reviews: [
+        { id: 1, pull_request_id: 1, author: "alice", state: "approved", submitted_at: 1 },
+        { id: 2, pull_request_id: 1, author: "alice", state: "dismissed", submitted_at: 2 },
+      ],
+    },
+    { kind: "in-review", reason: "waiting for a review" },
+  ],
+  ["a merge that is on no rung", climbing, { kind: "merged", reason: "waiting for dev" }],
+  [
+    "a deployment of an earlier commit",
+    { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m0" }] },
+    { kind: "merged", reason: "waiting for dev" },
+  ],
+  ["a merge commit live on dev", liveOnDev, { kind: "qa", rung: "dev", reason: "live on dev, waiting for the QA report" }],
+  [
+    "a QA failure on dev",
+    { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }] },
+    { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
+  ],
+  ["a QA pass on dev", passedOnDev, { kind: "live", rung: "dev", reason: "QA passed on dev, waiting for prod" }],
+  ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", reason: "live on prod, waiting for the QA report" }],
+  [
+    "a QA pass on each rung",
+    { ...liveOnProd, qaRuns: [...liveOnProd.qaRuns, { rung_id: 2, commit_sha: "m1", result: "pass" }] },
+    { kind: "landed", reason: "QA passed on prod" },
+  ],
+  [
+    "a QA pass on prod only",
+    {
+      ...climbing,
+      deployments: [{ rung_id: 2, commit_sha: "m1" }],
+      qaRuns: [{ rung_id: 2, commit_sha: "m1", result: "pass" }],
+    },
+    { kind: "merged", reason: "waiting for dev" },
+  ],
+  [
+    "a fix PR after a QA failure",
+    {
+      ...liveOnDev,
+      pullRequests: [merged, { ...open, id: 2, number: 13, opened_at: 2 }],
+      qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }],
+    },
+    { kind: "in-review", reason: "waiting for a review" },
+  ],
+  ["a merge in a Repo with no rungs", { ...none, pullRequests: [merged] }, { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }],
+];
+
+describe("stage", () => {
+  test.each(examples)("%s", (_, rows, expected) => {
+    expect(stage(rows)).toEqual(expected);
+  });
+
+  test("the examples reach each stage", () => {
+    expect(new Set<string>(examples.map(([, , expected]) => expected.kind))).toEqual(new Set(stages));
+  });
+
+  test("the function is total: each set of rows gives a stage and a reason", () => {
+    fc.assert(
+      fc.property(payloadRows, (rows) => {
+        const result = stage(rows);
+        expect(stages).toContain(result.kind);
+        expect(result.reason).not.toBe("");
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  test("the same rows, in any order, give the same stage", () => {
+    const permutation = <T>(list: T[]) => fc.shuffledSubarray(list, { minLength: list.length });
+    const shuffled = payloadRows.chain((rows) =>
+      fc.record({
+        rows: fc.constant(rows),
+        again: fc.record({
+          rungs: permutation(rows.rungs),
+          pullRequests: permutation(rows.pullRequests),
+          checkRuns: permutation(rows.checkRuns),
+          reviews: permutation(rows.reviews),
+          deployments: permutation(rows.deployments),
+          qaRuns: permutation(rows.qaRuns),
+          blockers: permutation(rows.blockers),
+        }),
+      }),
+    );
+    fc.assert(
+      fc.property(shuffled, ({ rows, again }) => {
+        expect(stage(again)).toEqual(stage(rows));
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  test("a payload is landed only if QA passed on each rung, the last one included, for the commit that is live there", () => {
+    let landed = 0;
+    fc.assert(
+      fc.property(payloadRows, (rows) => {
+        if (stage(rows).kind !== "landed") return;
+        landed++;
+        const commit = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0]?.merge_sha;
+        if (typeof commit !== "string") throw new Error("a payload landed, and its newest PR has no merge commit");
+        expect(rows.rungs.length).toBeGreaterThan(0);
+        for (const rung of rows.rungs) {
+          expect(rows.deployments).toContainEqual({ rung_id: rung.id, commit_sha: commit });
+          expect(rows.qaRuns).toContainEqual({ rung_id: rung.id, commit_sha: commit, result: "pass" });
+        }
+      }),
+      { numRuns: 1000 },
+    );
+    expect(landed).toBeGreaterThan(0);
+  });
+
+  test("a new fix PR moves the payload back before the first rung", () => {
+    const fix = fc.oneof(
+      fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
+      fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
+    );
+    const beforeTheFirstRung = ["working", "ci", "in-review", "merged", "no-qa-rungs"];
+    fc.assert(
+      fc.property(
+        payloadRows.filter((rows) => rows.pullRequests.length > 0),
+        fix,
+        (rows, state) => {
+          const id = Math.max(...rows.pullRequests.map((p) => p.id)) + 1;
+          const openedAt = Math.max(...rows.pullRequests.map((p) => p.opened_at)) + 1;
+          const fixPullRequest: PullRequestRow = { id, number: id, opened_at: openedAt, head_sha: "f0", ...state };
+          expect(beforeTheFirstRung).toContain(stage({ ...rows, pullRequests: [...rows.pullRequests, fixPullRequest] }).kind);
+        },
+      ),
+      { numRuns: 1000 },
+    );
+  });
+});
+
+describe("readPayloadRows", () => {
+  test("the rows of a payload in SQLite give the same stage as the rows themselves", () => {
+    fc.assert(
+      fc.property(payloadRows, (rows) => {
+        const db = openDatabase(":memory:");
+        seed(db, rows);
+        const read = readPayloadRows(db, 1);
+        if (read === undefined) throw new Error("payload 1 is missing");
+        expect(stage(read)).toEqual(stage(rows));
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  test("a task with no Issue is a payload with a stage", () => {
+    const db = openDatabase(":memory:");
+    db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
+    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
+    db.run("INSERT INTO payload (id, mission_id, task) VALUES (1, 1, 'Fix the typo in the README')");
+    const read = readPayloadRows(db, 1);
+    if (read === undefined) throw new Error("payload 1 is missing");
+    expect(stage(read)).toEqual({ kind: "working", reason: "no PR yet" });
+  });
+
+  test("a payload that does not exist has no rows", () => {
+    expect(readPayloadRows(openDatabase(":memory:"), 1)).toBeUndefined();
+  });
+});

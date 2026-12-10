@@ -165,3 +165,22 @@ erDiagram
   signal ||--o{ delivery : "signal_id"
   mission ||--o{ delivery : "mission_id"
 ```
+
+## Stages
+
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads.
+
+The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
+
+| Stage | `kind` | Example reason | Rows that cause it |
+|---|---|---|---|
+| planned | `planned` | blocked by #12 | The payload has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. |
+| working | `working` | no PR yet | The payload has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge. |
+| CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A `check_run` of its head commit is queued, running, or failed. |
+| in review | `in-review` | changes requested by alice | The newest `pull_request` is open. Each `check_run` of its head commit passed, or the commit has no `check_run`. The last `review` of each author gives the reason. |
+| merged | `merged` | waiting for dev | The newest `pull_request` is merged. The first rung has no `deployment` of its merge commit. |
+| QA on a rung | `qa` | live on dev, waiting for the QA report | A `deployment` puts the merge commit on the rung, and no `qa_run` of the payload has that rung and commit. QA passed on each rung before it. |
+| QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed. QA passed on each rung before it. |
+| live on a rung | `live` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung. The next rung has no `deployment` of the merge commit. |
+| landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included. |
+| no QA rungs | `no-qa-rungs` | merged, and the Repo has no QA rungs | The newest `pull_request` is merged, and the Repo has no `rung` rows. |
