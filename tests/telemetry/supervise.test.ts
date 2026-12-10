@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { recordSignal } from "../../src/core/signal.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
-import { type Control, startMission } from "../../src/telemetry/mission.ts";
+import { fakeHarness } from "../harness/fake.ts";
+import { readMissions } from "../../src/core/mission.ts";
+import { type Control, missionOf, startMission } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene } from "./scene.ts";
 
@@ -12,8 +14,8 @@ async function until(done: () => boolean): Promise<void> {
 }
 
 /** A scene with a mission for #14 that started at the time 1000, its PR 12, and telemetry that supervises it. */
-async function supervised(change: (control: Control) => Control = (control) => control) {
-  const world = await scene();
+async function supervised(change: (control: Control) => Control = (control) => control, toml = "") {
+  const world = await scene(toml);
   const { id, mission } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
   world.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, 'h1', 1500, 'open')",
@@ -32,10 +34,16 @@ async function supervised(change: (control: Control) => Control = (control) => c
     });
   const facts = () => world.fake.prompts(mission.session).slice(1);
   const delivered = () => world.db.query("SELECT signal_id, mission_id FROM delivery ORDER BY signal_id").all();
+  const block = () => world.db.query<{ block: string }, [number]>("SELECT block FROM mission WHERE id = ?").get(id)?.block;
+  const current = () => {
+    const row = readMissions(world.db).find((mission) => mission.id === id);
+    if (row === undefined) throw new Error(`Mission ${id} does not run.`);
+    return missionOf(row);
+  };
   // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
   telemetry.reconcile();
   await Bun.sleep(20);
-  return { ...world, id, mission, telemetry, warnings, signal, facts, delivered };
+  return { ...world, id, mission, telemetry, warnings, signal, facts, delivered, block, current };
 }
 
 test("telemetry delivers each new signal of the payload one time, as a fact with a link, and writes a delivery row", async () => {
@@ -105,5 +113,39 @@ test("a delivery that fails leaves no delivery row, and the next try delivers th
   telemetry.reconcile();
   await until(() => facts().length === 1);
   expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  telemetry.stop();
+});
+
+test("a lost mission resumes one time by itself in a new tab, and gets the signals that it missed", async () => {
+  const { fake, mission, telemetry, signal, facts, block, current } = await supervised();
+  fake.exit(mission);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  await until(() => block() !== mission.block);
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+
+  const resumed = current();
+  expect(resumed.session).toBe(mission.session);
+  fake.exit(resumed);
+  await Bun.sleep(50);
+  expect(block()).toBe(resumed.block);
+  telemetry.stop();
+});
+
+test("with auto_resume = false, a lost mission stays lost", async () => {
+  const { fake, mission, telemetry, block } = await supervised(undefined, "[mission]\nauto_resume = false\n");
+  fake.exit(mission);
+  await Bun.sleep(50);
+  expect(block()).toBe(mission.block);
+  telemetry.stop();
+});
+
+test("a resume that fails leaves the mission lost, with a warning", async () => {
+  // A harness that has no session of the mission: its status ends at once, and its resume fails.
+  const other = fakeHarness();
+  const { mission, telemetry, warnings, block } = await supervised((control) => ({ ...control, adapterFor: () => other }));
+  await until(() => warnings.length === 1);
+  expect(warnings).toEqual([`Lander could not resume mission 1, so the board shows lost contact. Error: The fake harness has no session ${mission.session}.`]);
+  expect(block()).toBe(mission.block);
   telemetry.stop();
 });

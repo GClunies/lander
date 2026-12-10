@@ -73,6 +73,15 @@ export function forgetDeliveries(db: Database, missionId: number, signals: reado
   })();
 }
 
+/** Moves the mission from the tab `from` to the new tab of a resume. It changes nothing and gives false when the mission is in another tab already. */
+export function moveMission(db: Database, id: number, from: string, to: { session: string; block: string }): boolean {
+  return (
+    db
+      .query<never, { id: number; from: string; session: string; block: string }>("UPDATE mission SET session = $session, block = $block WHERE id = $id AND block = $from")
+      .run({ id, from, ...to }).changes === 1
+  );
+}
+
 /** Writes the mission and its payload in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
 export function recordMission(db: Database, { repo, issue_id, request, ...mission }: NewMission): number {
   return db.transaction(() => {

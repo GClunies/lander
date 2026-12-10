@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath, HarnessName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
-import { findIssues, type IssueRow, type MissionRow, recordMission, type Start } from "../core/mission.ts";
+import { findIssues, type IssueRow, type MissionRow, moveMission, recordMission, type Start } from "../core/mission.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
 
 /** What a mission needs from Lander: the database, the configuration, the home folder, the adapter of each harness, and the clock. */
@@ -133,4 +133,15 @@ export async function startMission(control: Control, target: Target, start: Star
   const mission = await control.adapterFor(harness).start({ command, folder, prompt, ...(work_skill === undefined ? {} : { skill: work_skill }) });
   const of = payload.kind === "issue" ? { issue_id: payload.issue.id, request: null } : { issue_id: null, request: payload.request };
   return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at, ...of }), mission };
+}
+
+/**
+ * Resumes a lost mission in a new Rex tab with the history of its session, and moves the mission to that tab. When another process
+ * resumed the mission first, the mission keeps that tab, and the error names the new tab of this resume, so that the user can close it.
+ */
+export async function resumeMission(control: Control, row: MissionRow): Promise<Mission> {
+  const { session, folder } = missionOf(row);
+  const mission = await control.adapterFor(row.harness).resume(session, { command: control.config.harness[row.harness].command, folder });
+  if (!moveMission(control.db, row.id, row.block, mission)) throw new Error(`Mission ${row.id} has a new tab already. Close the second tab ${mission.block}.`);
+  return mission;
 }

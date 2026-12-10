@@ -6,7 +6,7 @@ import { changeSetting, readSettings, type Setting } from "../core/config/settin
 import { watchDatabase } from "../core/database.ts";
 import { readIssueDetail, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
-import { type Contact, type Control, missionOf, startMission, watchContact } from "../telemetry/mission.ts";
+import { type Contact, type Control, missionOf, resumeMission, startMission, watchContact } from "../telemetry/mission.ts";
 import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine } from "./lines.ts";
 import { type Menu, menuFooter, menuLines, menuTitle, pressMenu } from "./menu.ts";
 import { groupOf, itemsOf } from "./tree.ts";
@@ -154,9 +154,22 @@ export function Board(props: BoardProps) {
       }, fail)
       .finally(() => setStarting(new Set([...starting()].filter((other) => other !== id))));
   };
+  /** Moves the focus to the tab of the mission. A lost mission resumes in a new tab first, with the history of its session. */
   const goToTab = () => {
     const row = selectedMission();
-    if (row !== undefined) props.focus(missionOf(row).block).catch(fail);
+    if (row === undefined) return;
+    if (contacts().get(row.id)?.kind !== "lost") {
+      props.focus(missionOf(row).block).catch(fail);
+      return;
+    }
+    setNotice({ text: `Resuming mission ${row.id}…`, color: "dim" });
+    resumeMission(props.control, row)
+      .then((mission) => {
+        setNotice(undefined);
+        reload();
+        return props.focus(mission.block);
+      })
+      .catch(fail);
   };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
@@ -227,7 +240,7 @@ export function Board(props: BoardProps) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue", list: start },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission of the selected line", list: goToTab },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission of the selected line, and resume a lost mission first", list: goToTab },
   ];
 
   const typeFilter = (key: Key) => {

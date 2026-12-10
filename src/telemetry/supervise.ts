@@ -1,5 +1,5 @@
 import { forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
-import { type Contact, type Control, missionOf, watchContact } from "./mission.ts";
+import { type Contact, type Control, missionOf, resumeMission, watchContact } from "./mission.ts";
 
 /** The watch of one tab of a mission: the last contact, and whether a delivery runs. */
 type Watch = { block: string; contact: Contact | undefined; delivering: boolean; stop: () => void };
@@ -11,11 +11,14 @@ function permits(contact: Contact | undefined): boolean {
 
 /**
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
- * signal of its payload as a fact with a link while the status permits it. `reconcile` reads the missions and the signals again.
+ * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
+ * `auto_resume` is false. `reconcile` reads the missions and the signals again.
  */
 export function superviseMissions(control: Control, warn: (message: string) => void): { reconcile(): void; stop(): void } {
   const { db } = control;
   const watches = new Map<number, Watch>();
+  /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
+  const resumed = new Set<number>();
 
   /** Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two times. */
   async function deliver(row: MissionRow, watch: Watch): Promise<void> {
@@ -37,11 +40,27 @@ export function superviseMissions(control: Control, warn: (message: string) => v
     }
   }
 
+  async function resume(row: MissionRow, watched: Watch): Promise<void> {
+    if (!control.config.mission.auto_resume || resumed.has(row.id) || watches.get(row.id) !== watched) return;
+    // The mission can be in a final stage now, or another process resumed it in a new tab.
+    const now = readMissions(db).find(({ id }) => id === row.id);
+    if (now?.block !== row.block) return;
+    resumed.add(row.id);
+    try {
+      await resumeMission(control, now);
+    } catch (error) {
+      warn(`Lander could not resume mission ${row.id}, so the board shows lost contact. ${String(error)}`);
+      return;
+    }
+    reconcile();
+  }
+
   function watch(row: MissionRow): Watch {
     const watched: Watch = { block: row.block, contact: undefined, delivering: false, stop: () => undefined };
     const onContact = (contact: Contact) => {
       watched.contact = contact;
-      if (permits(contact)) void deliver(row, watched);
+      if (contact.kind === "lost") void resume(row, watched);
+      else if (permits(contact)) void deliver(row, watched);
     };
     watched.stop = watchContact(control.adapterFor(row.harness), missionOf(row), onContact, (error) => warn(error.message));
     return watched;

@@ -33,7 +33,7 @@ async function board() {
   return { ...world, setup, focused, waitFor, mission };
 }
 
-test("shift+enter starts a mission for the selected Issue, and its line shows the status from the harness, a prompt of the harness, and lost contact", async () => {
+test("shift+enter starts a mission for the selected Issue, its line shows each status from the harness and lost contact, and t resumes a lost mission", async () => {
   const { setup, fake, focused, waitFor, mission } = await board();
   await waitFor((lines) => lines[3]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
@@ -57,10 +57,17 @@ test("shift+enter starts a mission for the selected Issue, and its line shows th
   await waitFor(() => focused.length > 0);
   expect<unknown>(focused).toEqual([mission().block]);
 
-  fake.exit(mission());
+  const lost = mission();
+  fake.exit(lost);
   expect((await waitFor((lines) => lines[3]?.includes("lost") === true))[3]).toBe(
     "▸     #14  Mission for one payload                          working · no PR yet  ✕ lost contact",
   );
+
+  setup.mockInput.pressKey("t");
+  await waitFor((lines) => lines[3]?.includes("idle") === true && focused.length === 2);
+  expect(mission().session).toBe(lost.session);
+  expect(mission().block).not.toBe(lost.block);
+  expect<unknown>(focused).toEqual([lost.block, mission().block]);
   setup.renderer.destroy();
 });
 
