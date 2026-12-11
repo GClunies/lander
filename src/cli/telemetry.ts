@@ -3,13 +3,13 @@ import { build } from "../telemetry/process/build.ts";
 import { type Connection, connectTelemetry } from "../telemetry/process/socket.ts";
 import { usageOf } from "./usage.ts";
 
-/** What `lander telemetry status` prints: whether telemetry runs, its process ID, and the path of its log. */
+/** What `lander telemetry status` prints: whether telemetry runs, its process ID and its build, and the path of its log. */
 function status(connection: Connection | undefined, log: string): string {
   if (connection === undefined) return `Telemetry does not run. Its log is ${log}.`;
   const { identity } = connection;
   if (identity === undefined) return `Telemetry of another build runs. Its log is ${log}.`;
-  const which = identity.build === build ? "Telemetry" : "Telemetry of another build";
-  return `${which} runs with the process ID ${identity.pid}. Its log is ${log}.`;
+  if (identity.build === build) return `Telemetry runs with the process ID ${identity.pid} and the build ${build}. Its log is ${log}.`;
+  return `Telemetry of another build runs with the process ID ${identity.pid} and the build ${identity.build}. This binary has the build ${build}. Its log is ${log}.`;
 }
 
 /** Stops the telemetry process of the connection, and waits until it stops. Gives the exit code of `lander telemetry stop`. */

@@ -8,7 +8,7 @@
 - `PROD-TELEMETRY-006` Telemetry keeps running after `q` on the board, and after the Rex tab of the board closes.
 - `PROD-TELEMETRY-007` `lander telemetry` runs telemetry in the foreground of the terminal.
 - `PROD-TELEMETRY-008` `lander telemetry stop` stops the telemetry process, waits until it stops, and exits with 0 also when telemetry does not run.
-- `PROD-TELEMETRY-009` `lander telemetry status` says whether telemetry runs, with its process ID and the path of the log, and it exits with 0 when telemetry runs and with 1 when it does not run.
+- `PROD-TELEMETRY-009` `lander telemetry status` says whether telemetry runs, with its process ID, its build, and the path of the log, and whether that build is the build of the binary, and it exits with 0 when telemetry runs and with 1 when it does not run.
 - `PROD-TELEMETRY-010` When telemetry stops while the board is open, the board starts it again one time.
 - `PROD-TELEMETRY-011` When telemetry does not run and the board does not start it again, the header of the board shows one line with the reason and the path of the log, and the board still works.
 - `PROD-TELEMETRY-012` When telemetry of another build runs, the header of the board shows one line with the command that restarts it, and after `lander telemetry stop` the board starts telemetry of its own build.

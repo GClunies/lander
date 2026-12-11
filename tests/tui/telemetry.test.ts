@@ -185,7 +185,7 @@ test("when telemetry of another build runs, the board gives the command that res
     expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
     expect(telemetryOf(folder, "status")).toEqual({
       exitCode: 0,
-      stdout: `Telemetry of another build runs with the process ID ${other.telemetry.pid}. Its log is ${logOf(folder)}.\n`,
+      stdout: `Telemetry of another build runs with the process ID ${other.telemetry.pid} and the build ${theirs}. This binary has the build ${ours}. Its log is ${logOf(folder)}.\n`,
     });
 
     // The command of the line stops the other build, and the board starts telemetry of its own build.
@@ -193,7 +193,7 @@ test("when telemetry of another build runs, the board gives the command that res
     await other.telemetry.exited;
     await screen.waitFor(emptyBoard);
     const pid = await until(() => pidOf(folder), "telemetry of this build runs");
-    expect(telemetryOf(folder, "status").stdout).toBe(`Telemetry runs with the process ID ${pid}. Its log is ${logOf(folder)}.\n`);
+    expect(telemetryOf(folder, "status").stdout).toBe(`Telemetry runs with the process ID ${pid} and the build ${ours}. Its log is ${logOf(folder)}.\n`);
   } finally {
     other.telemetry.kill("SIGKILL");
     await other.telemetry.exited;

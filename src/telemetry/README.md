@@ -13,7 +13,7 @@ The folder `process` holds the process of telemetry:
 - `build.ts` holds the build of the binary. `scripts/build.ts` replaces the module with a hash of each file under `src` and `skills`, of `bun.lock`, of `package.json`, and of `scripts/build.ts`. The build stops with an error when one of these patterns finds no file.
 - `background.ts` holds the start of the board and its watch. The board starts its own binary as `lander telemetry` in a new session, with no input, and with its output at the end of `telemetry.log`. The board keeps one connection to the socket. When the connection closes, the board connects again, and when no process answers, it starts telemetry again one time. The watch gives the state of telemetry to the board: waiting, runs, other build, or failed with the reason and the log.
 
-`lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `stop` sends SIGTERM, and it waits until the connection closes.
+`lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `status` also gives the build of the process, and the build of the binary when the two are not the same. `stop` sends SIGTERM, and it waits until the connection closes.
 
 Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
 
