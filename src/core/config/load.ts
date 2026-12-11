@@ -1,7 +1,8 @@
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { type At, ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
-import { type Command, defaultCommand, type HarnessName, type RepoEntry, userFile } from "./user-file.ts";
+import { type AbsolutePath, type Command, defaultCommand, type HarnessName, type RepoEntry, userFile } from "./user-file.ts";
 
 /** A Repo of the user: its name, its folder, and the sources of its Issues, with the rungs and the gate keys of its `.lander.toml`. */
 type Repo = RepoEntry & RepoSettings;
@@ -45,6 +46,30 @@ function checkUserConfig(file: string, text: string): UserConfig {
 export async function loadRepo(repo: RepoEntry): Promise<Repo> {
   const file = join(repo.path, ".lander.toml");
   return { ...repo, ...repoFile.parse(readToml(file, await readText(file)), { file, key: "" }) };
+}
+
+/** The result of the check of the folder of a Repo: the folder, with the reason when it fails, or only the reason when the text is not a folder. */
+type FolderCheck = { readonly path: AbsolutePath; readonly fault: string | undefined } | { readonly path: undefined; readonly fault: string };
+
+/**
+ * Checks a folder of a Repo as the setup gets it, with the checks of the loader: the form of `repos.path`, a folder that exists, and a
+ * `.lander.toml` in it that loads. Lander does not make or change `.lander.toml`, so the reason names the file.
+ */
+export async function checkRepoFolder(text: string): Promise<FolderCheck> {
+  const message = (error: unknown) => {
+    if (!(error instanceof ConfigError)) throw error;
+    return error.message;
+  };
+  let path: AbsolutePath;
+  try {
+    path = userFile.fields.repos.item.fields.path.parse(text, { file: "config.toml", key: "repos.path" });
+  } catch (error) {
+    return { path: undefined, fault: message(error) };
+  }
+  if (!(await stat(path).then((found) => found.isDirectory(), () => false))) return { path, fault: `${path} is not a folder.` };
+  const file = join(path, ".lander.toml");
+  if (!(await Bun.file(file).exists())) return { path, fault: `${file} does not exist. Add it to the Repo: Lander does not write .lander.toml.` };
+  return { path, fault: await loadRepo({ name: basename(path), path, github: [], linear: [] }).then(() => undefined, message) };
 }
 
 /** The text of a file. A missing file reads as an empty file. */

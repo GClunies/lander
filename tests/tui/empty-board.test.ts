@@ -14,9 +14,10 @@ test(
       "Lander  0 Issues",
       "  No Repos yet.",
       ...Array.from({ length: 14 }, () => ""),
-      // The chat box takes 30 percent of the 24 lines.
+      // The chat box takes 30 percent of the 24 lines. With no config.toml, its first line names the setup.
       `── Chat ${"─".repeat(72)}`,
-      ...Array.from({ length: 5 }, () => ""),
+      "  No config.toml yet. Type /lander-setup in the chat box to configure Lander.",
+      ...Array.from({ length: 4 }, () => ""),
       "  tab ask about the planned work",
       "enter open · / filter · d show landed · ? all keys · q quit",
     ]);

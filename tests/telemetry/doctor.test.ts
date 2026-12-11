@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { missionFaults } from "../../src/telemetry/doctor.ts";
+import { doctorFaults, missionFaults } from "../../src/telemetry/doctor.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
@@ -134,4 +134,38 @@ test("the checks change no file and no row, and make no database", async () => {
   expect(before.rows.find(({ name }) => name === "repo")?.rows).toEqual([{ id: 1, name: "acme/data" }]);
   expect(await faults(mac)).toHaveLength(2);
   expect(snapshot(mac.root, mac.database)).toEqual(before);
+});
+
+test("lander doctor names each skill of the mission harness that is only in a shared skill folder that the harness does not read, with the repair", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const skill = (folder: string, name: string) => mac.write(join(folder, ".agents", "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);
+  skill(mac.home, "grilling");
+  skill(mac.repo, "spike");
+  skill(mac.repo, "grilling");
+  const config = (harness: string) =>
+    `[mission]\nharness = "${harness}"\n[harness.${harness}]\nplan_skill = "grilling"\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\n[[repos]]\npath = "${mac.repo}"\n`;
+  mac.write(userConfigFile(mac.home), config("flywheel"));
+  // Flywheel reads ~/.agents/skills, so grilling has no fault, and a skill in no shared folder belongs to the harness.
+  expect(await doctorFaults(mac.env)).toEqual([
+    {
+      fault: `The harness flywheel does not read ${mac.repo}/.agents/skills, so it does not find the skill spike of harness.flywheel.work_skill.`,
+      repair: `cd '${mac.repo}' && mkdir -p .flywheel/skills && ln -s ../../.agents/skills/'spike' .flywheel/skills/`,
+    },
+  ]);
+  // A mission start runs no skill check.
+  expect(await faults(mac)).toEqual([]);
+
+  mac.program("codex", "exit 1");
+  mac.write(userConfigFile(mac.home), config("openai"));
+  expect(await doctorFaults(mac.env)).toEqual([]);
+
+  mac.program("claude", "exit 1");
+  mac.write(userConfigFile(mac.home), config("claude"));
+  expect((await doctorFaults(mac.env)).map(({ fault }) => fault)).toEqual([
+    "The harness claude does not read ~/.agents/skills, so it does not find the skill grilling of harness.claude.plan_skill.",
+    `The harness claude does not read ${mac.repo}/.agents/skills, so it does not find the skill grilling of harness.claude.plan_skill.`,
+    `The harness claude does not read ${mac.repo}/.agents/skills, so it does not find the skill spike of harness.claude.work_skill.`,
+  ]);
+  expect(existsSync(mac.ran)).toBe(false);
 });

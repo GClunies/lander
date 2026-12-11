@@ -27,7 +27,7 @@ type Brief = { readonly skill: SkillName | undefined; readonly prompt: string; r
 
 /** Stops a start before it makes anything when the checks of `lander doctor` find a fault for the Repo. */
 async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
-  const faults = await control.faultsOf(repo);
+  const faults = await control.faultsOf(control.config, repo);
   if (faults.length > 0) throw new Error(`The mission did not start. ${faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join(" ")}`);
 }
 

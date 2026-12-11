@@ -13,6 +13,7 @@
     "test:flywheel": "bun test tests/integration/flywheel.test.ts tests/integration/mission.test.ts",
     "test:claude": "bun test tests/integration/claude.test.ts",
     "test:openai": "bun test tests/integration/openai.test.ts",
+    "test:skills": "bun test tests/integration/skills.test.ts",
     "record:github": "bun scripts/record-github.ts",
     "record:issues": "bun scripts/record-issues.ts",
     "record:reviews": "bun scripts/record-reviews.ts"

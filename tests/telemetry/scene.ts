@@ -6,10 +6,20 @@ import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
 import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
+import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
+
+/** Sources of the setup that read nothing: no shared skill, no git remote, no label, no Linear team, and no fault of `lander doctor`. */
+export const noSources: SetupSources = {
+  skills: async () => [],
+  remotes: async () => [],
+  labels: async () => [],
+  teams: async () => [],
+  faults: async () => [],
+};
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo
@@ -21,7 +31,10 @@ export async function scene(toml = "", landerToml = "rungs = []\n") {
   await Bun.$`git init -q ${repo}`;
   await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
   await Bun.write(join(repo, ".lander.toml"), landerToml);
-  const config = await checkConfig(join(home, ".config", "lander", "config.toml"), `${toml}\n[[repos]]\npath = "${repo}"\n`);
+  const configFile = join(home, ".config", "lander", "config.toml");
+  const configText = `${toml}\n[[repos]]\npath = "${repo}"\n`;
+  await Bun.write(configFile, configText);
+  const config = await checkConfig(configFile, configText);
   const db = openDatabase(":memory:");
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
@@ -38,7 +51,7 @@ export async function scene(toml = "", landerToml = "rungs = []\n") {
     },
   };
   const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], now: () => 1_000 };
-  return { home, repo, db, fake, starts, control };
+  return { home, configFile, repo, db, fake, starts, control };
 }
 
 /** The Project Billing of the Repo data: #21 and #22, and #23, which #21 blocks when `links` is true. The scene also has #14, with no Project. */

@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const repo = join(import.meta.dir, "..", "..");
+const repo = join(import.meta.dir, "..", "..", "..");
 const lander = join(repo, "dist", "lander");
 
 /** A home folder with `config.toml`, and one Repo with the given `.lander.toml`. */

@@ -62,6 +62,9 @@ export function askChat(
     );
 }
 
+/** The commands of the chat box. Lander runs each one by itself, and sends nothing to the chat harness. */
+export const chatCommands = [{ name: "/lander-setup", does: "configure Lander with a guided set of questions" }] as const;
+
 /** The end of the text, cut at its start with "…" to the width. */
 function tail(text: string, size: number): string {
   if (Bun.stringWidth(text) <= size) return text;
@@ -80,11 +83,17 @@ function exchangeLines({ question, answer }: Exchange, size: number): Line[] {
   return [...asked, ...wrap(said, size - 2).map((text) => textLine(`  ${text}`, size, answer.kind === "failed" ? "bad" : undefined))];
 }
 
-/** The lines of the chat box, `height` lines high: a rule with its name, the last question and the start of its answer, and the input line. */
-export function chatLines(exchange: Exchange | undefined, draft: string, focused: boolean, size: number, height: number): Line[] {
+/**
+ * The lines of the chat box, `height` lines high: a rule with its name, the last question and the start of its answer, and the input line.
+ * A draft that starts with "/" lists the commands whose names start with it, above the input. With no `config.toml`, an empty chat box names the setup.
+ */
+export function chatLines(exchange: Exchange | undefined, draft: string, focused: boolean, configured: boolean, size: number, height: number): Line[] {
   const room = Math.max(0, height - 2);
-  const said = exchange === undefined ? [] : exchangeLines(exchange, size).slice(0, room);
+  const commands = focused && draft.startsWith("/") ? chatCommands.filter(({ name }) => name.startsWith(draft.trim())) : [];
+  const listed = commands.map(({ name, does }) => textLine(`  ${name}  ${does}`, size, "dim")).slice(-room);
+  const first = exchange === undefined && !configured ? [textLine("  No config.toml yet. Type /lander-setup in the chat box to configure Lander.", size)] : [];
+  const said = [...first, ...(exchange === undefined ? [] : exchangeLines(exchange, size))].slice(0, room - listed.length);
   const input = focused ? textLine(`› ${tail(draft, size - 3)}▏`, size) : textLine(draft === "" ? "  tab ask about the planned work" : `  ${draft}`, size, "dim");
-  const empty = Array.from({ length: room - said.length }, () => textLine("", size));
-  return [textLine(`── Chat ${"─".repeat(Math.max(0, size - 8))}`, size, "dim"), ...said, ...empty, input];
+  const empty = Array.from({ length: room - said.length - listed.length }, () => textLine("", size));
+  return [textLine(`── Chat ${"─".repeat(Math.max(0, size - 8))}`, size, "dim"), ...said, ...empty, ...listed, input];
 }

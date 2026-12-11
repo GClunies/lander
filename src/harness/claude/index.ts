@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { HarnessName } from "../../core/config/user-file.ts";
-import { runCommand } from "../command.ts";
+import { quote, runCommand } from "../command.ts";
 import type { HarnessAdapter, RexBlockId, SessionId, Status } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
 import { openTab, rex } from "../rex.ts";
+import type { CommandOption, HarnessSetup } from "../setup.ts";
 
 /** The JSON that `claude -p --output-format json` prints for an answer. Claude exits with an error code for each other result. */
 const answer = z.object({ type: z.literal("result"), subtype: z.literal("success"), result: z.string() });
@@ -52,4 +53,27 @@ const adapter: HarnessAdapter = {
   probes: () => ({ subagents: true, worktrees: "per_subagent" }),
 };
 
-export const registration = { harness: "claude", adapter } satisfies { harness: HarnessName; adapter: HarnessAdapter };
+// The flags and their values come from `claude --help` of Claude Code 2.1.332. The same flags work with `-p` for the chat.
+const options: readonly CommandOption[] = [
+  { kind: "model", flag: "--model", values: ["fable", "opus", "sonnet", "haiku"] },
+  { kind: "permission mode", flag: "--permission-mode", values: ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"] },
+  { kind: "effort", flag: "--effort", values: ["low", "medium", "high", "xhigh", "max"] },
+];
+
+/**
+ * Claude reads the skills of its own folders, and no shared skill folder. A link in its folder to the shared skill makes the skill a
+ * skill of Claude. A test with the installed claude confirms this: tests/integration/skills.test.ts.
+ */
+const setup: HarnessSetup = {
+  mission: options,
+  chat: options,
+  skills: {
+    home: {
+      reads: false,
+      repair: ({ name }) => `mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" && ln -s ~/.agents/skills/${quote(name)} "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"`,
+    },
+    repo: { reads: false, repair: ({ name, repo }) => `cd ${quote(repo.path)} && mkdir -p .claude/skills && ln -s ../../.agents/skills/${quote(name)} .claude/skills/` },
+  },
+};
+
+export const registration = { harness: "claude", adapter, setup } satisfies { harness: HarnessName; adapter: HarnessAdapter; setup: HarnessSetup };

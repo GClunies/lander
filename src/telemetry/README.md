@@ -65,8 +65,13 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - `rex --autostart=false server status` says that the Rex server runs.
 - A process listens on `telemetry.sock`. Telemetry uses the same test at its start.
 - The `.lander.toml` of each Repo exists and loads.
+- The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. Lander reads no folder of a harness, so it cannot see a link that the user made.
 
-`missionFaults` runs the same checks for the harness and the Repo of one mission. A mission starts only when it finds no fault.
+`missionFaults` runs the same checks, except the check of the skills, for the harness and the Repo of one mission. A mission starts only when it finds no fault.
+
+## Setup
+
+`setup.ts` holds the sources of the setup on the board: the skills of the shared skill folders, the GitHub repositories of the git remotes of a folder, the labels of GitHub repositories with the token of gh, the Linear teams with the sign-in of the linear CLI, and the checks of `lander doctor`. No source calls a harness.
 
 ## Recordings
 

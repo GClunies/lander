@@ -4,9 +4,10 @@
 - `PROD-CHAT-002` When the board opens, the chat box is `chat.height_percent` percent of the board height, with at least three lines.
 - `PROD-CHAT-003` `+` and `-` make the chat box taller and shorter by 10 percent of the board height, from 10 to 90 percent, for this run only.
 - `PROD-CHAT-004` `c` hides the chat box and shows it again for this run only, and `tab` also shows a hidden chat box.
-- `PROD-CHAT-005` In the chat box, `enter` sends the question to the `ask` operation of the harness of `chat.harness`, with the command of `chat.command`.
+- `PROD-CHAT-005` In the chat box, `enter` sends each text that is not a command of the chat to the `ask` operation of the harness of `chat.harness`, with the command of `chat.command`.
 - `PROD-CHAT-006` The question has each Repo, Project, Issue, and payload of the board as context, each with its stage, the reason, and the status of its mission.
 - `PROD-CHAT-007` The chat runs its command in the folder of the Repo of the selected line.
 - `PROD-CHAT-008` The chat box shows the last question with the start of its answer or the error of the harness, and a new question stops and replaces the last one.
 - `PROD-CHAT-009` The keys of the board work while an answer loads, and `q` stops the question that loads.
 - `PROD-CHAT-010` The chat only answers, so it never starts, stops, or changes a mission, a payload, an Issue, or a PR.
+- `PROD-CHAT-011` `/` at the start of the chat box lists each command of the chat whose name starts with the text, and `/lander-setup` is the one command.

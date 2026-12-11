@@ -75,8 +75,14 @@ const list = [
   "      #11     Telemetry for Issues                planned · no mission yet                       59m",
 ];
 const listFooter = "enter open · / filter · d show landed · ? all keys · q quit";
-// The chat box takes 30 percent of the 30 lines: its rule, 7 lines for the answer, and the input line.
-const chatBox = [`── Chat ${"─".repeat(cols - 8)}`, ...Array.from({ length: 7 }, () => ""), "  tab ask about the planned work"];
+// The chat box takes 30 percent of the 30 lines: its rule, 7 lines for the answer, and the input line. The home folder has no config.toml, so the
+// first line of the answer names the setup.
+const chatBox = [
+  `── Chat ${"─".repeat(cols - 8)}`,
+  "  No config.toml yet. Type /lander-setup in the chat box to configure Lander.",
+  ...Array.from({ length: 6 }, () => ""),
+  "  tab ask about the planned work",
+];
 
 test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",

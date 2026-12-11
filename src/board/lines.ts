@@ -63,6 +63,11 @@ export function wrap(text: string, size: number): string[] {
   });
 }
 
+/** The lines of the text, broken at spaces, and inside a word that is wider than the line. */
+export function broken(text: string, size: number): string[] {
+  return wrap(text, size).flatMap((part) => part.match(new RegExp(`.{1,${Math.max(1, size)}}`, "gu")) ?? [""]);
+}
+
 /** The age of a time, for example "now", "5m", "3h", or "2d". */
 function ago(time: number | null, now: number): string {
   if (time === null) return "";

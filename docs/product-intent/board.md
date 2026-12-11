@@ -7,7 +7,7 @@
 - `PROD-BOARD-005` An Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`.
 - `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb.
 - `PROD-BOARD-007` The board reads its rows only from SQLite, and it draws them again after each commit of another process, with no restart.
-- `PROD-BOARD-008` The board makes no network call, so the first frame and the first key do not wait for the network.
+- `PROD-BOARD-008` The board makes no network call to draw its rows, so the first frame and the first key do not wait for the network, and only the setup reads GitHub and Linear for the options of its questions.
 - `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
 - `PROD-BOARD-010` `j` and down move the selection down, and `k` and up move it up, over each Repo line, Project line, and Issue row.
 - `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane.

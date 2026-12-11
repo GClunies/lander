@@ -1,9 +1,12 @@
 import { homedir } from "node:os";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
-import type { Command, RepoEntry } from "../core/config/user-file.ts";
+import { folderName, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
+import type { Command, HarnessName, RepoEntry, SkillName } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
+import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
+import { repairOf } from "../harness/setup.ts";
 import { linearTokenCommand } from "./tracker/linear.ts";
 import { telemetryRuns } from "./telemetry.ts";
 
@@ -96,6 +99,29 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
   return found.filter((fault) => fault !== undefined);
 }
 
+/** The skill keys of the table of each harness. */
+const skillKeys = ["plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill"] as const;
+
+/**
+ * The faults of a skill of the harness: the skill is in shared skill folders, and the harness reads none of them, so the harness finds the
+ * skill only after the repair. A skill in no shared folder belongs to the harness, which Lander does not see, so it has no fault.
+ */
+export function skillFaults(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Fault[] {
+  const places = shared.filter(({ name }) => name === skill);
+  const faults = places.flatMap((place) => {
+    const repair = repairOf(setupFor(harness), place);
+    return repair === undefined ? [] : [{ fault: `The harness ${harness} does not read ${folderName(place)}, so it does not find the skill ${skill} of ${key}.`, repair }];
+  });
+  // A folder that the harness reads gives it the skill, so no repair is necessary.
+  return faults.length === places.length ? faults : [];
+}
+
+/** The faults of the skills of the mission harness in the shared skill folders of the home folder and of the Repos. */
+async function skillFaultsOf({ mission, harness, repos }: UserConfig, env: Environment): Promise<Fault[]> {
+  const shared = await sharedSkills(env.home, repos);
+  return skillKeys.flatMap((key) => skillFaults(mission.harness, `harness.${mission.harness}.${key}`, harness[mission.harness][key], shared));
+}
+
 /** The keys of the config that give the harness of a mission and its command. */
 type MissionHarness = Pick<UserConfig, "mission" | "harness">;
 
@@ -108,8 +134,11 @@ export function missionFaults(config: MissionHarness, repo: RepoEntry, env = use
   return faultsOf([missionCommand(config)], [repo], env);
 }
 
-/** The faults of each harness command and each Repo of `config.toml`. A bad `config.toml` is one fault, and the checks that need no config run too. */
-async function doctorFaults(env: Environment): Promise<Fault[]> {
+/**
+ * The faults of each harness command, each Repo, and each skill of the mission harness of `config.toml`. A bad `config.toml` is one fault,
+ * and the checks that need no config run too.
+ */
+export async function doctorFaults(env = userEnvironment()): Promise<Fault[]> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
@@ -117,12 +146,12 @@ async function doctorFaults(env: Environment): Promise<Fault[]> {
     return [await configFault(error), ...(await faultsOf([], [], env))];
   }
   const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
-  return faultsOf(commands, config.repos, env);
+  return [...(await faultsOf(commands, config.repos, env)), ...(await skillFaultsOf(config, env))];
 }
 
 /** `lander doctor`: prints one line for each fault, with the command that repairs it, and gives the exit code, 0 with no fault and 1 with one. */
 export async function runDoctor(): Promise<number> {
-  const faults = await doctorFaults(userEnvironment());
+  const faults = await doctorFaults();
   console.log(faults.length === 0 ? "Lander finds no fault." : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join("\n"));
   return faults.length === 0 ? 0 : 1;
 }

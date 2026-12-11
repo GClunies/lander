@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError } from "../src/core/config/field.ts";
-import { changeSetting, readSettings, type Setting } from "../src/core/config/settings.ts";
+import { changeSetting, changeSettings, readSettings, type Setting } from "../src/core/config/settings.ts";
 
 /** A folder with `config.toml`, and a Repo with a `.lander.toml` in `<root>/repo`. */
 async function folder(config?: string) {
@@ -150,4 +150,27 @@ test("a change makes config.toml when it does not exist", async () => {
   const { file, text } = await folder();
   await change(file, "mission.harness", "openai");
   expect(await text()).toBe('[mission]\nharness = "openai"\n');
+});
+
+test("the setup writes each change one time, after the check of the loader, and the file keeps its comments and its order", async () => {
+  const { file, text } = await folder(commented);
+  const settings = await changeSettings(file, new Map([["chat.height_percent", "60"], ["mission.harness", "claude"], ["harness.flywheel.plan_skill", ""]]));
+  expect(await text()).toBe(`# My settings
+[chat]
+height_percent = 60 # a taller chat
+
+[harness.flywheel]
+
+[mission]
+harness = "claude"
+`);
+  expect(find(settings, "mission.harness").text).toBe("claude");
+});
+
+test("a bad text among the changes of the setup writes nothing", async () => {
+  const { file, text } = await folder(commented);
+  const refused = await changeSettings(file, new Map([["mission.harness", "claude"], ["mission.auto_start_label", "lander"]])).catch((error: unknown) => error);
+  expect(refused).toBeInstanceOf(ConfigError);
+  expect((refused as ConfigError).message).toBe(`${file}: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.`);
+  expect(await text()).toBe(commented);
 });

@@ -37,30 +37,50 @@ const rules: Rule[] = [
   },
 ];
 
-/** A path or an environment variable that names a configuration folder of a harness. */
-const configurationFolder = /(^|[~/])\.(flywheel|claude|codex)\b|\b(FLYWHEEL_HOME|CLAUDE_CONFIG_DIR|CODEX_HOME)\b/;
+/** The paths and the environment variable that name the configuration folders of each harness. */
+const configurationFolders = {
+  flywheel: /(^|[~/])\.flywheel\b|\bFLYWHEEL_HOME\b/,
+  claude: /(^|[~/])\.claude\b|\bCLAUDE_CONFIG_DIR\b/,
+  openai: /(^|[~/])\.codex\b|\bCODEX_HOME\b/,
+} satisfies Record<HarnessName, RegExp>;
 
 const configurationRule = {
   id: "ARCH-BOUNDARIES-004",
-  description: "No code in src names a configuration folder of a harness, or the environment variable that moves one.",
+  description:
+    "No code in src names a configuration folder of a harness, or the environment variable that moves one, except the repair command of a shared skill folder in the adapter of that harness.",
 };
+
+/** The places of the `repair` properties in the code: an adapter can name its own configuration folder only in the repair command of a shared skill folder. */
+function repairRanges(program: Source["program"]): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = [];
+  new Visitor({
+    Property(node) {
+      if (node.key.type === "Identifier" && node.key.name === "repair") ranges.push({ start: node.start, end: node.end });
+    },
+  }).visit(program);
+  return ranges;
+}
 
 /** The strings and the names in the code of a file that name a configuration folder of a harness. */
 function configurationNames({ file, program }: Source): string[] {
   if (!file.startsWith("src/")) return [];
+  const own = Object.keys(configurationFolders).find((name) => file.startsWith(`src/harness/${name}/`));
+  const repairs = own === undefined ? [] : repairRanges(program);
   const names: string[] = [];
-  const check = (text: string) => {
-    if (configurationFolder.test(text)) names.push(text);
+  const check = (text: string, node: { start: number; end: number }) => {
+    const named = Object.entries(configurationFolders).filter(([, pattern]) => pattern.test(text));
+    const inRepair = repairs.some(({ start, end }) => node.start >= start && node.end <= end);
+    if (named.some(([name]) => name !== own || !inRepair)) names.push(text);
   };
   new Visitor({
     Literal(node) {
-      if (typeof node.value === "string") check(node.value);
+      if (typeof node.value === "string") check(node.value, node);
     },
     TemplateElement(node) {
-      check(node.value.raw);
+      check(node.value.raw, node);
     },
     Identifier(node) {
-      check(node.name);
+      check(node.name, node);
     },
   }).visit(program);
   return names;

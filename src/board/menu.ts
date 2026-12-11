@@ -1,5 +1,5 @@
 import type { Setting } from "../core/config/settings.ts";
-import { type Line, line, type Part, textLine, wrap } from "./lines.ts";
+import { broken, type Line, line, type Part, textLine } from "./lines.ts";
 
 /** A change of the selected key: the list of its values with the selected one, or the text that the user types. */
 type Change = { kind: "list"; option: number } | { kind: "text"; text: string };
@@ -47,11 +47,6 @@ export function menuFooter(menu: Menu): string {
   if (menu.change?.kind === "text") return "enter save · esc back";
   if (menu.change?.kind === "list") return "j k move · enter save · esc back";
   return "j k move · enter change · esc close";
-}
-
-/** The lines of the text, broken at spaces, and inside a word that is wider than the line. */
-function broken(text: string, size: number): string[] {
-  return wrap(text, size).flatMap((part) => part.match(new RegExp(`.{1,${Math.max(1, size)}}`, "gu")) ?? [""]);
 }
 
 function valueText(text: string): string {

@@ -8,6 +8,7 @@ import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
+import { setupSources } from "../telemetry/setup.ts";
 import { runTelemetry } from "../telemetry/telemetry.ts";
 import { qaReport } from "./qa.ts";
 
@@ -72,9 +73,9 @@ async function mission(control: Control, args: string[]): Promise<number> {
 }
 
 const db = openUserDatabase(homedir());
-const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: (repo) => missionFaults(config, repo), now: Date.now };
+const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: missionFaults, now: Date.now };
 const [command, ...args] = Bun.argv.slice(2);
 if (command === "telemetry") await runTelemetry(control);
 else if (command === "mission") process.exitCode = await mission(control, args);
 else if (command === "qa") process.exitCode = await qaReport(db, args);
-else await openBoard({ configFile, control, focus: focusTab, close: closeTab });
+else await openBoard({ configFile, control, focus: focusTab, close: closeTab, sources: setupSources(homedir()) });

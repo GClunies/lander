@@ -4,6 +4,7 @@ import { runCommand } from "../command.ts";
 import type { HarnessAdapter } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
 import { openTab, waitForExit } from "../rex.ts";
+import type { CommandOption, HarnessSetup } from "../setup.ts";
 import { threadOfTab } from "./threads.ts";
 
 const agentMessage = z.object({ type: z.literal("item.completed"), item: z.object({ type: z.literal("agent_message"), text: z.string() }) });
@@ -53,4 +54,14 @@ const adapter: HarnessAdapter = {
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
-export const registration = { harness: "openai", adapter } satisfies { harness: HarnessName; adapter: HarnessAdapter };
+// The flags come from `codex --help` of codex-cli 0.175.0, and the models are the listed models of `codex debug models`. Codex has no flag
+// for the effort. The flags before `exec` also work for the chat.
+const options: readonly CommandOption[] = [
+  { kind: "model", flag: "--model", values: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"] },
+  { kind: "permission mode", flag: "--sandbox", values: ["read-only", "workspace-write", "danger-full-access"] },
+];
+
+/** Codex reads both shared skill folders. A test with the installed codex confirms this: tests/integration/skills.test.ts. */
+const setup: HarnessSetup = { mission: options, chat: options, skills: { home: { reads: true }, repo: { reads: true } } };
+
+export const registration = { harness: "openai", adapter, setup } satisfies { harness: HarnessName; adapter: HarnessAdapter; setup: HarnessSetup };
