@@ -2,7 +2,7 @@
 
 The data model and the stage function. The stage of a payload is a pure function of the rows in SQLite. `work.ts` reads the planned work that the board shows.
 
-`mission.ts` reads and writes the rows of each kind of mission, and finds an Issue by its key or its URL. `readMissions` gives each mission that runs: a mission with a payload that is not in a final stage, a plan mission that runs, and the review mission of the PR that the review queue shows. `project.ts` reads the Issues of a new Project mission, and the payloads that a merge makes ready. `plan.ts` finds the Issue or the Project that a plan mission plans. `review-queue.ts` gives the review queue from the rows of the PRs of other people and the rules of the config, and writes each skip.
+`mission.ts` reads and writes the rows of each kind of mission, and finds an Issue by its key or its URL. `readMissions` gives each mission that runs: a mission with a payload that is not in a final stage, a plan mission that runs, and the review mission of the PR that the review queue shows. `project.ts` reads the Issues of a new Project mission, and the payloads that a merge makes ready. `plan.ts` finds the Issue or the Project that a plan mission plans. `review-queue.ts` gives the review queue and the reviews by hand that run from the rows of the open PRs, the review missions, and the rules of the config, and writes each skip.
 
 `merge.ts` adds the merge gate of the Repo to a mergeable PR: the board shows the wait for the yes of the user, `m` writes the yes, and telemetry writes the fact that the PR is mergeable when the gate permits it.
 

@@ -77,8 +77,13 @@ test(
     expect(opened.slice(20, 22).map((line) => line.trimEnd())).toEqual([`── Chat ${"─".repeat(92)}`, "  No config.toml yet. Type /lander-setup in the chat box to configure Lander."]);
 
     for (const key of "\t/") screen.press(key);
-    const listed = await screen.waitFor((l) => l[rows - 3]?.startsWith("  /lander-setup") === true);
-    expect(trimmed(listed.slice(rows - 3))).toEqual(["  /lander-setup  configure Lander with a guided set of questions", "› /▏", "enter ask · tab back to the board"]);
+    const listed = await screen.waitFor((l) => l[rows - 4]?.startsWith("  /lander-setup") === true);
+    expect(trimmed(listed.slice(rows - 4))).toEqual([
+      "  /lander-setup  configure Lander with a guided set of questions",
+      "  /review        start the review of a PR in a new tab: /review <PR>",
+      "› /▏",
+      "enter ask · tab back to the board",
+    ]);
     for (const key of "lander-setup\r") screen.press(key);
     const first = await screen.waitFor((l) => titleOf(l) === "mission.harness");
     expect(trimmed(first.slice(15))).toEqual([

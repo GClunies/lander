@@ -36,7 +36,7 @@ function tables(db: ReturnType<typeof openDatabase>) {
 
 test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, and the plan of a plan mission, and the tables of the review queue, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan", "required_check", "merge_yes", "review_candidate", "review_skip", "review_mission", "promote_yes"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan", "required_check", "merge_yes", "review_candidate", "review_skip", "review_mission", "promote_yes", "review_claim"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     second.close();
   } finally {
     rmSync(path, { force: true });
@@ -81,7 +81,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
     first.run("INSERT INTO repo (name) VALUES ('lander')");
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
     expect(tables(db).map((t) => t.name)).toContain("workflow_run");
     db.close();
@@ -102,7 +102,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();
@@ -158,7 +158,7 @@ test("a database of version 8 keeps its missions and the rows that name them, an
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
       { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
     ]);
@@ -171,11 +171,35 @@ test("a database of version 8 keeps its missions and the rows that name them, an
   }
 });
 
+test("a database of version 10 keeps its skips, its reviews are reviews of the queue, and its review_candidate table is new and empty until the next poll", () => {
+  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
+  try {
+    const first = new Database(path);
+    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 10;\n") + "PRAGMA user_version = 10;\n".length));
+    first.exec(`
+      INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 12, 't', 'mona', 'u', 0, 1, 0, '[]', '[]');
+      INSERT INTO review_skip (github_repo, number, skipped_at) VALUES ('acme/data', 12, 5);
+      INSERT INTO repo (id, name) VALUES (1, 'data');
+      INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/review', 4);
+      INSERT INTO review_mission (mission_id, github_repo, number) VALUES (1, 'acme/data', 12);
+    `);
+    first.close();
+    const db = openDatabase(path);
+    expect(db.query("SELECT count(*) AS count FROM review_candidate").get()).toEqual({ count: 0 });
+    expect(db.query("SELECT name FROM pragma_table_info('review_candidate') WHERE name IN ('mine', 'reviewed', 'reviewed_at') ORDER BY name").all()).toEqual([{ name: "mine" }, { name: "reviewed_at" }]);
+    expect(db.query("SELECT github_repo, number, skipped_at FROM review_skip").all()).toEqual([{ github_repo: "acme/data", number: 12, skipped_at: 5 }]);
+    expect(db.query("SELECT mission_id, by_hand FROM review_mission").all()).toEqual([{ mission_id: 1, by_hand: 0 }]);
+    db.close();
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
+
 test("a review_candidate row holds its teams and its paths as JSON arrays, and a review_mission row names a mission", () => {
   const db = openDatabase(":memory:");
   const insert = (teams: string) =>
     db.run(
-      "INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 1, 't', 'mona', 'u', 0, 0, 0, ?, '[]')",
+      "INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths) VALUES ('acme/data', 1, 't', 'mona', 'u', 0, 0, 0, NULL, ?, '[]')",
       [teams],
     );
   expect(() => insert("acme/data-eng")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));

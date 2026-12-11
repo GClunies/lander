@@ -7,9 +7,11 @@ import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
 import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
+import type { ReviewStart } from "../../src/telemetry/review/mission.ts";
 import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
+import { fakeGitHub } from "./fake-github.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
@@ -27,7 +29,7 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo
- * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got.
+ * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n") {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
@@ -54,7 +56,7 @@ export async function scene(toml = "", landerToml = "rungs = []\n") {
       return fake.start(request);
     },
   };
-  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], now: () => 1_000 };
+  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000 };
   return { home, configFile, repo, db, fake, starts, control };
 }
 
@@ -76,6 +78,13 @@ export async function billing(toml = "", links = true) {
 export async function settled(started: Promise<Launched>): Promise<{ id: number; mission: Mission }> {
   const { id, tab, session } = await started;
   return { id, mission: { ...tab, session: await session } };
+}
+
+/** The launch of a review that started a mission. A PR that has a review mission already throws. */
+export async function reviewLaunched(start: Promise<ReviewStart>): Promise<Launched> {
+  const done = await start;
+  if (done.kind !== "started") throw new Error(`The PR has the review mission ${done.row.id} already.`);
+  return done.launched;
 }
 
 /** The `Mission` of a row whose harness gave the session. */

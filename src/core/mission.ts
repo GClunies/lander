@@ -12,8 +12,8 @@ export type Start = "manual" | "auto";
 export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: string; title: string; body: string; url: string; mission_id: number | null };
 
 /**
- * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, or it is the review mission of the
- * PR that the review queue shows. The block and the folder are the `Tab` of the harness contract, and the session is null until the
+ * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, it is the review mission of the
+ * PR that the review queue shows, or it is a review by hand that runs. The block and the folder are the `Tab` of the harness contract, and the session is null until the
  * harness gives it. The label is the key and the title of the Issue of its payload, the request of a payload with no Issue, what a plan
  * mission plans, or the PR of a review.
  */
@@ -36,7 +36,7 @@ export type Subject =
   | { readonly kind: "payloads"; readonly payloads: readonly NewPayload[] }
   | { readonly kind: "plan"; readonly issue_id: number; readonly project_id: null }
   | { readonly kind: "plan"; readonly issue_id: null; readonly project_id: number }
-  | { readonly kind: "review"; readonly github_repo: string; readonly number: number };
+  | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean };
 
 /** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
 export function findIssues(db: Database, reference: string): IssueRow[] {
@@ -88,12 +88,13 @@ function missionsWithWork(db: Database): MissionRow[] {
 }
 
 /**
- * The missions that run, oldest first: each mission with a payload that is not in a final stage, each plan mission that runs, and the
- * review mission of the PR that the review queue shows. A review closes the tab of the review before it, so only one review mission runs.
+ * The missions that run, oldest first: each mission with a payload that is not in a final stage, each plan mission that runs, the
+ * review mission of the PR that the review queue shows, and each review by hand that runs. A review of the queue closes the tab of the
+ * review of the queue before it, so only one review of the queue runs.
  */
 export function readMissions(db: Database, config: Pick<Config, "review_queue" | "repos">): MissionRow[] {
-  const review = config.review_queue.enabled ? readReviewQueue(db, config.review_queue, config.repos).mission : undefined;
-  return [...missionsWithWork(db), ...(review === undefined ? [] : [review])].toSorted((a, b) => a.id - b.id);
+  const { mission, byHand } = readReviewQueue(db, config.review_queue, config.repos);
+  return [...missionsWithWork(db), ...(mission === undefined ? [] : [mission]), ...byHand.map((review) => review.mission)].toSorted((a, b) => a.id - b.id);
 }
 
 /**
@@ -179,7 +180,12 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
         db.query<never, [number, number | null, number | null]>("INSERT INTO plan (mission_id, issue_id, project_id) VALUES (?, ?, ?)").run(id, subject.issue_id, subject.project_id);
         break;
       case "review":
-        db.query<never, [number, string, number]>("INSERT INTO review_mission (mission_id, github_repo, number) VALUES (?, ?, ?)").run(id, subject.github_repo, subject.number);
+        db.query<never, [number, string, number, number]>("INSERT INTO review_mission (mission_id, github_repo, number, by_hand) VALUES (?, ?, ?, ?)").run(
+          id,
+          subject.github_repo,
+          subject.number,
+          Number(subject.by_hand),
+        );
         break;
     }
     return id;

@@ -130,6 +130,26 @@ Put a key in quotes, because `#` starts a comment in the shell. A Repo has the n
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 
+## Review a PR by hand
+
+The review queue shows one PR at a time. To review another PR at once, type `/review` and the PR in the chat box, and press `enter`:
+
+```text
+/review https://github.com/octocat/data/pull/12
+/review octocat/data#12
+/review 12
+```
+
+A number names a PR of the GitHub repository of the selected line. The PR must be open, in a GitHub repository of one of your Repos. Lander opens a new Rex tab with a review mission for the PR. The tab of the queue stays open, and more than one review by hand can run at the same time. The rules of the queue do not apply. When the PR has a review mission already, Lander goes to its tab.
+
+Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, `y` gives the yes to post the review, and `s` ends the review and closes its tab. The line leaves the board after your review on GitHub, or when the PR closes or merges.
+
+From a shell, give a URL or `owner/name#12`:
+
+```sh
+lander review 'octocat/data#12'
+```
+
 ## Keys
 
 The board has these keys. Press `?` on the board to see the same list.
@@ -151,9 +171,9 @@ The board has these keys. Press `?` on the board to see the same list.
 | `⇧enter` | Start a mission for the selected Issue or Project, or the review of the PR of the review queue. |
 | `p` | Start a plan mission for the selected Issue or Project. |
 | `t` | Go to the Rex tab of the mission, and resume a lost mission first. |
-| `s` | Skip the PR of the review queue, and load the next PR. |
+| `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
-| `tab` | Move the focus to the chat box, and back to the board. In the chat box, type `/lander-setup` to start the setup. |
+| `tab` | Move the focus to the chat box, and back to the board. In the chat box, type `/lander-setup` to start the setup, or `/review <PR>` to start the review of a PR in a new tab. |
 | `c` | Hide or show the chat box. |
 | `+` | Make the chat box taller. |
 | `-` | Make the chat box shorter. |

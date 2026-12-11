@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen } from "../screen.ts";
+import { openScreen, quietTelemetry } from "../screen.ts";
 
 const repo = join(import.meta.dir, "..", "..", "..");
 const cols = 100;
@@ -17,13 +17,17 @@ height_percent = 40 # a taller chat
 path = "~/repo"
 `;
 
-/** A home folder with `config.toml` and one Repo. The Repo path starts with `~/`, so it is in this home folder. */
+/**
+ * A home folder with `config.toml` and one Repo. The Repo path starts with `~/`, so it is in this home folder. Telemetry writes the row of
+ * the Repo at its first poll, so a quiet telemetry keeps the board at "No Repos yet." for each step of the test.
+ */
 async function seededHome() {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
   const configFile = join(home, ".config", "lander", "config.toml");
   const landerFile = join(home, "repo", ".lander.toml");
   await Bun.write(configFile, config);
   await Bun.write(landerFile, "rungs = []\n");
+  await quietTelemetry(home);
   return { home, config: () => Bun.file(configFile).text(), lander: () => Bun.file(landerFile).text() };
 }
 

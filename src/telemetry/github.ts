@@ -10,6 +10,9 @@ export class GitHubError extends Error {
   }
 }
 
+/** GitHub has no object for a request: each error of a GraphQL response has the type NOT_FOUND, for example a PR number that no PR has. */
+export class NotFound extends GitHubError {}
+
 /** GitHub accepts no request before `until`, in milliseconds since the Unix epoch. */
 export class RateLimited extends Error {
   readonly until: number;
@@ -31,7 +34,7 @@ type Fetch = (url: string, init: Init) => Promise<Response>;
 
 const api = "https://api.github.com";
 const minute = 60_000;
-const graphqlBody = z.union([z.object({ errors: z.array(z.object({ message: z.string() })).min(1) }), z.object({ data: z.unknown() })]);
+const graphqlBody = z.union([z.object({ errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).min(1) }), z.object({ data: z.unknown() })]);
 
 /** The token of the gh CLI, so that telemetry uses the sign-in of the user. */
 export async function ghToken(): Promise<string> {
@@ -113,7 +116,10 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
       const request = `POST /graphql ${JSON.stringify(variables)}`;
       return send(request, `${api}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }, (body) => {
         const result = fit(request, graphqlBody, body);
-        if ("errors" in result) throw new GitHubError(request, result.errors.map((error) => error.message).join(" "));
+        if ("errors" in result) {
+          const problem = result.errors.map((error) => error.message).join(" ");
+          throw result.errors.every((error) => error.type === "NOT_FOUND") ? new NotFound(request, problem) : new GitHubError(request, problem);
+        }
         return fit(request, shape, result.data);
       });
     },

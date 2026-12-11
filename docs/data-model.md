@@ -22,8 +22,10 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, or on a promotion PR that carries a payload of the mission, after the start of the mission. On a promotion PR, it is a text of the newest such mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
 - A `merge_yes` row is the yes of the user to the merge of a PR, for a Repo with the merge gate `ask`.
-- A `review_candidate` row is an open PR of another person in a GitHub repository of the config, as telemetry read it. A PR that the signed-in user opened has no row, and a PR that closed loses its row. `teams` and `paths` are JSON arrays of names.
+- A `review_candidate` row is an open PR in a GitHub repository of the config, as telemetry read it. `mine` is 1 for a PR that the signed-in user opened. A PR that closed loses its row. `teams` and `paths` are JSON arrays of names. Migration 11 makes the table again with `mine`, and with `reviewed_at` in place of `reviewed`. The new table has no rows, and the next poll of telemetry writes them.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_mission` row links a mission to the PR that it reviews. A review mission has no `payload` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
+- `review_mission.by_hand` is 1 for a review that the user started by hand with `/review` or `lander review`. Each review mission from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `mission.started_at`. `s` on its line writes a `review_skip` row.
+- A `review_claim` row holds the start of a review mission of one PR while that start runs: from before its tab opens until it writes the `mission` row, or until it fails. So a second start of the PR finds the claim, and starts no second mission. `pid` is the process of the start. The claim of a process that does not run is stale, and the next start replaces it. `github_repo` is in lowercase, because GitHub matches the names of repositories in any case.
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
 
 ## Tables
@@ -212,19 +214,6 @@ erDiagram
     INTEGER said_at "the time of the yes"
   }
   pull_request |o--o{ merge_yes : "pull_request_id"
-  review_candidate {
-    INTEGER id PK
-    TEXT github_repo "owner/name, unique with number"
-    INTEGER number
-    TEXT title
-    TEXT author "the GitHub login of the author, never the signed-in user"
-    TEXT url
-    INTEGER opened_at
-    INTEGER requested "1 when GitHub asks the signed-in user for a review"
-    INTEGER reviewed "1 when the signed-in user has a submitted review that is not dismissed"
-    TEXT teams "the GitHub teams that the PR asks for a review, as org/team"
-    TEXT paths "the paths that the PR changes"
-  }
   review_skip {
     TEXT github_repo PK
     INTEGER number PK
@@ -234,6 +223,7 @@ erDiagram
     INTEGER mission_id FK, UK "the review mission"
     TEXT github_repo "owner/name of the PR that the mission reviews"
     INTEGER number
+    INTEGER by_hand "1 for a review that the user started with /review or lander review, 0 for a review of the queue"
   }
   mission ||--o| review_mission : "mission_id"
   promote_yes {
@@ -254,6 +244,25 @@ erDiagram
     TEXT branch "the branch that Lander made for the worktree of the mission, else null"
   }
   repo ||--o{ mission : "repo_id"
+  review_candidate {
+    INTEGER id PK
+    TEXT github_repo "owner/name, unique with number"
+    INTEGER number
+    TEXT title
+    TEXT author "the GitHub login of the author"
+    TEXT url
+    INTEGER opened_at
+    INTEGER mine "1 when the signed-in user opened the PR"
+    INTEGER requested "1 when GitHub asks the signed-in user for a review"
+    INTEGER reviewed_at "the time of the latest review of the signed-in user, when it is submitted and not dismissed, else null"
+    TEXT teams "the GitHub teams that the PR asks for a review, as org/team"
+    TEXT paths "the paths that the PR changes"
+  }
+  review_claim {
+    TEXT github_repo PK "owner/name in lowercase"
+    INTEGER number PK
+    INTEGER pid "the process whose start of a review mission of the PR runs"
+  }
 ```
 
 ## Stages

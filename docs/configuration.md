@@ -130,7 +130,7 @@ linear = ["DATA"]
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of a mission. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
 | `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
-| `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. |
+| `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `/review` works also with `false`. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
 | `repos` | `repos = [{ path = "~/repos/data" }]` | `[]` | The Repos of the user. |
@@ -170,6 +170,8 @@ A rule of the review queue has one key:
 | `paths` | `{ paths = ["models/**"] }` | changes a path that matches one of the globs. |
 
 The review queue holds each open PR of the GitHub repositories of your Repos that asks you for a review, and each one that matches a rule and that you did not review. It leaves out each PR that you or a mission opened. The order of the rules gives the order of the queue, and in one rule the oldest PR goes first. A PR that matches no rule goes last. With `only_matching = true`, a PR that matches no rule stays out, also when it asks you for a review.
+
+A review that you start by hand with `/review` gets no rule and no filter of the queue.
 
 ## Gates
 

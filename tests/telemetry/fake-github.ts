@@ -11,6 +11,14 @@ export async function recording(name: string): Promise<Recording> {
   return Bun.file(`${import.meta.dir}/recordings/${name}.json`).json();
 }
 
+/** The responses of the recordings as GitHub gives them to the signed-in user `viewer`. The recordings were made as GClunies. */
+export function signedIn(viewer: string, recordings: Recording): (request: string) => unknown {
+  return (request) => {
+    const body = recordings[request];
+    return body === undefined ? undefined : JSON.parse(JSON.stringify(body).replaceAll('"viewer":{"login":"GClunies"}', `"viewer":{"login":"${viewer}"}`));
+  };
+}
+
 /** A database with one payload of a Repo with the given rungs, and one change PR of that payload. */
 export function seed(githubRepo: string, number: number, rungs: RungName[] = []): Database {
   const db = openDatabase(":memory:");

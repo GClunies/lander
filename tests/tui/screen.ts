@@ -1,6 +1,6 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
 
 const lander = `${import.meta.dir}/../../dist/lander`;
@@ -43,8 +43,10 @@ function buildOf(): Promise<string> {
 /**
  * Listens on the socket of telemetry in the home folder with the build of the built binary, as its telemetry does, but polls nothing.
  * So the board starts no telemetry, and no process writes to the database while a test reads the board. The end of the screen stops it.
+ * It makes the data folder of the home folder first, because the socket is in that folder.
  */
 export async function quietTelemetry(home: string): Promise<void> {
+  await mkdir(dirname(socketOf(home)), { recursive: true });
   const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf())} }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
