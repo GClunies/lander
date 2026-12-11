@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
     first.close();
     const second = openDatabase(path);
     expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
+    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     second.close();
   } finally {
     rmSync(path, { force: true });
@@ -81,7 +81,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
     first.run("INSERT INTO repo (name) VALUES ('lander')");
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
     expect(tables(db).map((t) => t.name)).toContain("workflow_run");
     db.close();
@@ -102,7 +102,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
     expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
     expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
     db.close();
@@ -158,9 +158,9 @@ test("a database of version 8 keeps its missions and the rows that name them, an
     `);
     first.close();
     const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
-    expect(db.query("SELECT id, harness, start, session, block, folder, started_at FROM mission").all()).toEqual([
-      { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5 },
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
+      { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
     ]);
     expect(db.query("SELECT mission.id FROM payload JOIN mission ON mission.id = payload.mission_id").all()).toEqual([{ id: 1 }]);
     expect(db.query("SELECT mission_id FROM delivery").all()).toEqual([{ mission_id: 1 }]);

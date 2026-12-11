@@ -6,7 +6,7 @@ import { closeLanded, connectClosers } from "./tracker/close.ts";
 import { pollIssues } from "./tracker/issues.ts";
 import { connectLinear, linearToken } from "./tracker/linear.ts";
 import type { Control } from "./mission.ts";
-import { pollPullRequests } from "./pull-request.ts";
+import { linkBranchPullRequests, pollPullRequests } from "./pull-request.ts";
 import { notifyMacOS } from "./notify.ts";
 import { pollReviewQueue } from "./review/poll.ts";
 import { pollRungs } from "./rungs.ts";
@@ -55,10 +55,11 @@ async function claim(socket: string) {
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
- * first the Issues of each Repo of the config, then the PRs, and then the rungs of each merged payload. Then it closes the Issue of
- * each landed payload that its Tracker did not close. It delivers each new signal to its mission, and it reads the
- * missions again after each poll and after each commit of another process, for example a mission start on the board. One
- * process runs for each database file: it listens on the socket `telemetry.sock` next to the file.
+ * first the Issues of each Repo of the config with their PRs, then the PRs of the branch of each payload with no Issue, then the facts
+ * of each PR, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that its Tracker did not close.
+ * It delivers each new signal to its mission, and it reads the missions again after each poll and after each commit of another
+ * process, for example a mission start on the board. One process runs for each database file: it listens on the socket
+ * `telemetry.sock` next to the file.
  */
 export async function runTelemetry(control: Control): Promise<void> {
   const { db, config } = control;
@@ -79,6 +80,7 @@ export async function runTelemetry(control: Control): Promise<void> {
   for (;;) {
     try {
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
+      await linkBranchPullRequests(db, github, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
       await pollReviewQueue(db, github, config.review_queue, config.repos.flatMap((repo) => repo.github), warn);
       await pollRungs(db, github, config, warn, Date.now);

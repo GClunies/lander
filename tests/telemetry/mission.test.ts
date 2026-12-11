@@ -1,15 +1,16 @@
+import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
-import { readMissions } from "../../src/core/mission.ts";
+import { forgetMission, readMissions } from "../../src/core/mission.ts";
 import { recordSignal } from "../../src/core/signal.ts";
 import { readWork } from "../../src/core/work.ts";
 import { type Contact, missionOf, prepareMission, type Target, watchContact } from "../../src/telemetry/mission.ts";
 import { linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { fakeGitHub } from "./fake-github.ts";
+import { fakeGitHub, recording } from "./fake-github.ts";
 import { billing, scene, startMission, withSubagents } from "./scene.ts";
 
 const rules = [
@@ -69,11 +70,25 @@ test("a start for a request with no Issue gives the request in the first prompt,
   const { id } = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
     {
-      prompt: ["Your payload is this request in the Repo data:", "", "Fix the typo in the README", "", "The payload is done when the change does what the request asks.", "", ...rules, "", ...landerWriting].join("\n"),
+      prompt: [
+        "Your payload is this request in the Repo data:",
+        "",
+        "Fix the typo in the README",
+        "",
+        "The payload is done when the change does what the request asks.",
+        "Lander follows a PR only when its head branch is `lander/fix-the-typo-in-the-readme-rs`, the branch of your worktree. Open each PR of the payload from that branch.",
+        "",
+        ...rules,
+        "",
+        ...landerWriting,
+      ].join("\n"),
       skill: undefined,
     },
   ]);
-  expect(starts[0]?.folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
+  const folder = starts[0]?.folder ?? "";
+  expect(folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
+  expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/fix-the-typo-in-the-readme-rs");
+  expect(db.query("SELECT branch FROM mission").all()).toEqual([{ branch: "lander/fix-the-typo-in-the-readme-rs" }]);
   expect(db.query("SELECT mission_id, issue_id, request FROM payload").all()).toEqual([{ mission_id: id, issue_id: null, request: "Fix the typo in the README" }]);
 });
 
@@ -416,6 +431,46 @@ test("a start whose tab closes before the harness gives a session fails, removes
   const session = await again.session;
   expect({ rows: rows(), payloads: payloads() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], payloads: [{ issue_id: 1 }] });
   telemetry.stop();
+});
+
+/** The tables that hold a row, by name. */
+function filledTables(db: Database): string[] {
+  const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+  return tables.map(({ name }) => name).filter((name) => db.query(`SELECT 1 FROM ${name} LIMIT 1`).get() !== null);
+}
+
+test("a start whose session never comes removes its rows with the PR that telemetry linked to its payload and each row of that PR, a second removal changes nothing, and the Issue can start again", async () => {
+  const { db, fake, control } = await asking("14");
+  const responses = await recording("GClunies-lander-29");
+  const github = fakeGitHub((request) => responses[request]);
+  const link = (mission: number) =>
+    linkPullRequest(db, github.github, () => 2_000, db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?").get(mission)?.id ?? 0, {
+      github_repo: "GClunies/lander",
+      number: 29,
+    });
+  expect(filledTables(db)).toEqual(["issue", "repo"]);
+
+  // The PR closes #14 already, so telemetry links it to the new payload and reads its facts before the harness gives a session.
+  const first = await (await prepareMission(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  await link(first.id);
+  await github.poll(db);
+  expect(filledTables(db)).toEqual(["check_run", "comment", "issue", "mission", "payload", "pull_request", "repo", "signal", "workflow_run"]);
+  expect(db.query("SELECT count(*) AS n FROM comment WHERE mission_id = ?").get(first.id)).toEqual({ n: 2 });
+
+  fake.exit(first.tab);
+  expect(await first.session.then(() => "a session", (error: Error) => error.message)).toBe(
+    `Mission ${first.id} did not start, because its harness gave no session. Error: The program of the fake tab ${first.tab.block} exited before the user answered its question.`,
+  );
+  // A workflow run is a fact of a commit, not of the PR, so it stays.
+  expect(filledTables(db)).toEqual(["issue", "repo", "workflow_run"]);
+  forgetMission(db, first.id);
+  expect(filledTables(db)).toEqual(["issue", "repo", "workflow_run"]);
+
+  const again = await (await prepareMission(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  fake.answer(again.tab);
+  await again.session;
+  await link(again.id);
+  expect(db.query("SELECT pull_request.number, payload.mission_id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id").all()).toEqual([{ number: 29, mission_id: again.id }]);
 });
 
 test("an auto start whose harness gives no session gets a warning and no second try", async () => {

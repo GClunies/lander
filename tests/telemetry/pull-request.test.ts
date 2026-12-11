@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { readPayloadRows } from "../../src/core/rows.ts";
+import { stage } from "../../src/core/stage.ts";
+import { linkBranchPullRequests } from "../../src/telemetry/pull-request.ts";
 import { fakeGitHub, recording, seed } from "./fake-github.ts";
+import { scene, startMission } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -202,4 +206,47 @@ test("a response that does not fit gives a warning that names the request, and t
   expect(github.warnings[0]).toStartWith(`${key}: the response does not fit its shape.`);
   expect(db.query("SELECT count(*) AS n FROM check_run").get()).toEqual({ n: 2 });
   expect(db.query("SELECT count(*) AS n FROM workflow_run").get()).toEqual({ n: 2 });
+});
+
+describe("the PRs of a payload with no Issue", () => {
+  const head = "a".repeat(40);
+  const repos = [{ name: "data", github: ["acme/data"] }];
+
+  test("telemetry links each PR whose head branch is the branch of the mission of the payload, one time", async () => {
+    const { db, control } = await scene();
+    await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    const responses: Record<string, unknown> = {
+      "GET /repos/acme/data/pulls?state=all&head=acme%3Alander%2Ffix-the-typo-in-the-readme-rs&per_page=100": [{ number: 7 }],
+      "GET /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", state: "open", head: { sha: head }, merged: false },
+      [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+    };
+    const github = fakeGitHub((request) => responses[request]);
+    const link = () => linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
+
+    await link();
+    expect(db.query("SELECT number, role, payload_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", payload_id: 1 }]);
+    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
+    expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
+
+    await link();
+    expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 1 });
+    expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
+    expect(github.warnings).toEqual([]);
+  });
+
+  test("telemetry reads the branch of no payload with an Issue, and of no payload in a final stage", async () => {
+    const { db, control } = await scene();
+    await startMission(control, { kind: "issue", reference: "#14" }, "manual");
+    const request = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    expect(db.query("SELECT branch FROM mission ORDER BY id").all()).toEqual([{ branch: "lander/14" }, { branch: "lander/fix-the-typo-in-the-readme-rs" }]);
+    // The PR of the request merged in a Repo with no QA rungs, so the payload of the request is in a final stage.
+    db.run(
+      "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 7, 'change', (SELECT id FROM payload WHERE mission_id = ?), 0, 'a', 0, 'merged', 'b')",
+      [request.id],
+    );
+    const github = fakeGitHub(() => []);
+    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    expect(github.requests).toEqual([]);
+  });
 });
