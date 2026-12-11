@@ -212,7 +212,9 @@ test("each key of a mission acts in 1 second or less while its harness gives no 
   expect(frame()[1]).toStartWith("▸ Review  tc39/proposal-temporal#2894");
 
   // The line of #14 is under the line of the review by hand, the line of the Repo, and the line of No Project.
-  for (const _ of [1, 2, 3]) setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
   expect(await timeOf(() => setup.mockInput.pressEnter({ shift: true }), () => footer() === "Mission 2 runs for #14.")).toBeLessThanOrEqual(1000);
   const issueMission = readMissions(world.db, control.config).find(({ id }) => id === 2);
   expect(issueMission?.session).toBeNull();
@@ -221,7 +223,9 @@ test("each key of a mission acts in 1 second or less while its harness gives no 
   expect(await timeOf(() => setup.mockInput.pressKey("m"), () => footer() === "The selected line waits for no yes to merge.")).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => footer() === "The selected line waits for no yes to promote.")).toBeLessThanOrEqual(1000);
 
-  for (const _ of [1, 2, 3]) setup.mockInput.pressKey("k");
+  setup.mockInput.pressKey("k");
+  setup.mockInput.pressKey("k");
+  setup.mockInput.pressKey("k");
   const notWorking = "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.";
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => footer() === notWorking)).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 2)).toBeLessThanOrEqual(1000);
