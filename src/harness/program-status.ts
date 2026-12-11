@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RexBlockId, Status } from "./contract.ts";
 import { lines } from "./lines.ts";
 import { isRunning, rex, waitForExit } from "./rex.ts";
+import { stoppable } from "./stoppable.ts";
 
 // OSC 7501 is the program status protocol of Rex: https://www.superlogical.com/rex/docs/build/program-status
 
@@ -70,15 +71,20 @@ export function statusOf(records: ProgramRecords): Status | undefined {
 /**
  * Gives the status of the program in a tab now, then each change, from the OSC 7501 records of the tab.
  * It reads the records one time, then applies each change and each removal that `rex events` gives, so it loses no change.
- * It gives no status while the records give none. It ends when the program of the tab exits, and at once for a tab that is gone.
+ * It gives no status while the records give none. It ends when the program of the tab exits, at once for a tab that is gone, and at once
+ * when its consumer stops it.
  */
-export async function* programStatuses(block: RexBlockId): AsyncGenerator<Status> {
+export function programStatuses(block: RexBlockId): AsyncIterable<Status> {
+  return stoppable((stopped) => statusesOf(block, stopped));
+}
+
+async function* statusesOf(block: RexBlockId, stopped: Promise<void>): AsyncGenerator<Status> {
   const exit = waitForExit(block);
   const events = Bun.spawn(["rex", "events", "-s", block, "--json"], { stdout: "pipe", stderr: "ignore" });
   try {
     if (!(await isRunning(block))) return;
     const stream = lines(events.stdout);
-    const ended = exit.ended.then(() => ({ done: true, value: undefined }) as const);
+    const ended = Promise.race([exit.ended, stopped]).then(() => ({ done: true, value: undefined }) as const);
     const next = () => Promise.race([stream.next(), ended]);
     // The first event is the connection of `rex events` itself. The first read of the records comes after it, so no change is lost.
     if ((await next()).done === true) return;
