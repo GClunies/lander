@@ -140,6 +140,28 @@ test("a delivery that fails leaves no delivery row, and the next try delivers th
   telemetry.stop();
 });
 
+test("a stop of telemetry while the harness takes a fact leaves no delivery row, and the next telemetry process delivers the signal one time", async () => {
+  // The harness never takes the fact, so the delivery runs until the process stops, as at a SIGKILL or at the limit of a stop.
+  let calls = 0;
+  const neverTakes = (control: Control): Control => ({
+    ...control,
+    adapterFor: (harness) => ({ ...control.adapterFor(harness), deliver: () => new Promise<void>(() => (calls += 1)) }),
+  });
+  const { control, telemetry, signal, facts, delivered } = await supervised(neverTakes);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await until(() => calls === 1);
+  telemetry.stop();
+  expect(delivered()).toEqual([]);
+
+  const next = superviseMissions(control, () => undefined, undefined);
+  next.reconcile();
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  next.stop();
+});
+
 test("a lost mission resumes one time by itself in a new tab, and gets the signals that it missed", async () => {
   const { fake, mission, telemetry, signal, facts, block, current } = await supervised();
   fake.exit(mission);
