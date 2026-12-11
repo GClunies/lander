@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../../../src/core/database.ts";
 import { recordMission } from "../../../src/core/mission.ts";
@@ -9,6 +7,7 @@ import { readReviewQueue } from "../../../src/core/review-queue.ts";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const temporal = await recording("reviews-tc39-proposal-temporal");
 const lander = await recording("reviews-GClunies-lander");
@@ -160,7 +159,7 @@ test("a repository that GitHub does not give gets a warning, and the poll goes o
 });
 
 test("a poll waits while another process holds the write lock, as a second telemetry process does in its claim, and then writes", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "lander-"));
+  const folder = scratchFolder("lander-");
   const file = join(folder, "lander.db");
   const db = openDatabase(file);
   await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, repos, () => undefined);
@@ -175,6 +174,5 @@ test("a poll waits while another process holds the write lock, as a second telem
   } finally {
     await writer.exited;
     db.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 });

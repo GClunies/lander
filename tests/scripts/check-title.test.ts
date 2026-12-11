@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-const script = `${import.meta.dir}/../scripts/check-title.ts`;
+const script = `${import.meta.dir}/../../scripts/check-title.ts`;
 
 function check(title: string): number {
   return Bun.spawnSync([process.execPath, script, title]).exitCode;

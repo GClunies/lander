@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { sharedSkills } from "../../src/core/config/skills.ts";
 import type { AbsolutePath, SkillName } from "../../src/core/config/user-file.ts";
 import { setupFor } from "../../src/harness/adapters.ts";
 import { lines } from "../../src/harness/lines.ts";
 import { type HarnessSetup, reachOf } from "../../src/harness/setup.ts";
+import { scratchFolder } from "../scratch.ts";
 
 // The shared skill folders that each adapter declares, against the installed harness: a made-up skill in .agents/skills of a new Repo,
 // and one in ~/.agents/skills. Run `bun run test:skills`. `bun run test` and CI do not run it. No test changes a folder of a harness
@@ -14,7 +14,7 @@ import { type HarnessSetup, reachOf } from "../../src/harness/setup.ts";
 
 /** A new Git repo with a made-up skill in .agents/skills, and a new home folder with another made-up skill in ~/.agents/skills. */
 async function folders() {
-  const root = await mkdtemp(join(tmpdir(), "lander-skills-"));
+  const root = scratchFolder("lander-skills-");
   const repo = join(root, "repo") as AbsolutePath;
   const home = join(root, "home");
   const id = root.slice(-6).toLowerCase().replace(/[^a-z0-9]/g, "x");

@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { userDatabaseFile } from "../../src/core/database.ts";
+import { scratchFolder } from "../scratch.ts";
 
 /** The scripts of the fake programs. A fake gh, linear, and rex exit with 0 only for the arguments that Lander must send. */
 export const scripts = {
@@ -18,8 +19,7 @@ export const scripts = {
  * loads, and a PATH folder with a gh that is signed in, a rex whose server runs, and a flywheel that leaves a file if it runs.
  */
 export function fakeMac() {
-  // A short folder, because the path of a Unix socket has at most 104 bytes on macOS.
-  const root = mkdtempSync("/tmp/lander-");
+  const root = scratchFolder("lander-");
   const home = join(root, "home");
   const bin = join(root, "bin");
   const repo = join(root, "repo") as AbsolutePath;
@@ -59,7 +59,6 @@ export function fakeMac() {
     },
     [Symbol.dispose]() {
       for (const listener of listeners) listener.stop(true);
-      rmSync(root, { recursive: true, force: true });
     },
   };
 }

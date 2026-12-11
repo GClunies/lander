@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { folderName, sharedSkills } from "../../src/core/config/skills.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { scratchFolder } from "../scratch.ts";
 
 test("the shared skills are the folders with a SKILL.md in ~/.agents/skills and in .agents/skills of each Repo", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lander-skills-"));
+  const root = scratchFolder("lander-skills-");
   const home = join(root, "home");
   const repo = { name: "data", path: join(root, "data") as AbsolutePath };
   const skill = (folder: string, name: string) => Bun.write(join(folder, name, "SKILL.md"), `---\nname: ${name}\n---\n`);

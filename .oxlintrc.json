@@ -1,0 +1,53 @@
+{
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "node:fs",
+            "importNames": [
+              "mkdtemp",
+              "mkdtempSync"
+            ],
+            "message": "Make the folder with scratchFolder of tests/scratch.ts. It removes the folder when the test ends."
+          },
+          {
+            "name": "node:fs/promises",
+            "importNames": [
+              "mkdtemp",
+              "mkdtempSync"
+            ],
+            "message": "Make the folder with scratchFolder of tests/scratch.ts. It removes the folder when the test ends."
+          },
+          {
+            "name": "fs",
+            "importNames": [
+              "mkdtemp",
+              "mkdtempSync"
+            ],
+            "message": "Make the folder with scratchFolder of tests/scratch.ts. It removes the folder when the test ends."
+          },
+          {
+            "name": "fs/promises",
+            "importNames": [
+              "mkdtemp",
+              "mkdtempSync"
+            ],
+            "message": "Make the folder with scratchFolder of tests/scratch.ts. It removes the folder when the test ends."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "tests/scratch.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
+}

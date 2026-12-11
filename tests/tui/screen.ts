@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
+import { scratchFolder } from "../scratch.ts";
 
 const repo = join(import.meta.dir, "..", "..");
 const lander = join(repo, "dist", "lander");
@@ -31,7 +31,7 @@ const sources = ["src", "scripts", "skills", "bun.lock", "package.json", "tsconf
 
 /** A copy of the sources of the repo in a new folder, with the packages of the repo, so a test can change a source file and build another binary. */
 export async function copyOfSources(): Promise<string> {
-  const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
+  const copy = scratchFolder("lander-copy-");
   await Bun.$`cp -R ${sources} ${copy}`.cwd(repo);
   await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
   return copy;
@@ -48,13 +48,12 @@ export function buildOf(binary: string): Promise<string> {
   const known = builds.get(binary);
   if (known !== undefined) return known;
   const build = (async () => {
-    const home = await mkdtemp(join(tmpdir(), "lander-build-"));
+    const home = scratchFolder("lander-build-");
     const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, HOME: home }, stdout: "pipe" });
     await telemetry.stdout.getReader().read();
     const identity = JSON.parse(await identityOf(home));
     telemetry.kill();
     await telemetry.exited;
-    await rm(home, { recursive: true, force: true });
     return identity.build;
   })();
   builds.set(binary, build);

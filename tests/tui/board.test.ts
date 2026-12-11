@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
 import { openScreen } from "./screen.ts";
+import { scratchFolder } from "../scratch.ts";
 
 const minute = 60_000;
 
@@ -12,7 +10,7 @@ const minute = 60_000;
  * signal of #11. The default keeps the age of #11 at 59m for one minute after `now`, so a slow start of the board shows the same ages.
  */
 async function seededHome(now: number, opened = now - 59 * minute): Promise<string> {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data'), (2, 'lander');

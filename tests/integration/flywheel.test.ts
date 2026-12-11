@@ -1,10 +1,8 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
 import type { Tab } from "../../src/harness/contract.ts";
 import { registration } from "../../src/harness/flywheel/index.ts";
 import { testContract } from "../harness/contract.ts";
+import { scratchFolder } from "../scratch.ts";
 
 // The contract suite against the installed flywheel. Run `bun run test:flywheel` in a Rex tab: the tab of each mission opens in the session of that tab.
 
@@ -13,7 +11,7 @@ const command = "flywheel" as Command;
 const chatCommand = "flywheel --disable-tool write --disable-tool edit --disable-tool bash --disable-tool code" as Command;
 
 async function scratchRepo(): Promise<AbsolutePath> {
-  const folder = await mkdtemp(join(tmpdir(), "lander-flywheel-"));
+  const folder = scratchFolder("lander-flywheel-");
   await Bun.$`git -C ${folder} init -q`;
   await Bun.$`git -C ${folder} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
   return folder as AbsolutePath;

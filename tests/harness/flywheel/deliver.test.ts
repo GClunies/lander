@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { scratchFolder } from "../../scratch.ts";
 
 const adapter = `${import.meta.dir}/../../../src/harness/flywheel/index.ts`;
 
@@ -27,7 +25,7 @@ async function deliverWith(transcript: string, facts: string | undefined): Promi
   const fixtures = `${import.meta.dir}/fixtures`;
   const events = facts === undefined ? {} : { LANDER_EVENTS: `${fixtures}/${facts}` };
   const env = { ...Bun.env, PATH: `${import.meta.dir}/bin:${Bun.env.PATH}`, LANDER_ACP_TRANSCRIPT: `${fixtures}/${transcript}`, ...events };
-  const cwd = await mkdtemp(join(tmpdir(), "lander-deliver-"));
+  const cwd = scratchFolder("lander-deliver-");
   const run = Bun.spawn([process.execPath, "-e", script], { cwd, env, stdout: "pipe", stderr: "pipe", timeout: 3_000 });
   const [output, errors] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   return run.signalCode === null ? (output || errors).trim() : "no result";

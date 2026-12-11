@@ -32,7 +32,7 @@ Issue #9 merged the board at commit `cd8a325` during this audit. This PR merges 
 | | |
 |---|---|
 | Rule | E2. One fact, "this file uses this module", had more than one value. |
-| Fix | `importsOf` gives one `Import` for each module that a file uses. The `Import` holds the names of all the statements, and `typeOnly` is true only when each use is a type. Each failure case in `tests/check-boundaries.test.ts` now requires exactly one line, and two new cases cover re-exports. |
+| Fix | `importsOf` gives one `Import` for each module that a file uses. The `Import` holds the names of all the statements, and `typeOnly` is true only when each use is a type. Each failure case in `tests/scripts/check-boundaries.test.ts` now requires exactly one line, and two new cases cover re-exports. |
 | Status | Fixed in this PR. On the old `sources.ts`, the two new cases print 4 lines and 2 lines. |
 
 ### A3. `check-boundaries.ts` has a second list of the harness names

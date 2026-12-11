@@ -1,14 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scratchFolder } from "../scratch.ts";
 
-const script = `${import.meta.dir}/../scripts/check-architecture.ts`;
+const script = `${import.meta.dir}/../../scripts/check-architecture.ts`;
 
 type Entry = { rule: string; key: string; reason?: string };
 
 async function check(files: Record<string, string>, allowlist: Entry[] = []) {
-  const root = await mkdtemp(join(tmpdir(), "lander-architecture-"));
+  const root = scratchFolder("lander-architecture-");
   const all = { ...files, "scripts/architecture-allowlist.json": JSON.stringify(allowlist) };
   await Promise.all(Object.entries(all).map(([path, source]) => Bun.write(join(root, path), source)));
   const run = Bun.spawnSync([process.execPath, script], { cwd: root });

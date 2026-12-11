@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, realpath } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { scratchFolder } from "../../scratch.ts";
 
 const threads = `${import.meta.dir}/../../../src/harness/openai/threads.ts`;
 /** The time that the tab of the recorded run opened, and the thread that Codex made in that tab. */
@@ -16,7 +15,7 @@ async function threadWith(since: number, exitMs?: number): Promise<string> {
     console.log(await threadOfTab(process.cwd(), ${since}, ${exited}).catch((error) => error.message));
   `;
   const env = { ...Bun.env, PATH: `${import.meta.dir}/bin:${Bun.env.PATH}`, LANDER_CODEX_TRANSCRIPT: `${import.meta.dir}/fixtures/thread-list.jsonl` };
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), "lander-codex-")));
+  const cwd = await realpath(scratchFolder("lander-codex-"));
   const run = Bun.spawn([process.execPath, "-e", script], { cwd, env, stdout: "pipe", stderr: "pipe" });
   const [output, errors] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   return (output || errors).trim().replace(cwd, "<folder>");

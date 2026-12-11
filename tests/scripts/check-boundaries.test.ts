@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scratchFolder } from "../scratch.ts";
 
-const script = `${import.meta.dir}/../scripts/check-boundaries.ts`;
+const script = `${import.meta.dir}/../../scripts/check-boundaries.ts`;
 
 async function check(files: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), "lander-boundaries-"));
+  const root = scratchFolder("lander-boundaries-");
   await Promise.all(Object.entries(files).map(([path, source]) => Bun.write(join(root, path), source)));
   const run = Bun.spawnSync([process.execPath, script], { cwd: root });
   return { exitCode: run.exitCode, errors: run.stderr.toString() };

@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
+import { scratchFolder } from "../scratch.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const usage =
@@ -26,7 +25,7 @@ const each = [
 
 /** Runs the binary with the arguments in a new home folder, and gives the result and whether the binary made its data folder. */
 async function bare(...args: string[]) {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const result = Bun.spawnSync([lander, ...args], { env: { ...process.env, HOME: home } });
   return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString(), data: existsSync(join(home, ".local", "share", "lander")) };
 }
@@ -45,7 +44,7 @@ test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander
 });
 
 async function run(...args: string[]) {
-  return runIn(await mkdtemp(join(tmpdir(), "lander-home-")), "", ...args);
+  return runIn(scratchFolder("lander-home-"), "", ...args);
 }
 
 function runIn(home: string, input: string, ...args: string[]) {
@@ -77,7 +76,7 @@ test("lander mission start fails with the reason for an Issue or a Project that 
 });
 
 test("lander mission start --project asks for a yes that states the count of Issues, and a no starts nothing", async () => {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
   await Bun.write(join(home, ".config", "lander", "config.toml"), `[[repos]]\npath = "${repo}"\n`);
@@ -107,7 +106,7 @@ const qaUsage = "Usage: lander qa report <issue> <rung> pass|fail, with the evid
 
 /** A home folder whose database has the mission of #14, and its PR 12, whose merge commit is live on dev and waits for its QA report. */
 async function liveOnDev() {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
@@ -188,11 +187,11 @@ function review(home: string, ...args: string[]) {
 }
 
 test.each<string[]>([[], ["acme/data#1", "acme/data#2"]])("lander review %p gives the usage and exits with 1", async (...args) => {
-  expect(review(await mkdtemp(join(tmpdir(), "lander-home-")), ...args)).toEqual({ exitCode: 1, stdout: "", stderr: reviewUsage });
+  expect(review(scratchFolder("lander-home-"), ...args)).toEqual({ exitCode: 1, stdout: "", stderr: reviewUsage });
 });
 
 test("lander review refuses a text that is not a PR, a number, and a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   expect(review(home, "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, owner/name#12, or a number.\n" });
   expect(review(home, "12")).toEqual({ exitCode: 1, stdout: "", stderr: "A number names a PR of the selected line of the board. Give a URL of a PR, or owner/name#12.\n" });
   expect(review(home, "https://github.com/acme/data/pull/12")).toEqual({

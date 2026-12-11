@@ -1,27 +1,19 @@
-import { afterEach, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
+import { scratchFolder } from "../scratch.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
-const folders: string[] = [];
-
-afterEach(() => {
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
 
 /** A scratch home folder that the test removes at its end. */
 function home(): string {
-  const folder = mkdtempSync(join(tmpdir(), "lander-home-"));
-  folders.push(folder);
-  return folder;
+  return scratchFolder("lander-home-");
 }
 
 /** A copy of the sources that the test removes at its end. `change` edits the copy. */
 async function copy(change?: (folder: string) => void): Promise<string> {
   const folder = await copyOfSources();
-  folders.push(folder);
   change?.(folder);
   return folder;
 }
