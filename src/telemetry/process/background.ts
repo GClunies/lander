@@ -26,7 +26,9 @@ export type TelemetryState =
   | { readonly kind: "waiting" }
   /** Telemetry of this build runs. */
   | { readonly kind: "runs" }
-  /** Telemetry of another build runs, so it does not run the code of this binary. */
+  /** The board stops telemetry of another build, and then starts telemetry of this build. */
+  | { readonly kind: "restarting" }
+  /** Telemetry of another build runs, so it does not run the code of this binary, and the board could not stop it. */
   | { readonly kind: "other-build" }
   /** Telemetry does not run, and the board does not start it again. `reason` is the exit code or the signal of the last start, or the error of a start. */
   | { readonly kind: "failed"; readonly reason: string; readonly log: string };
@@ -49,7 +51,7 @@ function startTelemetry(databaseFile: string, command: readonly string[]): Subpr
   }
 }
 
-/** Why the process of a start stopped. A process that exits with 0 found another telemetry process, so that other process stopped. */
+/** Why the process of a start stopped. A process that exits with 0 stopped cleanly, or found another telemetry process that stopped later. */
 async function reasonOf(child: Subprocess): Promise<string> {
   const code = await child.exited;
   if (child.signalCode !== null) return `signal ${child.signalCode}`;
@@ -60,12 +62,15 @@ async function reasonOf(child: Subprocess): Promise<string> {
  * Watches the telemetry of the database file for the board. When no process answers on the socket, the board starts `command`, the
  * telemetry of its own binary. The board keeps one connection to the socket, and the connection closes when telemetry stops. Then the
  * board asks the socket again, and it starts telemetry again one time when no process answers. The socket claim of telemetry decides
- * which process runs, so two boards that start at the same time give one process.
+ * which process runs, so two boards that start at the same time give one process. When telemetry of another build answers, the board
+ * sends SIGTERM to it one time, so that it stops cleanly, and then the board starts telemetry of its own build.
  */
 export function watchTelemetry(databaseFile: string, command: readonly string[]): TelemetryWatch {
   return (onState) => {
     let watching = true;
     let connection: Connection | undefined;
+    /** Whether the board sent the stop to telemetry of another build. */
+    let restarted = false;
     const show = (state: TelemetryState) => {
       if (watching) onState(state);
     };
@@ -80,6 +85,22 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
     }
 
     /**
+     * Sends the stop to the telemetry of another build of the connection, one time. Gives false when the board sent it before, when the
+     * process gives no process ID, or when the signal cannot reach the process.
+     */
+    function restart({ identity }: Connection): boolean {
+      if (restarted || identity === undefined) return false;
+      try {
+        process.kill(identity.pid, "SIGTERM");
+      } catch {
+        // The process stopped already, or the board may not send a signal to it.
+        return false;
+      }
+      restarted = true;
+      return true;
+    }
+
+    /**
      * Shows the telemetry of each process that answers on the socket, one after the other, until no process answers. A connection
      * that comes after the end of the watch ends at once.
      */
@@ -87,7 +108,8 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
       while (answer !== undefined) {
         connection = answer;
         if (!watching) return answer.end();
-        show(answer.identity?.build === build ? { kind: "runs" } : { kind: "other-build" });
+        if (answer.identity?.build === build) show({ kind: "runs" });
+        else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
         await answer.closed;
         answer = watching ? await connectTelemetry(databaseFile) : undefined;
       }
@@ -96,8 +118,9 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
     async function follow(): Promise<void> {
       const first = await connectTelemetry(databaseFile);
       await watchWhileRuns(first);
-      // The board starts telemetry when it does not run when the board opens, and one time again after telemetry stops.
-      for (let starts = first === undefined ? 2 : 1; starts > 0 && watching; starts -= 1) {
+      // The board starts telemetry when it does not run when the board opens or after the board stopped telemetry of another build,
+      // and one time again after telemetry stops.
+      for (let starts = first === undefined || restarted ? 2 : 1; starts > 0 && watching; starts -= 1) {
         show({ kind: "waiting" });
         const child = startTelemetry(databaseFile, command);
         await watchWhileRuns(await answerOf(child));

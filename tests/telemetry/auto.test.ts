@@ -2,7 +2,11 @@ import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { dataFolder } from "../../src/core/database.ts";
 import { readWork } from "../../src/core/work.ts";
+import type { RexBlockId } from "../../src/harness/contract.ts";
+import { endInterruptedStarts } from "../../src/telemetry/launch.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, startMission } from "./scene.ts";
 
@@ -99,4 +103,78 @@ test("a new config with an auto_start_label starts auto missions with no restart
   await until(() => missions(db).length === 1);
   expect(missions(db)).toEqual([{ key: "#21", start: "auto" }]);
   telemetry.stop();
+});
+
+/** A scene with one auto slot, whose harness asks the user first in the worktree of #21, as a trust dialog of a new folder does. */
+async function asking() {
+  const world = await scene('[mission]\nauto_start_label = "lander"\nmax_auto_missions = 1\n');
+  label(world.db);
+  const folder = join(dataFolder(world.home), "worktrees", "data", "21") as AbsolutePath;
+  world.fake.distrust(folder);
+  const tab = () => {
+    const row = world.db.query<{ id: number; block: RexBlockId; session: string | null }, []>("SELECT id, block, session FROM mission").get();
+    if (row === null) throw new Error("No mission has a row.");
+    return { ...row, folder };
+  };
+  return { ...world, folder, tab };
+}
+
+test("a stop ends when the auto mission that waits for its session gets it", async () => {
+  const { db, fake, control, tab } = await asking();
+  const telemetry = superviseMissions(control, () => undefined, undefined);
+  telemetry.reconcile();
+  await until(() => missions(db).length === 1);
+  const { pending, ended } = telemetry.stop();
+  expect(pending).toEqual([{ kind: "session", mission: tab().id }]);
+  let stopped = false;
+  void ended.then(() => (stopped = true));
+  await Bun.sleep(50);
+  expect(stopped).toBe(false);
+
+  fake.answer(tab());
+  await ended;
+  expect(tab().session).not.toBeNull();
+});
+
+test("the next telemetry process closes the tab of an auto start that a stop interrupted, removes its rows, and starts the Issue again", async () => {
+  const { db, fake, control, tab } = await asking();
+  const first = superviseMissions(control, () => undefined, undefined);
+  first.reconcile();
+  await until(() => missions(db).length === 1);
+  const interrupted = tab();
+  // The process stops before the harness gives the session, for example at the limit of a stop.
+  first.stop();
+
+  const closed: string[] = [];
+  const warnings: string[] = [];
+  await endInterruptedStarts(db, async (block) => void closed.push(block), (message) => warnings.push(message));
+  expect(closed).toEqual([interrupted.block]);
+  expect(missions(db)).toEqual([]);
+
+  const next = superviseMissions(control, (message) => warnings.push(message), undefined);
+  next.reconcile();
+  await until(() => missions(db).length === 1);
+  expect(tab().block).not.toBe(interrupted.block);
+  fake.answer(tab());
+  await until(() => tab().session !== null);
+  expect(missions(db)).toEqual([{ key: "#21", start: "auto" }]);
+  expect(warnings).toEqual([]);
+  next.stop();
+});
+
+test("a tab that Rex cannot close keeps the rows of its interrupted start, with a warning", async () => {
+  const { db, control } = await asking();
+  const first = superviseMissions(control, () => undefined, undefined);
+  first.reconcile();
+  await until(() => missions(db).length === 1);
+  first.stop();
+
+  const warnings: string[] = [];
+  const refuse = async (block: RexBlockId) => {
+    throw new Error(`Rex could not close the tab ${block}.`);
+  };
+  await endInterruptedStarts(db, refuse, (message) => warnings.push(message));
+  expect(missions(db)).toEqual([{ key: "#21", start: "auto" }]);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toStartWith("The start of mission 1 stopped before its harness gave a session, and Lander could not close its tab.");
 });

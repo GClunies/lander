@@ -11,3 +11,5 @@
 - `ARCH-DATA-MODEL-009` The newest change PR or fix PR of a payload decides its stage, so a new fix PR moves the payload back before the first rung.
 - `ARCH-DATA-MODEL-010` The rungs of a Repo climb in the order dev, staging, prod.
 - `ARCH-DATA-MODEL-011` Each transaction that writes starts with `BEGIN IMMEDIATE`, so it waits up to the busy timeout for the write lock of another process, for example during the claim of `telemetry.sock`.
+- `ARCH-DATA-MODEL-012` A `delivery` row records that the harness of the mission has the fact of the signal, so telemetry writes it after `deliver` returns, and a signal of the mission with no `delivery` row is a signal that the mission did not get.
+- `ARCH-DATA-MODEL-013` An auto mission with a `block` and no `session` when telemetry starts is a start that a stop interrupted, because only telemetry starts an auto mission and writes its session, and one telemetry process runs.

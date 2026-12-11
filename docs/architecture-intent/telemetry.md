@@ -9,3 +9,6 @@
 - `ARCH-TELEMETRY-007` The board starts telemetry as its own binary in a new session, with no input and with its output and its warnings at the end of `telemetry.log`, so no terminal and no exit of the board stops telemetry.
 - `ARCH-TELEMETRY-008` `lander telemetry status` and `lander telemetry stop` get the process ID from `telemetry.sock`, so no file holds a process ID.
 - `ARCH-TELEMETRY-009` `scripts/build.ts` stops with an error when a pattern of the files of the build finds no file, so a glob that matches nothing cannot give each binary the same build.
+- `ARCH-TELEMETRY-010` When telemetry starts to stop, it writes one JSON line with each step that the stop waits for on each connection to `telemetry.sock`, also on a later connection, and `lander telemetry stop` prints the steps of that line.
+- `ARCH-TELEMETRY-011` Telemetry prints its first line of output only after it handles SIGTERM and SIGINT, so each stop signal after that line gets the clean stop.
+- `ARCH-TELEMETRY-012` The board sends SIGTERM to the process ID of telemetry of another build one time, and it starts its own telemetry only after the connection to that process closes.

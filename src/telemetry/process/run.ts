@@ -1,6 +1,8 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
+import { closeTab } from "../../harness/rex.ts";
 import { RateLimited } from "../github.ts";
+import { endInterruptedStarts } from "../launch.ts";
 import type { Control } from "../mission.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
@@ -12,9 +14,13 @@ import { pollIssues } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
 import { logOf, trimLog } from "./background.ts";
 import { claim } from "./socket.ts";
+import { exitOnStop } from "./stop.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
 const interval = 60_000;
+
+/** The longest time that a stop waits for the deliveries, the starts, and the resumes that run. A delivery takes some seconds. */
+const stopLimit = 30_000;
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
@@ -24,11 +30,13 @@ const interval = 60_000;
  * process, for example a mission start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
+ * First it ends each auto start that the stop of the process before it interrupted. On SIGTERM or SIGINT, it starts no new poll, no new
+ * delivery, and no new mission start, tells each connection to the socket what it waits for, and exits when each step that runs ends.
  */
 export async function runTelemetry(start: Control): Promise<void> {
   const { db } = start;
-  const listener = await claim(db);
-  if (listener === undefined) {
+  const claimed = await claim(db);
+  if (claimed === undefined) {
     console.log("Telemetry runs already.");
     return;
   }
@@ -38,13 +46,21 @@ export async function runTelemetry(start: Control): Promise<void> {
   const warn = (message: string) => console.warn(`warning: ${message}`);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
-  console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
+  await endInterruptedStarts(db, closeTab, warn);
   const missions = superviseMissions({ ...start, config }, warn, notify);
+  let stopping = false;
+  exitOnStop(() => {
+    stopping = true;
+    const { pending, ended } = missions.stop();
+    claimed.stops(pending);
+    return ended;
+  }, stopLimit);
+  console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
   missions.reconcile();
   watchDatabase(db, missions.reconcile);
-  for (;;) {
+  while (!stopping) {
     try {
       trimLog(logOf(db.filename));
       const next = await configNow();

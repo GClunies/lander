@@ -1,6 +1,6 @@
 import { logOf } from "../telemetry/process/background.ts";
 import { build } from "../telemetry/process/build.ts";
-import { type Connection, connectTelemetry } from "../telemetry/process/socket.ts";
+import { type Connection, connectTelemetry, type Pending } from "../telemetry/process/socket.ts";
 import { usageOf } from "./usage.ts";
 
 /** What `lander telemetry status` prints: whether telemetry runs, its process ID and its build, and the path of its log. */
@@ -12,7 +12,24 @@ function status(connection: Connection | undefined, log: string): string {
   return `Telemetry of another build runs with the process ID ${identity.pid} and the build ${identity.build}. This binary has the build ${build}. Its log is ${log}.`;
 }
 
-/** Stops the telemetry process of the connection, and waits until it stops. Gives the exit code of `lander telemetry stop`. */
+/** A step that the stop of telemetry waits for, as `lander telemetry stop` prints it. */
+function stepText(pending: Pending): string {
+  switch (pending.kind) {
+    case "delivery":
+      return `the delivery to mission ${pending.mission}`;
+    case "start":
+      return `the auto start for ${pending.issue}`;
+    case "session":
+      return `the session of the auto mission ${pending.mission}`;
+    case "resume":
+      return `the resume of mission ${pending.mission}`;
+  }
+}
+
+/**
+ * Stops the telemetry process of the connection, prints the steps that the stop waits for, and waits until the process stops. Gives the
+ * exit code of `lander telemetry stop`.
+ */
 async function stop(connection: Connection | undefined): Promise<number> {
   if (connection === undefined) {
     console.log("Telemetry does not run.");
@@ -24,6 +41,8 @@ async function stop(connection: Connection | undefined): Promise<number> {
     return 1;
   }
   process.kill(connection.identity.pid, "SIGTERM");
+  const waits = await connection.waits;
+  if (waits !== undefined && waits.length > 0) console.log(`Telemetry waits for ${new Intl.ListFormat("en").format(waits.map(stepText))}.`);
   await connection.closed;
   console.log("Telemetry stopped.");
   return 0;

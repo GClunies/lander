@@ -15,7 +15,7 @@
 - `PROD-MISSION-013` A mission that executes payloads runs until each of its payloads is landed, or merged in a Repo with no QA rungs, and the board shows no status for a mission that does not run.
 - `PROD-MISSION-014` Telemetry delivers each signal of a payload that it saw after the start of the mission, from the Issue of the payload, from its PRs, or from a promotion PR that carries it, as the fact and its link, and it writes one `delivery` row for each signal.
 - `PROD-MISSION-015` Telemetry delivers only while the status of the mission is `working` or `idle`, and it holds each signal while the mission needs the user or is lost.
-- `PROD-MISSION-016` Telemetry never delivers one signal two times to one mission, because it writes the `delivery` rows before the delivery and removes them only when the delivery fails.
+- `PROD-MISSION-016` Telemetry writes the `delivery` row of a signal after the harness has the fact, so a stop of telemetry during a delivery loses no signal, and the mission can get that fact one more time.
 - `PROD-MISSION-017` When the tab of a mission is gone or its program exited, telemetry resumes the mission by itself in a new tab with the history of its session, one time while telemetry runs, and then delivers the signals that it missed.
 - `PROD-MISSION-018` When the resume fails, or the mission is lost a second time, the mission stays lost, and the board shows lost contact.
 - `PROD-MISSION-019` With `auto_resume = false`, telemetry does not resume a lost mission.
