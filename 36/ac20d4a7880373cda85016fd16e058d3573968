@@ -1,0 +1,23 @@
+docs/product-intent/board.md
+  s_6ed8c9fdb4fd16::t_9f8e026e216871 22
+src/board/board.tsx
+  s_6ed8c9fdb4fd16::t_45b585e5083603 25,29-30,296-298,302,357-358,368,381,414-418,424,447
+tests/tui/board.test.ts
+  s_6ed8c9fdb4fd16::t_703007c80d3c74 176-177,206-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36ac20d4a7880373cda85016fd16e058d3573968",
+  "prompts": {},
+  "sessions": {
+    "s_6ed8c9fdb4fd16": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6ed8c9fdb4fd16",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
