@@ -1,0 +1,29 @@
+.oxlintrc.json
+  s_f10bebc8ffdd15::t_2ae07b372695db 38-45,59-66
+docs/architecture-intent/data-model.md
+  s_f10bebc8ffdd15::t_e9c0916db19893 16
+src/core/database.ts
+  s_f10bebc8ffdd15::t_5dc9115ed9b471 9-18,25
+tests/core/database.test.ts
+  s_f10bebc8ffdd15::t_b60c8352e43d5a 4,73,86,135,159,179
+tests/core/lock.ts
+  s_f10bebc8ffdd15::t_4ccbb83d01d771 1,4,16
+tests/telemetry/fake-mac.ts
+  s_f10bebc8ffdd15::t_918fb040f45734 5,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8fb126d1aa5c909a0f26bb3a8d51688e88209ec1",
+  "prompts": {},
+  "sessions": {
+    "s_f10bebc8ffdd15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_f10bebc8ffdd15",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
