@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
 import { lastReviewMission } from "../../src/core/review-queue.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
-import { scene, withSession } from "../telemetry/scene.ts";
+import { scene, withSession, noSources } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -20,8 +19,8 @@ async function board(toml = "") {
   }
   const closed: RexBlockId[] = [];
   const tabs = { focus: async () => undefined, close: async (block: RexBlockId) => void closed.push(block) };
-  const configFile = join(world.home, ".config", "lander", "config.toml");
-  const setup = await testRender(() => <Board configFile={configFile} control={control} {...tabs} />, { width, height: 8, kittyKeyboard: true });
+  const { configFile } = world;
+  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={control} {...tabs} />, { width, height: 8, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { missionFaults } from "../../src/telemetry/doctor.ts";
+import { doctorFindings, missionFaults } from "../../src/telemetry/doctor.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
@@ -134,4 +134,53 @@ test("the checks change no file and no row, and make no database", async () => {
   expect(before.rows.find(({ name }) => name === "repo")?.rows).toEqual([{ id: 1, name: "acme/data" }]);
   expect(await faults(mac)).toHaveLength(2);
   expect(snapshot(mac.root, mac.database)).toEqual(before);
+});
+
+test("lander doctor names each skill of the mission harness that is only in a shared skill folder that the harness does not read, with the repair", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const skill = (folder: string, name: string) => mac.write(join(folder, ".agents", "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);
+  skill(mac.home, "grilling");
+  skill(mac.home, "deslop");
+  skill(mac.repo, "spike");
+  skill(mac.repo, "grilling");
+  const config = (harness: string) =>
+    `[mission]\nharness = "${harness}"\n[harness.${harness}]\nplan_skill = "grilling"\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\nreview_skill = "deslop"\n[[repos]]\npath = "${mac.repo}"\n`;
+  mac.write(userConfigFile(mac.home), config("flywheel"));
+  // Flywheel reads ~/.agents/skills, so grilling and deslop have no finding, and a skill in no shared folder belongs to the harness.
+  expect(await doctorFindings(mac.env)).toEqual({
+    faults: [
+      {
+        fault: `The harness flywheel does not read ${mac.repo}/.agents/skills, so it does not find the skill spike of harness.flywheel.work_skill.`,
+        repair: `cd '${mac.repo}' && mkdir -p .flywheel/skills && ln -s ../../.agents/skills/'spike' .flywheel/skills/`,
+      },
+    ],
+    notes: [],
+  });
+  // A mission start runs no skill check.
+  expect(await faults(mac)).toEqual([]);
+
+  mac.program("codex", "exit 1");
+  mac.write(userConfigFile(mac.home), config("openai"));
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+
+  // Claude reads ~/.agents/skills only through a folder of its own, so grilling and deslop give one note and no fault.
+  mac.program("claude", "exit 1");
+  mac.write(userConfigFile(mac.home), config("claude"));
+  expect(await doctorFindings(mac.env)).toEqual({
+    faults: [
+      {
+        fault: `The harness claude does not read ${mac.repo}/.agents/skills, so it does not find the skill spike of harness.claude.work_skill.`,
+        repair: `cd '${mac.repo}' && mkdir -p .claude/skills && ln -s ../../.agents/skills/'spike' .claude/skills/`,
+      },
+    ],
+    notes: [
+      {
+        note: "The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.",
+        check: 'ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"',
+        repair: 'mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
+      },
+    ],
+  });
+  expect(existsSync(mac.ran)).toBe(false);
 });

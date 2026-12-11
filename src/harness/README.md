@@ -3,8 +3,9 @@
 The contract that each harness meets, and one folder for each adapter, for example `src/harness/flywheel`. Only `src/harness/<name>` imports the SDK or the files of the harness `<name>`.
 
 - `contract.ts` holds the interface `HarnessAdapter` and its types.
-- `registry.ts` gives the adapter of a harness name.
-- `adapters.ts` lists the registration of each adapter, and gives the adapter of a harness name.
+- `registry.ts` gives the registration of a harness name: the adapter, and the setup data of the harness.
+- `adapters.ts` lists the registration of each adapter, and gives the adapter and the setup data of a harness name.
+- `setup.ts` holds the types of the setup data of each adapter: the options of the mission command and of the chat command, each with its flag, and how the harness reads each shared skill folder: by itself, only through a folder of its own, with a command that shows that folder and the repair command, or not at all, with the command that repairs each skill.
 - `command.ts` runs the command of a harness in the interactive login shell of the user. An abort kills each process of the session of the shell, because an interactive shell ignores SIGTERM.
 - `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.
@@ -27,5 +28,7 @@ The tests of the contract are in `tests/harness`:
 `tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. `tests/integration/mission.test.ts` runs one mission with it: the start, a delivered signal, and the resume after its tab closes. Run `bun run test:flywheel` in a Rex tab of a session of your own. Each mission tab opens in the session of that tab. `bun run test` and CI do not run them.
 
 `tests/integration/claude.test.ts` runs the contract suite against the installed `claude`. Run `bun run test:claude` in a Rex tab. Each test gets a new worktree of the repo `$TMPDIR/lander-claude-repo`. Before the first run, run `claude` in that repo and pick "Yes, I trust this folder". The test of a folder where Claude asks first makes a new Git repo in `$TMPDIR`, and it closes the tab at the trust dialog.
+
+`tests/integration/skills.test.ts` checks the shared skill folders that each adapter declares against the installed `claude`, `codex`, and `flywheel`, and runs the repair command of a Repo. Run `bun run test:skills`. It changes no folder of a harness in the home folder. `bun run test` and CI do not run it.
 
 `tests/integration/openai.test.ts` runs the contract suite against the installed `codex`. Run `bun run test:openai` in a Rex tab. Set `LANDER_OPENAI_REPO` to a Git repo that you trust in Codex. Each test works in a new folder in that repo. The test of a folder where Codex asks first makes a new Git repo in `$TMPDIR`, and it closes the tab at the trust dialog. `bun run test` and CI do not run it.

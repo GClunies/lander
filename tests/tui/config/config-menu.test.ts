@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen } from "./screen.ts";
+import { openScreen } from "../screen.ts";
 
-const repo = join(import.meta.dir, "..", "..");
+const repo = join(import.meta.dir, "..", "..", "..");
 const cols = 100;
 const rows = 30;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());

@@ -1,8 +1,9 @@
 import type { AbsolutePath, HarnessName } from "../../core/config/user-file.ts";
 import { isTable } from "../../core/config/field.ts";
-import { runCommand } from "../command.ts";
+import { quote, runCommand } from "../command.ts";
 import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
 import { isRunning, openTab, waitForExit } from "../rex.ts";
+import type { HarnessSetup } from "../setup.ts";
 import { openChat } from "./acp.ts";
 import { chatsMade, statusNow, tookPrompt, turnFacts } from "./facts.ts";
 
@@ -111,4 +112,22 @@ const adapter: HarnessAdapter = {
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
-export const registration = { harness: "flywheel", adapter } satisfies { harness: HarnessName; adapter: HarnessAdapter };
+/**
+ * The TUI of Flywheel 0.1.5 has no flag for the model or the permissions, so a mission command has no option. `flywheel --help` gives
+ * `--model` and `--effort` for `--headless --task`, which the chat runs: a model tier, and the effort levels of Flywheel.
+ * Flywheel reads `~/.agents/skills`, and in a Repo it reads `.flywheel/skills` and not `.agents/skills`. A link in `.flywheel/skills`
+ * to the shared skill makes the skill a skill of Flywheel. A test with the installed flywheel confirms this: tests/integration/skills.test.ts.
+ */
+const setup: HarnessSetup = {
+  mission: [],
+  chat: [
+    { kind: "model", flag: "--model", values: ["powerful", "mid", "cheap"] },
+    { kind: "effort", flag: "--effort", values: ["low", "medium", "high", "xhigh", "max"] },
+  ],
+  skills: {
+    home: { reads: true },
+    repo: { reads: false, repair: ({ name, repo }) => `cd ${quote(repo.path)} && mkdir -p .flywheel/skills && ln -s ../../.agents/skills/${quote(name)} .flywheel/skills/` },
+  },
+};
+
+export const registration = { harness: "flywheel", adapter, setup } satisfies { harness: HarnessName; adapter: HarnessAdapter; setup: HarnessSetup };

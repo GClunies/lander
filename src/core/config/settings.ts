@@ -1,4 +1,4 @@
-import { patch } from "@decimalturn/toml-patch";
+import { patch, stringify } from "@decimalturn/toml-patch";
 import { type At, ConfigError, type Field, isTable } from "./field.ts";
 import { checkConfig, readText, readToml } from "./load.ts";
 import { userFile } from "./user-file.ts";
@@ -24,11 +24,16 @@ export type Setting = { key: string; path: string[]; field: Definition; text: st
 // No trailing comma in a new inline table keeps the file TOML 1.0, and the file ends with one newline.
 const format = { trailingComma: false, trailingNewline: 1 };
 
+/** A key of TOML: a bare key, or a key in quotes, for example "crexi/*". */
+function keyText(key: string): string {
+  return /^[\w-]+$/.test(key) ? key : JSON.stringify(key);
+}
+
 /** A value as TOML, for example `[{ path = "~/repos/data" }]`. */
-function toml(value: unknown): string {
+export function toml(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(toml).join(", ")}]`;
   if (!isTable(value)) return typeof value === "string" ? JSON.stringify(value) : String(value);
-  const pairs = Object.entries(value).map(([key, inner]) => `${/^[\w-]+$/.test(key) ? key : JSON.stringify(key)} = ${toml(inner)}`);
+  const pairs = Object.entries(value).map(([key, inner]) => `${keyText(key)} = ${toml(inner)}`);
   return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
 }
 
@@ -43,7 +48,7 @@ function settingsIn(node: Definition, value: unknown, path: string[]): Setting[]
     const named = Object.keys(value).filter((key) => !Object.hasOwn(fields, key));
     return [...own, ...named.flatMap((key) => settingsIn(item, inner(key), [...path, key]))];
   }
-  const key = path.map((part) => (/^[\w-]+$/.test(part) ? part : JSON.stringify(part))).join(".");
+  const key = path.map(keyText).join(".");
   // Lander starts with the defaults when config.toml does not exist, so each key has a default or can have no value.
   const fallback = node.parse(undefined, { file: "config.toml", key });
   const shown = value ?? fallback;
@@ -71,14 +76,40 @@ function takesText(field: Definition, text: string): boolean {
   }
 }
 
-/** The text as a TOML value in a table, for example `{ value: 40 }`, or undefined when the text is not a TOML value. */
-function tomlValue(text: string): Record<string, unknown> | undefined {
+/** A value of a key of a TOML file. */
+type TomlValue = string | number | boolean | Date | readonly TomlValue[] | { readonly [key: string]: TomlValue };
+
+function isTomlValue(value: unknown): value is TomlValue {
+  if (Array.isArray(value)) return value.every(isTomlValue);
+  if (isTable(value)) return Object.values(value).every(isTomlValue);
+  return ["string", "number", "boolean"].includes(typeof value) || value instanceof Date;
+}
+
+/** The text as a TOML value, for example `40`, or undefined when the text is not a TOML value. */
+function tomlValue(text: string): TomlValue | undefined {
   try {
     const parsed = Bun.TOML.parse(`value = ${text}`);
-    return isTable(parsed) ? parsed : undefined;
+    const value = isTable(parsed) ? parsed.value : undefined;
+    return isTomlValue(value) ? value : undefined;
   } catch (error) {
     if (!(error instanceof BuildMessage)) throw error;
     return undefined;
+  }
+}
+
+/** The value of a text for the key: the text as a string when the check of the key takes a string, and else as a TOML value, for example `40`. An empty text is no value. */
+function valueOf(field: Definition, text: string): TomlValue | undefined {
+  return text === "" ? undefined : takesText(field, text) ? text : (tomlValue(text) ?? text);
+}
+
+/** The reason that the check of the loader gives for the text of the key, or undefined when the key takes the text. A text works as in `changeSetting`. */
+export function checkText(setting: Setting, text: string): string | undefined {
+  try {
+    setting.field.parse(valueOf(setting.field, text), { file: "config.toml", key: setting.key });
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    return error.message;
   }
 }
 
@@ -90,17 +121,67 @@ function withValue(toml: unknown, [key = "", ...rest]: string[], value: unknown)
   return Object.fromEntries(Object.entries(table).filter(([other]) => other !== key));
 }
 
+/** The TOML table with each text in place of the value of its key. A key that the table does not have stays out. */
+function withTexts(toml: unknown, texts: ReadonlyMap<string, string>): Record<string, unknown> {
+  const settings = settingsIn(userFile, toml, []);
+  return [...texts].reduce<Record<string, unknown>>((table, [key, text]) => {
+    const setting = settings.find((s) => s.key === key);
+    return setting === undefined ? table : withValue(table, setting.path, valueOf(setting.field, text));
+  }, isTable(toml) ? toml : {});
+}
+
+/**
+ * The text of `config.toml` with the values of `next`, with the comments and the order of the file. toml-patch writes a new table of a
+ * table, for example [harness.claude], above the first line of the file, or after an empty [harness]. So each new table of a table goes
+ * after the end of the file as a section of its own.
+ */
+function patched(old: string, before: unknown, next: Record<string, unknown>): string {
+  const added: { header: string; table: Record<string, unknown> }[] = [];
+  const kept = Object.entries(next).flatMap(([top, value]): [string, unknown][] => {
+    const parent = isTable(before) ? before[top] : undefined;
+    if (!isTable(value)) return [[top, value]];
+    const inner = Object.entries(value).filter(([sub, table]) => {
+      const fresh = isTable(table) && !(isTable(parent) && isTable(parent[sub]));
+      if (fresh) added.push({ header: `${keyText(top)}.${keyText(sub)}`, table });
+      return !fresh;
+    });
+    return inner.length === 0 && !isTable(parent) ? [] : [[top, Object.fromEntries(inner)]];
+  });
+  const text = patch(old, Object.fromEntries(kept), format);
+  return added.reduce((file, { header, table }) => `${file.trimEnd()}${file.trim() === "" ? "" : "\n\n"}[${header}]\n${stringify(table, format)}`, text);
+}
+
+/**
+ * The keys of `config.toml` for the setup, which changes many keys and writes them one time: `with` gives the settings of the file with
+ * each text in place of the value of its key. A text works as in `changeSetting`. A file that fails the check of the loader throws its ConfigError.
+ */
+export async function readDraft(file: string): Promise<{ readonly settings: Setting[]; with(texts: ReadonlyMap<string, string>): Setting[] }> {
+  const text = await readText(file);
+  await checkConfig(file, text);
+  const toml = readToml(file, text);
+  return { settings: settingsIn(userFile, toml, []), with: (texts) => settingsIn(userFile, withTexts(toml, texts), []) };
+}
+
+/**
+ * Sets each key of `config.toml` to its text, and gives the new settings. Each text works as in `changeSetting`. The new text of the file
+ * goes through the check of the loader before it replaces the file, one time, and the file keeps its comments and its order. A bad value
+ * throws the ConfigError of the loader and writes nothing.
+ */
+export async function changeSettings(file: string, texts: ReadonlyMap<string, string>): Promise<Setting[]> {
+  const old = await readText(file);
+  const before = readToml(file, old);
+  const next = patched(old, before, withTexts(before, texts));
+  await checkConfig(file, next);
+  await Bun.write(file, next);
+  return settingsIn(userFile, readToml(file, next), []);
+}
+
 /**
  * Sets one key of `config.toml` to a text from the menu, and gives the new settings. The key takes the text as a string
  * when its check takes a string, and else as a TOML value, for example `40`. An empty text removes the key, so the key
  * gets its default. The new text goes through the check of the loader before it replaces the file, and the file keeps its
  * comments and its order. A bad value throws the ConfigError of the loader and writes nothing.
  */
-export async function changeSetting(file: string, setting: Setting, text: string): Promise<Setting[]> {
-  const old = await readText(file);
-  const value = text === "" ? undefined : takesText(setting.field, text) ? text : (tomlValue(text)?.value ?? text);
-  const next = patch(old, withValue(readToml(file, old), setting.path, value), format);
-  await checkConfig(file, next);
-  await Bun.write(file, next);
-  return settingsIn(userFile, readToml(file, next), []);
+export function changeSetting(file: string, setting: Setting, text: string): Promise<Setting[]> {
+  return changeSettings(file, new Map([[setting.key, text]]));
 }

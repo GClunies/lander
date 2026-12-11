@@ -1,11 +1,63 @@
 # Configuration
 
+## The setup
+
+After the install, use the setup to write `config.toml`. Open the board, press `tab` to go to the chat box, type `/lander-setup`, and press `enter`. When `config.toml` does not exist, the chat box names `/lander-setup`.
+
+The setup asks one question at a time, in the order of `skills/lander-setup/SKILL.md`. The chat box shows the place of the question, for example `3 of 24`. Most questions are a list:
+
+- The options of a key with fixed values come from the definition of the key, for example the harnesses and the gates.
+- The GitHub repositories of a Repo come from the git remotes of its folder.
+- The Linear teams of a Repo come from the sign-in of the `linear` CLI. The setup asks for them only when you say that the Repo uses Linear.
+- The labels for `auto_start_label` come from the GitHub repositories of your Repos. The setup asks for `max_auto_missions` only when you select a label.
+- The skills come from `~/.agents/skills` and from `.agents/skills` of each Repo.
+
+Only three questions take text: the folder of a Repo, the rules of the review queue, and "a command of my own". The setup checks the text while you type, with the check of the loader. `enter` takes only a text that passes. In the folder question, `tab` completes the path.
+
+| Key | In the setup |
+|---|---|
+| `j` `k` | Move in the list. |
+| `enter` | Select the option. In a text question, save the text, or keep the current value when the text is empty. |
+| `←` | Go back to the question before. |
+| `esc` | Stop the setup. Lander writes nothing. |
+| `y` | After the last question, write `config.toml`. |
+
+After the last question, the setup shows each change as `key: old value -> new value`. With `y`, Lander writes `config.toml` one time. The file keeps its comments and the order of its keys. The board and telemetry use the new values with no restart, and the setup runs the checks of `lander doctor`.
+
+The setup calls no harness. It does not read or change the configuration of a harness, and it does not change `.lander.toml`. A folder with no `.lander.toml` fails the folder question, and the setup names the file.
+
+### The command of a harness
+
+The setup builds the command of a harness from options. Each adapter declares its options and their flags:
+
+| Harness | Command of a mission | Chat command |
+|---|---|---|
+| `flywheel` | No option. The TUI of Flywheel has no flag for the model or the permissions. | `--model`: `powerful`, `mid`, `cheap`. `--effort`: `low` to `max`. |
+| `claude` | `--model`, `--permission-mode`, `--effort` | The same options. |
+| `openai` | `--model`, `--sandbox`. Codex has no flag for the effort. | The same options. |
+
+The first option of each list is "the default of the harness", which adds no flag. The setup adds no flag that you did not select. To use other flags or variables, select "a command of my own" and type the command.
+
+### Shared skill folders
+
+The setup lists the skills of `~/.agents/skills` and of `.agents/skills` of each Repo. These folders belong to no harness. Each adapter declares which of these folders its harness reads:
+
+| Harness | `~/.agents/skills` | `.agents/skills` of a Repo |
+|---|---|---|
+| `flywheel` | Reads it. | Does not read it. Flywheel reads `.flywheel/skills` of the Repo. |
+| `claude` | Reads it only through a folder of its own, `~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, when that folder links to `~/.agents/skills`. | Does not read it. Claude reads `.claude/skills` of the Repo. |
+| `openai` | Reads it. | Reads it. |
+
+If the harness does not read the folder of a skill, the setup and `lander doctor` show a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then the setup and `lander doctor` show one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness.
+
+## The files
+
 Lander reads two TOML files when it starts:
 
 - `~/.config/lander/config.toml` holds the choices of the user.
 - `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
-Lander reads each file one time, at start. A bad file stops Lander with one error. The error names the file, the key, and the correct form:
+Lander reads each file one time, at start. Telemetry reads `config.toml` again before each poll when its text changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
 ```text
 /Users/me/.config/lander/config.toml: chat.height_percent must be an integer from 10 to 90.

@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
 import type { HarnessName } from "../../src/core/config/user-file.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import type { HarnessAdapter, Launch } from "../../src/harness/contract.ts";
 import type { Control } from "../../src/telemetry/mission.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, noSources } from "../telemetry/scene.ts";
 
 const width = 100;
 const listFooter = "enter open · / filter · d show landed · ? all keys · q quit";
@@ -53,8 +52,8 @@ async function board(toml: string, height: number) {
       return adapter;
     },
   };
-  const configFile = join(world.home, ".config", "lander", "config.toml");
-  const setup = await testRender(() => <Board configFile={configFile} control={control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
+  const { configFile } = world;
+  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").slice(0, height).map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

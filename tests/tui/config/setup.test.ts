@@ -1,0 +1,237 @@
+import { expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openScreen } from "../screen.ts";
+
+const repo = join(import.meta.dir, "..", "..", "..");
+const cols = 100;
+const rows = 30;
+const trimmed = (lines: string[]) => lines.map((line) => line.trimEnd()).filter((line) => line !== "");
+
+/** A scratch home folder with a Repo that has a .lander.toml and a git remote, and a made-up skill in ~/.agents/skills. */
+async function scratchHome(config?: string) {
+  const home = await mkdtemp(join(tmpdir(), "lander-setup-home-"));
+  const data = join(home, "repos", "data");
+  await Bun.write(join(data, ".lander.toml"), "rungs = []\n");
+  await Bun.$`git init -q ${data}`;
+  await Bun.$`git -C ${data} remote add origin https://github.com/acme/data.git`;
+  await Bun.write(join(home, ".agents", "skills", "grilling", "SKILL.md"), "---\nname: grilling\ndescription: A made-up skill.\n---\n");
+  const configFile = join(home, ".config", "lander", "config.toml");
+  if (config !== undefined) await Bun.write(configFile, config);
+  return { home, config: () => Bun.file(configFile).text(), exists: () => Bun.file(configFile).exists() };
+}
+
+type Screen = ReturnType<typeof openScreen>;
+
+/** The title of the question that the chat box shows, from its rule, for example "mission.harness". */
+function titleOf(lines: string[]): string | undefined {
+  const rule = lines.find((line) => line.startsWith("── Setup · "));
+  return rule?.replace(/^── Setup · (\d+ of \d+ · )?/, "").replace(/ ─+\s*$/, "");
+}
+
+/** Presses the keys, and waits until the setup shows the next question. */
+async function answer(screen: Screen, keys: string, next: string): Promise<string[]> {
+  for (const key of keys) screen.press(key);
+  return screen.waitFor((lines) => titleOf(lines) === next);
+}
+
+/** Opens the setup from the chat box. */
+async function openSetup(screen: Screen): Promise<string[]> {
+  await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
+  for (const key of "\t/lander-setup\r") screen.press(key);
+  return screen.waitFor((l) => titleOf(l) === "mission.harness");
+}
+
+const written = `[mission]
+harness = "claude"
+
+[chat]
+command = "claude --model haiku --permission-mode plan"
+height_percent = 40
+
+[[repos]]
+path = "~/repos/data"
+
+[gates]
+promote_prod = "auto"
+
+[notifications]
+quiet_time = "22:00-07:00"
+
+[review_queue]
+rules = [ { title = "^fix" } ]
+
+[harness.claude]
+command = "claude --model fable"
+work_skill = "grilling"
+`;
+
+test(
+  "a full setup in a scratch home walks the questions, writes config.toml one time after the yes, and the board uses the new values",
+  async () => {
+    const files = await scratchHome();
+    await using screen = openScreen(files.home, cols, rows);
+    const opened = await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
+    // The chat box takes 30 percent of 30 lines: the rule on line 20, then the line that names the setup.
+    expect(opened.slice(20, 22).map((line) => line.trimEnd())).toEqual([`── Chat ${"─".repeat(92)}`, "  No config.toml yet. Type /lander-setup in the chat box to configure Lander."]);
+
+    for (const key of "\t/") screen.press(key);
+    const listed = await screen.waitFor((l) => l[rows - 3]?.startsWith("  /lander-setup") === true);
+    expect(trimmed(listed.slice(rows - 3))).toEqual(["  /lander-setup  configure Lander with a guided set of questions", "› /▏", "enter ask · tab back to the board"]);
+    for (const key of "lander-setup\r") screen.press(key);
+    const first = await screen.waitFor((l) => titleOf(l) === "mission.harness");
+    expect(trimmed(first.slice(15))).toEqual([
+      `── Setup · 1 of 24 · mission.harness ${"─".repeat(63)}`,
+      "The harness that runs each mission in its Rex tab.",
+      "▸ ● flywheel",
+      "    claude",
+      "    openai",
+      "j k move · enter select · ← back · esc stop",
+    ]);
+
+    await answer(screen, "j\r", "harness.claude.command");
+    await answer(screen, "\r", "harness.claude.command · model");
+    await answer(screen, "j\r", "harness.claude.command · permission mode");
+    await answer(screen, "\r", "harness.claude.command · effort");
+    await answer(screen, "\r", "chat.harness");
+    await answer(screen, "\r", "chat.command");
+    await answer(screen, "\r", "chat.command · model");
+    await answer(screen, "jjjj\r", "chat.command · permission mode");
+    const effort = await answer(screen, "jjjjjj\r", "chat.command · effort");
+    expect(trimmed(effort.slice(15)).at(-2)).toBe("The command: claude --model haiku --permission-mode plan");
+    await answer(screen, "\r", "chat.height_percent");
+    await answer(screen, "j\r", "harness.claude.plan_skill");
+    await answer(screen, "\r", "harness.claude.work_skill");
+    screen.press("j");
+    const skill = trimmed(await screen.waitFor((l) => l.some((line) => line.startsWith("Repair: "))));
+    expect(skill.slice(2, -1)).toEqual([
+      "── Setup · 13 of 28 · harness.claude.work_skill ────────────────────────────────────────────────────",
+      "The skill of a mission that executes a payload.",
+      "  ● no skill",
+      "▸   grilling  ~/.agents/skills",
+      // Claude reads ~/.agents/skills only through a folder of its own, which Lander does not read, so the setup gives a note and no fault.
+      "Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does",
+      "not read.",
+      'Check: ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"',
+      'Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e',
+      '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills',
+      '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
+    ]);
+    await answer(screen, "\r", "harness.claude.qa_skill");
+    await answer(screen, "\r", "harness.claude.review_skill");
+    await answer(screen, "\r", "harness.claude.writing_skill");
+    await answer(screen, "\r", "repos");
+    await answer(screen, "j\r", "repos[0].path");
+    // A folder with no .lander.toml fails the check, and enter does not take it.
+    for (const key of "~/repos") screen.press(key);
+    const refused = await screen.waitFor((l) => trimmed(l).join(" ").includes("/repos/.lander.toml does not exist."));
+    expect(trimmed(refused).at(-1)).toBe("enter save · tab complete · ← back · esc stop");
+    screen.press("\r");
+    for (const key of "/d\t") screen.press(key);
+    const folder = trimmed(await screen.waitFor((l) => l.some((line) => line.startsWith("✓"))));
+    expect(folder.slice(2)).toEqual([
+      `── Setup · 18 of 32 · repos[0].path ${"─".repeat(64)}`,
+      "The folder of the Repo, which must have a `.lander.toml`.",
+      "› ~/repos/data/▏",
+      "✓ The check of the loader passes.",
+      "enter save · tab complete · ← back · esc stop",
+    ]);
+    await answer(screen, "\r", "repos[0].github");
+    const remotes = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("acme/data"))));
+    expect(remotes.slice(4, 6)).toEqual(["    acme/data", "▸ ● no GitHub repository"]);
+    await answer(screen, "\r", "repos[0].linear");
+    await answer(screen, "\r", "repos");
+    await answer(screen, "\r", "gates.merge");
+    await answer(screen, "\r", "gates.promote_prod");
+    await answer(screen, "j\r", "gates.start_project");
+    await answer(screen, "\r", "gates.post_review");
+    await answer(screen, "\r", "notifications.channel");
+    await answer(screen, "\r", "notifications.quiet_time · from");
+    await answer(screen, `${"j".repeat(23)}\r`, "notifications.quiet_time · to");
+    await answer(screen, `${"j".repeat(7)}\r`, "mission.auto_resume");
+    await answer(screen, "\r", "mission.auto_start_label");
+    await answer(screen, "\r", "review_queue.enabled");
+    await answer(screen, "\r", "review_queue.only_matching");
+    await answer(screen, "\r", "review_queue.rules");
+    for (const key of '[{ title = "^fix(" }]') screen.press(key);
+    await screen.waitFor((l) => l.some((line) => line.includes("must be a regular expression")));
+    for (const key of "\x7f\x7f\x7f\x7f\x7f\" }]") screen.press(key);
+    await screen.waitFor((l) => l.some((line) => line.startsWith("✓")));
+    const changes = trimmed(await answer(screen, "\r", "the changes"));
+    expect(changes.slice(2)).toEqual([
+      `── Setup · the changes ${"─".repeat(77)}`,
+      "mission.harness: flywheel (default) -> claude",
+      "harness.claude.command: claude (default) -> claude --model fable",
+      "chat.command: default -> claude --model haiku --permission-mode plan",
+      "chat.height_percent: 30 (default) -> 40",
+      "harness.claude.work_skill: default -> grilling",
+      'repos: [] (default) -> [{ path = "~/repos/data/" }]',
+      "gates.promote_prod: ask (default) -> auto",
+      "notifications.quiet_time: default -> 22:00-07:00",
+      'review_queue.rules: [] (default) -> [{ title = "^fix" }]',
+      "y write config.toml · ← back · esc stop, and write nothing",
+    ]);
+    expect(await files.exists()).toBe(false);
+
+    screen.press("y");
+    const done = trimmed(await screen.waitFor((l) => titleOf(l) === "done" && !l.some((line) => line.includes("runs its checks"))));
+    expect(done.slice(2, 4)).toEqual([`── Setup · done ${"─".repeat(84)}`, "Lander wrote ~/.config/lander/config.toml. The board and telemetry use the new values."]);
+    expect(done).toContain("Telemetry does not run. Repair: lander telemetry");
+    // The note of Claude comes after the faults, and it is not a fault.
+    expect(done.join(" ")).toContain("Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.");
+    expect(done.join(" ")).not.toContain("does not find the skill grilling");
+    expect(done.at(-1)).toBe("any key close");
+    expect(await files.config()).toBe(written.replace('"~/repos/data"', '"~/repos/data/"'));
+
+    // The chat box has the new height of 40 percent: 12 of 30 lines.
+    screen.press("x");
+    const closed = await screen.waitFor((l) => !l.some((line) => line.startsWith("── Setup")));
+    expect(closed.findIndex((line) => line.startsWith("── Chat"))).toBe(rows - 1 - 12);
+  },
+  { timeout: 60_000 },
+);
+
+test(
+  "esc stops the setup, and Lander writes nothing",
+  async () => {
+    const config = "# My settings\n[chat]\nheight_percent = 40 # a taller chat\n";
+    const files = await scratchHome(config);
+    await using screen = openScreen(files.home, cols, rows);
+    await openSetup(screen);
+    await answer(screen, "jj\r", "harness.openai.command");
+    await answer(screen, "\r", "harness.openai.command · model");
+    screen.press("\x1b");
+    const closed = await screen.waitFor((l) => !l.some((line) => line.startsWith("── Setup")) && l.some((line) => line.startsWith("── Chat")));
+    expect(closed[rows - 1]?.trimEnd()).toBe("enter ask · tab back to the board");
+    expect(await files.config()).toBe(config);
+  },
+  { timeout: 30_000 },
+);
+
+test(
+  "a new value of a key with fixed values shows as an option, with no change to the setup",
+  async () => {
+    const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
+    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
+    await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
+    const definition = join(copy, "src", "core", "config", "user-file.ts");
+    const anchor = 'channel: withDefault(choice(["macos", "none"]), "macos"),';
+    const source = await Bun.file(definition).text();
+    expect(source).toContain(anchor);
+    await Bun.write(definition, source.replace(anchor, 'channel: withDefault(choice(["macos", "none", "slack"]), "macos"),'));
+    await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
+
+    const files = await scratchHome();
+    await using screen = openScreen(files.home, cols, rows, [], join(copy, "dist", "lander"));
+    await openSetup(screen);
+    for (let title = "mission.harness"; title !== "notifications.channel"; ) {
+      screen.press("\r");
+      const shown = titleOf(await screen.waitFor((l) => titleOf(l) !== title));
+      title = shown ?? title;
+    }
+    const channel = trimmed(screen.lines());
+    expect(channel.slice(3, 7)).toEqual(["Where Lander sends a notification when a mission stops.", "▸ ● macos", "    none", "    slack"]);
+  },
+  { timeout: 60_000 },
+);

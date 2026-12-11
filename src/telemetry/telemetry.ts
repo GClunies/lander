@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { followConfig, userConfigFile } from "../core/config/load.ts";
 import { watchDatabase } from "../core/database.ts";
 import { connectGitHub, ghToken, RateLimited } from "./github.ts";
 import { closeLanded, connectClosers } from "./tracker/close.ts";
@@ -7,7 +8,7 @@ import { pollIssues } from "./tracker/issues.ts";
 import { connectLinear, linearToken } from "./tracker/linear.ts";
 import type { Control } from "./mission.ts";
 import { linkBranchPullRequests, pollPullRequests } from "./pull-request.ts";
-import { notifyMacOS } from "./notify.ts";
+import { type Notification, notifyMacOS } from "./notify.ts";
 import { pollReviewQueue } from "./review/poll.ts";
 import { pollRungs } from "./rungs.ts";
 import { superviseMissions } from "./supervise.ts";
@@ -58,11 +59,12 @@ async function claim(socket: string) {
  * first the Issues of each Repo of the config with their PRs, then the PRs of the branch of each payload with no Issue, then the facts
  * of each PR, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that its Tracker did not close.
  * It delivers each new signal to its mission, and it reads the missions again after each poll and after each commit of another
- * process, for example a mission start on the board. One process runs for each database file: it listens on the socket
- * `telemetry.sock` next to the file.
+ * process, for example a mission start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
+ * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
+ * to the file.
  */
-export async function runTelemetry(control: Control): Promise<void> {
-  const { db, config } = control;
+export async function runTelemetry(start: Control): Promise<void> {
+  const { db } = start;
   const listener = await claim(socketOf(db.filename));
   if (listener === undefined) {
     console.log("Telemetry runs already.");
@@ -72,13 +74,21 @@ export async function runTelemetry(control: Control): Promise<void> {
   const linear = connectLinear(linearToken, Date.now);
   const closers = connectClosers(github, linear);
   const warn = (message: string) => console.warn(`warning: ${message}`);
+  const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
+  let config = await configNow();
   console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
-  const notify = { macos: notifyMacOS, none: undefined }[config.notifications.channel];
-  const missions = superviseMissions(control, warn, notify);
+  const channels = { macos: notifyMacOS, none: async () => undefined };
+  const notify = (notification: Notification) => channels[config.notifications.channel](notification);
+  const missions = superviseMissions({ ...start, config }, warn, notify);
   missions.reconcile();
   watchDatabase(db, missions.reconcile);
   for (;;) {
     try {
+      const next = await configNow();
+      if (next !== config) {
+        config = next;
+        missions.configure(config);
+      }
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await linkBranchPullRequests(db, github, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);

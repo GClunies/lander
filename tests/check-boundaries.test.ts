@@ -61,3 +61,21 @@ test.each([
   expect(result.exitCode).toBe(1);
   expect(result.errors.trimEnd().split("\n")).toEqual([expect.stringMatching(new RegExp(`^ARCH-BOUNDARIES-004 ${path} names `))]);
 });
+
+test("an adapter names its own configuration folder only in the repair command of a shared skill folder", async () => {
+  const repair = 'export const setup = { home: { reads: false, repair: ({ name }) => `ln -s ~/.agents/skills/${name} "\\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"` } };';
+  expect(await check({ "src/harness/claude/index.ts": repair })).toEqual({ exitCode: 0, errors: "" });
+  for (const path of ["src/harness/flywheel/index.ts", "src/board/setup.ts"]) {
+    const result = await check({ [path]: repair });
+    expect(result.exitCode).toBe(1);
+    expect(result.errors.trimEnd().split("\n")[0]).toStartWith(`ARCH-BOUNDARIES-004 ${path} names `);
+  }
+  const outside = await check({ "src/harness/claude/index.ts": 'const folder = "~/.claude/skills";\nexport const setup = { repair: () => folder };' });
+  expect(outside.exitCode).toBe(1);
+});
+
+test("an adapter names its own configuration folder in the check command of a shared skill folder", async () => {
+  const through = 'export const setup = { home: { reads: "through", check: "ls -ld ~/.claude/skills", repair: "ln -s ~/.agents/skills ~/.claude/skills" } };';
+  expect(await check({ "src/harness/claude/index.ts": through })).toEqual({ exitCode: 0, errors: "" });
+  expect((await check({ "src/harness/openai/index.ts": through })).exitCode).toBe(1);
+});

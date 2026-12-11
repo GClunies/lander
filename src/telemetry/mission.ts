@@ -20,7 +20,7 @@ export type Control = {
   readonly config: Config;
   readonly home: string;
   readonly adapterFor: (harness: HarnessName) => HarnessAdapter;
-  readonly faultsOf: (repo: Repo) => Promise<Fault[]>;
+  readonly faultsOf: (config: Config, repo: Repo) => Promise<Fault[]>;
   readonly now: () => number;
 };
 

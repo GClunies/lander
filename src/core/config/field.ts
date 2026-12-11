@@ -57,13 +57,13 @@ export const flag: Field<boolean> & { options: readonly boolean[] } = {
   parse: (value, at) => (typeof value === "boolean" ? value : fail(at, flag.form)),
 };
 
-export function list<T>(item: Field<T>, form: string, min = 0): Field<T[]> & { item: Field<T> } {
+export function list<F extends Field<unknown>>(item: F, form: string, min = 0): Field<Parsed<F>[]> & { item: F } {
   return {
     form,
     item,
     parse(value, at) {
       if (!Array.isArray(value) || value.length < min) return fail(at, form);
-      return value.map((entry, index) => item.parse(entry, child(at, index)));
+      return value.map((entry, index) => item.parse(entry, child(at, index)) as Parsed<F>);
     },
   };
 }

@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
 import { readMissions } from "../../src/core/mission.ts";
-import { billing } from "../telemetry/scene.ts";
+import { billing, noSources } from "../telemetry/scene.ts";
 
 const width = 100;
 const height = 14;
@@ -11,8 +10,8 @@ const height = 14;
 /** The board of the Billing scene, drawn in this process with the fake harness. */
 async function board(toml = "") {
   const world = await billing(toml);
-  const configFile = join(world.home, ".config", "lander", "config.toml");
-  const setup = await testRender(() => <Board configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
+  const { configFile } = world;
+  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
