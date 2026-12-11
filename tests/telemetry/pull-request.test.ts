@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { forgetMission } from "../../src/core/mission.ts";
 import { readPayloadRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { linkBranchPullRequests } from "../../src/telemetry/pull-request.ts";
@@ -208,18 +209,32 @@ test("a response that does not fit gives a warning that names the request, and t
   expect(db.query("SELECT count(*) AS n FROM workflow_run").get()).toEqual({ n: 2 });
 });
 
+test("a PR that the cleanup of a failed start removes while telemetry reads its facts gets no facts, and the poll goes on", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const db = seed("GClunies/lander", 29);
+  const github = fakeGitHub((request) => {
+    // The start of the mission failed, and its cleanup removes the mission with its payload and its PR while telemetry reads the PR.
+    if (request.endsWith("/check-runs?per_page=100")) forgetMission(db, 1);
+    return responses[request];
+  });
+  await github.poll(db);
+  const count = (table: string) => db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()?.n;
+  expect(["pull_request", "check_run", "review", "thread", "comment", "required_check", "workflow_run", "signal"].map(count)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(github.warnings).toEqual([]);
+});
+
 describe("the PRs of a payload with no Issue", () => {
   const head = "a".repeat(40);
   const repos = [{ name: "data", github: ["acme/data"] }];
+  const responses: Record<string, unknown> = {
+    "GET /repos/acme/data/pulls?state=all&head=acme%3Alander%2Ffix-the-typo-in-the-readme-rs&per_page=100": [{ number: 7 }],
+    "GET /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", state: "open", head: { sha: head }, merged: false },
+    [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+  };
 
   test("telemetry links each PR whose head branch is the branch of the mission of the payload, one time", async () => {
     const { db, control } = await scene();
     await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
-    const responses: Record<string, unknown> = {
-      "GET /repos/acme/data/pulls?state=all&head=acme%3Alander%2Ffix-the-typo-in-the-readme-rs&per_page=100": [{ number: 7 }],
-      "GET /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", state: "open", head: { sha: head }, merged: false },
-      [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
-    };
     const github = fakeGitHub((request) => responses[request]);
     const link = () => linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
     expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
@@ -232,6 +247,19 @@ describe("the PRs of a payload with no Issue", () => {
     await link();
     expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 1 });
     expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
+    expect(github.warnings).toEqual([]);
+  });
+
+  test("a PR whose payload the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
+    const { db, control } = await scene();
+    const { id } = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    const github = fakeGitHub((request) => {
+      if (request === "GET /repos/acme/data/pulls/7") forgetMission(db, id);
+      return responses[request];
+    });
+    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 0 });
+    expect(signals(db)).toEqual([]);
     expect(github.warnings).toEqual([]);
   });
 

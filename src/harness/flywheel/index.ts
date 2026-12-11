@@ -4,7 +4,7 @@ import { runCommand } from "../command.ts";
 import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
 import { isRunning, openTab, waitForExit } from "../rex.ts";
 import { openChat } from "./acp.ts";
-import { chatsMade, statusNow, turnFacts } from "./facts.ts";
+import { chatsMade, statusNow, tookPrompt, turnFacts } from "./facts.ts";
 
 const pollMs = 500;
 const chatWaitMs = 60_000;
@@ -21,12 +21,12 @@ export function answerOf(output: string): string {
 }
 
 /** The chat that the TUI in a new tab makes when it starts. Each mission has its own folder, so the first chat in the folder after the tab opened is the chat of the tab. */
-async function chatOfTab(folder: AbsolutePath, since: number): Promise<{ chat: SessionId; position: number }> {
+async function chatOfTab(folder: AbsolutePath, since: number): Promise<SessionId> {
   let failure: unknown;
   for (const deadline = Date.now() + chatWaitMs; Date.now() < deadline; await Bun.sleep(pollMs)) {
     try {
       const [first] = await chatsMade(folder, ["--since", String(since)]);
-      if (first !== undefined) return { chat: first.session, position: first.position };
+      if (first !== undefined) return first.session;
     } catch (error) {
       // The search fails until the TUI has made the fact store of a new folder.
       failure = error;
@@ -35,13 +35,12 @@ async function chatOfTab(folder: AbsolutePath, since: number): Promise<{ chat: S
   throw new Error(`Flywheel made no chat in ${folder} in ${chatWaitMs / 1000} s.`, { cause: failure });
 }
 
-async function turnStarted(folder: AbsolutePath, chat: SessionId, after: number): Promise<boolean> {
-  return (await turnFacts(folder, chat, after)).some(({ type }) => type === "chat.turn.started");
-}
-
-/** Sends the first prompt to the chat of a new tab, and gives the chat when the turn of the prompt starts. The ACP connection stays until Flywheel answers the prompt. */
-async function firstTurn(folder: AbsolutePath, since: number, prompt: string): Promise<SessionId> {
-  const { chat, position } = await chatOfTab(folder, since);
+/**
+ * Sends a prompt to the chat over ACP, and returns when the chat took the prompt, also into a turn that runs, or when Flywheel answered
+ * it. A prompt that Flywheel refuses fails. The ACP connection stays until Flywheel answers the prompt, at the end of the turn that took it.
+ */
+async function send(folder: AbsolutePath, chat: SessionId, prompt: string): Promise<void> {
+  const since = Date.now();
   const connection = await openChat(folder, chat);
   const answered = connection.prompt(prompt);
   let settled = false;
@@ -50,8 +49,16 @@ async function firstTurn(folder: AbsolutePath, since: number, prompt: string): P
     connection.close();
   };
   answered.then(settle, settle);
-  while (!settled && !(await turnStarted(folder, chat, position))) await Bun.sleep(pollMs);
+  // A search that fails tells nothing about the prompt, and a send that fails must mean that the chat did not take the prompt, so the
+  // send waits for the next search or for the answer of Flywheel.
+  while (!settled && !(await tookPrompt(folder, chat, prompt, since).catch(() => false))) await Bun.sleep(pollMs);
   if (settled) await answered;
+}
+
+/** Sends the first prompt to the chat of a new tab, and gives the chat when the chat took the prompt. */
+async function firstTurn(folder: AbsolutePath, since: number, prompt: string): Promise<SessionId> {
+  const chat = await chatOfTab(folder, since);
+  await send(folder, chat, prompt);
   return chat;
 }
 
@@ -98,14 +105,7 @@ const adapter: HarnessAdapter = {
     if ((await chatsMade(launch.folder, ["--session", session])).length === 0) throw new Error(`Flywheel has no chat ${session} in ${launch.folder}.`);
     return { session, block: await openTab(launch, []), folder: launch.folder };
   },
-  async deliver({ session, folder }, fact) {
-    const connection = await openChat(folder, session);
-    try {
-      await connection.prompt(fact);
-    } finally {
-      connection.close();
-    }
-  },
+  deliver: ({ session, folder }, fact) => send(folder, session, fact),
   status: statuses,
   ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["--headless", "--task", question, "--jsonl"], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),

@@ -52,6 +52,17 @@ function signal(poll: Poll, pr: PullRequest, changes: number, change: Change): v
 }
 
 /**
+ * Runs the write of one step of a poll in one transaction, if telemetry still follows the PR: the PR has its row. The step reads GitHub
+ * after it reads the PR, and the cleanup of a failed start can remove the PR with its payload in that time. Then the facts of the step
+ * name no row, so the step writes nothing.
+ */
+export function writeIfFollowed(db: Database, id: number, write: () => void): void {
+  db.transaction(() => {
+    if (db.query<{ id: number }, [number]>("SELECT id FROM pull_request WHERE id = ?").get(id) !== null) write();
+  })();
+}
+
+/**
  * Writes one signal for the Issue of each payload that the merge of the PR makes ready, so that its mission gets the fact.
  * Call it in the transaction of the write of the merge. A PR merges one time, so the signal is written one time.
  */
@@ -113,14 +124,17 @@ async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullReques
 }
 
 /**
- * Writes a PR that a Tracker links to the Issue of a payload as a PR of the payload, with its state from GitHub, so that each poll
- * follows the PR. It is a fix PR when the payload has a merged PR already, for example after a QA failure, and a change PR before that.
- * A PR that has a row keeps its row.
+ * Writes a PR that a Tracker or the branch of a mission links to a payload as a PR of the payload, with its state from GitHub, so that
+ * each poll follows the PR. It is a fix PR when the payload has a merged PR already, for example after a QA failure, and a change PR
+ * before that. A PR that has a row keeps its row. The cleanup of a failed start can remove the payload while telemetry reads GitHub, so
+ * `payloadOf` reads the payload in the transaction of the write, and a payload that is gone gets no PR.
  */
-export async function linkPullRequest(db: Database, github: GitHub, now: () => number, payloadId: number, ref: PullRequestRef): Promise<void> {
+export async function linkPullRequest(db: Database, github: GitHub, now: () => number, payloadOf: () => number | undefined, ref: PullRequestRef): Promise<void> {
   const { opened_at, row, change } = await readPull(github, ref.github_repo, ref.number);
-  const values = { ...row, ...ref, opened_at, payload_id: payloadId };
   db.transaction(() => {
+    const payload_id = payloadOf();
+    if (payload_id === undefined) return;
+    const values = { ...row, ...ref, opened_at, payload_id };
     const inserted = db
       .query<{ id: number }, typeof values>(
         `INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number,
@@ -154,12 +168,15 @@ export async function linkBranchPullRequests(
     .all()
     .filter(({ id }) => !isFinal(stage(readPayloadRows(db, id))));
   const known = db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?");
-  for (const { id, branch, repo } of payloads) {
+  const payloadOf = db.query<{ id: number }, [string]>(
+    "SELECT payload.id FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.issue_id IS NULL AND mission.branch = ?",
+  );
+  for (const { branch, repo } of payloads) {
     for (const githubRepo of repos.find(({ name }) => name === repo)?.github ?? []) {
       const query = new URLSearchParams({ state: "all", head: `${ownerAndName(githubRepo).owner}:${branch}`, per_page: "100" });
       const pulls = (await attempt(poll, () => github.get(`/repos/${githubRepo}/pulls?${query}`, shapes.pullNumbers))) ?? [];
       for (const { number } of pulls) {
-        if (known.get(githubRepo, number) === null) await attempt(poll, () => linkPullRequest(db, github, now, id, { github_repo: githubRepo, number }));
+        if (known.get(githubRepo, number) === null) await attempt(poll, () => linkPullRequest(db, github, now, () => payloadOf.get(branch)?.id, { github_repo: githubRepo, number }));
       }
     }
   }
@@ -172,13 +189,13 @@ async function checkRuns(poll: Poll, pr: PullRequest): Promise<void> {
   );
   // GitHub can give two runs with one name, for example from two workflows. The newest run gives the state of the name.
   const newest = new Map(check_runs.toSorted((a, b) => a.id - b.id).map((run) => [run.name, run]));
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, pr.id, () => {
     for (const run of newest.values()) {
       const state = ciState(run);
       const { changes } = upsert.run({ pull_request_id: pr.id, commit_sha: pr.head_sha, name: run.name, state });
       signal(poll, pr, changes, { source_id: `check_run:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on PR ${pr.number}`, url: run.html_url });
     }
-  })();
+  });
 }
 
 async function reviews(poll: Poll, pr: PullRequest): Promise<void> {
@@ -186,7 +203,7 @@ async function reviews(poll: Poll, pr: PullRequest): Promise<void> {
   const upsert = poll.db.query<never, { source_id: string; pull_request_id: number; author: string; author_kind: string; state: ReviewState; submitted_at: number }>(
     "INSERT INTO review (source_id, pull_request_id, author, author_kind, state, submitted_at) VALUES ($source_id, $pull_request_id, $author, $author_kind, $state, $submitted_at) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
   );
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, pr.id, () => {
     for (const review of list) {
       if (review.state === "PENDING") continue;
       const state = reviewStates[review.state];
@@ -200,7 +217,7 @@ async function reviews(poll: Poll, pr: PullRequest): Promise<void> {
       });
       signal(poll, pr, changes, { source_id: `review:${review.node_id}:${state}`, fact: reviewFacts[state](review.user.login, pr.number), url: review.html_url });
     }
-  })();
+  });
 }
 
 type Text = z.output<typeof shapes.conversation>["repository"]["pullRequest"]["comments"]["nodes"][number] | z.output<typeof shapes.conversation>["repository"]["pullRequest"];
@@ -247,7 +264,7 @@ async function conversation(poll: Poll, pr: PullRequest): Promise<void> {
     "INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ($source_id, $pull_request_id, $resolved) ON CONFLICT (source_id) DO UPDATE SET resolved = excluded.resolved WHERE resolved IS NOT excluded.resolved",
   );
   const require = poll.db.query<never, [number, string]>("INSERT INTO required_check (pull_request_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING");
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, pr.id, () => {
     // The state of the PR gives its signals, so a change of its body gives none.
     upsertText(poll, pr, pullRequest, null);
     for (const comment of pullRequest.comments.nodes) {
@@ -269,7 +286,7 @@ async function conversation(poll: Poll, pr: PullRequest): Promise<void> {
     for (const { commit } of pullRequest.commits.nodes) {
       for (const context of commit.statusCheckRollup?.contexts.nodes ?? []) if (context.__typename === "CheckRun" && context.isRequired) require.run(pr.id, context.name);
     }
-  })();
+  });
 }
 
 async function workflowRuns(poll: Poll, pr: PullRequest): Promise<void> {
@@ -279,7 +296,7 @@ async function workflowRuns(poll: Poll, pr: PullRequest): Promise<void> {
   const upsert = poll.db.query<never, { source_id: string; github_repo: string; workflow: string; branch: string; commit_sha: string; state: CiState }>(
     "INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
   );
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, pr.id, () => {
     for (const run of runs) {
       const state = ciState(run);
       const { changes } = upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, branch: run.head_branch, commit_sha: run.head_sha, state });
@@ -289,7 +306,7 @@ async function workflowRuns(poll: Poll, pr: PullRequest): Promise<void> {
         url: run.html_url,
       });
     }
-  })();
+  });
 }
 
 async function deployments(poll: Poll, pr: PullRequest): Promise<void> {
@@ -301,7 +318,7 @@ async function deployments(poll: Poll, pr: PullRequest): Promise<void> {
   const upsert = poll.db.query<never, { source_id: string; github_repo: string; environment: string; commit_sha: string; state: string }>(
     "INSERT INTO github_deployment (source_id, github_repo, environment, commit_sha, state) VALUES ($source_id, $github_repo, $environment, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
   );
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, pr.id, () => {
     for (const { deployment, status } of found) {
       // A new deployment has no status yet, so it has no state to write.
       if (status === undefined) continue;
@@ -312,7 +329,7 @@ async function deployments(poll: Poll, pr: PullRequest): Promise<void> {
         url: `https://github.com/${pr.github_repo}/pull/${pr.number}`,
       });
     }
-  })();
+  });
 }
 
 /** Runs one source of facts. A GitHubError gives a warning, and the poll goes on with the next source. */

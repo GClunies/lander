@@ -332,7 +332,7 @@ test("a Project of five Issues runs in one mission tab, from the start to the me
 test("a PR that telemetry links after its merge makes the payloads that it unblocks ready too", async () => {
   const { db, control } = await billing();
   await startMission(control, project, "manual");
-  await linkPullRequest(db, mergedGitHub(), () => 2_000, 1, { github_repo: "acme/data", number: 31 });
+  await linkPullRequest(db, mergedGitHub(), () => 2_000, () => 1, { github_repo: "acme/data", number: 31 });
   expect(db.query("SELECT issue_id, fact FROM signal WHERE issue_id IS NOT NULL").all()).toEqual([{ issue_id: 23, fact: "#23 is ready, because no Issue blocks it now" }]);
 });
 
@@ -444,7 +444,7 @@ test("a start whose session never comes removes its rows with the PR that teleme
   const responses = await recording("GClunies-lander-29");
   const github = fakeGitHub((request) => responses[request]);
   const link = (mission: number) =>
-    linkPullRequest(db, github.github, () => 2_000, db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?").get(mission)?.id ?? 0, {
+    linkPullRequest(db, github.github, () => 2_000, () => db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?").get(mission)?.id, {
       github_repo: "GClunies/lander",
       number: 29,
     });

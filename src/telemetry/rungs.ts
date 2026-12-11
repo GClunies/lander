@@ -6,7 +6,7 @@ import { type Climbing, kindOf, type MergedPullRequest, readClimbs, readMergedPu
 import { recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
-import { readPull } from "./pull-request.ts";
+import { readPull, writeIfFollowed } from "./pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
@@ -96,7 +96,7 @@ type Promotion = { id: number; number: number; url: string; rung: string };
 
 /** Links the promotion PR to the payload of the merged PR, and writes the fact for its mission. A second link changes nothing. */
 function link(poll: Poll, promotion: Promotion, merged: MergedPullRequest): void {
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, merged.id, () => {
     const { changes } = poll.db.query<never, [number, number]>("INSERT INTO promotion_payload (pull_request_id, payload_id) VALUES (?, ?) ON CONFLICT DO NOTHING").run(promotion.id, merged.payload_id);
     if (changes === 0) return;
     recordSignal(poll.db, {
@@ -107,7 +107,7 @@ function link(poll: Poll, promotion: Promotion, merged: MergedPullRequest): void
       fact: `promotion PR ${promotion.number} to ${promotion.rung} carries PR ${merged.number}`,
       url: promotion.url,
     });
-  })();
+  });
 }
 
 /**
@@ -144,7 +144,7 @@ async function isLive({ next, rung, repo, pullRequest }: Climbing, github: GitHu
 
 /** Writes the deployment of the merge commit to its rung, and the fact for its mission. A second write changes nothing. */
 function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
-  poll.db.transaction(() => {
+  writeIfFollowed(poll.db, next.pull_request_id, () => {
     const { changes } = poll.db.query<never, [number, string]>("INSERT INTO deployment (rung_id, commit_sha) VALUES (?, ?) ON CONFLICT DO NOTHING").run(next.rung.id, next.commit);
     if (changes === 0) return;
     recordSignal(poll.db, {
@@ -155,7 +155,7 @@ function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
       fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is live on ${next.rung.name}`,
       url: pullRequest.url,
     });
-  })();
+  });
 }
 
 /**

@@ -49,7 +49,7 @@ export function settingsOf(db: Database, config: Config, next: Climb): ClimbSett
 }
 
 /** A merged change PR or fix PR of a payload. */
-export type MergedPullRequest = { payload_id: number; github_repo: string; number: number; merge_sha: string };
+export type MergedPullRequest = { id: number; payload_id: number; github_repo: string; number: number; merge_sha: string };
 
 /** The ID of the row of the rung of the Repo. `recordRungs` wrote it. */
 export function rungId(db: Database, repo: string, rung: RungName): number | undefined {
@@ -60,7 +60,7 @@ export function rungId(db: Database, repo: string, rung: RungName): number | und
 export function readMergedPullRequests(db: Database, repo: string): MergedPullRequest[] {
   return db
     .query<MergedPullRequest, [string]>(
-      `SELECT pull_request.payload_id, pull_request.github_repo, pull_request.number, pull_request.merge_sha FROM pull_request
+      `SELECT pull_request.id, pull_request.payload_id, pull_request.github_repo, pull_request.number, pull_request.merge_sha FROM pull_request
         JOIN payload ON payload.id = pull_request.payload_id JOIN mission ON mission.id = payload.mission_id JOIN repo ON repo.id = mission.repo_id
       WHERE repo.name = ? AND pull_request.state = 'merged' ORDER BY pull_request.id`,
     )

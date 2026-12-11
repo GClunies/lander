@@ -79,6 +79,24 @@ test("telemetry delivers each new signal of the payload one time, as a fact with
   telemetry.stop();
 });
 
+test("telemetry delivers a signal that comes while the turn of the fact before it runs, in that turn and in order", async () => {
+  const { fake, mission, telemetry, signal, facts, delivered } = await supervised();
+  // A long turn: the mission works until the harness reports another status.
+  fake.report(mission, { kind: "working" });
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  telemetry.reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"]);
+  expect(delivered()).toEqual([
+    { signal_id: 1, mission_id: 1 },
+    { signal_id: 2, mission_id: 1 },
+  ]);
+  telemetry.stop();
+});
+
 test("telemetry holds the signals while the mission needs the user, and delivers them when the status permits it", async () => {
   const { fake, mission, telemetry, signal, facts, delivered } = await supervised();
   fake.report(mission, { kind: "needs_user", reason: "permission" });
