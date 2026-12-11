@@ -1,9 +1,8 @@
-import { Database } from "bun:sqlite";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
-import { userDatabaseFile } from "../../src/core/database.ts";
+import { connectDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { scratchFolder } from "../scratch.ts";
 
 /** The scripts of the fake programs. A fake gh, linear, and rex exit with 0 only for the arguments that Lander must send. */
@@ -69,7 +68,7 @@ export function snapshot(root: string, database: string) {
     const stat = lstatSync(join(root, path));
     return { path, size: stat.size, changed: stat.mtimeMs, hash: stat.isFile() ? Bun.hash(readFileSync(join(root, path))) : undefined };
   });
-  const db = new Database(database, { readonly: true });
+  const db = connectDatabase(database);
   try {
     const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
     return { files, rows: tables.map(({ name }) => ({ name, rows: db.query(`SELECT * FROM "${name}"`).all() })) };

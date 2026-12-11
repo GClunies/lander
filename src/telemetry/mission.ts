@@ -216,14 +216,12 @@ export async function prepareMission(control: Control, target: Target, start: St
 }
 
 /**
- * Moves the focus to the tab of the mission, and gives the tab. A lost mission, whose harness gives no status now, resumes in a new tab
- * first, with the history of its session.
+ * Moves the focus to the tab of the mission, and gives the tab. A lost mission resumes in a new tab first, with the history of its session.
+ * The caller tells if the mission is lost, because a harness can give no status for a long time, for example Flywheel for a tab with no
+ * session, so a wait for a status can last until the program of the tab exits.
  */
-export async function goToMission(control: Control, row: MissionRow, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
-  const statuses = control.adapterFor(row.harness).status(missionOf(row))[Symbol.asyncIterator]();
-  const now = await statuses.next();
-  await statuses.return?.();
-  const block = now.done === true ? (await resumeMission(control, row)).block : missionOf(row).block;
+export async function goToMission(control: Control, row: MissionRow, lost: boolean, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
+  const block = lost ? (await resumeMission(control, row)).block : missionOf(row).block;
   await focus(block);
   return block;
 }

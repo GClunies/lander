@@ -1,11 +1,11 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
+import { connectDatabase, openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 import { scratchFolder } from "../scratch.ts";
+import { holdLock } from "../lock.ts";
 
 const brief = [
   "repo",
@@ -70,7 +70,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
 
 test("a database of version 1 gets the new tables and keeps its rows", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
-  const first = new Database(path);
+  const first = connectDatabase(path);
   first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
@@ -83,7 +83,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
 
 test("a database of version 2 keeps its rows, its missions started manual, and its Issues have no labels", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
-  const first = new Database(path);
+  const first = connectDatabase(path);
   first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 2;\n") + "PRAGMA user_version = 2;\n".length));
   first.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'lander');
@@ -132,7 +132,7 @@ test("a mission row has its tab, its folder, and its start time, or none of them
 
 test("a database of version 8 keeps its missions and the rows that name them, and the foreign keys hold after the rebuild of the mission table", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
-  const first = new Database(path);
+  const first = connectDatabase(path);
   first.exec("PRAGMA foreign_keys = ON");
   first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 8;\n") + "PRAGMA user_version = 8;\n".length));
   first.exec(`
@@ -156,7 +156,7 @@ test("a database of version 8 keeps its missions and the rows that name them, an
 
 test("a database of version 10 keeps its skips, its reviews are reviews of the queue, and its review_candidate table is new and empty until the next poll", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
-  const first = new Database(path);
+  const first = connectDatabase(path);
   first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 10;\n") + "PRAGMA user_version = 10;\n".length));
   first.exec(`
     INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 12, 't', 'mona', 'u', 0, 1, 0, '[]', '[]');
@@ -176,7 +176,7 @@ test("a database of version 10 keeps its skips, its reviews are reviews of the q
 
 test("a database of version 11 keeps its deliveries, and each one is finished, because telemetry wrote each row after the harness had the fact", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
-  const first = new Database(path);
+  const first = connectDatabase(path);
   first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 11;\n") + "PRAGMA user_version = 11;\n".length));
   first.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
@@ -244,15 +244,21 @@ test("a read waits for the write of another process to end", async () => {
   const home = scratchFolder("lander-home-");
   const board = openUserDatabase(home);
   const file = join(home, ".local", "share", "lander", "lander.db");
-  const writer = Bun.spawn(
-    [
-      process.execPath,
-      "-e",
-      `const db = new (require("bun:sqlite").Database)(${JSON.stringify(file)}); db.exec("BEGIN EXCLUSIVE"); db.exec("INSERT INTO repo (name) VALUES ('lander')"); console.log("locked"); await Bun.sleep(500); db.exec("COMMIT");`,
-    ],
-    { stdout: "pipe" },
-  );
-  for await (const chunk of writer.stdout) if (new TextDecoder().decode(chunk).includes("locked")) break;
+  const writer = await holdLock(file, "BEGIN EXCLUSIVE; INSERT INTO repo (name) VALUES ('lander')", 500);
   expect(board.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(await writer.exited).toBe(0);
+});
+
+test("the commit of a write of another process waits while this process reads, so the write does not fail with database is locked", async () => {
+  const file = join(scratchFolder("lander-db-"), "lander.db");
+  const db = openDatabase(file);
+  // A read in a transaction holds the read lock until the transaction ends, and the commit of a write needs each read lock to end.
+  db.exec("BEGIN");
+  db.query("SELECT count(*) FROM repo").get();
+  const writer = await holdLock(file, "BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('lander')", 100);
+  await Bun.sleep(300);
+  db.exec("COMMIT");
+  expect(await writer.exited).toBe(0);
+  expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  db.close();
 });

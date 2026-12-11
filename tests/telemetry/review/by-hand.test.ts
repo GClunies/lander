@@ -93,17 +93,17 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
   ]);
 });
 
-test("for a PR whose review mission runs, the shell focuses the tab of that mission, and resumes a lost mission in a new tab first", async () => {
+test("for a PR whose review mission runs, goToMission focuses the tab of that mission, and resumes the mission in a new tab first when it is lost", async () => {
   const { control, fake } = await world();
   await reviewByHand(control, "2894", here);
   const running = await reviewByHand(control, "2894", here);
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
   const focused: string[] = [];
   const focus = async (block: string) => void focused.push(block);
-  expect<string>(await goToMission(control, running.row, focus)).toBe(running.row.block);
+  expect<string>(await goToMission(control, running.row, false, focus)).toBe(running.row.block);
 
   fake.exit(missionOf(running.row));
-  const resumed: string = await goToMission(control, running.row, focus);
+  const resumed: string = await goToMission(control, running.row, true, focus);
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
   expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);

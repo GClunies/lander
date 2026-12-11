@@ -8,6 +8,7 @@ import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
 import { scratchFolder } from "../../scratch.ts";
+import { holdLock } from "../../lock.ts";
 
 const temporal = await recording("reviews-tc39-proposal-temporal");
 const lander = await recording("reviews-GClunies-lander");
@@ -163,10 +164,8 @@ test("a poll waits while another process holds the write lock, as a second telem
   const file = join(folder, "lander.db");
   const db = openDatabase(file);
   await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, repos, () => undefined);
-  const lock = `const db = new (require("bun:sqlite").Database)(${JSON.stringify(file)}); db.exec("BEGIN IMMEDIATE"); console.log("locked"); setTimeout(() => db.exec("COMMIT"), 500);`;
-  const writer = Bun.spawn([process.execPath, "-e", lock], { stdout: "pipe" });
+  const writer = await holdLock(file, "BEGIN IMMEDIATE", 500);
   try {
-    await writer.stdout.getReader().read();
     // The repository left the config, so the poll removes its rows when the other process lets it write.
     await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, [], () => undefined);
     expect(rows(db)).toEqual([]);

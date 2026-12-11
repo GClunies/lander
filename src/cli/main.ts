@@ -3,10 +3,10 @@ import { ConfigError } from "../core/config/field.ts";
 import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { openUserDatabase, userDatabaseFile } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
-import { closeTab, focusTab } from "../harness/rex.ts";
+import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { connectGitHub, ghToken } from "../telemetry/github.ts";
-import { type Control, goToMission, prepareMission, type Target } from "../telemetry/mission.ts";
+import { type Control, goToMission, missionOf, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { setupSources } from "../telemetry/setup.ts";
@@ -107,7 +107,9 @@ async function review(control: Control, args: string[]): Promise<number> {
   return reviewByHand(control, text, undefined)
     .then(async (review) => {
       if (review.kind === "running") {
-        console.log(`${review.name} has the review mission ${review.row.id} already, in the Rex tab ${await goToMission(control, review.row, focusTab)}.`);
+        // The shell watches no mission, so Rex tells if the mission is lost: its tab is gone, or the program of the tab exited.
+        const lost = !(await isRunning(missionOf(review.row).block));
+        console.log(`${review.name} has the review mission ${review.row.id} already, in the Rex tab ${await goToMission(control, review.row, lost, focusTab)}.`);
         return 0;
       }
       console.log(`Mission ${review.launched.id} reviews ${review.name} in the Rex tab ${review.launched.tab.block}.`);

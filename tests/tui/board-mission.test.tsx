@@ -5,7 +5,10 @@ import { Board } from "../../src/board/board.tsx";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
-import { missionOf } from "../../src/telemetry/mission.ts";
+import type { HarnessAdapter, Status } from "../../src/harness/contract.ts";
+import { type Control, missionOf } from "../../src/telemetry/mission.ts";
+import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
+import { fakeGitHub, recording, signedIn } from "../telemetry/fake-github.ts";
 import { scene, startMission, withSession, noSources, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
@@ -160,5 +163,74 @@ test("a start whose tab closes before the harness has a session gives the reason
   const failed = await waitFor((lines) => lines[3]?.includes("no mission yet") === true);
   expect(failed[3]).toBe("▸     #14  Mission for one payload                                     planned · no mission yet");
   expect(failed[7]).toStartWith("Mission 1 did not start, because its harness gave no session.");
+  setup.renderer.destroy();
+});
+
+/** The status of a harness that gives none, as Flywheel gives no status for a tab whose harness has no session yet. It ends when its consumer stops it. */
+const noStatus = (): AsyncIterable<Status> => ({
+  [Symbol.asyncIterator]() {
+    const stopped = Promise.withResolvers<IteratorResult<Status>>();
+    return {
+      next: () => stopped.promise,
+      return: async () => {
+        stopped.resolve({ done: true, value: undefined });
+        return { done: true, value: undefined };
+      },
+    };
+  },
+});
+
+test("each key of a mission acts in 1 second or less while its harness gives no status, as Flywheel does for a tab with no session", async () => {
+  const world = await scene("[review_queue]\nenabled = false\n");
+  const repos = world.control.config.repos.map((repo) => ({ ...repo, github: ["tc39/proposal-temporal"] }));
+  const silent: HarnessAdapter = { ...world.control.adapterFor("flywheel"), status: noStatus };
+  const github = fakeGitHub(signedIn("GClunies", await recording("reviews-tc39-proposal-temporal"))).github;
+  const control: Control = { ...world.control, config: { ...world.control.config, repos }, adapterFor: () => silent, github };
+  const review = await reviewByHand(control, "tc39/proposal-temporal#2894", undefined);
+  if (review.kind !== "started") throw new Error("The review by hand did not start.");
+  // The harness asks the user first in the worktree of #14, so the mission of #14 gets a tab and no session.
+  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
+  const focused: string[] = [];
+  const closed: string[] = [];
+  const tabs = { focus: async (block: string) => void focused.push(block), close: async (block: string) => void closed.push(block) };
+  const height = 10;
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} {...tabs} />, { width, height, kittyKeyboard: true });
+  const frame = () => setup.captureCharFrame().split("\n").slice(0, height).map((line) => line.trimEnd());
+  const footer = () => frame()[height - 1];
+  /** Presses the key, and gives the milliseconds until the board shows what the key did. */
+  const timeOf = async (press: () => void, done: () => boolean): Promise<number> => {
+    const pressed = Date.now();
+    press();
+    for (;;) {
+      await setup.renderOnce();
+      if (done()) return Date.now() - pressed;
+      if (Date.now() - pressed > 5_000) throw new Error(`The board did not show what the key did:\n${frame().join("\n")}`);
+      await Bun.sleep(5);
+    }
+  };
+  await timeOf(() => undefined, () => frame()[4]?.includes("#14") === true);
+  expect(frame()[1]).toStartWith("▸ Review  tc39/proposal-temporal#2894");
+
+  // The line of #14 is under the line of the review by hand, the line of the Repo, and the line of No Project.
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  expect(await timeOf(() => setup.mockInput.pressEnter({ shift: true }), () => footer() === "Mission 2 runs for #14.")).toBeLessThanOrEqual(1000);
+  const issueMission = readMissions(world.db, control.config).find(({ id }) => id === 2);
+  expect(issueMission?.session).toBeNull();
+  expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 1)).toBeLessThanOrEqual(1000);
+  expect(focused).toEqual([issueMission?.block ?? ""]);
+  expect(await timeOf(() => setup.mockInput.pressKey("m"), () => footer() === "The selected line waits for no yes to merge.")).toBeLessThanOrEqual(1000);
+  expect(await timeOf(() => setup.mockInput.pressKey("y"), () => footer() === "The selected line waits for no yes to promote.")).toBeLessThanOrEqual(1000);
+
+  setup.mockInput.pressKey("k");
+  setup.mockInput.pressKey("k");
+  setup.mockInput.pressKey("k");
+  const notWorking = "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.";
+  expect(await timeOf(() => setup.mockInput.pressKey("y"), () => footer() === notWorking)).toBeLessThanOrEqual(1000);
+  expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 2)).toBeLessThanOrEqual(1000);
+  expect(await timeOf(() => setup.mockInput.pressKey("s"), () => footer() === "Ended the review of tc39/proposal-temporal#2894.")).toBeLessThanOrEqual(1000);
+  expect(focused[1]).toBe(review.launched.tab.block);
+  expect(closed).toEqual([review.launched.tab.block]);
   setup.renderer.destroy();
 });

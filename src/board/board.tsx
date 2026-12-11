@@ -12,7 +12,7 @@ import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
-import { type Contact, type Control, missionOf, permits, type PreparedStart, prepareMission, resumeMission, type Target, watchMissions } from "../telemetry/mission.ts";
+import { type Contact, type Control, goToMission, missionOf, permits, type PreparedStart, prepareMission, type Target, watchMissions } from "../telemetry/mission.ts";
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import type { SetupSources } from "../telemetry/setup.ts";
@@ -240,20 +240,18 @@ export function Board(props: BoardProps) {
       else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, yes: () => launch(item.id, chosen.name, prepared) });
     }, fail);
   };
-  /** Moves the focus to the tab of the mission. A lost mission resumes in a new tab first, with the history of its session. */
+  /** Moves the focus to the tab of the mission. The last contact of its watch tells if the mission is lost, so the key waits for no status. */
   const goTo = (row: MissionRow) => {
-    if (contacts().get(row.id)?.kind !== "lost") {
-      props.focus(missionOf(row).block).catch(fail);
-      return;
-    }
-    setNotice({ text: `Resuming mission ${row.id}…`, color: "dim" });
-    resumeMission(control(), row)
-      .then((mission) => {
-        setNotice(undefined);
-        reload();
-        return props.focus(mission.block);
-      })
-      .catch(fail);
+    const lost = contacts().get(row.id)?.kind === "lost";
+    if (lost) setNotice({ text: `Resuming mission ${row.id}…`, color: "dim" });
+    goToMission(control(), row, lost, props.focus)
+      .then(() => {
+        if (lost) setNotice(undefined);
+      }, fail)
+      .finally(() => {
+        // The resume writes the row with the connection of the board, and the watch of the database sees only the commits of other connections.
+        if (lost) reload();
+      });
   };
   const goToTab = () => {
     const row = selectedMission();
