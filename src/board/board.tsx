@@ -23,6 +23,7 @@ import { MenuPopup, Row } from "./rows.tsx";
 import { edited, type Key, nameOf } from "./keys.ts";
 import { type Setup, setupFooter, setupLines } from "./setup/flow.ts";
 import { setupRunner } from "./setup/run.ts";
+import { removeLibraryCopies } from "./library.ts";
 import { groupOf, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
 /** The detail pane shows an Issue, a Project, or the last texts of a mission. */
@@ -493,5 +494,6 @@ export function Board(props: BoardProps) {
 
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
 export function openBoard(props: BoardProps): Promise<void> {
+  removeLibraryCopies();
   return render(() => <Board {...props} />);
 }

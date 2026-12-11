@@ -1,5 +1,4 @@
 import { homedir } from "node:os";
-import { openBoard } from "../board/board.tsx";
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { openUserDatabase, userDatabaseFile } from "../core/database.ts";
@@ -126,6 +125,8 @@ const control: Control = { db, config, home, adapterFor, faultsOf: missionFaults
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);
 else {
+  // Only the board loads OpenTUI, so a command that draws no board writes no copy of the OpenTUI library to the temp folder.
+  const { openBoard } = await import("../board/board.tsx");
   // The board starts telemetry with the same binary when it does not run, so `lander` is the one command that starts Lander.
   const telemetry = watchTelemetry(db.filename, [process.execPath, "telemetry"]);
   await openBoard({ configFile, control, focus: focusTab, close: closeTab, sources: setupSources(home), telemetry });

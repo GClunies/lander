@@ -3,3 +3,5 @@
 - `ARCH-BOARD-001` Only code in `src/board` imports `solid-js` or `@opentui/solid`.
 - `ARCH-BOARD-002` The board reads its rows only through `src/core`, and `src/core` reads them only from SQLite.
 - `ARCH-BOARD-003` The board finds a commit of another process with `PRAGMA data_version`, and then it reads all of its rows again.
+- `ARCH-BOARD-004` `src/cli/main.ts` imports `src/board` only to open the board, so a command that draws no board does not load the OpenTUI library.
+- `ARCH-BOARD-005` The board removes its copy of the OpenTUI library from the temp folder as soon as the library loads.
