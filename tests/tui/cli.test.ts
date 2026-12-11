@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,40 @@ import { openUserDatabase } from "../../src/core/database.ts";
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const usage =
   'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>\n';
+
+const each = [
+  "Usage: lander",
+  "       lander doctor",
+  "       lander telemetry",
+  "       lander telemetry status",
+  "       lander telemetry stop",
+  "       lander mission start <issue>",
+  '       lander mission start --repo <repo> "<text>"',
+  "       lander mission start --project <project>",
+  "       lander mission plan <issue or project>",
+  "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
+  "",
+].join("\n");
+
+/** Runs the binary with the arguments in a new home folder, and gives the result and whether the binary made its data folder. */
+async function bare(...args: string[]) {
+  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const result = Bun.spawnSync([lander, ...args], { env: { ...process.env, HOME: home } });
+  return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString(), data: existsSync(join(home, ".local", "share", "lander")) };
+}
+
+test.each(["--help", "-h"])("lander %s prints the usage of each command, opens no board, and exits with 0", async (flag) => {
+  expect(await bare(flag)).toEqual({ exitCode: 0, stdout: each, stderr: "", data: false });
+});
+
+test.each(["board", "--version", "help"])("lander %s is an unknown command, so lander prints the usage of each command and exits with 1", async (command) => {
+  expect(await bare(command)).toEqual({ exitCode: 1, stdout: "", stderr: each, data: false });
+});
+
+test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander telemetry %p gives the usage of telemetry and exits with 1", async (...args) => {
+  const telemetry = "Usage: lander telemetry\n       lander telemetry status\n       lander telemetry stop\n";
+  expect(await bare("telemetry", ...args)).toEqual({ exitCode: 1, stdout: "", stderr: telemetry, data: false });
+});
 
 async function run(...args: string[]) {
   return runIn(await mkdtemp(join(tmpdir(), "lander-home-")), "", ...args);

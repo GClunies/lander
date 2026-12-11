@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,9 +28,12 @@ test.each([
     config: '[mission]\nauto_start_label = "lander"\n',
     error: "mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
   },
-])("lander does not start with a bad config.toml: $error", async ({ config, error }) => {
+])("lander does not start with a bad config.toml, and it starts no telemetry: $error", async ({ config, error }) => {
   const folder = await home({ config });
   expect(run(lander, folder)).toEqual({ exitCode: 1, stdout: "", stderr: `<home>/.config/lander/config.toml: ${error}\n` });
+  const status = Bun.spawnSync([lander, "telemetry", "status"], { env: { ...process.env, HOME: folder } });
+  expect(status.exitCode).toBe(1);
+  expect(existsSync(join(folder, ".local", "share", "lander", "telemetry.log"))).toBe(false);
 }, { timeout: 20_000 });
 
 test("the binary reads each kind of each part", async () => {

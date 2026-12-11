@@ -99,7 +99,7 @@ test("the Rex server must run, and the check never starts one", async () => {
 
 test("telemetry must run: a process listens on its socket", async () => {
   using mac = fakeMac();
-  const notRunning = { fault: "Telemetry does not run.", repair: "lander telemetry" };
+  const notRunning = { fault: "Telemetry does not run.", repair: "lander" };
   expect(await faults(mac)).toEqual([notRunning]);
   const telemetry = mac.telemetry();
   expect(await faults(mac)).toEqual([]);

@@ -65,7 +65,7 @@ test("lander doctor gives one line for each fault with the command that repairs 
       `The program "codex" of chat.command is not on the PATH. Repair: $EDITOR '${userConfigFile(mac.home)}'`,
       "gh is not signed in to github.com. Repair: gh auth login",
       "Rex does not run. Repair: rex server start",
-      "Telemetry does not run. Repair: lander telemetry",
+      "Telemetry does not run. Repair: lander",
       `${other}/.lander.toml does not exist. Repair: $EDITOR '${other}/.lander.toml'`,
     ],
   });
@@ -79,7 +79,7 @@ test("a bad config.toml is one fault, and the checks that need no config run too
     code: 1,
     lines: [
       `${config}: chat.height_percent must be an integer from 10 to 90. Repair: $EDITOR '${config}'`,
-      "Telemetry does not run. Repair: lander telemetry",
+      "Telemetry does not run. Repair: lander",
     ],
   });
 }, { timeout: 30_000 });

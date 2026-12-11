@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { readMissions } from "../../src/core/mission.ts";
-import { billing, noSources } from "../telemetry/scene.ts";
+import { billing, noSources, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 const height = 14;
@@ -11,7 +11,7 @@ const height = 14;
 async function board(toml = "") {
   const world = await billing(toml);
   const { configFile } = world;
-  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

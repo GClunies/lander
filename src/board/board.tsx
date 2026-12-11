@@ -1,5 +1,5 @@
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { type Accessor, createEffect, createMemo, createSignal, Index, onCleanup, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show } from "solid-js";
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig } from "../core/config/load.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
@@ -10,12 +10,13 @@ import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
+import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, missionOf, permits, type PreparedStart, prepareMission, resumeMission, type Target, watchMissions } from "../telemetry/mission.ts";
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import type { SetupSources } from "../telemetry/setup.ts";
 import { askChat, chatCommands, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
-import { type Color, columnsOf, headerLine, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
+import { type Color, columnsOf, headerLines, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
 import { type Menu, menuFooter, pressMenu } from "./menu.ts";
 import { MenuPopup, Row } from "./rows.tsx";
 import { edited, type Key, nameOf } from "./keys.ts";
@@ -36,8 +37,8 @@ type Mode =
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
 /** A line of text for the footer, until the next key, for example the result of a mission start. */
 type Notice = { text: string; color?: Color };
-/** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, and the sources of the setup. */
-type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; sources: SetupSources };
+/** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, the sources of the setup, and the watch of telemetry, which the first frame does not wait for. */
+type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; sources: SetupSources; telemetry: TelemetryWatch };
 
 export function Board(props: BoardProps) {
   const renderer = useRenderer();
@@ -56,6 +57,8 @@ export function Board(props: BoardProps) {
   const [data, setData] = createSignal(read());
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));
+  const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
+  const header = () => headerLines(data().work, telemetry(), props.control.home, size().width);
 
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
@@ -116,7 +119,7 @@ export function Board(props: BoardProps) {
     const found = items().findIndex((item) => item.id === selectedId());
     return found >= 0 ? found : Math.max(0, Math.min(last, items().length - 1));
   }, 0);
-  const height = () => Math.max(1, size().height - 2 - chatHeight());
+  const height = () => Math.max(1, size().height - 1 - header().length - chatHeight());
   const top = createMemo<number>((last) => {
     const shown = Math.min(Math.max(last, index() - height() + 1), index());
     return Math.max(0, Math.min(shown, items().length - height()));
@@ -476,7 +479,7 @@ export function Board(props: BoardProps) {
 
   return (
     <box flexDirection="column" width="100%" height="100%">
-      <Row line={headerLine(data().work, size().width)} />
+      <Index each={header()}>{(line) => <Row line={line()} />}</Index>
       <box flexDirection="column" flexGrow={1}>
         <Index each={body()}>{(line) => <Row line={line()} />}</Index>
       </box>

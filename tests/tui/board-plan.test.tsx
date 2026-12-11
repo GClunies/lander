@@ -3,7 +3,7 @@ import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
-import { scene, noSources } from "../telemetry/scene.ts";
+import { scene, noSources, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -24,7 +24,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   };
   const control = { ...world.control, db };
   // 13 lines leave 7 lines for the list above the chat box.
-  const setup = await testRender(() => <Board sources={noSources} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 13, kittyKeyboard: true });
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 13, kittyKeyboard: true });
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();

@@ -114,10 +114,10 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
   const { home, db, starts, control } = await scene();
   const faultsOf = async () => [
     { fault: "Rex does not run.", repair: "rex server start" },
-    { fault: "Telemetry does not run.", repair: "lander telemetry" },
+    { fault: "Telemetry does not run.", repair: "lander" },
   ];
   const failure = await startMission({ ...control, faultsOf }, { kind: "issue", reference: "#14" }, "manual").then(() => "started", (error: Error) => error.message);
-  expect(failure).toBe("The mission did not start. Rex does not run. Repair: rex server start Telemetry does not run. Repair: lander telemetry");
+  expect(failure).toBe("The mission did not start. Rex does not run. Repair: rex server start Telemetry does not run. Repair: lander");
   expect(starts).toEqual([]);
   expect(await Bun.file(join(home, ".local", "share", "lander", "worktrees", "data", "14")).exists()).toBe(false);
   expect(db.query("SELECT id FROM mission").all()).toEqual([]);

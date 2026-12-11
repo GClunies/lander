@@ -177,7 +177,8 @@ test(
     screen.press("y");
     const done = trimmed(await screen.waitFor((l) => titleOf(l) === "done" && !l.some((line) => line.includes("runs its checks"))));
     expect(done.slice(2, 4)).toEqual([`── Setup · done ${"─".repeat(84)}`, "Lander wrote ~/.config/lander/config.toml. The board and telemetry use the new values."]);
-    expect(done).toContain("Telemetry does not run. Repair: lander telemetry");
+    // The board started telemetry, so the checks find no fault of telemetry.
+    expect(done.join(" ")).not.toContain("Telemetry does not run.");
     // The note of Claude comes after the faults, and it is not a fault.
     expect(done.join(" ")).toContain("Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.");
     expect(done.join(" ")).not.toContain("does not find the skill grilling");

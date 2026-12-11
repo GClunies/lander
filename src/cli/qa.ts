@@ -2,8 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { type Evidence, type QaReport, recordQaReport } from "../core/qa.ts";
 import { rungNames } from "../core/rows.ts";
-
-const usage = "Usage: lander qa report <issue> <rung> pass|fail, with the evidence on stdin";
+import { usageOf } from "./usage.ts";
 
 /** One line of the evidence: the command that the QA ran, and its output. */
 const evidenceLine = z.strictObject({ command: z.string().trim().min(1), output: z.string() });
@@ -34,7 +33,7 @@ export async function qaReport(db: Database, args: string[]): Promise<number> {
   const [verb, reference, rungName, result, ...rest] = args;
   const rung = rungNames.find((name) => name === rungName);
   if (verb !== "report" || reference === undefined || rung === undefined || (result !== "pass" && result !== "fail") || rest.length > 0) {
-    console.error(usage);
+    console.error(usageOf("qa"));
     return 1;
   }
   try {

@@ -66,15 +66,32 @@ You can also change one key of `config.toml` on the board. Press `,` to open the
 
 `docs/configuration.md` gives each key of the two files.
 
-## Start telemetry
+## Start Lander
 
-Telemetry polls GitHub and Linear every 60 seconds, and it delivers each new signal to its mission. Run it in a Rex tab, and keep it running:
+`lander` is the one command that starts Lander. Run it in a Rex tab:
 
 ```sh
-lander telemetry
+lander
 ```
 
-One telemetry process runs at a time. A second `lander telemetry` prints `Telemetry runs already.` and stops.
+The board opens. When telemetry does not run, the board starts it in the background. Telemetry polls GitHub and Linear every 60 seconds, and it delivers each new signal to its mission. It keeps running after you quit the board with `q`, and after you close the tab of the board. So each mission gets its signals also when no board is open.
+
+One telemetry process runs at a time. Telemetry that the board starts has no terminal. It writes its output and its warnings to `~/.local/share/lander/telemetry.log`. Before each poll, a log of more than 1,000,000 bytes keeps only its newer half.
+
+These commands control telemetry:
+
+| Command | What it does |
+|---|---|
+| `lander telemetry status` | Says whether telemetry runs, with its process ID and the path of its log. |
+| `lander telemetry stop` | Stops telemetry. |
+| `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
+
+The header of the board shows a line when telemetry needs you:
+
+- When telemetry stops, the board starts it again one time. If telemetry does not run after that, the line gives the reason and the path of the log.
+- When telemetry of another build of Lander runs, for example after you install a new binary, the line gives the command that restarts it. Run `lander telemetry stop`, and the board starts telemetry of the new build.
+
+`lander --help` prints the usage of each command.
 
 ## Check the setup
 
@@ -96,12 +113,6 @@ It prints each fault with the command that repairs it, for example `gh is not si
 Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A note does not change the exit code.
 
 ## Start a mission
-
-Open the board in a Rex tab:
-
-```sh
-lander
-```
 
 On the board, press `⇧enter` on an Issue to start a mission for it. On a Project line, `⇧enter` starts one mission for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. [Keys](#keys) lists each key of the board.
 

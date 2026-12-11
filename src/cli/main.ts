@@ -2,23 +2,43 @@ import { homedir } from "node:os";
 import { openBoard } from "../board/board.tsx";
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig, userConfigFile } from "../core/config/load.ts";
-import { openUserDatabase } from "../core/database.ts";
+import { openUserDatabase, userDatabaseFile } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { type Control, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { setupSources } from "../telemetry/setup.ts";
-import { runTelemetry } from "../telemetry/telemetry.ts";
+import { watchTelemetry } from "../telemetry/process/background.ts";
+import { runTelemetry } from "../telemetry/process/run.ts";
 import { qaReport } from "./qa.ts";
+import { telemetryCommand } from "./telemetry.ts";
+import { usageOf } from "./usage.ts";
 
-// The doctor runs before the load, because it reports a bad config file as a fault, and before the database opens, because it changes no file.
-if (Bun.argv[2] === "doctor") process.exit(await runDoctor());
+const [command, ...args] = Bun.argv.slice(2);
+const home = homedir();
 
-const configFile = userConfigFile(homedir());
-const usage =
-  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>';
+/** The commands that need the config and the database, by name. With no name, `lander` opens the board. */
+const commands: Record<string, (control: Control) => Promise<number>> = {
+  telemetry: (control) => runTelemetry(control).then(() => 0),
+  mission: (control) => mission(control, args),
+  qa: (control) => qaReport(control.db, args),
+};
 
+// These commands run before the load, because they need no config, and before the database opens, because they change no row.
+// The doctor reports a bad config file as a fault.
+if (command === "doctor") process.exit(await runDoctor());
+if (command === "--help" || command === "-h") {
+  console.log(usageOf());
+  process.exit(0);
+}
+if (command === "telemetry" && args.length > 0) process.exit(await telemetryCommand(userDatabaseFile(home), args));
+if (command !== undefined && !Object.hasOwn(commands, command)) {
+  console.error(usageOf());
+  process.exit(1);
+}
+
+const configFile = userConfigFile(home);
 const config = await loadConfig(configFile).catch((error: unknown) => {
   if (!(error instanceof ConfigError)) throw error;
   console.error(error.message);
@@ -52,7 +72,7 @@ function startOf(control: Control, args: string[]): ReturnType<typeof confirmedS
 async function mission(control: Control, args: string[]): Promise<number> {
   const started = startOf(control, args);
   if (started === undefined) {
-    console.error(usage);
+    console.error(usageOf("mission"));
     return 1;
   }
   return started
@@ -72,10 +92,12 @@ async function mission(control: Control, args: string[]): Promise<number> {
     });
 }
 
-const db = openUserDatabase(homedir());
-const control: Control = { db, config, home: homedir(), adapterFor, faultsOf: missionFaults, now: Date.now };
-const [command, ...args] = Bun.argv.slice(2);
-if (command === "telemetry") await runTelemetry(control);
-else if (command === "mission") process.exitCode = await mission(control, args);
-else if (command === "qa") process.exitCode = await qaReport(db, args);
-else await openBoard({ configFile, control, focus: focusTab, close: closeTab, sources: setupSources(homedir()) });
+const db = openUserDatabase(home);
+const control: Control = { db, config, home, adapterFor, faultsOf: missionFaults, now: Date.now };
+const run = command === undefined ? undefined : commands[command];
+if (run !== undefined) process.exitCode = await run(control);
+else {
+  // The board starts telemetry with the same binary when it does not run, so `lander` is the one command that starts Lander.
+  const telemetry = watchTelemetry(db.filename, [process.execPath, "telemetry"]);
+  await openBoard({ configFile, control, focus: focusTab, close: closeTab, sources: setupSources(home), telemetry });
+}
