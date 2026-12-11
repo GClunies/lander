@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildBinary, copyOfSources } from "../screen.ts";
 
 const repo = join(import.meta.dir, "..", "..", "..");
 const lander = join(repo, "dist", "lander");
@@ -72,16 +73,15 @@ export default defineKind("live", "tag", { tag: text('a tag name, for example "p
 test(
   "a new kind is one new module, with no other change",
   async () => {
-    const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
-    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
-    await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
+    const copy = await copyOfSources();
     await Bun.write(join(copy, "src", "core", "config", "kinds", "live", "tag.ts"), tagKind);
 
     await Bun.$`${join(repo, "node_modules", ".bin", "tsc")} --noEmit`.cwd(copy);
-    await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
+    const { errors, binary } = await buildBinary(copy);
+    expect(errors).toBe("");
 
     const folder = await home({ config: oneRepo, repo: '[[rungs]]\nname = "dev"\nlive = [{ kind = "tag" }]\npromote = { kind = "none" }\n' });
-    expect(run(join(copy, "dist", "lander"), folder).stderr).toBe(
+    expect(run(binary, folder).stderr).toBe(
       '<home>/repo/.lander.toml: rungs[0].live[0].tag must be a tag name, for example "prod".\n',
     );
     expect(run(lander, folder).stderr).toBe(

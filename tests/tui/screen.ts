@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
 
-const lander = `${import.meta.dir}/../../dist/lander`;
+const repo = join(import.meta.dir, "..", "..");
+const lander = join(repo, "dist", "lander");
 
 /** Runs `lander telemetry status` or `lander telemetry stop` of the binary in the home folder. */
 export function telemetryOf(home: string, verb: "status" | "stop", binary = lander) {
@@ -25,8 +26,25 @@ async function identityOf(home: string): Promise<string> {
 
 const builds = new Map<string, Promise<string>>();
 
+/** The files of the repo that the build and the type check read. */
+const sources = ["src", "scripts", "skills", "bun.lock", "package.json", "tsconfig.json"];
+
+/** A copy of the sources of the repo in a new folder, with the packages of the repo, so a test can change a source file and build another binary. */
+export async function copyOfSources(): Promise<string> {
+  const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
+  await Bun.$`cp -R ${sources} ${copy}`.cwd(repo);
+  await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
+  return copy;
+}
+
+/** Builds the binary of a copy with `scripts/build.ts`. Gives the exit code and the errors of the build, and the path of the binary. */
+export async function buildBinary(copy: string) {
+  const build = Bun.spawn([process.execPath, "scripts/build.ts"], { cwd: copy, stdout: "ignore", stderr: "pipe" });
+  return { exitCode: await build.exited, errors: await new Response(build.stderr).text(), binary: join(copy, "dist", "lander") };
+}
+
 /** The build of the binary, from the identity line of its telemetry in a new home folder. */
-function buildOf(binary: string): Promise<string> {
+export function buildOf(binary: string): Promise<string> {
   const known = builds.get(binary);
   if (known !== undefined) return known;
   const build = (async () => {

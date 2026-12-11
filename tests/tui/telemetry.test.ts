@@ -1,22 +1,33 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen, telemetryOf } from "./screen.ts";
+import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
-const homes: string[] = [];
+const folders: string[] = [];
 
 afterEach(() => {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
 /** A scratch home folder that the test removes at its end. */
 function home(): string {
   const folder = mkdtempSync(join(tmpdir(), "lander-home-"));
-  homes.push(folder);
+  folders.push(folder);
   return folder;
 }
+
+/** A copy of the sources that the test removes at its end. `change` edits the copy. */
+async function copy(change?: (folder: string) => void): Promise<string> {
+  const folder = await copyOfSources();
+  folders.push(folder);
+  change?.(folder);
+  return folder;
+}
+
+/** Adds a comment to one source file of a copy, so its binary has the code of this repo and another build. */
+const changeOneSource = (folder: string) => appendFileSync(join(folder, "src", "cli", "main.ts"), "\n// A change of one source file.\n");
 
 const dataOf = (folder: string) => join(folder, ".local", "share", "lander");
 const logOf = (folder: string) => join(dataOf(folder), "telemetry.log");
@@ -46,8 +57,8 @@ async function until<T>(check: () => T | undefined, what: string): Promise<T> {
 }
 
 /** Starts `lander telemetry` from the built binary with its own home folder, and gives its first line of output. */
-async function start(folder: string) {
-  const telemetry = Bun.spawn([lander, "telemetry"], { env: { ...process.env, HOME: folder }, stdout: "pipe", stderr: "inherit" });
+async function start(folder: string, binary = lander) {
+  const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, HOME: folder }, stdout: "pipe", stderr: "inherit" });
   const reader = telemetry.stdout.getReader();
   const { value } = await reader.read();
   reader.releaseLock();
@@ -144,26 +155,50 @@ test("when telemetry cannot start, the board shows the reason and the log, and i
   expect(readFileSync(logOf(folder), "utf8")).toContain("telemetry.sock");
 }, { timeout: 30_000 });
 
+test("two builds of the same sources in two folders have the same build, and a change of one source file gives another build", async () => {
+  const copies = await Promise.all([copy(), copy(), copy(changeOneSource)]);
+  const builds = await Promise.all(copies.map(buildBinary));
+  expect(builds.map(({ exitCode, errors }) => ({ exitCode, errors }))).toEqual(Array(3).fill({ exitCode: 0, errors: "" }));
+  const [left, right, changed] = await Promise.all(builds.map(({ binary }) => buildOf(binary)));
+  expect(left).toMatch(/^[0-9a-f]{12}$/);
+  expect(right).toBe(left);
+  expect(changed).not.toBe(left);
+}, { timeout: 60_000 });
+
+test("the build stops with an error, and makes no binary, when a file that the build ID needs is missing", async () => {
+  const { exitCode, errors, binary } = await buildBinary(await copy((folder) => rmSync(join(folder, "bun.lock"))));
+  expect(exitCode).toBe(1);
+  expect(errors).toContain("The build found no file for the pattern bun.lock");
+  expect(existsSync(binary)).toBe(false);
+}, { timeout: 30_000 });
+
 test("when telemetry of another build runs, the board gives the command that restarts it", async () => {
   const folder = home();
-  const socket = join(dataOf(folder), "telemetry.sock");
-  mkdirSync(dataOf(folder), { recursive: true });
-  const listen = `Bun.listen({ unix: ${JSON.stringify(socket)}, socket: { open(s) { s.write(JSON.stringify({ pid: process.pid, build: "another" }) + "\\n"); }, data() {} } }); console.log("listens");`;
-  const other = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
-  await other.stdout.getReader().read();
+  const { binary } = await buildBinary(await copy(changeOneSource));
+  const [ours, theirs] = await Promise.all([buildOf(lander), buildOf(binary)]);
+  expect(theirs).not.toBe(ours);
+  const other = await start(folder, binary);
+  try {
+    expect(other.line).toBe(started);
+    await using screen = await openScreen(folder, { telemetry: "board" });
+    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
+    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
+    expect(telemetryOf(folder, "status")).toEqual({
+      exitCode: 0,
+      stdout: `Telemetry of another build runs with the process ID ${other.telemetry.pid}. Its log is ${logOf(folder)}.\n`,
+    });
 
-  await using screen = await openScreen(folder, { telemetry: "board" });
-  const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
-  expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
-  expect(telemetryOf(folder, "status")).toEqual({ exitCode: 0, stdout: `Telemetry of another build runs with the process ID ${other.pid}. Its log is ${logOf(folder)}.\n` });
-
-  // The command of the line stops the other build, and the board starts telemetry of its own build.
-  expect(telemetryOf(folder, "stop")).toEqual({ exitCode: 0, stdout: "Telemetry stopped.\n" });
-  await other.exited;
-  await screen.waitFor(emptyBoard);
-  const pid = await until(() => pidOf(folder), "telemetry of this build runs");
-  expect(telemetryOf(folder, "status").stdout).toBe(`Telemetry runs with the process ID ${pid}. Its log is ${logOf(folder)}.\n`);
-}, { timeout: 30_000 });
+    // The command of the line stops the other build, and the board starts telemetry of its own build.
+    expect(telemetryOf(folder, "stop")).toEqual({ exitCode: 0, stdout: "Telemetry stopped.\n" });
+    await other.telemetry.exited;
+    await screen.waitFor(emptyBoard);
+    const pid = await until(() => pidOf(folder), "telemetry of this build runs");
+    expect(telemetryOf(folder, "status").stdout).toBe(`Telemetry runs with the process ID ${pid}. Its log is ${logOf(folder)}.\n`);
+  } finally {
+    other.telemetry.kill("SIGKILL");
+    await other.telemetry.exited;
+  }
+}, { timeout: 60_000 });
 
 test("when telemetry stops, the board starts it again one time, and then shows that it does not run", async () => {
   const folder = home();
