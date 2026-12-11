@@ -1,0 +1,19 @@
+docs/proof.md
+  s_2c100334642fef::t_6bf51cb9902c68 5,13,315-617,620-643,709,713,721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d3ff73f914a9d2bbd25371a41888748aaa5b2a6",
+  "prompts": {},
+  "sessions": {
+    "s_2c100334642fef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8956a7e5-3122-4aea-bdb2-e6b706e6a747",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
