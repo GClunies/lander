@@ -1,4 +1,4 @@
-import { openDatabase } from "../../src/core/database.ts";
+import { openDatabase } from "../src/core/database.ts";
 
 /**
  * Starts a process that opens the database file as Lander does, with its busy timeout, runs `sql` to take a lock, for example `BEGIN IMMEDIATE` as the claim of a second

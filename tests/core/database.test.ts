@@ -5,7 +5,7 @@ import { connectDatabase, openDatabase, openUserDatabase, watchDatabase } from "
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 import { scratchFolder } from "../scratch.ts";
-import { holdLock } from "./lock.ts";
+import { holdLock } from "../lock.ts";
 
 const brief = [
   "repo",

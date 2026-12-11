@@ -8,7 +8,7 @@ import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
 import { scratchFolder } from "../../scratch.ts";
-import { holdLock } from "../../core/lock.ts";
+import { holdLock } from "../../lock.ts";
 
 const temporal = await recording("reviews-tc39-proposal-temporal");
 const lander = await recording("reviews-GClunies-lander");
