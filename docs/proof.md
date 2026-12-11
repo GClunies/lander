@@ -2,7 +2,7 @@
 
 This file holds the evidence for each item under "Done when" in the Brief, and for the other criteria of Issue #23. Each section gives the commands that ran, their output, and what is still open.
 
-The evidence comes from commit `f6047ab` of `main` and from the branch of this PR. The final audit is in `docs/audits/audit-3.md`.
+The evidence comes from commit `f6047ab` of `main` and from the branch of this PR. The run of item 3 used commit `a20746d`. The final audit is in `docs/audits/audit-3.md`.
 
 ## Summary
 
@@ -10,7 +10,7 @@ The evidence comes from commit `f6047ab` of `main` and from the branch of this P
 |---|---|
 | 1. A real Issue of the Crexi data repo goes from its start to a QA pass on prod, with Flywheel. | Open. It needs the user. The tests prove the climb with recorded GitHub data. The runbook is below. |
 | 2. The contract suite passes for Flywheel, Claude, and OpenAI. | Proved on `f6047ab`. Flywheel: 8 pass, with the mission test. Claude: 7 pass. OpenAI: 7 pass. The Flywheel run passed again at the head of this PR. |
-| 3. One Project with three Issues and one dependency runs in one mission tab. | Open with a real harness. It needs the user. The tests prove it with the fake adapter. The runbook is below. |
+| 3. One Project with three Issues and one dependency runs in one mission tab. | Proved with Flywheel on `a20746d`, in the Repo of Lander. One mission tab ran the three payloads, and each PR merged after its mergeable fact. Not proved: the third Issue started 38 seconds before the merge signal of its blocker. See "What is open" in item 3. |
 | 4. The review queue shows one PR, skips it on a key, and follows the priority rules. | Proved with the built binary against a public repository. |
 | The final audit | Done. Open findings wait for the user. See the section "Final audit". |
 | `README.md` | Done. Each command ran against a scratch home folder. |
@@ -312,9 +312,335 @@ tests/telemetry/mission.test.ts:
 Ran 3 tests across 2 files. [2.01s]
 ```
 
+### The run with Flywheel
+
+The run used the home folder of the user, the binary of commit `a20746d`, and the Repo of Lander itself. It started at 17:10:34 and ended at 17:43:06 on 2026-12-10. Each time in this section is Pacific time.
+
+#### The setup that ran
+
+```sh
+git -C ~/repos/gclunies/lander worktree add --detach <scratch>/proof3 origin/main   # a20746d
+cd <scratch>/proof3 && bun install --frozen-lockfile && bun run build          # dist/lander, 79 MB
+gh project create --owner GClunies --title "Lander proof"                       # Project 3
+gh issue create --repo GClunies/lander --project "Lander proof" --title "Add the words gate and stage to GLOSSARY.md" --body-file issue-a.md                    # #63
+gh issue create --repo GClunies/lander --project "Lander proof" --title "Add a Keys section to README.md with each key of the board" --body-file issue-b.md     # #64
+gh issue create --repo GClunies/lander --project "Lander proof" --title "Link the Gates section of docs/configuration.md to the glossary" --blocked-by 63 --body-file issue-c.md   # #65
+git -C ~/repos/gclunies/lander pull --ff-only                                   # Already up to date, main at a20746d
+```
+
+The Project is https://github.com/users/GClunies/projects/3. Its Issues are https://github.com/GClunies/lander/issues/63, https://github.com/GClunies/lander/issues/64, and https://github.com/GClunies/lander/issues/65. #65 is blocked by #63. Each Issue asks for a docs change in a different file: `GLOSSARY.md`, `README.md`, and `docs/configuration.md`.
+
+`~/.config/lander/config.toml` did not exist before the run. The run wrote this file. The file holds the absolute path of the Repo folder. The gates have their defaults, so `start_project` is `ask` and `merge` is `auto`. The `.lander.toml` of the Repo declares `rungs = []`.
+
+```toml
+[mission]
+harness = "flywheel"
+
+[harness.flywheel]
+command = "flywheel"
+
+[[repos]]
+path = "~/repos/gclunies/lander"
+github = ["GClunies/lander"]
+```
+
+On GitHub, the Repo has auto-merge off (`allow_auto_merge` is `false`). `main` has no branch protection and no ruleset. CI gives each PR two checks, `title` and `checks`.
+
+```text
+$ lander doctor; echo DOCTOR_EXIT=$?      # before telemetry ran
+Telemetry does not run. Repair: lander telemetry
+DOCTOR_EXIT=1
+$ lander doctor; echo DOCTOR_EXIT=$?      # after telemetry started in tab 1
+Lander finds no fault.
+DOCTOR_EXIT=0
+```
+
+The Rex session had its own name. Tab 1 ran telemetry, and tab 2 ran the board in 80 columns and 24 rows:
+
+```sh
+rex new lander-proof-3 -c ~/repos/gclunies/lander --window telemetry --json     # then, in the tab: lander telemetry
+rex window new board -s <session> -c ~/repos/gclunies/lander --json             # then, in the tab: echo $REX_BLOCK; stty size; lander
+```
+
+A script outside Rex ran the loop of item 1 every 20 seconds, with `-s <session>`. When the lines of the Project changed, it wrote them, the full board, and the tabs of the session. It also wrote each new `signal` row. It opened no pane and no tab.
+
+#### The board before the start
+
+```text
+Lander  4 Issues · 4 planned
+▸ lander 4
+    Lander · 0/1 landed
+      #23  Proof: the four Done when items, with…  planned · no mission yet  now
+    Lander proof · 0/3 landed
+      #63  Add the words gate and stage to GLOSS…  planned · no mission yet  now
+      #64  Add a Keys section to README.md with …  planned · no mission yet  now
+      #65  Link the Gates section of docs/config…  planned · blocked by #63  now
+
+── Chat ────────────────────────────────────────────────────────────────────────
+
+  tab ask about the planned work
+enter open · / filter · d show landed · ? all keys · q quit
+```
+
+#### The start
+
+Three presses of `j` selected the Project line. `shift+enter` showed the question, and `y` started the mission at 17:10:34.
+
+```text
+Lander  4 Issues · 4 planned
+  lander 4
+    Lander · 0/1 landed
+      #23  Proof: the four Done when items, with…  planned · no mission yet  now
+▸   Lander proof · 0/3 landed
+      #63  Add the words gate and stage to GLOSS…  planned · no mission yet  now
+      #64  Add a Keys section to README.md with …  planned · no mission yet  now
+      #65  Link the Gates section of docs/config…  planned · blocked by #63  now
+...
+Start one mission for 3 Issues of Lander proof in lander?  y yes · other key no
+```
+
+Six seconds after `y`:
+
+```text
+Lander  4 Issues · 2 planned · 2 working
+  lander 4
+    Lander · 0/1 landed
+      #23  Proof: the four Done when items, with…  planned · no mission yet   1m
+▸   Lander proof · 0/3 landed
+      #63  Add the words gate and stage to GLOSS…  working · no PR yet        1m
+      #64  Add a Keys section to README.md with …  working · no PR yet        1m
+      #65  Link the Gates section of docs/config…  planned · blocked by #63   1m
+
+── Chat ────────────────────────────────────────────────────────────────────────
+
+  tab ask about the planned work
+Mission 1 runs for Lander proof.
+```
+
+```text
+$ sqlite3 ~/.local/share/lander/lander.db "SELECT mission.id, mission.start, mission.block, count(payload.id) AS payloads FROM mission JOIN payload ON payload.mission_id = mission.id GROUP BY mission.id"
+1|manual|block:01a262a6-ed1b-7042-97b3-87d15886fce7|3
+```
+
+The folder of the mission was `~/.local/share/lander/worktrees/lander/lander-proof-mxiahl1c`, on the branch `lander/lander-proof-mxiahl1c`. The first prompt has the lines `Ready now: #63, #64.` and `Open no Rex tab for a subagent.`
+
+#### The Rex tabs
+
+```text
+$ rex ls                    # after y; the 6 other sessions of the user are left out
+LABEL                           ID
+lander-proof-3                  61a261
+$ rex window ls -s <session> --json | jq -r '.windows[] | "\(.window_id) \(.label)"'    # after y, and again after the last stage
+window:01a262a5-9e61-782d-a3c8-6d45a52c4320 telemetry
+window:01a262a5-d0a2-7399-af26-677bb4a61498 board
+window:01a262a6-ed6e-70d6-bb13-6a2cfffdee55 Window fffdee55
+```
+
+The session had three tabs: telemetry, the board, and the one mission tab. The script read the tabs at each change of the board. A second check read them about every 30 seconds during the run. No read showed a fourth tab. Flywheel ran its probes inside its own TUI in the mission tab. It made a worktree for each Issue, and a probe opened each PR.
+
+#### Each stage and its signal
+
+| Board record | The lines show | Signals, at the time telemetry saw them |
+|---|---|---|
+| 17:10:11 | #63 and #64 `planned · no mission yet`. #65 `planned · blocked by #63`. | 17:09:25: `found the Project Lander proof`, `#63 is open`, `#64 is open`, `#65 is open`, `#63 blocks #65` |
+| 17:10:51 | #63 and #64 `working · no PR yet`. #65 stays blocked. Each line shows `● working`. | None. The start wrote one `mission` row and three `payload` rows at 17:10:34. |
+| 17:30:00 | #64 ``CI · waiting for CI: check `checks`…`` | 17:29:46 `PR 68 is open, with the head commit 1eee692`. 17:29:47 ``check `checks` is running on PR 68`` |
+| 17:31:00 | #64 `mergeable · waiting for a review` | 17:30:50 ``check `checks` passed on PR 68``. 17:30:52 `PR 68 is mergeable: CI passed, and each review thread has an answer` |
+| 17:35:22 | #64 `no QA rungs · merged, and the Repo …`. #63 ``CI · waiting for CI: check `checks`…`` | 17:35:02 `#64 is closed`, `PR 69 is open, with the head commit d0500e2`. 17:35:03 `PR 68 merged as 5f48842`. 17:35:06 ``check `checks` is running on PR 69`` |
+| 17:36:23 | #63 `mergeable · waiting for a review` | 17:36:12 ``check `checks` passed on PR 69``. 17:36:13 `PR 69 is mergeable: CI passed, and each review thread has an answer` |
+| 17:37:23 | #63 `no QA rungs · merged, and the Repo …`. #65 `working · no PR yet` | 17:37:14 `#63 is closed`. 17:37:17 `PR 69 merged as 0153007`, `#65 is ready, because no Issue blocks it now` |
+| 17:40:45 | #65 ``CI · waiting for CI: check `checks`…`` | 17:40:32 `PR 70 is open, with the head commit daa8f78`. 17:40:39 ``check `checks` is running on PR 70`` |
+| 17:42:06 | #65 `mergeable · waiting for a review` | 17:41:47 ``check `checks` passed on PR 70``. 17:41:48 `PR 70 is mergeable: CI passed, and each review thread has an answer` |
+| 17:43:06 | #65 `no QA rungs · merged, and the Repo …`. No line shows a mission status. | 17:42:49 `#65 is closed`. 17:42:55 `PR 70 merged as 91e707c` |
+
+The other records change only the status of the mission, `● working` or `○ idle`. GitHub merged PR 68 at 17:34:27, but its line showed `mergeable` until the signal of 17:35:03. So each stage moved on a signal only.
+
+The board after the last stage:
+
+```text
+Lander  4 Issues · 1 planned · 3 no QA rungs
+  lander 4
+    Lander · 0/1 landed
+      #23  Proof: the four Done when…  planned · no mission yet              33m
+▸   Lander proof · 0/3 landed
+      #63  Add the words gate and st…  no QA rungs · merged, and the Repo …   4m
+      #64  Add a Keys section to REA…  no QA rungs · merged, and the Repo …   6m
+      #65  Link the Gates section of…  no QA rungs · merged, and the Repo …  now
+
+── Chat ────────────────────────────────────────────────────────────────────────
+
+  tab ask about the planned work
+Mission 1 runs for Lander proof.
+```
+
+The record of the script, `lander-proof.log`. The loop removes the last word of each line, so the Project line ends in `0/3` and the footer ends in `Lander`:
+
+```text
+== 17:10:11
+    Lander proof · 0/3
+      #63  Add the words gate and stage to GLOSS…  planned · no mission yet
+      #64  Add a Keys section to README.md with …  planned · no mission yet
+      #65  Link the Gates section of docs/config…  planned · blocked by #63
+== 17:10:31
+▸   Lander proof · 0/3
+      #63  Add the words gate and stage to GLOSS…  planned · no mission yet
+      #64  Add a Keys section to README.md with …  planned · no mission yet
+      #65  Link the Gates section of docs/config…  planned · blocked by #63
+== 17:10:51
+▸   Lander proof · 0/3
+      #63  Add the words gate and sta…  working · no PR yet       ● working
+      #64  Add a Keys section to READ…  working · no PR yet       ● working
+      #65  Link the Gates section of …  planned · blocked by #63  ● working
+Mission 1 runs for Lander
+== 17:30:00
+▸   Lander proof · 0/3
+      #63  Add the words …  working · no PR yet                   ● working
+      #64  Add a Keys sec…  CI · waiting for CI: check `checks`…  ● working
+      #65  Link the Gates…  planned · blocked by #63              ● working
+Mission 1 runs for Lander
+== 17:31:00
+▸   Lander proof · 0/3
+      #63  Add the words gate…  working · no PR yet               ● working
+      #64  Add a Keys section…  mergeable · waiting for a review  ● working
+      #65  Link the Gates sec…  planned · blocked by #63          ● working
+Mission 1 runs for Lander
+== 17:35:02
+▸   Lander proof · 0/3
+      #63  Add the words gate an…  working · no PR yet               ○ idle
+      #64  Add a Keys section to…  mergeable · waiting for a review  ○ idle
+      #65  Link the Gates sectio…  planned · blocked by #63          ○ idle
+Mission 1 runs for Lander
+== 17:35:22
+▸   Lander proof · 0/3
+      #63  Add the words gat…  CI · waiting for CI: check `checks`…  ○ idle
+      #64  Add a Keys sectio…  no QA rungs · merged, and the Repo …  ○ idle
+      #65  Link the Gates se…  planned · blocked by #63              ○ idle
+Mission 1 runs for Lander
+== 17:36:23
+▸   Lander proof · 0/3
+      #63  Add the words …  mergeable · waiting for a review      ● working
+      #64  Add a Keys sec…  no QA rungs · merged, and the Repo …  ● working
+      #65  Link the Gates…  planned · blocked by #63              ● working
+Mission 1 runs for Lander
+== 17:37:23
+▸   Lander proof · 0/3
+      #63  Add the words …  no QA rungs · merged, and the Repo …  ● working
+      #64  Add a Keys sec…  no QA rungs · merged, and the Repo …  ● working
+      #65  Link the Gates…  working · no PR yet                   ● working
+Mission 1 runs for Lander
+== 17:40:45
+▸   Lander proof · 0/3
+      #63  Add the words gat…  no QA rungs · merged, and the Repo …  ○ idle
+      #64  Add a Keys sectio…  no QA rungs · merged, and the Repo …  ○ idle
+      #65  Link the Gates se…  CI · waiting for CI: check `checks`…  ○ idle
+Mission 1 runs for Lander
+== 17:42:06
+▸   Lander proof · 0/3
+      #63  Add the words …  no QA rungs · merged, and the Repo …  ● working
+      #64  Add a Keys sec…  no QA rungs · merged, and the Repo …  ● working
+      #65  Link the Gates…  mergeable · waiting for a review      ● working
+Mission 1 runs for Lander
+== 17:42:26
+▸   Lander proof · 0/3
+      #63  Add the words gat…  no QA rungs · merged, and the Repo …  ○ idle
+      #64  Add a Keys sectio…  no QA rungs · merged, and the Repo …  ○ idle
+      #65  Link the Gates se…  mergeable · waiting for a review      ○ idle
+Mission 1 runs for Lander
+== 17:43:06
+▸   Lander proof · 0/3
+      #63  Add the words gate and st…  no QA rungs · merged, and the Repo …
+      #64  Add a Keys section to REA…  no QA rungs · merged, and the Repo …
+      #65  Link the Gates section of…  no QA rungs · merged, and the Repo …
+Mission 1 runs for Lander
+```
+
+#### The merges
+
+| PR | Issue | The mergeable fact in the chat | The command of the mission | GitHub merged |
+|---|---|---|---|---|
+| https://github.com/GClunies/lander/pull/68 | #64 | 17:34:21 | 17:34:23 `gh pr merge 68 --auto --squash --delete-branch` | 17:34:27 |
+| https://github.com/GClunies/lander/pull/69 | #63 | 17:36:14 | 17:36:17 `gh pr merge 69 --auto --squash --delete-branch` | 17:36:20 |
+| https://github.com/GClunies/lander/pull/70 | #65 | 17:41:49 | 17:41:51 `gh pr merge 70 --auto --squash --delete-branch` | 17:41:55 |
+
+Each PR body has `Closes #<n>`, and GitHub lists the Issue as closed by the PR. After each command, `gh pr view` printed the state `MERGED`, and for PR 68 also `"auto":null`. Auto-merge is off in this Repo, and `main` has no required check. So `gh pr merge --auto` merged each PR at once, after CI passed. The timeline of PR 68 has no `auto_merge_enabled` event. The times of the chat and of the commands come from `flywheel events search --json` in the folder of the mission. The Flywheel adapter reads the same store.
+
+#### The signals of each payload
+
+The query of item 1, for each key:
+
+```text
+$ sqlite3 ~/.local/share/lander/lander.db < q63.sql      # .parameter set :key '#63'
+2026-12-10 17:09:25  #63 is open
+2026-12-10 17:35:02  PR 69 is open, with the head commit d0500e2
+2026-12-10 17:35:06  check `title` passed on PR 69
+2026-12-10 17:35:06  check `checks` is running on PR 69
+2026-12-10 17:35:07  workflow `.github/workflows/ci.yml` is running on `docs/63-glossary-gate-stage` at d0500e2
+2026-12-10 17:36:12  check `checks` passed on PR 69
+2026-12-10 17:36:13  workflow `.github/workflows/ci.yml` passed on `docs/63-glossary-gate-stage` at d0500e2
+2026-12-10 17:36:13  PR 69 is mergeable: CI passed, and each review thread has an answer
+2026-12-10 17:37:14  #63 is closed
+2026-12-10 17:37:17  PR 69 merged as 0153007
+2026-12-10 17:37:19  workflow `.github/workflows/ci.yml` is running on `main` at 0153007
+2026-12-10 17:38:25  workflow `.github/workflows/ci.yml` passed on `main` at 0153007
+$ sqlite3 ~/.local/share/lander/lander.db < q64.sql      # .parameter set :key '#64'
+2026-12-10 17:09:25  #64 is open
+2026-12-10 17:29:46  PR 68 is open, with the head commit 1eee692
+2026-12-10 17:29:47  check `title` passed on PR 68
+2026-12-10 17:29:47  check `checks` is running on PR 68
+2026-12-10 17:29:48  workflow `.github/workflows/ci.yml` is running on `docs/64-readme-keys` at 1eee692
+2026-12-10 17:30:50  check `checks` passed on PR 68
+2026-12-10 17:30:51  workflow `.github/workflows/ci.yml` passed on `docs/64-readme-keys` at 1eee692
+2026-12-10 17:30:52  PR 68 is mergeable: CI passed, and each review thread has an answer
+2026-12-10 17:35:02  #64 is closed
+2026-12-10 17:35:03  PR 68 merged as 5f48842
+2026-12-10 17:35:05  workflow `.github/workflows/ci.yml` is running on `main` at 5f48842
+2026-12-10 17:36:10  workflow `.github/workflows/ci.yml` passed on `main` at 5f48842
+$ sqlite3 ~/.local/share/lander/lander.db < q65.sql      # .parameter set :key '#65'
+2026-12-10 17:09:25  #65 is open
+2026-12-10 17:09:25  #63 blocks #65
+2026-12-10 17:37:17  #65 is ready, because no Issue blocks it now
+2026-12-10 17:40:32  PR 70 is open, with the head commit daa8f78
+2026-12-10 17:40:39  check `title` passed on PR 70
+2026-12-10 17:40:39  check `checks` is running on PR 70
+2026-12-10 17:40:40  workflow `.github/workflows/ci.yml` is running on `docs/65-gates-glossary-link` at daa8f78
+2026-12-10 17:41:47  check `checks` passed on PR 70
+2026-12-10 17:41:48  workflow `.github/workflows/ci.yml` passed on `docs/65-gates-glossary-link` at daa8f78
+2026-12-10 17:41:48  PR 70 is mergeable: CI passed, and each review thread has an answer
+2026-12-10 17:42:49  #65 is closed
+2026-12-10 17:42:55  PR 70 merged as 91e707c
+2026-12-10 17:42:56  workflow `.github/workflows/ci.yml` passed on `main` at 91e707c
+```
+
+#### After the run
+
+`q` stopped the board, and `ctrl+c` stopped telemetry after 37 minutes, with no warning. `rex kill <session>` closed the session, and its mission tab with it. Then `rex ls` showed no `lander-proof-3`, and no `lander` process ran. `config.toml`, `lander.db`, the Project, the Issues, and the branch `lander/lander-proof-mxiahl1c` with its worktree stay. Flywheel removed its worktrees for the three Issues and their local branches. `--delete-branch` removed the branches on GitHub.
+
 ### What is open
 
-The run with a real harness and a real repository. It opens PRs and merges them, so it needs the user.
+The run proves the item: one Project of three Issues with one dependency ran in one mission tab with Flywheel. Each payload ended at `no QA rungs`, and the board showed each stage from signals only. These things failed or are not proved:
+
+1. **The mission started #65 before the merge signal of #63.** The mission merged PR 69 itself, and `gh pr view 69` printed `MERGED` at 17:36:24. At 17:36:39, it ran `git worktree add -q -b docs/65-gates-glossary-link`. Telemetry wrote `PR 69 merged as 0153007` and `#65 is ready, because no Issue blocks it now` at 17:37:17. A probe opened PR 70 at 17:40:10. The ready fact came into the chat at 17:40:30. So #65 started after its blocker merged on GitHub, but 38 seconds before the merge signal. The line of #65 moved on the signal only. The first prompt says "Lander tells you when another payload is ready", but it does not tell the mission to wait for that fact. The merge rule of the first prompt has such a sentence. `AGENTS.md` says to build an Issue only after each Issue that blocks it has merged, and the mission obeyed that rule from its own read of GitHub. It is a question for the user whether the first prompt must ask the mission to wait for the ready fact.
+2. **A fact waits for the end of the turn that the fact before it joined or started.** Two batches of signals waited more than 3 minutes. The cause is in `deliver` of `src/telemetry/supervise.ts`: it holds the lock `delivering` of the mission while it awaits `adapter.deliver`. The Flywheel adapter awaits `Chat.prompt` of `src/harness/flywheel/acp.ts`, which "resolves when Flywheel answers the prompt, at the end of the turn that took it". So no later signal goes out while that turn runs. But Flywheel takes a fact into a running turn: signals 8 to 11 came into the running turn at 17:29:49. A fix changes the design of the delivery, so this PR does not patch it.
+
+   | Signals | Telemetry saw them | They came into the chat |
+   |---|---|---|
+   | 8 to 11, `PR 68 is open` | 17:29:46 to 17:29:48 | 17:29:49, in a running turn |
+   | 12 to 14, `PR 68 is mergeable` | 17:30:50 to 17:30:52 | 17:34:21 |
+   | 15 to 21, `PR 68 merged` | 17:35:02 to 17:35:07 | 17:35:08 |
+   | 22 to 25, `PR 69 is mergeable` | 17:36:10 to 17:36:13 | 17:36:14, which started a turn |
+   | 26 to 30, `#65 is ready` | 17:37:14 to 17:38:25 | 17:40:30, one second after that turn stopped at 17:40:29 |
+   | 31 to 37, PR 70 | 17:40:32 to 17:41:48 | one second after each |
+
+   Signals 38 to 40 came after each payload was in a final stage, so Lander delivered them to no mission.
+3. **The run does not prove a merge by auto-merge or by a merge queue.** `gh pr merge --auto` merged each PR at once, because the Repo has no required check and auto-merge is off. GitHub decided each merge, but only CI and the merge state of the PR applied.
+4. **The count of tabs comes from samples.** A tab that opened and closed between two reads is not in the record.
+
+Other facts of the run:
+
+- `lander` has no `--help` flag, so `lander --help` opens the board. Before `config.toml` existed, that command made an empty `lander.db`. Each of its tables had 0 rows before telemetry started.
+- The shell of the mission used Bun 1.4.4, and the Repo pins 1.3.12. A test of `tests/settings.test.ts` failed with 1.4.4, so the mission ran the checks with `bunx bun@1.3.12`. The first PR opened 18 minutes after the start. A login shell in the Repo folder gives Bun 1.3.12 at `/opt/homebrew/bin/bun`.
+- After the session closed, two `project-executor` processes of `flywheel serve`, started at 17:10:40, still ran. Flywheel owns them, not Lander.
+
 
 ### The setup
 
@@ -380,11 +706,11 @@ Open the board in a second Rex tab of the same session. Run `echo $REX_BLOCK` fi
 
 | Step | What you do | The board shows | What causes it |
 |---|---|---|---|
-| 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `planned · no mission yet`. #C shows `planned · blocked by #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, and `#C is open`. |
+| 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `planned · no mission yet`. #C shows `planned · blocked by #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, `#C is open`, and `#A blocks #C`. |
 | 2 | Select the line of the Project, and press `shift+enter`. | The question `Start one mission for 3 Issues of Lander proof in lander-proof?` | The gate `start_project` is `ask` by default. |
 | 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `working · no PR yet`. #C still shows `planned · blocked by #A`. Each line shows the status of the one mission. One new Rex tab runs the harness. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
 | 4 | Nothing. | #A and #B show ``CI · waiting for CI: check `check` is running``, then `mergeable · waiting for a review`. | The mission opens one PR for each Issue, with `Closes #A` and `Closes #B`. Signals: `PR <n> is open, with the head commit <sha>`, and ``check `check` passed on PR <n>``. |
-| 5 | Nothing. | #A and #B show `no QA rungs · merged, and the Repo has no QA rungs`. | Telemetry delivers `PR <n> is mergeable`, and the mission runs `gh pr merge --auto`. GitHub merges. Signal: `PR <n> merged as <sha>`. |
+| 5 | Nothing. | #A and #B show `no QA rungs · merged, and the Repo has no QA rungs`. On 80 columns, the board cuts the text, for example `no QA rungs · merged, and the Repo …`. | Telemetry delivers `PR <n> is mergeable`, and the mission runs `gh pr merge --auto`. GitHub merges. Signals: `#<n> is closed`, and `PR <n> merged as <sha>`. |
 | 6 | Nothing. | #C shows `working · no PR yet`, then the same stages as #A, up to `no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
 | 7 | Nothing. | The mission shows no status, because each payload is in a final stage. The Project line still shows `0/3 landed`, because `no QA rungs` is not `landed`. | Each payload is merged in a Repo with no QA rungs. |
 
@@ -392,7 +718,7 @@ The board reads the database again after each commit of telemetry, and telemetry
 
 ### The record
 
-Before step 2, start the loop of item 1 in a split pane of the board tab, with the keys of the three Issues. Replace `<A>`, `<B>`, and `<C>` with their numbers, for example `'#(4|5|6) '`.
+Before step 2, start the loop of item 1 in a split pane of the board tab, with the keys of the three Issues. Replace `<A>`, `<B>`, and `<C>` with their numbers, for example `'#(4|5|6) '`. If the loop runs outside the Rex session of the board, add `-s <session>` to `rex capture` and to `rex window ls`.
 
 ```sh
 pattern='#(<A>|<B>|<C>) '
