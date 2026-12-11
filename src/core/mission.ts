@@ -191,10 +191,32 @@ export function recordSession(db: Database, id: number, session: string): void {
   db.query<never, [string, number]>("UPDATE mission SET session = ? WHERE id = ? AND session IS NULL").run(session, id);
 }
 
-/** Removes a mission whose harness gave no session, with the rows of its subject, so that the target of its start can start again. */
+/**
+ * Removes the rows of the table with the rowids, and first each row that names one of them through a foreign key of the schema, at any
+ * depth. So the removal never fails on a foreign key, and a second removal changes nothing.
+ */
+function removeWithDependents(db: Database, table: string, rowids: readonly number[]): void {
+  if (rowids.length === 0) return;
+  const ids = JSON.stringify(rowids);
+  const references = db
+    .query<{ name: string; from: string; to: string }, [string]>(
+      "SELECT schema.name, key.\"from\", key.\"to\" FROM sqlite_schema AS schema, pragma_foreign_key_list(schema.name) AS key WHERE schema.type = 'table' AND key.\"table\" = ?",
+    )
+    .all(table);
+  for (const { name, from, to } of references) {
+    const dependents = db
+      .query<{ dependent: number }, [string]>(`SELECT rowid AS dependent FROM ${name} WHERE ${from} IN (SELECT ${to} FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?)))`)
+      .all(ids);
+    removeWithDependents(db, name, dependents.map(({ dependent }) => dependent));
+  }
+  db.query<never, [string]>(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`).run(ids);
+}
+
+/**
+ * Removes a mission whose harness gave no session, with each row that names it: the rows of its subject, and the rows that telemetry wrote
+ * for its payloads before the session came, for example a PR that closes the Issue and the facts of that PR. Then the target of the start
+ * can start again, and a poll writes those rows again only for a new payload.
+ */
 export function forgetMission(db: Database, id: number): void {
-  db.transaction(() => {
-    for (const table of ["payload", "plan", "review_mission"]) db.query<never, [number]>(`DELETE FROM ${table} WHERE mission_id = ?`).run(id);
-    db.query<never, [number]>("DELETE FROM mission WHERE id = ?").run(id);
-  })();
+  db.transaction(() => removeWithDependents(db, "mission", [id]))();
 }
