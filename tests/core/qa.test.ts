@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
 import { recordQaReport } from "../../src/core/qa.ts";
-import { readPayloadRows, rungNames } from "../../src/core/rows.ts";
+import { readPayloadRows, type RungName, rungNames } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { payloadRows, seed } from "./fixtures.ts";
 
@@ -37,13 +37,54 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
           { command: "make qa", output: "ok" },
         ]);
         const after = stage(readPayloadRows(db, 1));
+        const { climb } = before;
+        const order = (name: RungName) => rungNames.indexOf(name);
+        const next = rows.rungs.filter((r) => order(r.name) > order(rung)).toSorted((a, b) => order(a.name) - order(b.name))[0];
         if (result === "fail") expect(after).toEqual({ kind: "qa-failed", rung, reason: `QA failed on ${rung}, waiting for a fix PR` });
-        else if (after.kind === "qa-passed") expect(after.rung).toBe(rung);
-        else if (after.kind === "qa" || after.kind === "qa-failed") expect(rungNames.indexOf(after.rung)).toBeGreaterThan(rungNames.indexOf(rung));
-        else expect(after.kind).toBe("landed");
+        else if (next === undefined) expect(after).toEqual({ kind: "landed", reason: `QA passed on ${rung}` });
+        else if (!rows.deployments.some((d) => d.rung_id === next.id && d.commit_sha === climb.commit)) {
+          expect(after).toEqual({ kind: "qa-passed", rung, next: { ...climb, rung: next }, reason: `QA passed on ${rung}, waiting for ${next.name}` });
+        } else {
+          // The commit is live on the next rung already, so the rungs after this one give the stage, for example a QA pass there from before.
+          expect(["qa-passed", "qa", "qa-failed", "landed"]).toContain(after.kind);
+          if ("rung" in after) expect(order(after.rung)).toBeGreaterThan(order(rung));
+        }
       }),
     ),
-    { numRuns: 1000 },
+    {
+      numRuns: 1000,
+      // Seed -930641862: the merge commit b2 is live on dev and staging and passed QA on staging. A pass on dev moves it to QA passed on staging.
+      examples: [
+        [
+          {
+            rungs: [
+              { id: 1, name: "dev" },
+              { id: 2, name: "staging" },
+              { id: 3, name: "prod" },
+            ],
+            pullRequests: [
+              { id: 1, number: 1, opened_at: 3, head_sha: "a1", head_committed_at: 3, state: "merged", merge_sha: "c3" },
+              { id: 2, number: 2, opened_at: 3, head_sha: "c3", head_committed_at: 0, state: "merged", merge_sha: "b2" },
+            ],
+            blockers: [],
+            checkRuns: [],
+            requiredChecks: [],
+            reviews: [],
+            deployments: [
+              { rung_id: 2, commit_sha: "b2" },
+              { rung_id: 1, commit_sha: "b2" },
+            ],
+            qaRuns: [{ rung_id: 2, commit_sha: "b2", result: "pass" }],
+            workflowRuns: [],
+            commitRuns: [],
+            threads: [],
+            threadComments: [],
+          },
+          "dev",
+          "pass",
+        ],
+      ],
+    },
   );
   expect(taken).toBeGreaterThan(0);
 });
