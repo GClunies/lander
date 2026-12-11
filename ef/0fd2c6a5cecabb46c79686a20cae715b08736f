@@ -1,0 +1,47 @@
+docs/architecture-intent/review-queue.md
+  s_9e06bae8242de4::t_daebf1ad10079b 15
+docs/data-model.md
+  s_9e06bae8242de4::t_66ee3fdc8a8994 28,261-265
+docs/product-intent/review-queue.md
+  s_9e06bae8242de4::t_fe8be7665206f3 25
+src/board/board.tsx
+  s_9e06bae8242de4::t_5ed3014e57cf4a 167
+src/core/review-queue.ts
+  s_9e06bae8242de4::t_a8ceaee8017319 186-214
+src/core/schema.sql
+  s_9e06bae8242de4::t_2d51d51379f690 304-310
+src/telemetry/README.md
+  s_9e06bae8242de4::t_35ea89234c2be7 69
+src/telemetry/review/by-hand.ts
+  s_9e06bae8242de4::t_d2638e8431c5cb 3,6-7,28-30,44-45
+src/telemetry/review/mission.ts
+  s_9e06bae8242de4::t_59ced3e210de48 4,40-53,60-62,64-83
+tests/core/database.test.ts
+  s_9e06bae8242de4::t_09a5438abb0b43 39
+tests/core/review-queue.test.ts
+  s_9e06bae8242de4::t_67aeac5fd61402 8,202-218
+tests/telemetry/review/by-hand.test.ts
+  s_9e06bae8242de4::t_4a09e28db0e6f9 8,70,111-131
+tests/telemetry/review/mission.test.ts
+  s_9e06bae8242de4::t_7c5f581ea2cd93 11,31,84,86,96,103,148,166-167,186-188,207
+tests/telemetry/scene.ts
+  s_9e06bae8242de4::t_9bcbd967b2b4b4 10,83-89
+tests/tui/board-review-hand.test.tsx
+  s_9e06bae8242de4::t_c7e57937685a69 147-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef0fd2c6a5cecabb46c79686a20cae715b08736f",
+  "prompts": {},
+  "sessions": {
+    "s_9e06bae8242de4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57422d06-901e-4b2a-ad8e-6fa0f96b76f3",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
