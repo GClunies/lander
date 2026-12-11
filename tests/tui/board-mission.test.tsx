@@ -6,7 +6,6 @@ import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import type { HarnessAdapter, Status } from "../../src/harness/contract.ts";
-import { stoppable } from "../../src/harness/stoppable.ts";
 import { type Control, missionOf } from "../../src/telemetry/mission.ts";
 import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../telemetry/fake-github.ts";
@@ -168,10 +167,18 @@ test("a start whose tab closes before the harness has a session gives the reason
 });
 
 /** The status of a harness that gives none, as Flywheel gives no status for a tab whose harness has no session yet. It ends when its consumer stops it. */
-const noStatus = () =>
-  stoppable<Status>(async function* (stopped) {
-    await stopped;
-  });
+const noStatus = (): AsyncIterable<Status> => ({
+  [Symbol.asyncIterator]() {
+    const stopped = Promise.withResolvers<IteratorResult<Status>>();
+    return {
+      next: () => stopped.promise,
+      return: async () => {
+        stopped.resolve({ done: true, value: undefined });
+        return { done: true, value: undefined };
+      },
+    };
+  },
+});
 
 test("each key of a mission acts in 1 second or less while its harness gives no status, as Flywheel does for a tab with no session", async () => {
   const world = await scene("[review_queue]\nenabled = false\n");

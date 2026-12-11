@@ -22,3 +22,4 @@
 - `PROD-BOARD-020` `?` lists each key of the board with its action, `j` and `k` scroll the list, and each other key closes it.
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.
 - `PROD-BOARD-022` After `q`, SIGTERM, or SIGHUP, which the board gets when its Rex tab closes, the board exits in 2 seconds or less, also while it watches a mission, and it leaves no process of a watch.
+- `PROD-BOARD-023` No key of the board waits for a status of a harness, so `t` goes to the tab of a mission at once, also when its harness gives no status yet.
