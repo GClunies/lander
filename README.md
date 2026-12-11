@@ -92,17 +92,7 @@ Open the board in a Rex tab:
 lander
 ```
 
-On the board, use these keys:
-
-| Key | Action |
-|---|---|
-| `shift+enter` on an Issue | Start a mission for the Issue. |
-| `shift+enter` on a Project line | Start one mission for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. |
-| `p` | Start a plan mission for the selected Issue or Project. |
-| `t` | Go to the Rex tab of the mission of the selected line. |
-| `enter` | Open the selected Issue or Project in the detail pane. `esc` closes it. |
-| `?` | Show each key. |
-| `q` | Quit the board. |
+On the board, press `⇧enter` on an Issue to start a mission for it. On a Project line, `⇧enter` starts one mission for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. [Keys](#keys) lists each key of the board.
 
 Or start a mission from a shell:
 
@@ -117,6 +107,36 @@ lander mission plan '#14'
 Put a key in quotes, because `#` starts a comment in the shell. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session where you run the command. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
+
+## Keys
+
+The board has these keys. Press `?` on the board to see the same list.
+
+| Key | What it does |
+|---|---|
+| `j ↓` | Move down, or scroll the detail pane or the help down. |
+| `k ↑` | Move up, or scroll the detail pane or the help up. |
+| `h ←` | Close the group of the selected line. |
+| `l →` | Open the selected group. |
+| `enter` | Open the selected Project or Issue in the detail pane. |
+| `esc` | Close the detail pane, or clear the filter. |
+| `/` | Filter the Issues by ID and title. `enter` keeps the filter, and `esc` clears it. |
+| `d` | Show or hide the landed Issues. |
+| `R` | Read the database again. |
+| `,` | Open the config menu, to change the settings of `config.toml`. |
+| `?` | Show all keys. |
+| `q` | Quit. |
+| `⇧enter` | Start a mission for the selected Issue or Project, or the review of the PR of the review queue. |
+| `p` | Start a plan mission for the selected Issue or Project. |
+| `t` | Go to the Rex tab of the mission, and resume a lost mission first. |
+| `s` | Skip the PR of the review queue, and load the next PR. |
+| `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
+| `tab` | Move the focus to the chat box, and back to the board. |
+| `c` | Hide or show the chat box. |
+| `+` | Make the chat box taller. |
+| `-` | Make the chat box shorter. |
+| `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
+| `w` | Show the last texts that the mission of the selected line wrote. |
 
 ## Work on Lander
 
