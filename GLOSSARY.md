@@ -11,6 +11,8 @@ Code and docs use each word with the one meaning below.
 | telemetry | The background process that polls GitHub and Linear, stores signals, and delivers them to missions. |
 | rung | One environment of a Repo: dev, staging, or prod. |
 | signal | One change in GitHub or Linear that telemetry saw, for example a failed check on a PR. Only a signal moves a payload to its next stage. |
+| stage | The place of a payload on its climb up the rungs, for example `ci`, `mergeable`, or `landed`. A stage belongs to a payload. Lander computes the stage from the rows of the database and does not store it. |
+| gate | A stop that Lander adds before a step. The value of a gate is `ask` or `auto`. With `ask`, Lander waits for the yes of the user. With `auto`, Lander goes on. The four gates are `merge`, `promote_prod`, `start_project`, and `post_review`. |
 | landed | The last stage of a payload. A payload is landed after its PR passes CI, gets its approvals, merges, deploys, and passes QA on each rung of its Repo. |
 
 ## Words to avoid
