@@ -22,12 +22,12 @@ type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { 
 /** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
 type Mode =
   | Pane
-  | { kind: "help"; under: Pane }
+  | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
   | { kind: "chat"; under: Pane }
   | { kind: "question"; under: Pane; text: string; yes: () => void };
-/** One key of the board, with its action in the list and in the detail pane. `?` lists each binding. */
-type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void };
+/** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
+type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
 /** A line of text for the footer, until the next key, for example the result of a mission start. */
 type Notice = { text: string; color?: Color };
 /** What the board needs: the config file for the config menu, the control of the missions, and the ways to focus and to close a Rex tab. */
@@ -252,7 +252,7 @@ export function Board(props: BoardProps) {
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
   };
-  /** Writes the yes of the user to the merge of the ready PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
+  /** Writes the yes of the user to the merge of the mergeable PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
   const yes = () => {
     const payload = selectedPayload();
     const number = payload === undefined ? undefined : sayYes(db, props.control.config, payload.stage, Date.now());
@@ -293,12 +293,13 @@ export function Board(props: BoardProps) {
   };
   const scroll = (delta: number) => {
     const pane = mode();
-    if (pane.kind !== "detail") return;
-    setMode({ ...pane, offset: Math.max(0, Math.min(detail().length - height(), pane.offset + delta)) });
+    if (pane.kind !== "detail" && pane.kind !== "help") return;
+    const length = pane.kind === "detail" ? detail().length : helpLines().length;
+    setMode({ ...pane, offset: Math.max(0, Math.min(length - height(), pane.offset + delta)) });
   };
   const help = () => {
     const pane = mode();
-    if (!("under" in pane)) setMode({ kind: "help", under: pane });
+    if (!("under" in pane)) setMode({ kind: "help", under: pane, offset: 0 });
   };
   const showMenu = (menu: Menu) => {
     const pane = mode();
@@ -353,8 +354,8 @@ export function Board(props: BoardProps) {
   };
 
   const bindings: Binding[] = [
-    { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane down", list: () => move(1), detail: () => scroll(1) },
-    { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane up", list: () => move(-1), detail: () => scroll(-1) },
+    { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
+    { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
     { keys: ["return"], label: "enter", does: "open the selected Project or Issue in the detail pane", list: openDetail },
@@ -364,7 +365,7 @@ export function Board(props: BoardProps) {
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
-    { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit },
+    { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project, or the review of the PR of the review queue", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
@@ -374,9 +375,10 @@ export function Board(props: BoardProps) {
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
     { keys: ["-"], label: "-", does: "make the chat box shorter", list: shorter, detail: shorter },
-    { keys: ["m"], label: "m", does: "say yes to the merge of a ready PR, when its Repo asks for the yes", list: yes },
+    { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
   ];
+  const helpLines = (): Line[] => [textLine("Keys", size().width, "dim"), ...bindings.map((b) => textLine(`  ${b.label.padEnd(7)}${b.does}`, size().width))];
 
   const typeFilter = (key: Key) => {
     if (key.name === "return" || key.name === "escape") {
@@ -409,15 +411,17 @@ export function Board(props: BoardProps) {
       setMode(pane.under);
       if (nameOf(key) === "y") pane.yes();
     }
-    else if (pane.kind !== "help") bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind]?.();
-    else if (nameOf(key) === "q") quit();
-    else setMode(pane.under);
+    else {
+      const action = bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind];
+      if (action !== undefined) action();
+      else if (pane.kind === "help") setMode(pane.under);
+    }
   });
 
   const body = (): Line[] => {
     const width = size().width;
     const current = mode();
-    if (current.kind === "help") return [textLine("Keys", width, "dim"), ...bindings.map((b) => textLine(`  ${b.label.padEnd(7)}${b.does}`, width))];
+    if (current.kind === "help") return helpLines().slice(current.offset, current.offset + height());
     const pane = "under" in current ? current.under : current;
     if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
     if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "dim")];
@@ -440,7 +444,7 @@ export function Board(props: BoardProps) {
       case "filter":
         return `/${filter()}▏  enter keep · esc clear`;
       case "help":
-        return "Press a key to close the help.";
+        return "j k scroll · other key close · q quit";
       case "config":
         return menuFooter(pane.menu);
       case "chat":

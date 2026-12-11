@@ -66,7 +66,7 @@ export type PayloadRows = {
 /** The rows that decide the stage of an Issue that no mission has. The Issue has no payload, so only its blockers count. */
 export type UnstartedRows = Pick<PayloadRows, "blockers">;
 
-/** The rows that decide whether an open PR is ready to merge: its checks, its workflow runs, its reviews, and its review threads. */
+/** The rows that decide whether an open PR is mergeable: its checks, its workflow runs, its reviews, and its review threads. */
 export type ReviewRows = Pick<PayloadRows, "checkRuns" | "requiredChecks" | "workflowRuns" | "reviews" | "threads" | "threadComments">;
 
 type PayloadRow = { id: number; mission_id: number; issue_id: number | null };
@@ -87,7 +87,7 @@ export function readIssueRows(db: Database, issueId: number): PayloadRows | Unst
   return payload === null ? { blockers: blockersOf(db, issueId) } : rowsOf(db, payload);
 }
 
-/** The promotion PR with the ID, and the rows that decide whether it is ready to merge. The PR must exist. */
+/** The promotion PR with the ID, and the rows that decide whether it is mergeable. The PR must exist. */
 export function readPromotionRows(db: Database, pullRequestId: number): ReviewRows & { pullRequest: PullRequestRow } {
   const pullRequest = db.query<PullRequestRow, [number]>(`SELECT ${pullRequestColumns} FROM pull_request WHERE id = ?`).get(pullRequestId);
   if (pullRequest === null) throw new Error(`No PR has the ID ${pullRequestId}.`);

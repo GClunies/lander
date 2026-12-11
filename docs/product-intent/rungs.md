@@ -15,10 +15,10 @@
 - `PROD-RUNGS-013` Telemetry links a promotion PR to each payload whose merge commit is in the commits of the PR with a `promotion_payload` row, and the mission of the payload gets the fact `promotion PR <number> to <rung> carries PR <number>`.
 - `PROD-RUNGS-014` An open promotion PR carries each new merge commit of its branch `from`, so the mission joins it and opens no second one.
 - `PROD-RUNGS-015` Telemetry polls a promotion PR for its CI, its reviews, its threads, its texts, and its merge as it polls a change PR, and it delivers each signal of the PR to the mission of each payload that the PR carries.
-- `PROD-RUNGS-016` Telemetry delivers the ready fact of a promotion PR only when each payload that the PR carries can go to the rung of the PR.
-- `PROD-RUNGS-017` With `promote_prod = "ask"` and the kind `pull_request`, an approval of the promotion PR on GitHub is the yes of the user, so its ready fact waits for an approval, and the board shows `waiting for an approval of promotion PR <number>`.
+- `PROD-RUNGS-016` Telemetry delivers the mergeable fact of a promotion PR only when each payload that the PR carries can go to the rung of the PR.
+- `PROD-RUNGS-017` With `promote_prod = "ask"` and the kind `pull_request`, an approval of the promotion PR on GitHub is the yes of the user, so its mergeable fact waits for an approval, and the board shows `waiting for an approval of promotion PR <number>`.
 - `PROD-RUNGS-018` With `promote_prod = "ask"` and the kind `workflow` or `command`, a merge commit that can go to prod shows `press y to allow the promotion to prod`, and telemetry delivers its fact only after `y` on the board writes the yes of the user.
 - `PROD-RUNGS-019` The gate `promote_prod` stops only a promotion to prod, so a promotion to dev or to staging waits for no yes.
-- `PROD-RUNGS-020` The yes of the user, the fact that a commit can go to a rung, and the ready fact of a promotion PR change no stage, and only a `deployment` row puts a merge commit on a rung.
+- `PROD-RUNGS-020` The yes of the user, the fact that a commit can go to a rung, and the mergeable fact of a promotion PR change no stage, and only a `deployment` row puts a merge commit on a rung.
 - `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged payload as `no QA rungs`.
 - `PROD-RUNGS-022` The detail pane of an Issue lists each promotion PR that carries its payload, with the signals of that PR.

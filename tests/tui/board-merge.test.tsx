@@ -5,7 +5,7 @@ import { Board } from "../../src/board/board.tsx";
 import { recordRungs } from "../../src/core/rungs.ts";
 import { scene, startMission } from "../telemetry/scene.ts";
 
-test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
+test('with merge = "ask", the line of a mergeable PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');
   const { id } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
   world.db.exec(`
@@ -31,14 +31,14 @@ test('with merge = "ask", the line of a ready PR waits for the yes, m says yes, 
   };
 
   const waiting = await waitFor((lines) => lines[3]?.includes("idle") === true);
-  expect(waiting[0]).toBe("Lander  1 Issue · 1 ready");
+  expect(waiting[0]).toBe("Lander  1 Issue · 1 mergeable");
   expect(waiting[3]).toContain("#14  Mission for one payload");
-  expect(waiting[3]).toContain("ready · press m to allow the merge");
+  expect(waiting[3]).toContain("mergeable · press m to allow the merge");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("m");
   const said = await waitFor((lines) => lines.includes("You said yes to the merge of PR 12."));
-  expect(said[3]).toContain("ready · waiting for a review");
+  expect(said[3]).toContain("mergeable · waiting for a review");
   expect(world.db.query("SELECT pull_request_id FROM merge_yes").all()).toEqual([{ pull_request_id: 1 }]);
 
   setup.mockInput.pressKey("m");
@@ -94,13 +94,13 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
   };
 
   const waiting = await waitFor((lines) => lines[3]?.includes("idle") === true);
-  expect(waiting[0]).toBe("Lander  1 Issue · 1 live");
-  expect(waiting[3]).toContain("live · press y to allow the promotion to prod");
+  expect(waiting[0]).toBe("Lander  1 Issue · 1 QA passed");
+  expect(waiting[3]).toContain("QA passed · press y to allow the promotion to prod");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("y");
   const said = await waitFor((lines) => lines.includes("You said yes to the promotion to prod."));
-  expect(said[3]).toContain("live · QA passed on dev, waiting for prod");
+  expect(said[3]).toContain("QA passed · QA passed on dev, waiting for prod");
   expect(world.db.query("SELECT rung_id, commit_sha FROM promote_yes").all()).toEqual([{ rung_id: 2, commit_sha: "m1" }]);
 
   setup.mockInput.pressKey("y");

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { gateOf } from "./config/gates.ts";
 import type { Config } from "./config/load.ts";
-import { recordReadyFact } from "./merge.ts";
+import { recordMergeableFact } from "./merge.ts";
 import { readPromotionRows, type RungName } from "./rows.ts";
 import { type ClimbSettings, kindOf, readClimbs, settingsOf } from "./rungs.ts";
 import { recordSignal } from "./signal.ts";
@@ -47,7 +47,7 @@ function approved(db: Database, pullRequestId: number): boolean {
  * board, or the wait for an approval of the promotion PR that carries it.
  */
 export function withPromoteGate(db: Database, config: Config, result: Stage): Stage {
-  if (result.kind !== "merged" && result.kind !== "live") return result;
+  if (result.kind !== "merged" && result.kind !== "qa-passed") return result;
   const settings = settingsOf(db, config, result.next);
   const yes = settings === undefined ? "none" : yesOf(config, settings, result.next);
   if (yes === "board" && !saidYes(db, result.next)) return { ...result, reason: `press y to allow the promotion to ${result.next.rung.name}` };
@@ -60,7 +60,7 @@ export function withPromoteGate(db: Database, config: Config, result: Stage): St
  * undefined, and writes nothing, when the promotion waits for no yes on the board.
  */
 export function sayPromoteYes(db: Database, config: Config, result: Stage, now: number): RungName | undefined {
-  if (result.kind !== "merged" && result.kind !== "live") return undefined;
+  if (result.kind !== "merged" && result.kind !== "qa-passed") return undefined;
   const settings = settingsOf(db, config, result.next);
   if (settings === undefined || yesOf(config, settings, result.next) !== "board" || saidYes(db, result.next)) return undefined;
   db.query<never, [number, string, number]>("INSERT INTO promote_yes (rung_id, commit_sha, said_at) VALUES (?, ?, ?)").run(result.next.rung.id, result.next.commit, now);
@@ -72,7 +72,7 @@ type PromotionRow = { id: number; github_repo: string; number: number; head_sha:
 
 /**
  * Writes the fact that a merge commit can go to its rung, for each payload whose rung has a promotion, when the gate permits it: with
- * no yes, or after the yes of the user on the board. Then it writes the ready fact of each open promotion PR when each payload that the
+ * no yes, or after the yes of the user on the board. Then it writes the mergeable fact of each open promotion PR when each payload that the
  * PR carries can go to the rung of the PR, and, when the gate asks, when the PR has an approval.
  */
 export function recordPromoteFacts(db: Database, config: Config, now: () => number): void {
@@ -95,11 +95,11 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
     .query<PromotionRow, []>("SELECT id, github_repo, number, head_sha, rung_id FROM pull_request WHERE role = 'promotion' AND state = 'open' ORDER BY id")
     .all()) {
     const rows = readPromotionRows(db, promotion.id);
-    if (beforeTheMerge(rows, rows.pullRequest).kind !== "ready") continue;
+    if (beforeTheMerge(rows, rows.pullRequest).kind !== "mergeable") continue;
     const climbing = carried.all(promotion.id).map(({ payload_id }) => climbs.find((climb) => climb.payload_id === payload_id && climb.next.rung.id === promotion.rung_id));
     const [first] = climbing;
     if (first === undefined || climbing.includes(undefined)) continue;
     if (yesOf(config, first, first.next) === "approval" && !isApproved(rows.reviews, rows.pullRequest)) continue;
-    recordReadyFact(db, promotion, now);
+    recordMergeableFact(db, promotion, now);
   }
 }

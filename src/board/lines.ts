@@ -14,11 +14,11 @@ const stageWords: Record<Stage["kind"], string> = {
   working: "working",
   ci: "CI",
   "in-review": "in review",
-  ready: "ready",
+  mergeable: "mergeable",
   merged: "merged",
   qa: "QA",
   "qa-failed": "QA failed",
-  live: "live",
+  "qa-passed": "QA passed",
   landed: "landed",
   "no-qa-rungs": "no QA rungs",
 };

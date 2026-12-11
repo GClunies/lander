@@ -73,7 +73,7 @@ const planning: Stage = { kind: "planned", reason: "planning" };
 
 /**
  * The planned work. An Issue that a plan mission plans shows the reason `planning`, an Issue that waits for an auto slot shows that
- * reason, and so does a ready PR or a promotion to prod that waits for the yes of the user.
+ * reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user.
  */
 export function readWork(db: Database, config: Config): Work {
   const waiting = waitingForSlots(db, config.mission);
