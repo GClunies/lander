@@ -1,0 +1,19 @@
+tests/telemetry/supervise.test.ts
+  s_db6a12e8cc48fc::t_3e9285c52f3ba7 143-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fe53eb1c88e36ecf0c5964ba8716d6c60f5ee819",
+  "prompts": {},
+  "sessions": {
+    "s_db6a12e8cc48fc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2762d19b-e2db-4a6b-a8b8-85d1bcb802a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
