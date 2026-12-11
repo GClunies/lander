@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { scratchFolder } from "../scratch.ts";
@@ -266,7 +266,8 @@ const flywheel = join(import.meta.dir, "..", "harness", "flywheel", "bin", "flyw
 
 /**
  * A fake rex. As in the real Rex, the program of each tab runs until its tab closes, so `rex wait` and `rex events` run until the process
- * that started them stops them. The OSC 7501 root record of each tab is idle.
+ * that started them stops them. The OSC 7501 root record of each tab is idle. `rex block focus` writes the block to the file `focused`
+ * in the folder of the fake.
  */
 const rex = `#!/bin/sh
 case "$1 $5" in
@@ -274,6 +275,7 @@ case "$1 $5" in
   "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;
   "wait "*) while :; do sleep 0.1; done ;;
   "events "*) echo '{"connected":true}'; while :; do sleep 0.1; done ;;
+  "block "*) [ "$2" = focus ] || exit 1; echo "$5" >> "$(dirname "$0")/focused" ;;
   *) exit 1 ;;
 esac
 `;
@@ -282,16 +284,16 @@ type Harness = "flywheel" | "claude" | "openai";
 const harnesses: Harness[] = ["flywheel", "claude", "openai"];
 
 /**
- * A home folder with the Repo `data` and one mission of the harness for #14. Its `bin` folder holds the fake rex and a link to the
- * recorded Flywheel, so the command line of each process of a fake program holds the path of that folder.
+ * A home folder with the Repo `data` of the GitHub repositories `github`, and one mission of the harness for #14. Its `bin` folder holds
+ * the fake rex and a link to the recorded Flywheel, so the command line of each process of a fake program holds the path of that folder.
  */
-function missionHome(harness: Harness) {
+function missionHome(harness: Harness, github: string[] = []) {
   const folder = scratchFolder("lander-home-");
   const repo = join(folder, "data");
   mkdirSync(repo);
   writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
   mkdirSync(join(folder, ".config", "lander"), { recursive: true });
-  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\n`);
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`);
   const bin = join(folder, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "rex"), rex);
@@ -310,6 +312,7 @@ function missionHome(harness: Harness) {
   const processes = () => Bun.spawnSync(["pgrep", "-f", `${bin}/`]).stdout.toString().split("\n").filter((line) => line !== "");
   return {
     folder,
+    bin,
     path: `${bin}:${process.env.PATH}`,
     processes,
     /** Waits up to 1 second for each fake program to end, as a process does after a signal, and gives the processes that still run. */
@@ -363,6 +366,32 @@ test.each(harnesses)(
       expect(await world.left()).toEqual([]);
     } finally {
       telemetry.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test(
+  "lander review of a PR whose review mission runs in a Flywheel tab with no session goes to that tab at once",
+  async () => {
+    const world = missionHome("flywheel", ["acme/data"]);
+    const db = openDatabase(userDatabaseFile(world.folder));
+    db.exec(`
+      INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths)
+        VALUES ('acme/data', 12, 'Export', 'mona', 'https://github.com/acme/data/pull/12', 0, 0, 0, NULL, '[]', '[]');
+      INSERT INTO mission (id, repo_id, harness, start, block, folder, started_at) VALUES (2, 1, 'flywheel', 'manual', 'block-12', '${join(world.folder, "data")}', 2000);
+      INSERT INTO review_mission (mission_id, github_repo, number, by_hand) VALUES (2, 'acme/data', 12, 1);
+    `);
+    db.close();
+    const review = Bun.spawn([lander, "review", "acme/data#12"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe", stderr: "pipe" });
+    try {
+      expect(await exitAfter(review, () => undefined)).toEqual({ code: 0, fast: true });
+      expect(await review.stdout.text()).toBe("acme/data#12 has the review mission 2 already, in the Rex tab block-12.\n");
+      expect(readFileSync(join(world.bin, "focused"), "utf8")).toBe("block-12\n");
+      expect(await world.left()).toEqual([]);
+    } finally {
+      review.kill("SIGKILL");
       world.stop();
     }
   },
