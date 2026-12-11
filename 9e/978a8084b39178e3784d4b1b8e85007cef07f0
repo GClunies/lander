@@ -1,0 +1,19 @@
+tests/telemetry/review/poll.test.ts
+  s_5975ea3705f46b::t_0fe74edf227f62 3-5,161-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9e978a8084b39178e3784d4b1b8e85007cef07f0",
+  "prompts": {},
+  "sessions": {
+    "s_5975ea3705f46b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_5975ea3705f46b",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
