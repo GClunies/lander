@@ -29,6 +29,6 @@ export function recordQaReport(db: Database, { reference, rung, result, evidence
       .run(payload.id, climb.rung.id, climb.commit, result);
     const insert = db.query<never, [number, string, string]>("INSERT INTO evidence (qa_run_id, command, output) VALUES (?, ?, ?)");
     for (const { command, output } of evidence) insert.run(Number(lastInsertRowid), command, output);
-  })();
+  }).immediate();
   return { key: issue.key, commit: climb.commit };
 }

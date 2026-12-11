@@ -166,7 +166,7 @@ function writeRepository(db: Database, source: string, rows: Row[]): void {
       source,
       JSON.stringify(rows.map((row) => row.number)),
     );
-  })();
+  }).immediate();
 }
 
 /**
@@ -181,7 +181,7 @@ function sourcesToRead(db: Database, enabled: boolean, repos: Repos): readonly s
     const read = enabled ? sources : sources.filter((source) => byHand.includes(source.toLowerCase()));
     db.query<never, [string]>("DELETE FROM review_candidate WHERE lower(github_repo) NOT IN (SELECT lower(value) FROM json_each(?))").run(JSON.stringify(read));
     return read;
-  })();
+  }).immediate();
 }
 
 /**

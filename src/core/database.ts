@@ -22,7 +22,7 @@ export function openDatabase(path: string): Database {
       db.exec(migration);
       const rows = broken.all();
       if (rows.length > 0) throw new Error(`A migration left ${rows.length} rows that name a row that does not exist, for example in ${rows[0]?.table}.`);
-    })();
+    }).immediate();
   }
   db.exec("PRAGMA foreign_keys = ON");
   return db;

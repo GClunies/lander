@@ -77,7 +77,7 @@ async function promotionRow(poll: Poll, githubRepo: string, number: number, rung
     const id = Number(lastInsertRowid);
     recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: id, issue_id: null });
     return id;
-  })();
+  }).immediate();
 }
 
 /** The commits of the PR. GitHub gives at most 250, in pages of 100. */
