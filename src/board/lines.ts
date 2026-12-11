@@ -1,6 +1,7 @@
 import type { Stage } from "../core/stage.ts";
 import type { IssueDetail, IssueWork, MissionText, RequestWork, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/mission.ts";
+import type { TelemetryState } from "../telemetry/process/background.ts";
 import { byKey, type Item, missionIdOf } from "./tree.ts";
 
 /** The color of a part of a line. A part with no color has the color of the terminal. */
@@ -103,14 +104,25 @@ export function textLine(text: string, size: number, color?: Color): Line {
   return line([colored(text, color)], size);
 }
 
-/** The header: the name of the board, and the count of the Issues in each stage. */
-export function headerLine(work: Work, size: number): Line {
+/**
+ * The one line of telemetry when telemetry does not run, with the reason and the log, or when telemetry of another build runs, with the
+ * command that restarts it. The path of the log starts with "~" in the home folder.
+ */
+function telemetryLines(state: TelemetryState, home: string, size: number): Line[] {
+  if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", size, "bad")];
+  if (state.kind !== "failed") return [];
+  const log = state.log.startsWith(`${home}/`) ? `~${state.log.slice(home.length)}` : state.log;
+  return [textLine(`Telemetry does not run: ${state.reason}. Log: ${log}`, size, "bad")];
+}
+
+/** The header: the name of the board and the count of the Issues in each stage, and under it the line of telemetry when it has one. */
+export function headerLines(work: Work, telemetry: TelemetryState, home: string, size: number): Line[] {
   const counts = Object.entries(stageWords).flatMap(([kind, word]) => {
     const count = work.issues.filter((issue) => issue.stage.kind === kind).length;
     return count === 0 ? [] : [`${count} ${word}`];
   });
   const issues = `${work.issues.length} ${work.issues.length === 1 ? "Issue" : "Issues"}`;
-  return line([{ text: "Lander  " }, { text: [issues, ...counts].join(" · "), color: "dim" }], size);
+  return [line([{ text: "Lander  " }, { text: [issues, ...counts].join(" · "), color: "dim" }], size), ...telemetryLines(telemetry, home, size)];
 }
 
 type Columns = { key: number; stage: number; contact: number };

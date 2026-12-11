@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
-import { openScreen } from "./screen.ts";
+import { openScreen, quietTelemetry } from "./screen.ts";
 
 const minute = 60_000;
 
@@ -52,6 +52,8 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
   db.run("UPDATE issue SET body = ? WHERE id = 5", [Array.from({ length: 30 }, (_, step) => `Step ${step + 1}.`).join("\n")]);
   signal.run("s5", opened, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
   db.close();
+  // Telemetry writes facts to the database, so a quiet telemetry keeps the rows of each test as the seed wrote them.
+  await quietTelemetry(home);
   return home;
 }
 
@@ -88,7 +90,7 @@ test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, cols, rows, ["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]);
+    await using screen = openScreen(home, cols, rows, ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"]);
     const frame = trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
     expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - chatBox.length }, () => ""), ...chatBox]);

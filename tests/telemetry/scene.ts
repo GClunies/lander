@@ -6,6 +6,7 @@ import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
 import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
+import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
 import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
@@ -20,6 +21,9 @@ export const noSources: SetupSources = {
   teams: async () => [],
   doctor: async () => ({ faults: [], notes: [] }),
 };
+
+/** A watch of telemetry that gives no state, so the board shows no line of telemetry and starts no process. */
+export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo

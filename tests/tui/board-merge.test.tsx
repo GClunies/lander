@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { recordRungs } from "../../src/core/rungs.ts";
-import { scene, startMission, noSources } from "../telemetry/scene.ts";
+import { scene, startMission, noSources, noTelemetry } from "../telemetry/scene.ts";
 
 test('with merge = "ask", the line of a mergeable PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');
@@ -15,7 +15,7 @@ test('with merge = "ask", the line of a mergeable PR waits for the yes, m says y
     INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ${id}, 'GClunies', 'person', 'The value is never null here.', 2100);
     INSERT INTO comment (source_id, pull_request_id, mission_id, author, author_kind, body, posted_at) VALUES ('c3', 1, ${id}, 'GClunies', 'person', 'The PR adds the null check of the config.', 1600);
   `);
-  const setup = await testRender(() => <Board sources={noSources} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
     height: 20,
     kittyKeyboard: true,
@@ -78,7 +78,7 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1');
     INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass');
   `);
-  const setup = await testRender(() => <Board sources={noSources} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
     height: 20,
     kittyKeyboard: true,

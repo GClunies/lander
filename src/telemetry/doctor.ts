@@ -7,8 +7,8 @@ import { userDatabaseFile } from "../core/database.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
 import { reachOf } from "../harness/setup.ts";
+import { telemetryRuns } from "./process/socket.ts";
 import { linearTokenCommand } from "./tracker/linear.ts";
-import { telemetryRuns } from "./telemetry.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
 export type Fault = { readonly fault: string; readonly repair: string };
@@ -86,7 +86,7 @@ async function programFault({ run: [program, ...args], fault, repair }: ProgramC
 
 async function telemetryFault(env: Environment): Promise<Fault | undefined> {
   if (await telemetryRuns(userDatabaseFile(env.home))) return undefined;
-  return { fault: "Telemetry does not run.", repair: "lander telemetry" };
+  return { fault: "Telemetry does not run.", repair: "lander" };
 }
 
 /** The fault of a config file that does not load. */

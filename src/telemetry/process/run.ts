@@ -1,58 +1,20 @@
-import { rmSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { followConfig, userConfigFile } from "../core/config/load.ts";
-import { watchDatabase } from "../core/database.ts";
-import { connectGitHub, ghToken, RateLimited } from "./github.ts";
-import { closeLanded, connectClosers } from "./tracker/close.ts";
-import { pollIssues } from "./tracker/issues.ts";
-import { connectLinear, linearToken } from "./tracker/linear.ts";
-import type { Control } from "./mission.ts";
-import { linkBranchPullRequests, pollPullRequests } from "./pull-request.ts";
-import { type Notification, notifyMacOS } from "./notify.ts";
-import { pollReviewQueue } from "./review/poll.ts";
-import { pollRungs } from "./rungs.ts";
-import { superviseMissions } from "./supervise.ts";
+import { followConfig, userConfigFile } from "../../core/config/load.ts";
+import { watchDatabase } from "../../core/database.ts";
+import { connectGitHub, ghToken, RateLimited } from "../github.ts";
+import type { Control } from "../mission.ts";
+import { type Notification, notifyMacOS } from "../notify.ts";
+import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
+import { pollReviewQueue } from "../review/poll.ts";
+import { pollRungs } from "../rungs.ts";
+import { superviseMissions } from "../supervise.ts";
+import { closeLanded, connectClosers } from "../tracker/close.ts";
+import { pollIssues } from "../tracker/issues.ts";
+import { connectLinear, linearToken } from "../tracker/linear.ts";
+import { logOf, trimLog } from "./background.ts";
+import { claim } from "./socket.ts";
 
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
 const interval = 60_000;
-
-function isAddressInUse(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EADDRINUSE";
-}
-
-/** The socket of telemetry, next to the database file. */
-function socketOf(databaseFile: string): string {
-  return join(dirname(databaseFile), "telemetry.sock");
-}
-
-/** Whether a process listens on the socket. */
-async function answers(socket: string): Promise<boolean> {
-  try {
-    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
-    return true;
-  } catch {
-    // No process listens: the socket file does not exist, or a process that stopped left it.
-    return false;
-  }
-}
-
-/** Whether the telemetry of the database file runs, that is, whether a process listens on its socket. */
-export function telemetryRuns(databaseFile: string): Promise<boolean> {
-  return answers(socketOf(databaseFile));
-}
-
-/** Listens on the socket of telemetry, so that one process runs. Gives undefined when another process listens there. */
-async function claim(socket: string) {
-  const listen = () => Bun.listen({ unix: socket, socket: { data() {} } });
-  try {
-    return listen();
-  } catch (error) {
-    if (!isAddressInUse(error)) throw error;
-  }
-  if (await answers(socket)) return undefined;
-  rmSync(socket);
-  return listen();
-}
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
@@ -61,11 +23,11 @@ async function claim(socket: string) {
  * It delivers each new signal to its mission, and it reads the missions again after each poll and after each commit of another
  * process, for example a mission start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
- * to the file.
+ * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
  */
 export async function runTelemetry(start: Control): Promise<void> {
   const { db } = start;
-  const listener = await claim(socketOf(db.filename));
+  const listener = await claim(db);
   if (listener === undefined) {
     console.log("Telemetry runs already.");
     return;
@@ -84,6 +46,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   watchDatabase(db, missions.reconcile);
   for (;;) {
     try {
+      trimLog(logOf(db.filename));
       const next = await configNow();
       if (next !== config) {
         config = next;

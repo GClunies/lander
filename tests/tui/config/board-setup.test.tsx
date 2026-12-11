@@ -5,7 +5,7 @@ import type { HarnessName } from "../../../src/core/config/user-file.ts";
 import type { HarnessAdapter, Launch } from "../../../src/harness/contract.ts";
 import type { Control } from "../../../src/telemetry/mission.ts";
 import type { SetupSources } from "../../../src/telemetry/setup.ts";
-import { scene } from "../../telemetry/scene.ts";
+import { noTelemetry, scene } from "../../telemetry/scene.ts";
 
 const width = 100;
 const height = 30;
@@ -50,7 +50,7 @@ async function board() {
     teams: async () => (reads.push("teams"), ["DATA", "WEB"]),
     doctor: async () => (reads.push("doctor"), { faults: [{ fault: "Rex does not run.", repair: "rex server start" }], notes: [{ note: "A made-up note.", check: "ls -ld x", repair: "ln -s y x" }] }),
   };
-  const setup = await testRender(() => <Board configFile={world.configFile} control={control} focus={async () => undefined} close={async () => undefined} sources={sources} />, {
+  const setup = await testRender(() => <Board configFile={world.configFile} control={control} focus={async () => undefined} close={async () => undefined} sources={sources} telemetry={noTelemetry} />, {
     width,
     height,
     kittyKeyboard: true,

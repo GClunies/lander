@@ -6,7 +6,7 @@ import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import { missionOf } from "../../src/telemetry/mission.ts";
-import { scene, startMission, withSession, noSources } from "../telemetry/scene.ts";
+import { scene, startMission, withSession, noSources, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -18,7 +18,7 @@ async function board() {
     focused.push(block);
   };
   const { configFile } = world;
-  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 8, kittyKeyboard: true });
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 8, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -80,7 +80,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
   const setup = await testRender(
     () => (
       <Board
-        sources={noSources}
+        sources={noSources} telemetry={noTelemetry}
         configFile={world.configFile}
         control={world.control}
         focus={async (block) => {
@@ -118,7 +118,7 @@ async function askingBoard() {
   world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const { configFile } = world;
   const tabs = { focus: async () => undefined, close: async () => undefined };
-  const setup = await testRender(() => <Board sources={noSources} configFile={configFile} control={world.control} {...tabs} />, { width, height: 8, kittyKeyboard: true });
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} {...tabs} />, { width, height: 8, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

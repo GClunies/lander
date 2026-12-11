@@ -1,0 +1,114 @@
+import type { Subprocess } from "bun";
+import { closeSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { build } from "./build.ts";
+import { type Connection, connectTelemetry } from "./socket.ts";
+
+/** The log of telemetry, next to the database file. The telemetry that the board starts writes its output and its warnings there. */
+export function logOf(databaseFile: string): string {
+  return join(dirname(databaseFile), "telemetry.log");
+}
+
+/** The most bytes of the log. */
+const logLimit = 1_000_000;
+
+/** Keeps the log under its limit: a longer log keeps only its newer half, from the start of a line. */
+export function trimLog(log: string): void {
+  const size = statSync(log, { throwIfNoEntry: false })?.size ?? 0;
+  if (size <= logLimit) return;
+  const newer = readFileSync(log).subarray(size - logLimit / 2);
+  writeFileSync(log, newer.subarray(newer.indexOf("\n") + 1));
+}
+
+/** Telemetry as the board sees it. */
+export type TelemetryState =
+  /** The board has no answer from the socket yet: when it opens, and while a start of the board runs. */
+  | { readonly kind: "waiting" }
+  /** Telemetry of this build runs. */
+  | { readonly kind: "runs" }
+  /** Telemetry of another build runs, so it does not run the code of this binary. */
+  | { readonly kind: "other-build" }
+  /** Telemetry does not run, and the board does not start it again. `reason` is the exit code or the signal of the last start, or the error of a start. */
+  | { readonly kind: "failed"; readonly reason: string; readonly log: string };
+
+/** Calls `onState` with each new state of telemetry, and gives the function that ends the watch. */
+export type TelemetryWatch = (onState: (state: TelemetryState) => void) => () => void;
+
+/**
+ * Starts the command of telemetry with no terminal: in a new session, with no input, and with its output and its warnings at the end
+ * of the log. So the process keeps running after the board quits, and after the terminal of the board closes.
+ */
+function startTelemetry(databaseFile: string, command: readonly string[]): Subprocess {
+  const log = openSync(logOf(databaseFile), "a");
+  try {
+    const child = Bun.spawn([...command], { cwd: dirname(databaseFile), stdin: "ignore", stdout: log, stderr: log, detached: true });
+    child.unref();
+    return child;
+  } finally {
+    closeSync(log);
+  }
+}
+
+/** Why the process of a start stopped. A process that exits with 0 found another telemetry process, so that other process stopped. */
+async function reasonOf(child: Subprocess): Promise<string> {
+  const code = await child.exited;
+  if (child.signalCode !== null) return `signal ${child.signalCode}`;
+  return code === 0 ? "it stopped" : `exit code ${code}`;
+}
+
+/**
+ * Watches the telemetry of the database file for the board. When no process answers on the socket, the board starts `command`, the
+ * telemetry of its own binary. The board keeps one connection to the socket, and the connection closes when telemetry stops. Then the
+ * board asks the socket again, and it starts telemetry again one time when no process answers. The socket claim of telemetry decides
+ * which process runs, so two boards that start at the same time give one process.
+ */
+export function watchTelemetry(databaseFile: string, command: readonly string[]): TelemetryWatch {
+  return (onState) => {
+    let watching = true;
+    let connection: Connection | undefined;
+    const show = (state: TelemetryState) => {
+      if (watching) onState(state);
+    };
+
+    /** Waits until a process answers on the socket, or until the process of the start exits. */
+    async function answerOf(child: Subprocess): Promise<Connection | undefined> {
+      for (;;) {
+        const found = await connectTelemetry(databaseFile);
+        if (found !== undefined || child.exitCode !== null || child.signalCode !== null || !watching) return found;
+        await Bun.sleep(100);
+      }
+    }
+
+    /**
+     * Shows the telemetry of each process that answers on the socket, one after the other, until no process answers. A connection
+     * that comes after the end of the watch ends at once.
+     */
+    async function watchWhileRuns(answer: Connection | undefined): Promise<void> {
+      while (answer !== undefined) {
+        connection = answer;
+        if (!watching) return answer.end();
+        show(answer.identity?.build === build ? { kind: "runs" } : { kind: "other-build" });
+        await answer.closed;
+        answer = watching ? await connectTelemetry(databaseFile) : undefined;
+      }
+    }
+
+    async function follow(): Promise<void> {
+      const first = await connectTelemetry(databaseFile);
+      await watchWhileRuns(first);
+      // The board starts telemetry when it does not run when the board opens, and one time again after telemetry stops.
+      for (let starts = first === undefined ? 2 : 1; starts > 0 && watching; starts -= 1) {
+        show({ kind: "waiting" });
+        const child = startTelemetry(databaseFile, command);
+        await watchWhileRuns(await answerOf(child));
+        if (watching && starts === 1) show({ kind: "failed", reason: await reasonOf(child), log: logOf(databaseFile) });
+      }
+    }
+
+    follow().catch((error: Error) => show({ kind: "failed", reason: error.message, log: logOf(databaseFile) }));
+    return () => {
+      watching = false;
+      connection?.end();
+    };
+  };
+}
