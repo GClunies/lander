@@ -1,0 +1,37 @@
+docs/architecture-intent/mission.md
+  s_5dede9460261e0::t_62155050503dd3 9
+docs/product-intent/board.md
+  s_5dede9460261e0::t_8759e844e24e0c 25
+docs/product-intent/cli.md
+  s_5dede9460261e0::t_0b70b7a7d6b8e2 6
+src/board/board.tsx
+  s_5dede9460261e0::t_df27d83cf69ced 15,243,245-254
+src/cli/README.md
+  s_5dede9460261e0::t_05065f276b00b6 10
+src/cli/main.ts
+  s_5dede9460261e0::t_8fa48111357fdf 6,9,110-112
+src/telemetry/README.md
+  s_5dede9460261e0::t_221bf1763603fd 58
+src/telemetry/mission.ts
+  s_5dede9460261e0::t_5b6c4a8a90a4ed 219-221,223-224
+tests/telemetry/review/by-hand.test.ts
+  s_5dede9460261e0::t_29dc1c92df9035 96,103,106
+tests/tui/board-mission.test.tsx
+  s_5dede9460261e0::t_c51c5dd985983d 170-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a289fc4919f696ed31d9446788da2359520fe4eb",
+  "prompts": {},
+  "sessions": {
+    "s_5dede9460261e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_5dede9460261e0",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
