@@ -149,6 +149,23 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
     );
 
     test(
+      "status ends at once when its consumer stops it, also while it waits for the next status",
+      async () => {
+        const { adapter, folder, command, exit } = await subject();
+        const mission = await started(adapter, { command, folder, prompt: shortTurn });
+        const statuses = watch(adapter, mission);
+        expect(await reach(statuses, "idle")).toBe(true);
+        // The session stays idle, so no next status comes.
+        const next = statuses.next();
+        const stopped = Promise.all([next, statuses.return?.(undefined)]);
+        const end = { done: true, value: undefined } as const;
+        expect(await Promise.race([stopped, Bun.sleep(2000).then(() => "waits")])).toEqual([end, end]);
+        await exit(mission);
+      },
+      timeout,
+    );
+
+    test(
       "resume opens a new tab on the session, and the session takes a fact",
       async () => {
         const { adapter, folder, command, exit } = await subject();

@@ -337,8 +337,8 @@ test("a board beside telemetry of another build stops it cleanly, ends with tele
     await Bun.sleep(1000);
     expect(world.deliveries()).toEqual([{ signal_id: 1, mission_id: 1 }]);
     expect(world.prompts()).toEqual([fact]);
-    // A board that watches a Flywheel mission keeps running after SIGTERM, so the test ends it with SIGKILL before the end of the screen.
-    screen.board.kill("SIGKILL");
+    screen.board.kill("SIGTERM");
+    expect(await screen.board.exited).toBe(0);
   } finally {
     world.release();
     other.telemetry.kill("SIGKILL");
