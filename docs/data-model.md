@@ -256,7 +256,7 @@ erDiagram
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. The stages `merged` and `live` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of a payload, with its reason, from the rows that `readPayloadRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no mission has has no payload. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
 
 The newest change PR or fix PR of the payload decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the payload goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
@@ -271,10 +271,10 @@ A review thread has an answer when it is resolved, or when the mission answered 
 | working | `working` | no PR yet | The payload has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge. |
 | CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A check that counts is queued, running, or failed, or a `required_check` has no `check_run` of the head commit. |
 | in review | `in-review` | waiting for an answer to greptile-apps[bot] | The newest `pull_request` is open, and CI passed. An open `thread` waits for an answer. The author of its last comment from another author gives the reason. |
-| ready | `ready` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
+| mergeable | `mergeable` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
 | merged | `merged` | waiting for dev | The newest `pull_request` is merged. The first rung has no `deployment` of its merge commit. |
 | QA on a rung | `qa` | live on dev, waiting for the QA report | A `deployment` puts the merge commit on the rung, and no `qa_run` of the payload has that rung and commit. QA passed on each rung before it. |
 | QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed. QA passed on each rung before it. |
-| live on a rung | `live` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung. The next rung has no `deployment` of the merge commit. |
+| QA passed on a rung | `qa-passed` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung. The next rung has no `deployment` of the merge commit. |
 | landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included. |
 | no QA rungs | `no-qa-rungs` | merged, and the Repo has no QA rungs | The newest `pull_request` is merged, and the Repo has no `rung` rows. |

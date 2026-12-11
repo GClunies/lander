@@ -68,7 +68,7 @@ test("the first prompt names the promotion that the team prefers for each rung t
 test("a merge commit that passed QA on dev can go to staging at once, because the gate promote_prod is only for prod", async () => {
   const { stageOf, facts, reconcile, telemetry } = await passedBefore("staging");
   await reconcile();
-  expect(stageOf()).toMatchObject({ kind: "live", rung: "dev", reason: "QA passed on dev, waiting for staging" });
+  expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev", reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().length === 1);
   expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"]);
   await reconcile();
@@ -80,7 +80,7 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   const { db, control, stageOf, facts, reconcile, telemetry } = await passedBefore("prod");
   await reconcile();
   const waiting = stageOf();
-  expect(waiting).toMatchObject({ kind: "live", rung: "staging", reason: "press y to allow the promotion to prod" });
+  expect(waiting).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "press y to allow the promotion to prod" });
   expect(facts()).toEqual([]);
 
   expect(waiting === undefined ? undefined : sayPromoteYes(db, control.config, waiting, 3_000)).toBe("prod");
@@ -91,7 +91,7 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   await until(() => facts().length === 1);
   expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
   const after = stageOf();
-  expect(after).toMatchObject({ kind: "live", rung: "staging", reason: "QA passed on staging, waiting for prod" });
+  expect(after).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
   expect(after === undefined ? undefined : sayPromoteYes(db, control.config, after, 4_000)).toBeUndefined();
   telemetry.stop();
 });
@@ -100,7 +100,7 @@ test('with promote_prod = "auto", a promotion to prod waits for no yes', async (
   const { db, control, stageOf, facts, reconcile, telemetry } = await passedBefore("prod", '[gates]\npromote_prod = "auto"\n');
   await reconcile();
   const result = stageOf();
-  expect(result).toMatchObject({ kind: "live", rung: "staging", reason: "QA passed on staging, waiting for prod" });
+  expect(result).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
   expect(result === undefined ? undefined : sayPromoteYes(db, control.config, result, 3_000)).toBeUndefined();
   await until(() => facts().length === 1);
   expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);

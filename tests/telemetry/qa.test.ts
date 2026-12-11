@@ -149,7 +149,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
 
   expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence })).toEqual({ key: "#14", commit: merge });
   await poll();
-  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: rung(2, "staging"), reason: "QA passed on dev, waiting for staging" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"));
 
   world.branches.staging?.push(merge);
@@ -157,7 +157,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: rung(2, "staging"), reason: "live on staging, waiting for the QA report" });
   recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] });
   await poll();
-  expect(stageOf()).toEqual({ kind: "live", rung: "staging", next: rung(3, "prod"), reason: "QA passed on staging, waiting for prod" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), reason: "QA passed on staging, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
 
   world.branches.main?.push(merge);
@@ -204,7 +204,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
     { number: 12, role: "change", state: "merged" },
     { number: 13, role: "fix", state: "open" },
   ]);
-  expect(stageOf()).toMatchObject({ kind: "ready" });
+  expect(stageOf()).toMatchObject({ kind: "mergeable" });
 
   // PR 13 merges as a new commit, and the new commit is live on dev: the climb starts again at the first rung.
   const fix = sha("b");
@@ -238,7 +238,7 @@ test("Lander refuses a report for a commit that is not live on the rung, for ano
   expect(report("staging")).toThrow("Lander takes a QA report for staging only while the merge commit of #14 is live there and has no report. #14 is now: live on dev, waiting for the QA report.");
   report("dev")();
   expect(report("dev")).toThrow("#14 is now: QA passed on dev, waiting for staging.");
-  expect(stageOf()).toMatchObject({ kind: "live", rung: "dev" });
+  expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev" });
   expect(db.query("SELECT count(*) AS n FROM qa_run").get()).toEqual({ n: 1 });
 
   control.db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'No mission', '', 'https://github.com/acme/data/issues/15', 'open')");

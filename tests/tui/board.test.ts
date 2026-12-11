@@ -60,14 +60,14 @@ const rows = 30;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 const list = [
-  "Lander  8 Issues · 2 planned · 1 working · 1 CI · 1 ready · 1 QA · 1 landed · 1 no QA rungs",
+  "Lander  8 Issues · 2 planned · 1 working · 1 CI · 1 mergeable · 1 QA · 1 landed · 1 no QA rungs",
   "▸ data 5",
   "    Billing · 1/4 landed",
   "      DATA-2  Retry the export job                QA · live on dev, waiting for the QA report",
   "      DATA-3  Show the invoice total              CI · check `test` failed                        5m",
   "      DATA-4  Email the invoice                   planned · blocked by DATA-3",
   "    No Project · 0/1 landed",
-  "      DATA-9  Fix the typo in the footer          ready · approved by alice                       3h",
+  "      DATA-9  Fix the typo in the footer          mergeable · approved by alice                   3h",
   "  lander 3",
   "    Lander · 0/3 landed",
   "      #7      Telemetry for GitHub PRs            no QA rungs · merged, and the Repo has no QA…",
@@ -173,8 +173,8 @@ test(
     const help = trimmed(await screen.waitFor((l) => l[1] === "Keys".padEnd(cols)));
     expect(help.slice(1, 14)).toEqual([
       "Keys",
-      "  j ↓    move down, or scroll the detail pane down",
-      "  k ↑    move up, or scroll the detail pane up",
+      "  j ↓    move down, or scroll the detail pane or the help down",
+      "  k ↑    move up, or scroll the detail pane or the help up",
       "  h ←    close the group of the selected line",
       "  l →    open the selected group",
       "  enter  open the selected Project or Issue in the detail pane",
@@ -204,6 +204,34 @@ test(
 );
 
 test(
+  "in a terminal of 24 rows, the help keeps its footer, j and k scroll it, and another key closes it",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = openScreen(home, 80, 24);
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    const footer = "j k scroll · other key close · q quit";
+
+    screen.press("?");
+    const first = trimmed(await screen.waitFor((l) => l[1]?.startsWith("Keys") === true));
+    expect(first[22]).toBe("  -      make the chat box shorter");
+    expect(first[23]).toBe(footer);
+
+    screen.press("jjj");
+    const last = trimmed(await screen.waitFor((l) => l[22]?.startsWith("  w ") === true));
+    expect(last[1]).toBe("  k ↑    move up, or scroll the detail pane or the help up");
+    expect(last[22]).toBe("  w      show the last texts that the mission of the selected line wrote");
+    expect(last[23]).toBe(footer);
+
+    screen.press("k");
+    expect(trimmed(await screen.waitFor((l) => l[22]?.startsWith("  m ") === true))[1]).toBe("  j ↓    move down, or scroll the detail pane or the help down");
+
+    screen.press("x");
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+  },
+  { timeout: 20_000 },
+);
+
+test(
   "j and k scroll a long detail pane",
   async () => {
     const home = await seededHome(Date.now());
@@ -214,7 +242,7 @@ test(
     screen.press("jjjjjj\r");
     expect(trimmed(await screen.waitFor((l) => l[1]?.startsWith("DATA-9") === true))[last]).toBe("  Step 10.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[1]).toBe("ready · approved by alice");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[1]).toBe("mergeable · approved by alice");
     screen.press("k");
     expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[1]).toBe(
       "data · No Project · https://linear.app/acme/issue/DATA-9",
@@ -236,9 +264,9 @@ test(
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[13]?.includes("#15") === true && l[4]?.includes("ready") === true));
-    expect(frame[0]).toBe("Lander  9 Issues · 3 planned · 1 working · 2 ready · 1 QA · 1 landed · 1 no QA rungs");
-    expect(frame[4]).toBe("      DATA-3  Show the invoice total              ready · waiting for a review                    5m");
+    const frame = trimmed(await screen.waitFor((l) => l[13]?.includes("#15") === true && l[4]?.includes("mergeable") === true));
+    expect(frame[0]).toBe("Lander  9 Issues · 3 planned · 1 working · 2 mergeable · 1 QA · 1 landed · 1 no QA rungs");
+    expect(frame[4]).toBe("      DATA-3  Show the invoice total              mergeable · waiting for a review                5m");
     expect(frame[13]).toBe("      #15     Board chat input                    planned · blocked by #9");
   },
   { timeout: 20_000 },

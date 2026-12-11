@@ -31,42 +31,42 @@ function waitsForYes(config: Config, row: MergeRow): boolean {
   return row.yes === 0 && gatesOf(config.gates, row.github_repo, asks).merge === "ask";
 }
 
-/** The stage with the merge gate of the Repo: a ready PR that waits for the yes of the user says so. */
+/** The stage with the merge gate of the Repo: a mergeable PR that waits for the yes of the user says so. */
 export function withMergeGate(db: Database, config: Config, result: Stage): Stage {
-  if (result.kind !== "ready" || !waitsForYes(config, mergeRow(db, result.pull_request_id))) return result;
+  if (result.kind !== "mergeable" || !waitsForYes(config, mergeRow(db, result.pull_request_id))) return result;
   return { ...result, reason: "press m to allow the merge" };
 }
 
-/** Writes the yes of the user to the merge of the ready PR of the stage, and gives the number of the PR. It gives undefined, and writes nothing, when the stage waits for no yes. */
+/** Writes the yes of the user to the merge of the mergeable PR of the stage, and gives the number of the PR. It gives undefined, and writes nothing, when the stage waits for no yes. */
 export function sayYes(db: Database, config: Config, result: Stage, now: number): number | undefined {
-  if (result.kind !== "ready") return undefined;
+  if (result.kind !== "mergeable") return undefined;
   const row = mergeRow(db, result.pull_request_id);
   if (!waitsForYes(config, row)) return undefined;
   db.query<never, [number, number]>("INSERT INTO merge_yes (pull_request_id, said_at) VALUES (?, ?)").run(row.id, now);
   return row.number;
 }
 
-/** Writes the fact that the PR is ready to merge. The head commit is part of the source ID, so a push gives a new fact. */
-export function recordReadyFact(db: Database, row: Pick<MergeRow, "id" | "github_repo" | "number" | "head_sha">, now: () => number): void {
+/** Writes the fact that the PR is mergeable. The head commit is part of the source ID, so a push gives a new fact. */
+export function recordMergeableFact(db: Database, row: Pick<MergeRow, "id" | "github_repo" | "number" | "head_sha">, now: () => number): void {
   recordSignal(db, {
-    source_id: `ready:${row.github_repo}#${row.number}:${row.head_sha}`,
+    source_id: `mergeable:${row.github_repo}#${row.number}:${row.head_sha}`,
     observed_at: now(),
     pull_request_id: row.id,
     issue_id: null,
-    fact: `PR ${row.number} is ready to merge: CI passed, and each review thread has an answer`,
+    fact: `PR ${row.number} is mergeable: CI passed, and each review thread has an answer`,
     url: `https://github.com/${row.github_repo}/pull/${row.number}`,
   });
 }
 
 /**
- * Writes the fact that a PR is ready to merge, for each payload whose stage is ready, when the merge gate of its Repo permits the
+ * Writes the fact that a PR is mergeable, for each payload whose stage is mergeable, when the merge gate of its Repo permits the
  * merge: "auto", or "ask" after the yes of the user.
  */
-export function recordReadyFacts(db: Database, config: Config, now: () => number): void {
+export function recordMergeableFacts(db: Database, config: Config, now: () => number): void {
   for (const { id } of db.query<{ id: number }, []>("SELECT id FROM payload ORDER BY id").all()) {
     const result = stage(readPayloadRows(db, id));
-    if (result.kind !== "ready") continue;
+    if (result.kind !== "mergeable") continue;
     const row = mergeRow(db, result.pull_request_id);
-    if (!waitsForYes(config, row)) recordReadyFact(db, row, now);
+    if (!waitsForYes(config, row)) recordMergeableFact(db, row, now);
   }
 }

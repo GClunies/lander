@@ -75,7 +75,7 @@ export function readClimbs(db: Database, config: Config): Climbing[] {
     .all()
     .flatMap(({ id }) => {
       const result = stage(readPayloadRows(db, id));
-      if (result.kind !== "merged" && result.kind !== "live") return [];
+      if (result.kind !== "merged" && result.kind !== "qa-passed") return [];
       const settings = settingsOf(db, config, result.next);
       return settings === undefined ? [] : [{ ...settings, payload_id: id, next: result.next }];
     });

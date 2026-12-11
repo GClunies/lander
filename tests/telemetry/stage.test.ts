@@ -12,7 +12,7 @@ const fourth = "85ae0e92f804b35f44d7c82439f64e63089d8610";
 const last = "51aee48f7083a1f0c05b183d7f19be3a9be525cf";
 const merge = "2826a8fc7fe36888ed867d0743de049d128f6a22";
 
-test("the stage of a recorded PR goes from open, to a failed required check, to ready with a change request, to ready with an approval, to merged", async () => {
+test("the stage of a recorded PR goes from open, to a failed required check, to mergeable with a change request, to mergeable with an approval, to merged", async () => {
   const responses = await recording("devopness-devopness-4014");
   const pull = responses[`GET ${repo}/pulls/4014`];
   const reviews = z.array(z.unknown()).parse(responses[`GET ${repo}/pulls/4014/reviews?per_page=100`]);
@@ -45,17 +45,17 @@ test("the stage of a recorded PR goes from open, to a failed required check, to 
     {
       at: "15:42:00, each check of the fourth commit passed, and Greptile commented",
       view: { "pulls/4014": open(fourth), "pulls/4014/reviews?per_page=100": reviews.slice(0, 1) },
-      stage: { kind: "ready", pull_request_id: 1, reason: "waiting for a review" },
+      stage: { kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" },
     },
     {
       at: "16:02:12, jfoliveira requested changes",
       view: { "pulls/4014": open(fourth), "pulls/4014/reviews?per_page=100": reviews.slice(0, 2) },
-      stage: { kind: "ready", pull_request_id: 1, reason: "changes requested by jfoliveira" },
+      stage: { kind: "mergeable", pull_request_id: 1, reason: "changes requested by jfoliveira" },
     },
     {
       at: "16:25:50, jfoliveira approved the last commit",
       view: { "pulls/4014": open(last) },
-      stage: { kind: "ready", pull_request_id: 1, reason: "approved by jfoliveira" },
+      stage: { kind: "mergeable", pull_request_id: 1, reason: "approved by jfoliveira" },
     },
     {
       at: "16:26:05, the PR merged",
