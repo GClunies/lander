@@ -4,7 +4,7 @@ import { readWork } from "../../src/core/work.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, startMission } from "../telemetry/scene.ts";
 
-const mergeableFact = "PR 12 is mergeable: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/12";
+const mergeableFact = "[signal 1] PR 12 is mergeable: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/12";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {

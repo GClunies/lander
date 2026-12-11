@@ -167,8 +167,12 @@ test("the build stops with an error, and makes no binary, when a file that the b
 }, { timeout: 30_000 });
 
 const flywheel = join(import.meta.dir, "..", "harness", "flywheel");
-/** The fact and the link of the signal of #14, as the mission gets them. */
-const fact = "check `test` failed on PR 12: https://github.com/acme/data/pull/12";
+/** The line of the signal of #14, as the mission gets it, and the same line with the mark of a fact that can be a repeat. */
+const signalLine = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/pull/12";
+const markedLine = `${signalLine} (can be a repeat: telemetry stopped during its delivery)`;
+/** The delivery row of the signal of #14 while its send runs, and after the harness has the fact. */
+const sending = [{ signal_id: 1, mission_id: 1, finished: 0 }];
+const delivered = [{ signal_id: 1, mission_id: 1, finished: 1 }];
 
 /**
  * A home folder with the Repo `data`, and a Flywheel mission for #14 with one signal that the mission did not get. `variables` give a
@@ -208,7 +212,7 @@ async function missionHome() {
   const deliveries = () => {
     const read = openDatabase(userDatabaseFile(folder));
     try {
-      return read.query("SELECT signal_id, mission_id FROM delivery").all();
+      return read.query("SELECT signal_id, mission_id, finished FROM delivery").all();
     } finally {
       read.close();
     }
@@ -248,7 +252,7 @@ test("on SIGTERM and on SIGINT with no delivery, telemetry exits with 0", async 
   }
 }, { timeout: 20_000 });
 
-test("lander telemetry stop prints the delivery that the stop waits for, and telemetry exits with 0 after the delivery", async () => {
+test("lander telemetry stop prints the delivery that the stop waits for, and telemetry exits with 0 after the delivery finishes, so no delivery stays in the middle", async () => {
   const world = await missionHome();
   const { telemetry, line } = await start(world.folder, lander, world.variables);
   try {
@@ -258,14 +262,14 @@ test("lander telemetry stop prints the delivery that the stop waits for, and tel
     const next = linesOf(stop.stdout);
     expect(await next()).toBe("Telemetry waits for the delivery to mission 1.");
     expect(telemetry.exitCode).toBeNull();
-    expect(world.deliveries()).toEqual([]);
+    expect(world.deliveries()).toEqual(sending);
 
     world.release();
     expect(await next()).toBe("Telemetry stopped.");
     expect(await stop.exited).toBe(0);
     expect(await telemetry.exited).toBe(0);
-    expect(world.deliveries()).toEqual([{ signal_id: 1, mission_id: 1 }]);
-    expect(world.prompts()).toEqual([fact]);
+    expect(world.deliveries()).toEqual(delivered);
+    expect(world.prompts()).toEqual([signalLine]);
   } finally {
     world.release();
     telemetry.kill("SIGKILL");
@@ -273,7 +277,7 @@ test("lander telemetry stop prints the delivery that the stop waits for, and tel
   }
 }, { timeout: 30_000 });
 
-test("a second SIGTERM during a delivery stops telemetry at once with 1, and the next telemetry delivers the signal again", async () => {
+test("a second SIGTERM during a delivery stops telemetry at once with 1, and the next telemetry delivers the signal again with the mark of a repeat", async () => {
   const world = await missionHome();
   const first = await start(world.folder, lander, world.variables);
   try {
@@ -283,18 +287,18 @@ test("a second SIGTERM during a delivery stops telemetry at once with 1, and the
     expect(await connection?.waits).toEqual([{ kind: "delivery", mission: 1 }]);
     first.telemetry.kill("SIGTERM");
     expect(await first.telemetry.exited).toBe(1);
-    expect(world.deliveries()).toEqual([]);
+    expect(world.deliveries()).toEqual(sending);
   } finally {
     first.telemetry.kill("SIGKILL");
     await first.telemetry.exited;
   }
 
-  // Flywheel had the fact of the delivery that the stop ended, and the mission gets it one more time.
+  // Flywheel had the fact of the delivery that the stop ended, so the mission gets it one more time, with the mark.
   world.release();
   const second = await start(world.folder, lander, world.variables);
   try {
-    await until(() => (world.deliveries().length === 1 ? true : undefined), "the next telemetry delivers the signal");
-    expect(world.prompts()).toEqual([fact, fact]);
+    await until(() => (Bun.deepEquals(world.deliveries(), delivered) ? true : undefined), "the next telemetry delivers the signal");
+    expect(world.prompts()).toEqual([signalLine, markedLine]);
     second.telemetry.kill("SIGTERM");
     expect(await second.telemetry.exited).toBe(0);
   } finally {
@@ -335,8 +339,8 @@ test("a board beside telemetry of another build stops it cleanly, ends with tele
     expect(after[1]?.trimEnd()).toBe("▸ data 1");
     // The new telemetry reads the delivery row, so it gives the fact no second time.
     await Bun.sleep(1000);
-    expect(world.deliveries()).toEqual([{ signal_id: 1, mission_id: 1 }]);
-    expect(world.prompts()).toEqual([fact]);
+    expect(world.deliveries()).toEqual(delivered);
+    expect(world.prompts()).toEqual([signalLine]);
     // A board that watches a Flywheel mission keeps running after SIGTERM, so the test ends it with SIGKILL before the end of the screen.
     screen.board.kill("SIGKILL");
   } finally {

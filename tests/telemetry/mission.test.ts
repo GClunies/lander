@@ -14,7 +14,7 @@ import { fakeGitHub, recording } from "./fake-github.ts";
 import { billing, scene, startMission, withSubagents } from "./scene.ts";
 
 const rules = [
-  "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.",
+  "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
   "",
@@ -253,7 +253,7 @@ test("a Project of three Issues with one dependency: two payloads start at once,
   telemetry.reconcile();
   await until(() => facts().length === 1);
   expect(facts()).toEqual([
-    ["PR 31 merged as bbbbbbb: https://github.com/acme/data/pull/31", "#23 is ready, because no Issue blocks it now: https://github.com/acme/data/issues/23"].join("\n"),
+    ["[signal 1] PR 31 merged as bbbbbbb: https://github.com/acme/data/pull/31", "[signal 2] #23 is ready, because no Issue blocks it now: https://github.com/acme/data/issues/23"].join("\n"),
   ]);
   expect(stages()).toEqual({
     "#21": { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
@@ -408,7 +408,7 @@ test("a start where the harness asks first writes the mission with its tab and n
   expect(fake.prompts(given)).toHaveLength(1);
   telemetry.reconcile();
   await until(() => fake.prompts(given).length === 2);
-  expect(fake.prompts(given)[1]).toBe("alice commented on #14: https://github.com/acme/data/issues/14#issuecomment-1");
+  expect(fake.prompts(given)[1]).toBe("[signal 1] alice commented on #14: https://github.com/acme/data/issues/14#issuecomment-1");
   telemetry.stop();
 });
 

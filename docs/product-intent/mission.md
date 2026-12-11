@@ -2,7 +2,7 @@
 
 - `PROD-MISSION-001` `lander mission start <issue>` starts a mission for the Issue with that key or URL, and `lander mission start --repo <repo> "<text>"` starts a mission for a request with no Issue in the Repo of that name.
 - `PROD-MISSION-002` A start makes a worktree on the new branch `lander/<name>` from the HEAD of the Repo, opens one Rex tab there with the `command` of the harness of `mission.harness`, and writes one `mission` row and one `payload` row.
-- `PROD-MISSION-003` The first prompt gives the Issue with its body, or the request, and states what done means, that only signals move the payload, and that the mission splits the work into as many parallel parts as possible.
+- `PROD-MISSION-003` The first prompt gives the Issue with its body, or the request, and states what done means, that only signals move the payload, that a line with the mark of a repeat can give a fact that the mission got before, and that the mission splits the work into as many parallel parts as possible.
 - `PROD-MISSION-004` A start gives the `work_skill` of the harness to the harness contract when the config names one, and the adapter loads the skill in the way of its harness.
 - `PROD-MISSION-005` Lander sends no stage prompt, states no method and no rule about when a mission uses subagents, and opens no Rex tab for a probe.
 - `PROD-MISSION-006` A start for an Issue that has a mission, for an Issue that is not in the database, or for a Repo that is not in `config.toml` fails with the reason and opens no tab.
@@ -13,9 +13,9 @@
 - `PROD-MISSION-011` `t` moves the focus of Rex to the tab of the mission of the selected line.
 - `PROD-MISSION-012` A payload with no Issue shows last in the `No Project` group of its Repo with its request as the title, and the filter matches its request.
 - `PROD-MISSION-013` A mission that executes payloads runs until each of its payloads is landed, or merged in a Repo with no QA rungs, and the board shows no status for a mission that does not run.
-- `PROD-MISSION-014` Telemetry delivers each signal of a payload that it saw after the start of the mission, from the Issue of the payload, from its PRs, or from a promotion PR that carries it, as the fact and its link, and it writes one `delivery` row for each signal.
+- `PROD-MISSION-014` Telemetry delivers each signal of a payload that it saw after the start of the mission, from the Issue of the payload, from its PRs, or from a promotion PR that carries it, as one line with the ID of the signal, the fact, and its link, so the mission can tell two copies of one fact from two signals with the same text.
 - `PROD-MISSION-015` Telemetry delivers only while the status of the mission is `working` or `idle`, and it holds each signal while the mission needs the user or is lost.
-- `PROD-MISSION-016` Telemetry writes the `delivery` row of a signal after the harness has the fact, so a stop of telemetry during a delivery loses no signal, and the mission can get that fact one more time.
+- `PROD-MISSION-016` A stop of telemetry during a delivery loses no signal: the next telemetry process delivers the signal again, and its line ends with `(can be a repeat: telemetry stopped during its delivery)`, which states only that fact.
 - `PROD-MISSION-017` When the tab of a mission is gone or its program exited, telemetry resumes the mission by itself in a new tab with the history of its session, one time while telemetry runs, and then delivers the signals that it missed.
 - `PROD-MISSION-018` When the resume fails, or the mission is lost a second time, the mission stays lost, and the board shows lost contact.
 - `PROD-MISSION-019` With `auto_resume = false`, telemetry does not resume a lost mission.

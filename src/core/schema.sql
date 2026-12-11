@@ -309,3 +309,7 @@ CREATE TABLE review_claim (
 ) STRICT;
 
 PRAGMA user_version = 11;
+
+ALTER TABLE delivery ADD COLUMN finished INTEGER NOT NULL DEFAULT 1 CHECK (finished IN (0, 1));
+
+PRAGMA user_version = 12;

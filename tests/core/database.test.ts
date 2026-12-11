@@ -64,7 +64,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
   second.close();
 });
 
@@ -75,7 +75,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(tables(db).map((t) => t.name)).toContain("workflow_run");
   db.close();
@@ -92,7 +92,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
   expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -144,7 +144,7 @@ test("a database of version 8 keeps its missions and the rows that name them, an
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
   expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
     { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -171,6 +171,23 @@ test("a database of version 10 keeps its skips, its reviews are reviews of the q
   expect(db.query("SELECT name FROM pragma_table_info('review_candidate') WHERE name IN ('mine', 'reviewed', 'reviewed_at') ORDER BY name").all()).toEqual([{ name: "mine" }, { name: "reviewed_at" }]);
   expect(db.query("SELECT github_repo, number, skipped_at FROM review_skip").all()).toEqual([{ github_repo: "acme/data", number: 12, skipped_at: 5 }]);
   expect(db.query("SELECT mission_id, by_hand FROM review_mission").all()).toEqual([{ mission_id: 1, by_hand: 0 }]);
+  db.close();
+});
+
+test("a database of version 11 keeps its deliveries, and each one is finished, because telemetry wrote each row after the harness had the fact", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = new Database(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 11;\n") + "PRAGMA user_version = 11;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/lander-14', 5);
+    INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
+    INSERT INTO delivery (signal_id, mission_id) VALUES (1, 1);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("SELECT signal_id, mission_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, mission_id: 1, finished: 1 }]);
+  expect(() => db.run("UPDATE delivery SET finished = 2")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
   db.close();
 });
 

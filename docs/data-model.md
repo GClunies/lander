@@ -9,7 +9,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
-- A `delivery` row records that the harness of a mission has the fact of a signal. Telemetry writes the row after `deliver` returns. So a signal of the mission with no row is a signal that the mission did not get, also when a stop of telemetry ended its delivery. The next delivery gives that signal. If telemetry stops after `deliver` returns and before the write of the row, the mission gets the fact one more time.
+- The `delivery` row of a signal and a mission gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so the next delivery sends the fact again with the mark of a repeat. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_payload` row links it to each payload whose merge commit is in the commits of the PR.
@@ -176,7 +176,8 @@ erDiagram
   issue |o--o{ signal : "issue_id"
   delivery {
     INTEGER signal_id PK, FK
-    INTEGER mission_id PK, FK "the mission that got the signal"
+    INTEGER mission_id PK, FK "the mission that gets the signal"
+    INTEGER finished "0 while the send runs, 1 when the harness has the fact"
   }
   signal ||--o{ delivery : "signal_id"
   mission ||--o{ delivery : "mission_id"

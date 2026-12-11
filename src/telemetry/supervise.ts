@@ -1,16 +1,17 @@
 import type { Config } from "../core/config/load.ts";
 import { recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
-import { autoQueue, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
+import { autoQueue, deliverSignals, type MissionRow, readMissions, undeliveredSignals } from "../core/mission.ts";
 import type { Mission } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, permits, prepareMission, resumeMission, watchMissions } from "./mission.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 import type { Pending } from "./process/socket.ts";
+import { factLine } from "./prompt.ts";
 
 /**
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
- * signal of its payload as a fact with a link while the status permits it. It resumes a lost mission one time while it runs, unless
- * `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
+ * signal of its payload as a line with its ID, the fact, and a link while the status permits it. It resumes a lost mission one time
+ * while it runs, unless `auto_resume` is false. When a mission starts to need the user, it sends one notification, unless the channel is "none" or the
  * time is in the quiet time. With an `auto_start_label`, it starts an auto mission for each Issue of the queue, one at a time, while
  * fewer than `max_auto_missions` auto missions run. `reconcile` writes the fact of each PR that is mergeable and of each merge
  * commit that can go to its rung, and reads the missions, the signals, and the queue again. A yes of the user on the board commits a
@@ -68,9 +69,9 @@ export function superviseMissions(
   }
 
   /**
-   * Delivers the new signals in one message, one fact on each line, and writes their `delivery` rows when the harness has the fact. So a
-   * stop that ends the process during a delivery leaves no row, and the next process delivers the signals again. A mission gets no
-   * signal before its harness gives the session, and the write of the session reads the missions again.
+   * Delivers the new signals in one message, one line for each signal, with `deliverSignals`. So a stop that ends the process during a
+   * delivery leaves its rows not finished, and the next process delivers the signals again with the mark of a fact that can be a repeat.
+   * A mission gets no signal before its harness gives the session, and the write of the session reads the missions again.
    */
   function deliver(row: MissionRow): void {
     const mission = missionOf(row);
@@ -80,13 +81,13 @@ export function superviseMissions(
 
   async function deliverEach(row: MissionRow, mission: Mission): Promise<void> {
     for (let signals = undeliveredSignals(db, row.id); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
+      const message = signals.map(factLine).join("\n");
       try {
-        await current.adapterFor(row.harness).deliver(mission, signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
+        await deliverSignals(db, row.id, signals, () => current.adapterFor(row.harness).deliver(mission, message));
       } catch (error) {
         warn(`The delivery to mission ${row.id} failed, and the next status of the mission tries again. ${String(error)}`);
         return;
       }
-      recordDeliveries(db, row.id, signals);
     }
   }
 
