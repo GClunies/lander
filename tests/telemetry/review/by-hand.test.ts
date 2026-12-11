@@ -5,7 +5,7 @@ import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { startReview } from "../../../src/telemetry/review/mission.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
-import { scene } from "../scene.ts";
+import { reviewLaunched, scene } from "../scene.ts";
 
 const temporal = await recording("reviews-tc39-proposal-temporal");
 const merged = 'POST /graphql {"owner":"tc39","name":"proposal-temporal","number":3333}';
@@ -67,7 +67,7 @@ test("a PR whose review mission runs gets no second one: a review by hand, and t
   await pollReviewQueue(control.db, control.github, control.config.review_queue, control.config.repos, () => undefined);
   const [onTheLine] = readReviewQueue(control.db, control.config.review_queue, control.config.repos).pullRequests;
   if (onTheLine === undefined) throw new Error("The queue is empty.");
-  const queued = await startReview(control, onTheLine, { kind: "queue", close: async () => undefined });
+  const queued = await reviewLaunched(startReview(control, onTheLine, { kind: "queue", close: async () => undefined }));
   const byHand = await reviewByHand(control, "2894", here);
   expect(await reviewByHand(control, `${onTheLine.number}`, here)).toMatchObject({ kind: "running", name: "tc39/proposal-temporal#3344", row: { id: queued.id } });
   expect(await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894", undefined)).toMatchObject({
@@ -107,4 +107,25 @@ test("for a PR whose review mission runs, the shell focuses the tab of that miss
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
   expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);
+});
+
+test("two /review of one PR with no wait start one mission in one tab, and the second says that the start runs", async () => {
+  const { control, starts } = await world();
+  const [first, second] = await Promise.allSettled([reviewByHand(control, "2894", here), reviewByHand(control, "2894", here)]);
+  expect(first).toMatchObject({ status: "fulfilled", value: { kind: "started", name: "tc39/proposal-temporal#2894" } });
+  expect(second).toMatchObject({ status: "rejected", reason: new Error("A review of tc39/proposal-temporal#2894 starts already. Its tab opens when that start ends.") });
+  expect(starts).toHaveLength(1);
+  expect(control.db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 1 });
+  expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
+  expect(await reviewByHand(control, "2894", here)).toMatchObject({ kind: "running", row: { id: first.status === "fulfilled" && first.value.kind === "started" ? first.value.launched.id : 0 } });
+});
+
+test("a start that fails releases its claim, so the user can try again", async () => {
+  const { control, starts } = await world();
+  const faults = [{ fault: "Rex does not run.", repair: "rex server start" }];
+  const failing = { ...control, faultsOf: async () => faults };
+  expect(await refusal(reviewByHand(failing, "2894", here))).toBe("The mission did not start. Rex does not run. Repair: rex server start");
+  expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
+  expect(await reviewByHand(control, "2894", here)).toMatchObject({ kind: "started" });
+  expect(starts).toHaveLength(1);
 });

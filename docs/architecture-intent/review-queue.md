@@ -12,3 +12,4 @@
 - `ARCH-REVIEW-QUEUE-010` `reviewByHand` in `src/telemetry/review/by-hand.ts` reads the PR with one GraphQL request, writes its `review_candidate` row, and starts the review with `startReview`, which closes no tab for a review by hand.
 - `ARCH-REVIEW-QUEUE-011` GitHub gives a PR that does not exist as GraphQL errors of the type `NOT_FOUND`, and the client throws `NotFound` for them, so no code reads the text of an error.
 - `ARCH-REVIEW-QUEUE-012` The board starts the read of `/review` from the key and draws its result when the read ends, so no frame and no key waits for GitHub.
+- `ARCH-REVIEW-QUEUE-013` `startReview` claims the PR with a `review_claim` row in one immediate transaction that also reads the review missions that run, before the tab opens, and it removes the claim when it wrote the `mission` row or failed, so the board, `lander review`, and the queue line never start two missions for one PR.

@@ -1,7 +1,7 @@
 import type { Config } from "../../core/config/load.ts";
 import { gatesOf } from "../../core/config/gates.ts";
 import type { SkillName } from "../../core/config/user-file.ts";
-import { type Candidate, lastReviewMission } from "../../core/review-queue.ts";
+import { type Candidate, claimReview, lastReviewMission, releaseReview } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
 import type { RexBlockId } from "../../harness/contract.ts";
 import { type Launched, launch } from "../launch.ts";
@@ -37,25 +37,50 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
 /** How a review starts: from the line of the queue, which closes the tab of the review of the queue before it, or by hand, which closes no tab. */
 export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockId) => Promise<void> } | { readonly kind: "hand" };
 
+/** What a start of a review did: it started a review mission, or the PR has a review mission that runs already. */
+export type ReviewStart = { readonly kind: "started"; readonly launched: Launched } | { readonly kind: "running"; readonly row: MissionRow };
+
+/** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    // No process has the ID, or the process belongs to another user, so it holds no claim of Lander.
+    return false;
+  }
+}
+
 /**
  * Starts the review mission of the PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the
  * harness, and its first prompt. Then it writes the `mission` row and the `review_mission` row. A review of the queue closes the tab of
  * the review of the queue before it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A review by hand has its
  * own new session too, and it closes no tab, so it runs next to the review of the queue and the other reviews by hand. A fault of the
  * checks of `lander doctor` stops the start.
+ *
+ * The start claims the PR before the tab opens, and it removes the claim when it wrote the `mission` row or failed. So a PR whose review
+ * mission runs gets no second one, and a second start of the PR during the first one fails with the reason.
  */
-export async function startReview(control: Control, pr: PullRequest, origin: Origin): Promise<Launched> {
-  const repo = repoNamed(control.config, pr.repo);
-  const ask = waitsForYes(control.config, pr);
-  const before = origin.kind === "queue" ? lastReviewMission(control.db) : undefined;
-  const place = { kind: "detached", name: `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}` } as const;
-  const started = await launch(control, repo, place, "manual", (settings) => ({
-    skill: settings.review_skill,
-    prompt: firstPrompt(pr, settings.writing_skill, ask),
-    subject: { kind: "review", github_repo: pr.github_repo, number: pr.number, by_hand: origin.kind === "hand" },
-  }));
-  if (origin.kind === "queue" && before !== undefined) await origin.close(missionOf(before).block);
-  return started;
+export async function startReview(control: Control, pr: PullRequest, origin: Origin): Promise<ReviewStart> {
+  const { db, config } = control;
+  const repo = repoNamed(config, pr.repo);
+  const claim = claimReview(db, config.review_queue, config.repos, pr, process.pid, isAlive);
+  if (claim.kind === "running") return { kind: "running", row: claim.mission };
+  if (claim.kind === "starting") throw new Error(`A review of ${pr.github_repo}#${pr.number} starts already. Its tab opens when that start ends.`);
+  try {
+    const ask = waitsForYes(config, pr);
+    const before = origin.kind === "queue" ? lastReviewMission(db) : undefined;
+    const place = { kind: "detached", name: `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}` } as const;
+    const launched = await launch(control, repo, place, "manual", (settings) => ({
+      skill: settings.review_skill,
+      prompt: firstPrompt(pr, settings.writing_skill, ask),
+      subject: { kind: "review", github_repo: pr.github_repo, number: pr.number, by_hand: origin.kind === "hand" },
+    }));
+    if (origin.kind === "queue" && before !== undefined) await origin.close(missionOf(before).block);
+    return { kind: "started", launched };
+  } finally {
+    releaseReview(db, pr, process.pid);
+  }
 }
 
 /**

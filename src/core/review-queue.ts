@@ -183,6 +183,35 @@ export function reviewMissionOf({ pullRequests: [first], mission, byHand }: Revi
   return byHand.find((review) => samePullRequest(review.pr, pr))?.mission;
 }
 
+/** What a claim of the start of a review gives: the claim, the review mission that runs for the PR, or a start of the PR that runs. */
+export type Claim = { kind: "claimed" } | { kind: "running"; mission: MissionRow } | { kind: "starting" };
+
+/**
+ * Claims the start of a review mission of the PR for the process `pid`, before its tab opens. The claim is one transaction that holds the
+ * write lock of the database, so two starts never both claim the PR, also in two processes. A PR whose review mission runs gets no claim,
+ * and the claim of a process that runs, as `alive` tells, holds the PR. The claim of a process that stopped during its start is stale, so
+ * the new claim replaces it. GitHub matches the names of repositories in any case, so a claim holds the name in lowercase.
+ */
+export function claimReview(db: Database, settings: Settings, repos: Repos, pr: PullRequestName, pid: number, alive: (pid: number) => boolean): Claim {
+  return db
+    .transaction((): Claim => {
+      const mission = reviewMissionOf(readReviewQueue(db, settings, repos), pr);
+      if (mission !== undefined) return { kind: "running", mission };
+      const held = db.query<{ pid: number }, [string, number]>("SELECT pid FROM review_claim WHERE github_repo = lower(?) AND number = ?").get(pr.github_repo, pr.number);
+      if (held !== null && alive(held.pid)) return { kind: "starting" };
+      db.query<never, [string, number, number]>(
+        "INSERT INTO review_claim (github_repo, number, pid) VALUES (lower(?), ?, ?) ON CONFLICT (github_repo, number) DO UPDATE SET pid = excluded.pid",
+      ).run(pr.github_repo, pr.number, pid);
+      return { kind: "claimed" };
+    })
+    .immediate();
+}
+
+/** Removes the claim of the process `pid` on the PR, when its start wrote the `mission` row or failed. */
+export function releaseReview(db: Database, pr: PullRequestName, pid: number): void {
+  db.query<never, [string, number, number]>("DELETE FROM review_claim WHERE github_repo = lower(?) AND number = ? AND pid = ?").run(pr.github_repo, pr.number, pid);
+}
+
 /** Skips the PR: it goes to the end of the queue, after each PR that the user did not skip, and its review by hand ends. */
 export function skipPullRequest(db: Database, pr: PullRequestName, now: number): void {
   db.query<never, { github_repo: string; number: number; skipped_at: number }>(

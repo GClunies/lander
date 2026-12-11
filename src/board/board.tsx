@@ -164,7 +164,7 @@ export function Board(props: BoardProps) {
     setStarting(new Set([...starting(), item.id]));
     setNotice({ text: `Starting the review of ${name}…`, color: "dim" });
     startReview(control(), item.pr, { kind: "queue", close: props.close })
-      .then(started((id) => `Mission ${id} reviews ${name}.`), fail)
+      .then((start) => (start.kind === "started" ? started((id) => `Mission ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
       .finally(() => {
         startEnded(item.id);
         reload();

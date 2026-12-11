@@ -7,6 +7,7 @@ import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
 import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
+import type { ReviewStart } from "../../src/telemetry/review/mission.ts";
 import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
@@ -77,6 +78,13 @@ export async function billing(toml = "", links = true) {
 export async function settled(started: Promise<Launched>): Promise<{ id: number; mission: Mission }> {
   const { id, tab, session } = await started;
   return { id, mission: { ...tab, session: await session } };
+}
+
+/** The launch of a review that started a mission. A PR that has a review mission already throws. */
+export async function reviewLaunched(start: Promise<ReviewStart>): Promise<Launched> {
+  const done = await start;
+  if (done.kind !== "started") throw new Error(`The PR has the review mission ${done.row.id} already.`);
+  return done.launched;
 }
 
 /** The `Mission` of a row whose harness gave the session. */

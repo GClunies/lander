@@ -36,7 +36,7 @@ function tables(db: ReturnType<typeof openDatabase>) {
 
 test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, and the plan of a plan mission, and the tables of the review queue, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan", "required_check", "merge_yes", "review_candidate", "review_skip", "review_mission", "promote_yes"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_payload", "workflow_run", "github_deployment", "plan", "required_check", "merge_yes", "review_candidate", "review_skip", "review_mission", "promote_yes", "review_claim"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 

@@ -1,12 +1,10 @@
-import type { MissionRow } from "../../core/mission.ts";
 import { type PullRequestName, readReviewQueue, reviewMissionOf } from "../../core/review-queue.ts";
-import type { Launched } from "../launch.ts";
 import type { Control } from "../mission.ts";
-import { startReview } from "./mission.ts";
+import { type ReviewStart, startReview } from "./mission.ts";
 import { readPullRequest, writeCandidate } from "./poll.ts";
 
-/** What a review by hand did: it started a review mission, or the PR has a review mission that runs already. */
-export type HandStart = { readonly kind: "started"; readonly name: string; readonly launched: Launched } | { readonly kind: "running"; readonly name: string; readonly row: MissionRow };
+/** What a review by hand did, with the name of its PR: it started a review mission, or the PR has a review mission that runs already. */
+export type HandStart = ReviewStart & { readonly name: string };
 
 /**
  * The PR that the text names: a URL of a PR, "owner/name#12", or a number of a PR in the one GitHub repository of the selected line of
@@ -27,8 +25,9 @@ function pullRequestNamed(text: string, here: readonly string[] | undefined): Pu
 /**
  * Starts the review of the PR that the text names by hand, in a new session in a new Rex tab, and closes no tab. The PR must be open in a
  * GitHub repository of a Repo of the config, because the review mission runs in the folder of that Repo, and each other case throws an
- * Error with the reason. No filter of the review queue applies. A PR whose review mission runs already gets no second one. The start
- * writes the row of the PR first, so the board shows the line of the review before the next poll of telemetry.
+ * Error with the reason. No filter of the review queue applies. A PR whose review mission runs already gets no second one, also when two
+ * commands come at the same time, because `startReview` claims the PR. The start writes the row of the PR first, so the board shows the
+ * line of the review before the next poll of telemetry.
  */
 export async function reviewByHand(control: Control, text: string, here: readonly string[] | undefined): Promise<HandStart> {
   const { db, config, github } = control;
@@ -42,6 +41,6 @@ export async function reviewByHand(control: Control, text: string, here: readonl
   if (read.state === "missing") throw new Error(`GitHub has no PR ${name}.`);
   if (read.state !== "open") throw new Error(`${name} is ${read.state}. Lander reviews only an open PR.`);
   writeCandidate(db, read.row);
-  const launched = await startReview(control, { ...read.row, repo: repo.name }, { kind: "hand" });
-  return { kind: "started", name: `${read.row.github_repo}#${read.row.number}`, launched };
+  const start = await startReview(control, { ...read.row, repo: repo.name }, { kind: "hand" });
+  return { ...start, name: `${read.row.github_repo}#${read.row.number}` };
 }

@@ -22,6 +22,7 @@
 - `PROD-REVIEW-QUEUE-020` A refused review shows one line with the reason: the text is not a PR, GitHub has no such PR, the PR is closed or merged, or no Repo of the config has its GitHub repository.
 - `PROD-REVIEW-QUEUE-021` No filter of the queue applies to a review by hand, so the user can review a PR that the user opened, a PR of a mission, a PR that asks for no review, a PR that matches no rule, and a PR that the user reviewed before, also with `enabled = false`.
 - `PROD-REVIEW-QUEUE-022` `/review` for a PR whose review mission runs, by hand or on the queue line, starts no second mission, and it goes to the tab of that mission and resumes a lost mission first.
+- `PROD-REVIEW-QUEUE-028` Two starts of a review of one PR at the same time start one mission in one tab, and the second says that the first start runs, and a start that fails lets the user try again.
 - `PROD-REVIEW-QUEUE-023` The board shows each review by hand that runs as its own line under the queue line, with the PR, its author, and the status of its mission.
 - `PROD-REVIEW-QUEUE-024` On the line of a review by hand, `t` goes to its tab and resumes a lost mission first, `y` gives the yes to post the review, and `s` ends the review, closes its tab, and removes the line.
 - `PROD-REVIEW-QUEUE-025` The line of a review by hand leaves the board when GitHub has a review of the user that is newer than the start, or when the PR closes or merges.

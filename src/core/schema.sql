@@ -301,4 +301,11 @@ CREATE TABLE review_candidate (
 
 ALTER TABLE review_mission ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0 CHECK (by_hand IN (0, 1));
 
+CREATE TABLE review_claim (
+  github_repo TEXT NOT NULL CHECK (github_repo = lower(github_repo)),
+  number INTEGER NOT NULL CHECK (number > 0),
+  pid INTEGER NOT NULL,
+  PRIMARY KEY (github_repo, number)
+) STRICT;
+
 PRAGMA user_version = 11;

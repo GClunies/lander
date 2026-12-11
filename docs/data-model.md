@@ -25,6 +25,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `review_candidate` row is an open PR in a GitHub repository of the config, as telemetry read it. `mine` is 1 for a PR that the signed-in user opened. A PR that closed loses its row. `teams` and `paths` are JSON arrays of names. Migration 11 makes the table again with `mine`, and with `reviewed_at` in place of `reviewed`. The new table has no rows, and the next poll of telemetry writes them.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_mission` row links a mission to the PR that it reviews. A review mission has no `payload` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
 - `review_mission.by_hand` is 1 for a review that the user started by hand with `/review` or `lander review`. Each review mission from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `mission.started_at`. `s` on its line writes a `review_skip` row.
+- A `review_claim` row holds the start of a review mission of one PR while that start runs: from before its tab opens until it writes the `mission` row, or until it fails. So a second start of the PR finds the claim, and starts no second mission. `pid` is the process of the start. The claim of a process that does not run is stale, and the next start replaces it. `github_repo` is in lowercase, because GitHub matches the names of repositories in any case.
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
 
 ## Tables
@@ -256,6 +257,11 @@ erDiagram
     INTEGER reviewed_at "the time of the latest review of the signed-in user, when it is submitted and not dismissed, else null"
     TEXT teams "the GitHub teams that the PR asks for a review, as org/team"
     TEXT paths "the paths that the PR changes"
+  }
+  review_claim {
+    TEXT github_repo PK "owner/name in lowercase"
+    INTEGER number PK
+    INTEGER pid "the process whose start of a review mission of the PR runs"
   }
 ```
 

@@ -144,3 +144,18 @@ test("with enabled = false, /review on a Repo line starts reviews by hand of the
   expect(both.slice(1, 4).map((line) => line.slice(0, 37))).toEqual(["▸ Review  tc39/proposal-temporal#2894", "  Review  tc39/proposal-temporal#3317", "  data 1"]);
   setup.renderer.destroy();
 });
+
+test("two /review of one PR with no wait start one mission in one tab", async () => {
+  const { setup, starts, waitFor, send, release, missions } = await board("[review_queue]\nenabled = false\n");
+  await waitFor((lines) => lines[3]?.includes("#14") === true);
+  setup.mockInput.pressTab();
+  await send("/review 2894");
+  await send("/review 2894");
+  await release();
+  await release();
+  const answered = await waitFor((lines) => lines.some((line) => /starts already|already, so Lander goes to its tab/.test(line)) && lines[1]?.endsWith("idle") === true);
+  expect(answered.filter((line) => line.includes("Review  tc39/proposal-temporal#2894"))).toHaveLength(1);
+  expect(starts).toHaveLength(1);
+  expect(missions()).toHaveLength(1);
+  setup.renderer.destroy();
+});

@@ -5,7 +5,7 @@ import type { Config } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { recordMission, recordSession } from "../../src/core/mission.ts";
-import { lastReviewMission, readReviewQueue, reviewMissionOf, skipPullRequest } from "../../src/core/review-queue.ts";
+import { claimReview, lastReviewMission, readReviewQueue, releaseReview, reviewMissionOf, skipPullRequest } from "../../src/core/review-queue.ts";
 
 type Settings = Pick<Config["review_queue"], "enabled" | "rules" | "only_matching">;
 type Rule = Settings["rules"][number];
@@ -197,6 +197,23 @@ test("a review by hand changes neither the review of the queue nor the PR on its
     [21, second, "Review of acme/data#21"],
   ]);
   expect([reviewMissionOf(queue, name(4))?.id, reviewMissionOf(queue, { github_repo: "Acme/Data", number: 21 })?.id, reviewMissionOf(queue, name(5))]).toEqual([queued, second, undefined]);
+});
+
+test("a claim of a review start holds the PR for a process that runs, a stopped process loses it, and a PR whose review runs gets no claim", () => {
+  const db = examples();
+  const alive = new Set([1, 2]);
+  const claim = (pid: number, pr = name(5)) => claimReview(db, all, repos, pr, pid, (other) => alive.has(other)).kind;
+  expect(claim(1)).toBe("claimed");
+  expect([claim(2), claim(1), claim(2, { github_repo: "Acme/Data", number: 5 })]).toEqual(["starting", "starting", "starting"]);
+  // The process 1 stopped during its start, so its claim is stale.
+  alive.delete(1);
+  expect(claim(2)).toBe("claimed");
+  releaseReview(db, name(5), 1);
+  expect(claim(1)).toBe("starting");
+  releaseReview(db, name(5), 2);
+  expect(db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
+  byHand(db, 6, 1_000);
+  expect(claimReview(db, all, repos, name(6), 2, () => true)).toMatchObject({ kind: "running", mission: { label: "Review of acme/data#6" } });
 });
 
 // An oracle for the rules of the property test, with string methods in place of the regular expressions and the globs.
