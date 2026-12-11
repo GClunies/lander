@@ -56,7 +56,7 @@ test("writes a file, and starts a process that writes a file", () => {
 test("the lint fails for an import of mkdtemp outside tests/scratch.ts", () => {
   const file = join(scratchFolder("lander-lint-"), "folder.ts");
   writeFileSync(file, 'import * as fs from "node:fs";\nimport { mkdtemp } from "node:fs/promises";\nexport const folders = () => [fs.mkdtempSync("a-"), mkdtemp("b-")];\n');
-  const lint = (path: string) => Bun.spawnSync([oxlint, "--config", config, "--deny-warnings", path]);
+  const lint = (path: string) => Bun.spawnSync([oxlint, "--config", config, "--format", "default", "--deny-warnings", path]);
   const outside = lint(file);
   expect(outside.exitCode).toBe(1);
   expect(outside.stdout.toString().match(/no-restricted-imports/g)).toHaveLength(2);
