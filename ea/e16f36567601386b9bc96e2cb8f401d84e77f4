@@ -1,0 +1,23 @@
+docs/architecture-intent/telemetry.md
+  s_9e06bae8242de4::t_03479311a878bb 5,11
+scripts/build.ts
+  s_9e06bae8242de4::t_0e0c1381db66ff 17-24,26
+src/telemetry/README.md
+  s_9e06bae8242de4::t_b0887df7965f07 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eae16f36567601386b9bc96e2cb8f401d84e77f4",
+  "prompts": {},
+  "sessions": {
+    "s_9e06bae8242de4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57422d06-901e-4b2a-ad8e-6fa0f96b76f3",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
