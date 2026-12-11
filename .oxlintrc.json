@@ -35,6 +35,14 @@
               "mkdtempSync"
             ],
             "message": "Make the folder with scratchFolder of tests/scratch.ts. It removes the folder when the test ends."
+          },
+          {
+            "name": "bun:sqlite",
+            "importNames": [
+              "Database"
+            ],
+            "allowTypeImports": true,
+            "message": "Open the database with openDatabase or connectDatabase of src/core/database.ts. They set the busy timeout, so a lock of another connection does not fail a read, a write, or a commit with \"database is locked\"."
           }
         ]
       }
@@ -44,6 +52,14 @@
     {
       "files": [
         "tests/scratch.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": [
+        "src/core/database.ts"
       ],
       "rules": {
         "no-restricted-imports": "off"

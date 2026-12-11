@@ -1,7 +1,7 @@
-import { Database } from "bun:sqlite";
+import { openDatabase } from "../../src/core/database.ts";
 
 /**
- * Starts a process that opens the database file, runs `sql` to take a lock, for example `BEGIN IMMEDIATE` as the claim of a second
+ * Starts a process that opens the database file as Lander does, with its busy timeout, runs `sql` to take a lock, for example `BEGIN IMMEDIATE` as the claim of a second
  * telemetry process does, and commits after `ms` milliseconds. The promise gives the process when it holds the lock. The process exits
  * with 0 when its commit succeeds.
  */
@@ -13,7 +13,7 @@ export async function holdLock(file: string, sql: string, ms: number) {
 
 if (import.meta.main) {
   const [file = "", sql = "", ms = "0"] = Bun.argv.slice(2);
-  const db = new Database(file);
+  const db = openDatabase(file);
   db.exec(sql);
   console.log("locked");
   await Bun.sleep(Number(ms));
