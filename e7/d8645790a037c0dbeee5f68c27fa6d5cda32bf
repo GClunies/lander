@@ -1,0 +1,43 @@
+docs/architecture-intent/harness.md
+  s_9e06bae8242de4::t_43ef5205968263 7
+docs/architecture-intent/telemetry.md
+  s_9e06bae8242de4::t_f15e5a8346ed33 15
+docs/product-intent/board.md
+  s_9e06bae8242de4::t_1d212652e3b22c 24
+src/harness/README.md
+  s_9e06bae8242de4::t_119cf2e8019c97 13
+src/harness/contract.ts
+  s_9e06bae8242de4::t_2019fbc498f693 44
+src/harness/flywheel/index.ts
+  s_9e06bae8242de4::t_f7c766f0e31fb8 7,67,70-71,76,81,87,113
+src/harness/openai/index.ts
+  s_9e06bae8242de4::t_6a8ddc04732930 41,43
+src/harness/program-status.ts
+  s_9e06bae8242de4::t_72ee44e9a6b30b 5,74-75,77-81,87
+src/harness/stoppable.ts
+  s_9e06bae8242de4::t_93c16ff16cc464 1-20
+src/telemetry/README.md
+  s_9e06bae8242de4::t_212553cec41a77 12
+src/telemetry/mission.ts
+  s_9e06bae8242de4::t_683009a80253eb 117-118,120,139,141,148-149,155-156,159,161,170,186-187
+src/telemetry/supervise.ts
+  s_9e06bae8242de4::t_9a88f597c3dd93 19,144-145
+tests/harness/fake.ts
+  s_9e06bae8242de4::t_4d4cbffcfa5c8c 3,42-44,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e7d8645790a037c0dbeee5f68c27fa6d5cda32bf",
+  "prompts": {},
+  "sessions": {
+    "s_9e06bae8242de4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57422d06-901e-4b2a-ad8e-6fa0f96b76f3",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
