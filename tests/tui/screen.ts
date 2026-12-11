@@ -87,12 +87,12 @@ async function stopTelemetry(home: string, binary: string): Promise<void> {
 /**
  * How a screen opens. `wrapper` is a command that runs the binary, for example a sandbox. `telemetry` is "quiet" by default: a process
  * that polls nothing answers on the socket of telemetry before the board opens, so no process writes rows while the test reads the board.
- * With "board", the board starts its own telemetry, for a test of that start.
+ * With "board", the board starts its own telemetry, for a test of that start. `temp` is the temp folder of the board.
  */
-type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board" };
+type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board"; temp?: string };
 
 /** The binary in a headless terminal, with `home` as its home folder. The end of the screen stops its telemetry. */
-export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet" }: ScreenOptions = {}) {
+export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet", temp = process.env.TMPDIR }: ScreenOptions = {}) {
   const quiet = telemetry === "quiet" ? await quietTelemetry(home, binary) : undefined;
   const screen = new Terminal({ cols, rows, allowProposedApi: true });
   const read = () => Array.from({ length: rows }, (_, y) => screen.buffer.active.getLine(y)?.translateToString(true) ?? "");
@@ -108,7 +108,7 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
       }),
   });
   screen.onData((reply) => terminal.write(reply));
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home } });
+  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,

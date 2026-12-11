@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
 import { scratchFolder } from "../scratch.ts";
+import { openScreen } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const usage =
@@ -203,3 +204,60 @@ test("lander review refuses a text that is not a PR, a number, and a PR of a Git
   expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
   db.close();
 });
+
+/** The files in the temp folder, at any depth. */
+const filesIn = (temp: string) => readdirSync(temp, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
+
+/** The commands that draw no board. `lander telemetry` runs until it gets a signal. */
+const commands = ["--help", "doctor", "telemetry", "telemetry status", "telemetry stop", "mission start #99", "qa report", "review acme/data#12"];
+
+/** Runs a command of the binary in a new home folder with the temp folder, and stops `lander telemetry` after its first line. */
+async function runCommand(temp: string, command: string) {
+  const run = Bun.spawn([lander, ...command.split(" ")], { env: { ...process.env, HOME: scratchFolder("lander-home-"), TMPDIR: temp }, stdout: "pipe", stderr: "ignore" });
+  if (command === "telemetry") {
+    await run.stdout.getReader().read();
+    run.kill();
+  }
+  await run.exited;
+}
+
+/** The ends of the board: the key q, and the signals of a stop and of a closed tab. */
+type End = "q" | "SIGTERM" | "SIGHUP";
+const ends: End[] = ["q", "SIGTERM", "SIGHUP"];
+
+/** Opens the board in a new home folder with the temp folder, checks that the temp folder holds no file while the board runs, and ends the board. */
+async function runBoard(temp: string, end: End) {
+  await using screen = await openScreen(scratchFolder("lander-home-"), { temp });
+  await screen.waitFor((lines) => lines[1]?.includes("No Repos yet.") === true);
+  expect(filesIn(temp)).toEqual([]);
+  if (end === "q") screen.press("q");
+  else screen.board.kill(end);
+  await screen.board.exited;
+}
+
+test.each(commands)("lander %s leaves no file in the temp folder", async (command) => {
+  const temp = scratchFolder("lander-temp-");
+  await runCommand(temp, command);
+  expect(filesIn(temp)).toEqual([]);
+});
+
+test.each(ends)(
+  "the board leaves no file in the temp folder while it runs, and after it ends with %s",
+  async (end) => {
+    const temp = scratchFolder("lander-temp-");
+    await runBoard(temp, end);
+    expect(filesIn(temp)).toEqual([]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "20 runs of the board and of the commands leave no file in the temp folder",
+  async () => {
+    const temp = scratchFolder("lander-temp-");
+    const runs = [...ends.map((end) => () => runBoard(temp, end)), ...commands.map((command) => () => runCommand(temp, command))];
+    for (let run = 0; run < 20; run++) await runs[run % runs.length]?.();
+    expect(filesIn(temp)).toEqual([]);
+  },
+  { timeout: 120_000 },
+);
