@@ -1,0 +1,77 @@
+src/board/board.tsx
+  s_77524c0a672c31::t_3f4981c5d5462a 26,30-31,147-152,154-155,163,197,215,259,300-302,306,361-362,372,382,385,418-422,428,451
+docs/architecture-intent/merge.md
+  s_77524c0a672c31::t_1976af43105859 3,6
+docs/architecture-intent/rungs.md
+  s_77524c0a672c31::t_a601eca70bf521 5
+docs/data-model.md
+  s_77524c0a672c31::t_da794374b3060d 259,274,278
+docs/product-intent/board.md
+  s_77524c0a672c31::t_d95259f8aa7453 22
+docs/product-intent/merge.md
+  s_77524c0a672c31::t_7f80da66c316dc 3,6-8
+docs/product-intent/rungs.md
+  s_77524c0a672c31::t_e4a7e7d8e5b006 18-19,22
+docs/proof.md
+  s_77524c0a672c31::t_f7a67ef6387fe4 132,135-137,386-387,391
+src/board/README.md
+  s_77524c0a672c31::t_989c304c83ff83 5
+src/board/lines.ts
+  s_77524c0a672c31::t_9f9c4909164011 17,21
+src/core/README.md
+  s_77524c0a672c31::t_8935664616631e 7,9
+src/core/merge.ts
+  s_77524c0a672c31::t_378109d31825b2 34,36,40,42,49-50,52,56,62,65,68,70
+src/core/promote.ts
+  s_77524c0a672c31::t_7c85dab49d0f39 4,50,63,75,98,103
+src/core/rows.ts
+  s_77524c0a672c31::t_a6c4796b4b78b0 69,90
+src/core/rungs.ts
+  s_77524c0a672c31::t_fe7ff09d217bd5 78
+src/core/stage.ts
+  s_77524c0a672c31::t_fa4fac78c39d40 20,23,113,129,138,148
+src/core/work.ts
+  s_77524c0a672c31::t_b38b0d36e8184e 76
+src/telemetry/README.md
+  s_77524c0a672c31::t_7d680514b8aa56 50
+src/telemetry/prompt.ts
+  s_77524c0a672c31::t_2eb0ae999b4ffe 20
+src/telemetry/supervise.ts
+  s_77524c0a672c31::t_5d5038ebda04b9 1,12,117
+tests/core/merge.test.ts
+  s_77524c0a672c31::t_0597f59cd3bbe6 7,36,47-48,50,55,59,66,68,73,79
+tests/core/promote.test.ts
+  s_77524c0a672c31::t_0c8a1a65c20e54 71,83,94,103
+tests/core/qa.test.ts
+  s_77524c0a672c31::t_8ba597d852d477 41
+tests/core/stage.test.ts
+  s_77524c0a672c31::t_63444ea0f6cd50 9-10,28,95,110,118-119,125,136,149,161,175,198,208,214,220,223,226,322
+tests/telemetry/mission.test.ts
+  s_77524c0a672c31::t_586c153e122e63 20
+tests/telemetry/qa.test.ts
+  s_77524c0a672c31::t_8b4f1542de9da5 152,160,207,241
+tests/telemetry/rungs.test.ts
+  s_77524c0a672c31::t_8122e12e480ea7 186,198,207,210,213-214,222,235,273,275-276,287
+tests/telemetry/stage.test.ts
+  s_77524c0a672c31::t_c5095555938d32 15,48,53,58
+tests/tui/board-merge.test.tsx
+  s_77524c0a672c31::t_946cb94d564f85 8,34,36,41,97-98,103
+tests/tui/board.test.ts
+  s_77524c0a672c31::t_39533e9e558164 63,70,176-177,206-233,245,267-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a46d098d3bfd21a88a3520a1cc58b8baa911fadd",
+  "prompts": {},
+  "sessions": {
+    "s_77524c0a672c31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "468240b6-1835-459a-a4b3-21d52a7790bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
