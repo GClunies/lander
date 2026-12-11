@@ -1,0 +1,123 @@
+README.md
+  s_9e06bae8242de4::t_4d64585edf0cff 133-152,174,176
+docs/architecture-intent/review-queue.md
+  s_1943f4fda3f8bd::t_00ecbe8e3765f8 3-5,8,10-14
+docs/configuration.md
+  s_1943f4fda3f8bd::t_404d3f127efb63 133,174-175
+docs/product-intent/chat.md
+  s_970df13c81b5a5::t_8ea3b267992695 12-14
+docs/product-intent/review-queue.md
+  s_970df13c81b5a5::t_8e6f8d53e3d769 4,8,14,17-29
+src/board/README.md
+  s_9e06bae8242de4::t_a887a9a32ca758 3,9
+src/board/lines.ts
+  s_1943f4fda3f8bd::t_1a617a74168825 189-195,211,236-239
+src/board/tree.ts
+  s_1943f4fda3f8bd::t_84d2165fbc4462 6-7,11,21-29,37,41
+src/cli/README.md
+  s_9e06bae8242de4::t_9c8e8ffa20575c 10
+src/core/README.md
+  s_9e06bae8242de4::t_1823dc04a97d18 5
+src/core/mission.ts
+  s_029eab5e38f9eb::t_75a09485117d29 15-16,39,91-93,96-97,183-188
+src/telemetry/README.md
+  s_9e06bae8242de4::t_5028ac8f9a3fd8 65,67-69,94
+src/telemetry/review/mission.ts
+  s_029eab5e38f9eb::t_32f50b72829146 37-39,42-45,47,50,55,57
+tests/telemetry/recordings/reviews-tc39-proposal-temporal.json
+  s_9e06bae8242de4::t_3a67e82c19843d 309-477
+tests/telemetry/review/by-hand.test.ts
+  s_1943f4fda3f8bd::t_57e8a2835d7b13 1-94
+tests/telemetry/review/mission.test.ts
+  s_9e06bae8242de4::t_4074826fede90c 31,60,84,86,96,103,114-115,123-125,148,166-167,182-219
+tests/tui/cli.test.ts
+  s_1943f4fda3f8bd::t_a1ff93dbd88a89 23,182-206
+tests/tui/config/setup.test.ts
+  s_1943f4fda3f8bd::t_c3f3f2a2ab2fe1 80-86
+docs/architecture-intent/chat.md
+  s_9e06bae8242de4::t_e4bbf7e43f39f8 3,6
+docs/data-model.md
+  s_9e06bae8242de4::t_18081c8e43cd62 25,27,225,246-259
+docs/product-intent/cli.md
+  s_9e06bae8242de4::t_862191ea6bb776 5
+scripts/record-reviews.ts
+  s_9e06bae8242de4::t_5c0df89f252d4a 1-2,4,11,13,15-16,42,46-49
+src/board/board.tsx
+  s_9e06bae8242de4::t_b10cb15c20c9c7 8,19,54,147-148,155-159,166,173,176-177,179-180,186,243,257-260,351-354,372-373,398,403-404,406,472
+src/board/chat.ts
+  s_9e06bae8242de4::t_bf276880251d32 3-4,6,10-11,42-43,45-54,56,63-77,79-140,155,167-168
+src/cli/main.ts
+  s_9e06bae8242de4::t_77a9599e5fc73d 9-10,12,28,98-123,125
+src/cli/usage.ts
+  s_9e06bae8242de4::t_8cd6103d49909b 8
+src/core/review-queue.ts
+  s_9e06bae8242de4::t_b9ce0d8e186e20 5,10-13,24-27,30-31,36,43-48,54-58,73-76,78-79,81,88,108-109,116-119,125-126,130-141,143-160,164-166,169-174,176-183,186-187
+src/core/schema.sql
+  s_9e06bae8242de4::t_456fe57e54e7ee 283-304
+src/telemetry/github.ts
+  s_9e06bae8242de4::t_a21ae4df8b7df6 13-15,37,119-122
+src/telemetry/mission.ts
+  s_9e06bae8242de4::t_2b3f66a49f6fb3 9,17,25,215-227
+src/telemetry/process/run.ts
+  s_9e06bae8242de4::t_82da7cee4b2158 3,35,58
+src/telemetry/review/by-hand.ts
+  s_9e06bae8242de4::t_333b52c4ec143d 1-47
+src/telemetry/review/poll.ts
+  s_9e06bae8242de4::t_814a395401796f 4-5,8-16,24,29-36,56-57,60-64,68-92,101-123,129,132,136-153,155-162,164,173-190,192-193
+tests/core/database.test.ts
+  s_9e06bae8242de4::t_89b77c8fe6f144 69,84,105,161,174-197,202
+tests/core/review-queue.test.ts
+  s_9e06bae8242de4::t_ae356c156dc541 8,10,12-22,26,34,36,61-62,67-68,70,74-80,87,97,103,105,116,120-121,129,133-134,143,145-199,220,222-224,229,234-237,242,245,247-250,253
+tests/telemetry/client.test.ts
+  s_9e06bae8242de4::t_d021c2df84ab6e 3,86-97
+tests/telemetry/fake-github.ts
+  s_9e06bae8242de4::t_972aab437951ab 14-21
+tests/telemetry/review/poll.test.ts
+  s_9e06bae8242de4::t_bad5121a269ef6 4,6,8,13,15,17,20,28-30,32-35,37-39,44,56-57,59,69,72,78,83,91,93-95,97-114,118-134,146-147,154
+tests/telemetry/scene.ts
+  s_9e06bae8242de4::t_bcc97b1e79ddc1 13,31,58
+tests/tui/board-review-hand.test.tsx
+  s_9e06bae8242de4::t_9573c5faaabcfb 1-146
+tests/tui/board-review.test.tsx
+  s_9e06bae8242de4::t_b3f7858886ae4c 17,55,64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c14816817314f4fa5447e581f46652e8e254664d",
+  "prompts": {},
+  "sessions": {
+    "s_029eab5e38f9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc4936da-eb1d-4a4a-858f-b85b3abe3934",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_1943f4fda3f8bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ad19046-974e-415b-8b96-126d77737d83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_970df13c81b5a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83924cb0-768b-49e6-8f07-e87909ec6b56",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_9e06bae8242de4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57422d06-901e-4b2a-ad8e-6fa0f96b76f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
