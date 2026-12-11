@@ -1,0 +1,21 @@
+tests/tui/config/config-menu.test.ts
+  s_b08d617c8b6538::t_ddd3fe8e62c59a 5,20-23,30
+tests/tui/screen.ts
+  s_b08d617c8b6538::t_69b32175773fae 1,3,46,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4845f4c2b457269d4eef78b581b7a1e5f1559ddb",
+  "prompts": {},
+  "sessions": {
+    "s_b08d617c8b6538": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b08d617c8b6538",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
