@@ -1,0 +1,19 @@
+tests/telemetry/review/by-hand.test.ts
+  s_1943f4fda3f8bd::t_57e8a2835d7b13 3,95-110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f7f1df756433067c10eec864613da4dbbf1cef1",
+  "prompts": {},
+  "sessions": {
+    "s_1943f4fda3f8bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ad19046-974e-415b-8b96-126d77737d83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
