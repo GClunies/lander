@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
-import type { HarnessAdapter, Launch, Mission, Status } from "../../src/harness/contract.ts";
+import type { HarnessAdapter, Launch, Mission, Status, Tab } from "../../src/harness/contract.ts";
 
 /** What the suite needs to run against one adapter. */
 type Subject = {
@@ -11,8 +11,8 @@ type Subject = {
   readonly command: Command;
   /** The command of the board chat, which the user made read-only. */
   readonly chatCommand: Command;
-  /** Stops the program in the tab of the mission, as when the user closes the tab. */
-  exit(mission: Mission): void | Promise<void>;
+  /** Stops the program in the tab, as when the user closes the tab. */
+  exit(tab: Tab): void | Promise<void>;
 };
 
 // A real harness needs some seconds for each turn.
@@ -21,8 +21,14 @@ const shortTurn = "Reply with the word ok and nothing else.";
 const longTurn = "Count from 1 to 200, with one number on each line.";
 const fact = "Reply with the word two and nothing else.";
 
-function watch(adapter: HarnessAdapter, mission: Mission): AsyncIterator<Status> {
-  return adapter.status(mission)[Symbol.asyncIterator]();
+function watch(adapter: HarnessAdapter, tab: Tab | Mission): AsyncIterator<Status> {
+  return adapter.status(tab)[Symbol.asyncIterator]();
+}
+
+/** Starts a session, and gives it when the harness has taken the first prompt. */
+async function started(adapter: HarnessAdapter, request: Parameters<HarnessAdapter["start"]>[0]): Promise<Mission> {
+  const { tab, session } = await adapter.start(request);
+  return { ...tab, session: await session };
 }
 
 /** Reads statuses until one of the kind. Gives false when the statuses end first. */
@@ -38,14 +44,18 @@ async function changes(folder: AbsolutePath): Promise<string> {
   return Bun.$`git -C ${folder} status --porcelain --untracked-files=all`.text();
 }
 
-/** Checks each operation of the contract against one adapter. `subject` gives a new adapter and folder for each test. */
-export function testContract(harness: string, subject: () => Promise<Subject>): void {
+/**
+ * Checks each operation of the contract against one adapter. `subject` gives a new adapter and folder for each test. `untrusted` gives
+ * a subject whose folder is new to the harness, so that the harness asks the user first, or it is undefined for a harness that asks
+ * nothing before its session exists.
+ */
+export function testContract(harness: string, subject: () => Promise<Subject>, untrusted: (() => Promise<Subject>) | undefined): void {
   describe(`the ${harness} adapter`, () => {
     test(
       "start opens a session, and the session is idle after its first turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await adapter.start({ command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, prompt: shortTurn });
         expect(mission.folder).toBe(folder);
         expect(await reach(watch(adapter, mission), "idle")).toBe(true);
         await exit(mission);
@@ -53,11 +63,32 @@ export function testContract(harness: string, subject: () => Promise<Subject>): 
       timeout,
     );
 
+    if (untrusted !== undefined) {
+      test(
+        "a start in a folder where the harness asks first shows needs_user before a session exists, and the session fails when the tab closes",
+        async () => {
+          const { adapter, folder, command, exit } = await untrusted();
+          const { tab, session } = await adapter.start({ command, folder, prompt: shortTurn });
+          const outcome = session.then(
+            () => "a session",
+            () => "no session",
+          );
+          let settled = false;
+          void outcome.then(() => (settled = true));
+          expect(await reach(watch(adapter, tab), "needs_user")).toBe(true);
+          expect(settled).toBe(false);
+          await exit(tab);
+          expect(await outcome).toBe("no session");
+        },
+        timeout,
+      );
+    }
+
     test(
       "deliver gives a fact to an idle session, and the session takes it in one turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await adapter.start({ command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, prompt: shortTurn });
         const statuses = watch(adapter, mission);
         expect(await reach(statuses, "idle")).toBe(true);
         await adapter.deliver(mission, fact);
@@ -72,7 +103,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>): 
       "deliver gives a fact to a working session",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await adapter.start({ command, folder, prompt: longTurn });
+        const mission = await started(adapter, { command, folder, prompt: longTurn });
         const statuses = watch(adapter, mission);
         expect(await reach(statuses, "working")).toBe(true);
         await adapter.deliver(mission, fact);
@@ -86,7 +117,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>): 
       "status ends when the program of the tab exits, and at once for a tab that is gone",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await adapter.start({ command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, prompt: shortTurn });
         const all = Array.fromAsync(adapter.status(mission), ({ kind }) => kind);
         expect(await reach(watch(adapter, mission), "idle")).toBe(true);
         await exit(mission);
@@ -101,7 +132,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>): 
       async () => {
         const { adapter, folder, command, exit } = await subject();
         const launch: Launch = { command, folder };
-        const first = await adapter.start({ ...launch, prompt: shortTurn });
+        const first = await started(adapter, { ...launch, prompt: shortTurn });
         expect(await reach(watch(adapter, first), "idle")).toBe(true);
         await exit(first);
         const again = await adapter.resume(first.session, launch);

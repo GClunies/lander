@@ -1,6 +1,5 @@
 import { findPlanTargets, type PlannedIssue, type PlannedProject } from "../core/plan.ts";
-import type { Mission } from "../harness/contract.ts";
-import { launch } from "./launch.ts";
+import { type Launched, launch } from "./launch.ts";
 import { type Control, repoNamed } from "./mission.ts";
 import { parallelRule } from "./prompt.ts";
 
@@ -59,7 +58,7 @@ function firstPrompt(planned: Planned): string {
  * writes one `mission` row and one `plan` row, and no payload. The plan skill of the harness goes to the contract when the config names
  * one. A fault of the checks of `lander doctor` for the Repo stops the start before it opens a tab.
  */
-export async function startPlan(control: Control, target: PlanTarget): Promise<{ id: number; mission: Mission }> {
+export async function startPlan(control: Control, target: PlanTarget): Promise<Launched> {
   const planned = plannedOf(control, target);
   const subject = planned.kind === "issue" ? ({ kind: "plan", issue_id: planned.id, project_id: null } as const) : ({ kind: "plan", issue_id: null, project_id: planned.id } as const);
   return launch(control, repoNamed(control.config, planned.repo), { kind: "checkout" }, "manual", (settings) => ({ skill: settings.plan_skill, prompt: firstPrompt(planned), subject }));

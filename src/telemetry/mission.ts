@@ -4,9 +4,9 @@ import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
 import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } from "../core/mission.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
-import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status } from "../harness/contract.ts";
+import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
-import { launch } from "./launch.ts";
+import { type Launched, launch } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 
 type Repo = Config["repos"][number];
@@ -104,16 +104,17 @@ function payloadsOf(assignment: Assignment): NewPayload[] {
   }
 }
 
-/** The `Mission` of the harness contract in a row. The row holds the values that the adapter gave. */
-export function missionOf(row: MissionRow): Mission {
-  return { session: row.session as SessionId, block: row.block as RexBlockId, folder: row.folder };
+/** The `Tab` of the harness contract in a row, and the `Mission` when the harness gave the session. The row holds the values that the adapter gave. */
+export function missionOf(row: MissionRow): Tab | Mission {
+  const tab = { block: row.block as RexBlockId, folder: row.folder };
+  return row.session === null ? tab : { ...tab, session: row.session as SessionId };
 }
 
 /**
  * Calls `onContact` with each status of the mission, and then with lost when the statuses end. A status stream that fails ends with
  * lost too, and `onError` gets the error. The returned function stops the watch, and no contact comes after it.
  */
-export function watchContact(adapter: HarnessAdapter, mission: Mission, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => void {
+export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => void {
   let stopped = false;
   const statuses = adapter.status(mission)[Symbol.asyncIterator]();
   const watch = async () => {
@@ -139,16 +140,17 @@ export function watchContact(adapter: HarnessAdapter, mission: Mission, onContac
 }
 
 /**
- * Watches the contact of each mission of a list. `update` starts a watch for each new mission and for a mission in a new tab, and stops
- * the watch of each mission that left the list. `onContact` gets each contact of a mission with the contact before it, and `contacts`
- * gives the last contact of each mission of the list.
+ * Watches the contact of each mission of a list. `update` starts a watch for each new mission, for a mission in a new tab, and for a
+ * mission whose harness gave its session, and it stops the watch of each mission that left the list. `onContact` gets each contact of a
+ * mission with the contact before it, and `contacts` gives the last contact of each mission of the list.
  */
 export function watchMissions(
   adapterFor: Control["adapterFor"],
   onContact: (row: MissionRow, contact: Contact, before: Contact | undefined) => void,
   onError: (error: Error) => void,
 ): { update(rows: readonly MissionRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): void } {
-  const watches = new Map<number, { block: string; contact: Contact | undefined; stop: () => void }>();
+  type Watch = { block: string; session: string | null; contact: Contact | undefined; stop: () => void };
+  const watches = new Map<number, Watch>();
   const unwatch = (id: number) => {
     watches.get(id)?.stop();
     watches.delete(id);
@@ -156,9 +158,11 @@ export function watchMissions(
   return {
     update(rows) {
       for (const row of rows) {
-        if (watches.get(row.id)?.block === row.block) continue;
+        const last = watches.get(row.id);
+        if (last?.block === row.block && last.session === row.session) continue;
         unwatch(row.id);
-        const watch: { block: string; contact: Contact | undefined; stop: () => void } = { block: row.block, contact: undefined, stop: () => undefined };
+        // The watch of a tab whose harness gave its session goes on from the last contact of the tab, so a stop gets one notification.
+        const watch: Watch = { block: row.block, session: row.session, contact: last?.block === row.block ? last.contact : undefined, stop: () => undefined };
         watches.set(row.id, watch);
         watch.stop = watchContact(
           adapterFor(row.harness),
@@ -181,7 +185,7 @@ export function watchMissions(
 }
 
 /** A start of a mission: the question that Lander asks first when a gate waits for the yes of the user, and the start. */
-export type PreparedStart = { readonly question: string | undefined; start(): Promise<{ id: number; mission: Mission }> };
+export type PreparedStart = { readonly question: string | undefined; start(): Promise<Launched> };
 
 /**
  * Prepares the start of a mission for the target. It reads the target one time, so the question and the start have the same payloads.
@@ -209,8 +213,10 @@ export async function prepareMission(control: Control, target: Target, start: St
  * resumed the mission first, the mission keeps that tab, and the error names the new tab of this resume, so that the user can close it.
  */
 export async function resumeMission(control: Control, row: MissionRow): Promise<Mission> {
-  const { session, folder } = missionOf(row);
-  const mission = await control.adapterFor(row.harness).resume(session, { command: control.config.harness[row.harness].command, folder });
-  if (!moveMission(control.db, row.id, row.block, mission)) throw new Error(`Mission ${row.id} has a new tab already. Close the second tab ${mission.block}.`);
-  return mission;
+  const mission = missionOf(row);
+  if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session to resume, because its harness gave none.`);
+  const { session, folder } = mission;
+  const resumed = await control.adapterFor(row.harness).resume(session, { command: control.config.harness[row.harness].command, folder });
+  if (!moveMission(control.db, row.id, row.block, resumed)) throw new Error(`Mission ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
+  return resumed;
 }

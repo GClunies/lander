@@ -8,6 +8,7 @@ import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
+import type { Launched } from "../telemetry/launch.ts";
 import { type Contact, type Control, missionOf, permits, type PreparedStart, prepareMission, resumeMission, type Target, watchMissions } from "../telemetry/mission.ts";
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
@@ -143,6 +144,20 @@ export function Board(props: BoardProps) {
     const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
   };
+  /**
+   * Shows the mission of a start in the footer when its tab opens, and then the reason when its harness gives no session. The board
+   * writes the session, so it reads its rows again then.
+   */
+  const started =
+    (text: (id: number) => string) =>
+    ({ id, session }: Launched) => {
+      setNotice({ text: text(id) });
+      reload();
+      session.then(reload, (error: Error) => {
+        fail(error);
+        reload();
+      });
+    };
   /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
   const review = (item: Extract<Item, { kind: "review" }>) => {
     if (item.mission !== undefined || starting().has(item.id)) return;
@@ -150,7 +165,10 @@ export function Board(props: BoardProps) {
     setStarting(new Set([...starting(), item.id]));
     setNotice({ text: `Starting the review of ${name}…`, color: "dim" });
     startReview(props.control, item.pr, props.close)
-      .then(({ id }) => setNotice({ text: `Mission ${id} reviews ${name}.` }), fail)
+      .then(
+        started((id) => `Mission ${id} reviews ${name}.`),
+        fail,
+      )
       .finally(() => {
         startEnded(item.id);
         reload();
@@ -184,10 +202,10 @@ export function Board(props: BoardProps) {
     setNotice({ text: `Starting a mission for ${name}…`, color: "dim" });
     prepared
       .start()
-      .then(({ id: mission }) => {
-        setNotice({ text: `Mission ${mission} runs for ${name}.` });
-        reload();
-      }, fail)
+      .then(
+        started((id) => `Mission ${id} runs for ${name}.`),
+        fail,
+      )
       .finally(() => startEnded(id));
   };
   /** What a plan mission of the line plans, with its name for the footer: the Issue, or the Project in the Repo of its group. */
@@ -205,10 +223,10 @@ export function Board(props: BoardProps) {
     setStarting(new Set([...starting(), item.id]));
     setNotice({ text: `Starting a plan mission for ${planned.name}…`, color: "dim" });
     startPlan(props.control, planned.target)
-      .then(({ id }) => {
-        setNotice({ text: `Plan mission ${id} runs for ${planned.name}.` });
-        reload();
-      }, fail)
+      .then(
+        started((id) => `Plan mission ${id} runs for ${planned.name}.`),
+        fail,
+      )
       .finally(() => startEnded(item.id));
   };
   /** What `shift+enter` starts on the line, with its name for the footer: an Issue with no mission, or the Project in the Repo of its group. */

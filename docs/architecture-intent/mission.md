@@ -1,6 +1,6 @@
 # Mission
 
-- `ARCH-MISSION-001` `launch` in `src/telemetry/launch.ts` is the one start of each kind of mission: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the mission.
+- `ARCH-MISSION-001` `launch` in `src/telemetry/launch.ts` is the one start of each kind of mission: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the mission when the tab opens.
 - `ARCH-MISSION-002` `recordMission` in `src/core/mission.ts` writes the `mission` row and the rows of its subject in one transaction: the `payload` rows, the `plan` row, or the `review_mission` row.
 - `ARCH-MISSION-003` `readMissions` in `src/core/mission.ts` gives each mission that runs, of each kind, so the board and telemetry watch, notify, and resume each kind with one code path.
 - `ARCH-MISSION-004` Each `git worktree add` of a Repo holds a lock of the kernel on a file in the data folder with `lockf`, so two starts from the board, `lander mission start`, or telemetry never add a worktree to one repo at the same time.

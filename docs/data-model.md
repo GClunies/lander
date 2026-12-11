@@ -1,6 +1,6 @@
 # Data model
 
-SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. The file is a list of migrations. Each migration ends with the line that raises `PRAGMA user_version` to its number. `openDatabase` in `src/core/database.ts` runs each migration that the database does not have yet.
+SQLite is the one source of state of Lander. `src/core/schema.sql` creates the tables. The file is a list of migrations. Each migration ends with the line that raises `PRAGMA user_version` to its number. `openDatabase` in `src/core/database.ts` runs each migration that the database does not have yet. A migration runs with the foreign keys off, so it can rebuild a table that other tables reference. It commits only when `PRAGMA foreign_key_check` finds no row that names a row that does not exist.
 
 The database of the user is `~/.local/share/lander/lander.db`. The board and telemetry use the file at the same time, so a connection waits up to 5 seconds for a write of another connection to end.
 
@@ -16,7 +16,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `qa_run` row is the QA report of a mission for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the payload is QA on that rung, with one `evidence` row for each command that the QA ran.
 - A signal with the source ID `closed:<tracker>:<ID of the Issue>` records that Lander closed the Issue of a landed payload, so Lander closes each Issue one time.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
-- `mission.session`, `mission.block`, and `mission.folder` hold the `Mission` of the harness contract: the session, the Rex tab, and the worktree. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. Each of the four columns has a value, or each has none. Each mission from before migration 4 has none.
+- `mission.block` and `mission.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `mission.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows. A resume puts the new tab in `block`. `mission.started_at` is the time of the start. `block`, `folder`, and `started_at` each have a value, or each has none, and `session` has a value only with a tab. Each mission from before migration 4 has none. Migration 9 rebuilds the `mission` table for these rules, because SQLite cannot change the `CHECK` of a table.
 - A mission with a `plan` row is a plan mission. It plans one Issue, or one Project in the Repo of the mission, and it has no `payload` row. Its `folder` is the main checkout of the Repo. A plan mission runs until a later mission has a payload of its Issue, or of an Issue of its Project in its Repo. A later mission has a higher ID.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.mission_id` names the mission that posted the text. A text is the text of a mission when the GitHub account of the user posted it on a change PR or a fix PR of a payload of the mission, or on a promotion PR that carries a payload of the mission, after the start of the mission. On a promotion PR, it is a text of the newest such mission. GitHub gives the account as `viewerDidAuthor`, because telemetry and each mission use the sign-in of the gh CLI.
@@ -67,17 +67,6 @@ erDiagram
   }
   issue ||--o{ blocked_by : "issue_id"
   issue ||--o{ blocked_by : "blocker_id"
-  mission {
-    INTEGER id PK
-    INTEGER repo_id FK
-    TEXT harness "the name of the adapter that runs the mission"
-    TEXT start "manual or auto: how the mission started"
-    TEXT session "the ID of the session of the harness"
-    TEXT block "the ID of the Rex block of the tab of the mission"
-    TEXT folder "the worktree of the mission"
-    INTEGER started_at "the time of the start"
-  }
-  repo ||--o{ mission : "repo_id"
   payload {
     INTEGER id PK
     INTEGER mission_id FK
@@ -252,6 +241,17 @@ erDiagram
     INTEGER said_at "the time of the yes"
   }
   rung ||--o{ promote_yes : "rung_id"
+  mission {
+    INTEGER id PK
+    INTEGER repo_id FK
+    TEXT harness "the name of the adapter that runs the mission"
+    TEXT start "manual or auto: how the mission started"
+    TEXT session "the ID of the session of the harness, null until the harness gives it"
+    TEXT block "the ID of the Rex block of the tab of the mission"
+    TEXT folder "the worktree of the mission"
+    INTEGER started_at "the time of the start"
+  }
+  repo ||--o{ mission : "repo_id"
 ```
 
 ## Stages

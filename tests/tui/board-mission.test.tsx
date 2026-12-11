@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import { missionOf } from "../../src/telemetry/mission.ts";
-import { scene, startMission } from "../telemetry/scene.ts";
+import { scene, startMission, withSession } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -28,7 +30,7 @@ async function board() {
   const mission = () => {
     const [row] = readMissions(world.db, world.control.config);
     if (row === undefined) throw new Error("No mission runs.");
-    return missionOf(row);
+    return withSession(row);
   };
   return { ...world, setup, focused, waitFor, mission };
 }
@@ -106,5 +108,56 @@ test("a payload with no Issue shows last in No Project with its request as the t
   setup.mockInput.pressKey("t");
   for (const deadline = Date.now() + 5_000; Date.now() < deadline && focused.length === 0; await Bun.sleep(10)) await setup.renderOnce();
   expect(focused).toEqual([readMissions(world.db, world.control.config)[0]?.block ?? ""]);
+  setup.renderer.destroy();
+});
+
+/** The board of a scene whose harness asks the user first in the worktree of #14, as a trust dialog of a new folder does. */
+async function askingBoard() {
+  const world = await scene();
+  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
+  const configFile = join(world.home, ".config", "lander", "config.toml");
+  const tabs = { focus: async () => undefined, close: async () => undefined };
+  const setup = await testRender(() => <Board configFile={configFile} control={world.control} {...tabs} />, { width, height: 8, kittyKeyboard: true });
+  const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
+  const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
+    for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
+      await setup.renderOnce();
+      if (done(frame())) return frame();
+    }
+    throw new Error(`The board did not match:\n${frame().join("\n")}`);
+  };
+  const tab = () => {
+    const [row] = readMissions(world.db, world.control.config);
+    if (row === undefined) throw new Error("No mission runs.");
+    return { session: row.session, tab: missionOf(row) };
+  };
+  await waitFor((lines) => lines[3]?.includes("#14") === true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter({ shift: true });
+  return { ...world, setup, waitFor, tab };
+}
+
+test("a start where the harness asks first shows needs you before the harness has a session, and the line works after the user answers in the tab", async () => {
+  const { setup, fake, waitFor, tab } = await askingBoard();
+  const asked = await waitFor((lines) => lines[3]?.includes("needs you") === true);
+  expect(asked[3]).toBe("▸     #14  Mission for one payload                working · no PR yet  ◆ needs you · permission");
+  expect(asked[7]).toBe("Mission 1 runs for #14.");
+  expect(tab().session).toBeNull();
+
+  fake.answer(tab().tab);
+  const idle = await waitFor((lines) => lines[3]?.includes("idle") === true);
+  expect(idle[3]).toBe("▸     #14  Mission for one payload                                  working · no PR yet  ○ idle");
+  expect(tab().session).not.toBeNull();
+  setup.renderer.destroy();
+});
+
+test("a start whose tab closes before the harness has a session gives the reason, and the Issue has no mission again", async () => {
+  const { setup, fake, waitFor, tab } = await askingBoard();
+  await waitFor((lines) => lines[3]?.includes("needs you") === true);
+  fake.exit(tab().tab);
+  const failed = await waitFor((lines) => lines[3]?.includes("no mission yet") === true);
+  expect(failed[3]).toBe("▸     #14  Mission for one payload                                     planned · no mission yet");
+  expect(failed[7]).toStartWith("Mission 1 did not start, because its harness gave no session.");
   setup.renderer.destroy();
 });

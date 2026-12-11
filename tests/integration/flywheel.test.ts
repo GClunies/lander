@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
-import type { Mission } from "../../src/harness/contract.ts";
+import type { Tab } from "../../src/harness/contract.ts";
 import { registration } from "../../src/harness/flywheel/index.ts";
 import { testContract } from "../harness/contract.ts";
 
@@ -20,8 +20,9 @@ async function scratchRepo(): Promise<AbsolutePath> {
 }
 
 /** Closes the tab of the mission, as the user does. */
-async function exit({ block }: Mission): Promise<void> {
+async function exit({ block }: Tab): Promise<void> {
   await Bun.$`rex block close -s ${block} ${block}`.quiet();
 }
 
-testContract("flywheel", async () => ({ adapter: registration.adapter, folder: await scratchRepo(), command, chatCommand, exit }));
+// Flywheel makes the chat of the tab when it starts, and it asks nothing before, so the suite has no folder where Flywheel asks first.
+testContract("flywheel", async () => ({ adapter: registration.adapter, folder: await scratchRepo(), command, chatCommand, exit }), undefined);

@@ -1,7 +1,7 @@
 import type { AbsolutePath, HarnessName } from "../../core/config/user-file.ts";
 import { isTable } from "../../core/config/field.ts";
 import { runCommand } from "../command.ts";
-import type { HarnessAdapter, Mission, SessionId, Status } from "../contract.ts";
+import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
 import { isRunning, openTab, waitForExit } from "../rex.ts";
 import { openChat } from "./acp.ts";
 import { chatsMade, statusNow, turnFacts } from "./facts.ts";
@@ -39,10 +39,33 @@ async function turnStarted(folder: AbsolutePath, chat: SessionId, after: number)
   return (await turnFacts(folder, chat, after)).some(({ type }) => type === "chat.turn.started");
 }
 
-async function* statuses({ session, block, folder }: Mission): AsyncGenerator<Status> {
+/** Sends the first prompt to the chat of a new tab, and gives the chat when the turn of the prompt starts. The ACP connection stays until Flywheel answers the prompt. */
+async function firstTurn(folder: AbsolutePath, since: number, prompt: string): Promise<SessionId> {
+  const { chat, position } = await chatOfTab(folder, since);
+  const connection = await openChat(folder, chat);
+  const answered = connection.prompt(prompt);
+  let settled = false;
+  const settle = () => {
+    settled = true;
+    connection.close();
+  };
+  answered.then(settle, settle);
+  while (!settled && !(await turnStarted(folder, chat, position))) await Bun.sleep(pollMs);
+  if (settled) await answered;
+  return chat;
+}
+
+async function* statuses(tab: Tab | Mission): AsyncGenerator<Status> {
+  const { block, folder } = tab;
   const exit = waitForExit(block);
   try {
     if (!(await isRunning(block))) return;
+    // Flywheel reports a status only for a chat, so a tab with no session yet has no status until its program exits.
+    if (!("session" in tab)) {
+      await exit.ended;
+      return;
+    }
+    const { session } = tab;
     let ended = false;
     exit.ended.then(() => (ended = true));
     let facts = await turnFacts(folder, session);
@@ -68,19 +91,7 @@ const adapter: HarnessAdapter = {
   async start({ command, folder, prompt, skill }) {
     const since = Date.now();
     const block = await openTab({ command, folder }, []);
-    const { chat, position } = await chatOfTab(folder, since);
-    const connection = await openChat(folder, chat);
-    const answered = connection.prompt(skill === undefined ? prompt : `Run the ${skill} skill.\n\n${prompt}`);
-    let settled = false;
-    const settle = () => {
-      settled = true;
-      connection.close();
-    };
-    answered.then(settle, settle);
-    // Start returns when the turn of the first prompt starts. The connection stays until Flywheel answers the prompt.
-    while (!settled && !(await turnStarted(folder, chat, position))) await Bun.sleep(pollMs);
-    if (settled) await answered;
-    return { session: chat, block, folder };
+    return { tab: { block, folder }, session: firstTurn(folder, since, skill === undefined ? prompt : `Run the ${skill} skill.\n\n${prompt}`) };
   },
   // The TUI has no flag that opens a chat by its ID. The new tab opens the TUI in the folder, and the user picks the chat with ctrl+s. Deliver and status reach the chat by its ID.
   async resume(session, launch) {

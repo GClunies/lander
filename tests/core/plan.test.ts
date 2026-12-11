@@ -4,7 +4,7 @@ import { readWork } from "../../src/core/work.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import { type PlanTarget, startPlan } from "../../src/telemetry/plan.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene, startMission } from "../telemetry/scene.ts";
+import { scene, settled, startMission } from "../telemetry/scene.ts";
 
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 
@@ -20,7 +20,7 @@ const billing = `
 
 test("a plan start opens one tab in the main checkout of the Repo with the plan skill, and writes one mission row, one plan row, and no payload", async () => {
   const { repo, db, fake, starts, control } = await scene('[harness.flywheel]\nplan_skill = "grilling"\n');
-  const { id, mission } = await startPlan(control, { reference: "#14" });
+  const { id, mission } = await settled(startPlan(control, { reference: "#14" }));
 
   const prompt = [
     "Your mission plans the Issue #14 of the Repo data: Mission for one payload",
@@ -141,7 +141,7 @@ test("a fault of the checks of lander doctor for the Repo stops the plan start b
 
 test("telemetry sends one notification when a plan mission needs the user, and the notification names what the mission plans", async () => {
   const { fake, control } = await scene();
-  const { id, mission } = await startPlan(control, { reference: "#14" });
+  const { id, mission } = await settled(startPlan(control, { reference: "#14" }));
   const warnings: string[] = [];
   const notifications: Notification[] = [];
   const telemetry = superviseMissions(control, (message) => warnings.push(message), async (notification) => {

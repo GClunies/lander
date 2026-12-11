@@ -25,7 +25,8 @@ export function superviseMissions(
   const resumed = new Set<number>();
   /**
    * Whether an auto start runs, and the Issues of the auto starts that failed. A failed start gets no second try while this process
-   * runs. One auto start runs at a time, because a start writes the `mission` row that counts its slot only after its tab opens.
+   * runs. One auto start runs at a time, because a start writes the `mission` row that counts its slot only after its tab opens. The
+   * session comes later, so this process writes it, and a start whose harness gives no session fails.
    */
   let starting = false;
   const failed = new Set<number>();
@@ -37,30 +38,38 @@ export function superviseMissions(
     const issue = ready.find(({ id }) => !failed.has(id));
     if (issue === undefined || running >= mission.max_auto_missions) return;
     starting = true;
+    const fail = (error: unknown) => {
+      failed.add(issue.id);
+      warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
+    };
     prepareMission(control, { kind: "issue", reference: issue.url }, "auto")
       .then((prepared) => prepared.start())
       .then(
-        () => {
+        ({ session }) => {
           starting = false;
           reconcile();
+          session.then(reconcile, fail);
         },
         (error: unknown) => {
           starting = false;
-          failed.add(issue.id);
-          warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
+          fail(error);
         },
       );
   }
 
-  /** Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two times. */
+  /**
+   * Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two
+   * times. A mission gets no signal before its harness gives the session, and the write of the session reads the missions again.
+   */
   async function deliver(row: MissionRow): Promise<void> {
-    if (delivering.has(row.id)) return;
+    const mission = missionOf(row);
+    if (!("session" in mission) || delivering.has(row.id)) return;
     delivering.add(row.id);
     try {
       for (let signals = undeliveredSignals(db, row.id); signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
         recordDeliveries(db, row.id, signals);
         try {
-          await control.adapterFor(row.harness).deliver(missionOf(row), signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
+          await control.adapterFor(row.harness).deliver(mission, signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
         } catch (error) {
           forgetDeliveries(db, row.id, signals);
           warn(`The delivery to mission ${row.id} failed, and the next status of the mission tries again. ${String(error)}`);
@@ -73,7 +82,8 @@ export function superviseMissions(
   }
 
   async function resume(row: MissionRow): Promise<void> {
-    if (!config.mission.auto_resume || resumed.has(row.id)) return;
+    // A mission with no session has nothing to resume: its start failed, and the start removes it.
+    if (!config.mission.auto_resume || resumed.has(row.id) || row.session === null) return;
     // The mission can be in a final stage now, or another process resumed it in a new tab.
     const now = readMissions(db, config).find(({ id }) => id === row.id);
     if (now?.block !== row.block) return;

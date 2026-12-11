@@ -6,14 +6,25 @@ import schema from "./schema.sql" with { type: "text" };
 /** The migrations of schema.sql, in order. Each one ends with the line that raises `PRAGMA user_version` to its number. */
 const migrations = schema.split(/(?<=^PRAGMA user_version = \d+;\n)/m);
 
-/** Opens the database, and runs each migration that the database does not have yet. */
+/**
+ * Opens the database, and runs each migration that the database does not have yet. A migration can rebuild a table that other tables
+ * reference, and SQLite drops such a table only with the foreign keys off. So each migration runs with the foreign keys off, and it
+ * commits only when `PRAGMA foreign_key_check` finds no row that names a row that does not exist. Then the foreign keys are on.
+ */
 export function openDatabase(path: string): Database {
   const db = new Database(path, { strict: true });
-  db.exec("PRAGMA foreign_keys = ON");
   // The board reads the file while telemetry writes it, so a read waits for a write to end.
   db.exec("PRAGMA busy_timeout = 5000");
   const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  for (const migration of migrations.slice(version)) db.transaction(() => db.exec(migration))();
+  const broken = db.query<{ table: string; parent: string }, []>("PRAGMA foreign_key_check");
+  for (const migration of migrations.slice(version)) {
+    db.transaction(() => {
+      db.exec(migration);
+      const rows = broken.all();
+      if (rows.length > 0) throw new Error(`A migration left ${rows.length} rows that name a row that does not exist, for example in ${rows[0]?.table}.`);
+    })();
+  }
+  db.exec("PRAGMA foreign_keys = ON");
   return db;
 }
 

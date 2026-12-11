@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
+import { recordSignal } from "../../src/core/signal.ts";
 import { readWork } from "../../src/core/work.ts";
-import { prepareMission, type Target } from "../../src/telemetry/mission.ts";
+import { type Contact, missionOf, prepareMission, type Target, watchContact } from "../../src/telemetry/mission.ts";
 import { linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "./fake-github.ts";
@@ -352,4 +355,84 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
   db.run("INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'linear', 'p2', 'Billing', 'https://linear.app/acme/project/billing')");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
+});
+
+/** A scene whose harness asks the user first in the worktree of the Issue `key`, as a trust dialog of a new folder does. */
+async function asking(key: string, toml = "") {
+  const world = await scene(toml);
+  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", key) as AbsolutePath);
+  const warnings: string[] = [];
+  const telemetry = superviseMissions(world.control, (message) => warnings.push(message), undefined);
+  const rows = () => world.db.query("SELECT id, session, block FROM mission").all();
+  const payloads = () => world.db.query("SELECT issue_id FROM payload").all();
+  return { ...world, warnings, telemetry, rows, payloads };
+}
+
+test("a start where the harness asks first writes the mission with its tab and no session, shows needs_user, holds each signal, and writes the session after the user answers", async () => {
+  const { db, fake, control, telemetry, rows } = await asking("14");
+  const { id, tab, session } = await (await prepareMission(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  expect(rows()).toEqual([{ id, session: null, block: tab.block }]);
+
+  const [row] = readMissions(db, control.config);
+  if (row === undefined) throw new Error("No mission runs.");
+  const contacts: Contact[] = [];
+  const errors: Error[] = [];
+  const stop = watchContact(fake, missionOf(row), (contact) => contacts.push(contact), (error) => errors.push(error));
+  await until(() => contacts.length > 0);
+  expect({ contacts, errors }).toEqual({ contacts: [{ kind: "needs_user", reason: "permission" }], errors: [] });
+  stop();
+
+  recordSignal(db, { source_id: "comment:1", observed_at: 2_000, pull_request_id: null, issue_id: 1, fact: "alice commented on #14", url: "https://github.com/acme/data/issues/14#issuecomment-1" });
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect(db.query("SELECT signal_id FROM delivery").all()).toEqual([]);
+
+  fake.answer(tab);
+  const given = await session;
+  expect(rows()).toEqual([{ id, session: given, block: tab.block }]);
+  expect(fake.prompts(given)).toHaveLength(1);
+  telemetry.reconcile();
+  await until(() => fake.prompts(given).length === 2);
+  expect(fake.prompts(given)[1]).toBe("alice commented on #14: https://github.com/acme/data/issues/14#issuecomment-1");
+  telemetry.stop();
+});
+
+test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again", async () => {
+  const { fake, control, telemetry, warnings, rows, payloads } = await asking("14");
+  const first = await (await prepareMission(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  fake.exit(first.tab);
+  expect(await first.session.then(() => "a session", (error: Error) => error.message)).toBe(
+    `Mission ${first.id} did not start, because its harness gave no session. Error: The program of the fake tab ${first.tab.block} exited before the user answered its question.`,
+  );
+  expect({ rows: rows(), payloads: payloads() }).toEqual({ rows: [], payloads: [] });
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect(warnings).toEqual([]);
+
+  const again = await (await prepareMission(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  fake.answer(again.tab);
+  const session = await again.session;
+  expect({ rows: rows(), payloads: payloads() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], payloads: [{ issue_id: 1 }] });
+  telemetry.stop();
+});
+
+test("an auto start whose harness gives no session gets a warning and no second try", async () => {
+  const { db, fake, control, telemetry, warnings, rows } = await asking("21", '[mission]\nauto_start_label = "lander"\nmax_auto_missions = 1\n');
+  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '[\"lander\"]')");
+  telemetry.reconcile();
+  await until(() => readMissions(db, control.config).length === 1);
+  const [row] = readMissions(db, control.config);
+  if (row === undefined) throw new Error("No mission runs.");
+  expect(row.session).toBeNull();
+  fake.exit(missionOf(row));
+  await until(() => warnings.length === 1);
+  expect(warnings[0]).toStartWith(
+    "The auto mission for https://github.com/acme/data/issues/21 did not start, and Lander does not try it again until telemetry starts again. Error: Mission 1 did not start, because its harness gave no session.",
+  );
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect(rows()).toEqual([]);
+  telemetry.stop();
 });

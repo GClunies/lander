@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import type { HarnessAdapter } from "../../src/harness/contract.ts";
-import type { Start } from "../../src/core/mission.ts";
-import { type Control, prepareMission, type Target } from "../../src/telemetry/mission.ts";
+import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
+import type { MissionRow, Start } from "../../src/core/mission.ts";
+import type { Launched } from "../../src/telemetry/launch.ts";
+import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
@@ -54,9 +55,22 @@ export async function billing(toml = "", links = true) {
   return world;
 }
 
-/** Starts a mission for the target with no question, as after a yes of the user. */
+/** The ID and the `Mission` of a start, when its harness gave the session. */
+export async function settled(started: Promise<Launched>): Promise<{ id: number; mission: Mission }> {
+  const { id, tab, session } = await started;
+  return { id, mission: { ...tab, session: await session } };
+}
+
+/** The `Mission` of a row whose harness gave the session. */
+export function withSession(row: MissionRow): Mission {
+  const mission = missionOf(row);
+  if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session.`);
+  return mission;
+}
+
+/** Starts a mission for the target with no question, as after a yes of the user, and waits for its session. */
 export async function startMission(control: Control, target: Target, start: Start) {
-  return (await prepareMission(control, target, start)).start();
+  return settled((await prepareMission(control, target, start)).start());
 }
 
 /** The control with a harness whose `probes` state that it has subagents with a worktree each. */

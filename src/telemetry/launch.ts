@@ -1,17 +1,21 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath, HarnessName, SkillName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
-import { recordMission, type Start, type Subject } from "../core/mission.ts";
-import type { HarnessAdapter, Mission } from "../harness/contract.ts";
+import { forgetMission, recordMission, recordSession, type Start, type Subject } from "../core/mission.ts";
+import type { HarnessAdapter, SessionId, Tab } from "../harness/contract.ts";
 import type { Control } from "./mission.ts";
 
 type Repo = Config["repos"][number];
 
 /** The folder of the tab of a mission: a new worktree on the branch `lander/<name>`, a new worktree at the HEAD with no branch, or the main checkout of the Repo. */
 export type Place = { readonly kind: "branch" | "detached"; readonly name: string } | { readonly kind: "checkout" };
+
+/** A mission that started: its ID and its tab, and its session, which comes when the harness has taken the first prompt. */
+export type Launched = { readonly id: number; readonly tab: Tab; readonly session: Promise<SessionId> };
 
 /** What one kind of mission gives its start: the skill and the first prompt for the harness of the config, and what the mission works on. */
 type Brief = { readonly skill: SkillName | undefined; readonly prompt: string; readonly subject: Subject };
@@ -41,9 +45,27 @@ async function worktree(home: string, repo: Repo, place: Extract<Place, { name: 
 }
 
 /**
+ * Writes the session to the mission when the harness gives it. With no session, for example after the user closed the tab at a trust
+ * dialog, the start failed, so its rows go and its target can start again. The process that started the mission must run until then.
+ */
+function sessionOf(db: Database, id: number, session: Promise<SessionId>): Promise<SessionId> {
+  return session.then(
+    (value) => {
+      recordSession(db, id, value);
+      return value;
+    },
+    (error: unknown) => {
+      forgetMission(db, id);
+      throw new Error(`Mission ${id} did not start, because its harness gave no session. ${String(error)}`, { cause: error });
+    },
+  );
+}
+
+/**
  * Starts a mission in the Repo: the checks of `lander doctor`, the folder, one Rex tab with the command of the harness of
- * `mission.harness` and the first prompt, and then the `mission` row and the rows of its subject. `brief` gives the skill, the
- * prompt, and the subject for the settings and the `probes` of that harness. A fault of the checks stops the start before it makes anything.
+ * `mission.harness` and the first prompt, and then the `mission` row and the rows of its subject when the tab opens, before the harness
+ * has a session. `brief` gives the skill, the prompt, and the subject for the settings and the `probes` of that harness. A fault of
+ * the checks stops the start before it makes anything.
  */
 export async function launch(
   control: Control,
@@ -51,7 +73,7 @@ export async function launch(
   place: Place,
   start: Start,
   brief: (settings: Config["harness"][HarnessName], probes: ReturnType<HarnessAdapter["probes"]>) => Brief,
-): Promise<{ id: number; mission: Mission }> {
+): Promise<Launched> {
   const started_at = control.now();
   await stopOnFaults(control, repo);
   const harness = control.config.mission.harness;
@@ -59,6 +81,7 @@ export async function launch(
   const settings = control.config.harness[harness];
   const { skill, prompt, subject } = brief(settings, adapter.probes());
   const folder = place.kind === "checkout" ? repo.path : await worktree(control.home, repo, place);
-  const mission = await adapter.start({ command: settings.command, folder, prompt, ...(skill === undefined ? {} : { skill }) });
-  return { id: recordMission(control.db, { repo: repo.name, harness, start, ...mission, started_at }, subject), mission };
+  const { tab, session } = await adapter.start({ command: settings.command, folder, prompt, ...(skill === undefined ? {} : { skill }) });
+  const id = recordMission(control.db, { repo: repo.name, harness, start, ...tab, started_at }, subject);
+  return { id, tab, session: sessionOf(control.db, id, session) };
 }
