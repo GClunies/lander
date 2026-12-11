@@ -10,3 +10,4 @@
 - `PROD-DOCTOR-008` Before a mission starts, Lander runs the same checks for the harness and the Repo of the mission, except the check of the skills, and a fault shows on the board with its repair command and stops the start.
 - `PROD-DOCTOR-009` When the mission harness reads a shared skill folder only through a folder of its own, which Lander does not read, `lander doctor` prints one note for each harness and shared folder, apart from the faults, with a command that shows that folder and the command that repairs it.
 - `PROD-DOCTOR-010` A note does not change the exit code, so `lander doctor` exits with 0 when it finds notes and no fault.
+- `PROD-DOCTOR-011` When telemetry does not run, `lander doctor` reports `Telemetry does not run.` with the repair `lander`.

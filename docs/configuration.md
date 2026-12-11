@@ -2,7 +2,9 @@
 
 ## The setup
 
-After the install, use the setup to write `config.toml`. Open the board, press `tab` to go to the chat box, type `/lander-setup`, and press `enter`. When `config.toml` does not exist, the chat box names `/lander-setup`.
+`lander` is the one command that starts Lander. It opens the board, and when telemetry does not run, the board starts telemetry in the background.
+
+After the install, use the setup to write `config.toml`. Run `lander` in a Rex tab, press `tab` to go to the chat box, type `/lander-setup`, and press `enter`. When `config.toml` does not exist, the chat box names `/lander-setup`.
 
 The setup asks one question at a time, in the order of `skills/lander-setup/SKILL.md`. The chat box shows the place of the question, for example `3 of 24`. Most questions are a list:
 

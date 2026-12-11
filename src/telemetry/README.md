@@ -2,7 +2,18 @@
 
 The background process that polls GitHub and Linear, stores each signal in SQLite, and delivers each signal to its mission.
 
-`lander telemetry` starts the process. The process listens on `~/.local/share/lander/telemetry.sock`, so only one process runs. A second start prints "Telemetry runs already." and stops. The process writes to `~/.local/share/lander/lander.db`.
+The board starts the process in the background when it does not run, and `lander telemetry` runs it in the foreground. The process listens on `~/.local/share/lander/telemetry.sock`, so only one process runs. A second start prints "Telemetry runs already." and stops. The process writes to `~/.local/share/lander/lander.db`.
+
+## The process
+
+The folder `process` holds the process of telemetry:
+
+- `run.ts` claims the socket and polls until the process stops. Before each poll, it keeps `telemetry.log` under its limit.
+- `socket.ts` holds the claim of the socket. The claim holds the write lock of the database, so two processes that start at the same time take turns. On each connection, the process writes one JSON line with its process ID and its build. `connectTelemetry` reads that line.
+- `build.ts` holds the build of the binary. `scripts/build.ts` replaces the module with a hash of the sources.
+- `background.ts` holds the start of the board and its watch. The board starts its own binary as `lander telemetry` in a new session, with no input, and with its output at the end of `telemetry.log`. The board keeps one connection to the socket. When the connection closes, the board connects again, and when no process answers, it starts telemetry again one time. The watch gives the state of telemetry to the board: waiting, runs, other build, or failed with the reason and the log.
+
+`lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `stop` sends SIGTERM, and it waits until the connection closes.
 
 Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
 
@@ -63,7 +74,7 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - `gh auth status --no-refresh` says that gh is signed in to github.com.
 - `linear auth token` gives an API key, if a Repo names a Linear team. Telemetry reads Linear with the same command. The command only reads the key, and the doctor does not print it.
 - `rex --autostart=false server status` says that the Rex server runs.
-- A process listens on `telemetry.sock`. Telemetry uses the same test at its start.
+- A process listens on `telemetry.sock`. Telemetry uses the same test at its start. The repair is `lander`.
 - The `.lander.toml` of each Repo exists and loads.
 - The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. A harness that reads a shared folder only through a folder of its own gives one note for that folder, with a command that shows the folder and the repair command. Lander reads no folder of a harness. A note does not change the exit code.
 
