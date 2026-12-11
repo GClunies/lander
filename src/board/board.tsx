@@ -252,7 +252,7 @@ export function Board(props: BoardProps) {
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
   };
-  /** Writes the yes of the user to the merge of the ready PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
+  /** Writes the yes of the user to the merge of the mergeable PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
   const yes = () => {
     const payload = selectedPayload();
     const number = payload === undefined ? undefined : sayYes(db, props.control.config, payload.stage, Date.now());
@@ -374,7 +374,7 @@ export function Board(props: BoardProps) {
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
     { keys: ["-"], label: "-", does: "make the chat box shorter", list: shorter, detail: shorter },
-    { keys: ["m"], label: "m", does: "say yes to the merge of a ready PR, when its Repo asks for the yes", list: yes },
+    { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
   ];
 

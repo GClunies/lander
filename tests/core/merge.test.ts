@@ -4,7 +4,7 @@ import { readWork } from "../../src/core/work.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, startMission } from "../telemetry/scene.ts";
 
-const readyFact = "PR 12 is ready to merge: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/12";
+const mergeableFact = "PR 12 is mergeable: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/12";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -33,7 +33,7 @@ async function merging(landerToml?: string) {
   return { ...world, id, telemetry, warnings, facts, stageOf, reconcile };
 }
 
-test("a thread of a bot with no answer holds the merge, a reply of the mission clears it, and the mission gets the ready fact one time", async () => {
+test("a thread of a bot with no answer holds the merge, a reply of the mission clears it, and the mission gets the mergeable fact one time", async () => {
   const { db, id, telemetry, warnings, facts, stageOf, reconcile } = await merging();
   db.run("INSERT INTO thread (id, source_id, pull_request_id, resolved) VALUES (1, 't1', 1, 0)");
   db.run("INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c1', 1, 'greptile-apps[bot]', 'bot', 'This value can be null.', 2000)");
@@ -44,39 +44,39 @@ test("a thread of a bot with no answer holds the merge, a reply of the mission c
   db.run("INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ?, 'GClunies', 'person', 'The value is never null here.', 2100)", [id]);
   await reconcile();
   await until(() => facts().length === 1);
-  expect(stageOf()).toEqual({ kind: "ready", pull_request_id: 1, reason: "waiting for a review" });
-  expect(facts()).toEqual([readyFact]);
+  expect(stageOf()).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
+  expect(facts()).toEqual([mergeableFact]);
   await reconcile();
-  expect(facts()).toEqual([readyFact]);
+  expect(facts()).toEqual([mergeableFact]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });
 
-test('with merge = "ask" in .lander.toml, a ready PR waits on the board for the yes of the user, and the mission gets the ready fact after it', async () => {
+test('with merge = "ask" in .lander.toml, a mergeable PR waits on the board for the yes of the user, and the mission gets the mergeable fact after it', async () => {
   const { db, control, telemetry, facts, stageOf, reconcile } = await merging('rungs = []\nmerge = "ask"\n');
   await reconcile();
   const waiting = stageOf();
-  expect(waiting).toEqual({ kind: "ready", pull_request_id: 1, reason: "press m to allow the merge" });
+  expect(waiting).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "press m to allow the merge" });
   expect(facts()).toEqual([]);
 
   expect(waiting === undefined ? undefined : sayYes(db, control.config, waiting, 3_000)).toBe(12);
   expect(db.query("SELECT pull_request_id, said_at FROM merge_yes").all()).toEqual([{ pull_request_id: 1, said_at: 3_000 }]);
   await reconcile();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual([readyFact]);
+  expect(facts()).toEqual([mergeableFact]);
   const after = stageOf();
-  expect(after).toEqual({ kind: "ready", pull_request_id: 1, reason: "waiting for a review" });
+  expect(after).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
   expect(after === undefined ? undefined : sayYes(db, control.config, after, 4_000)).toBeUndefined();
   telemetry.stop();
 });
 
-test("the yes of the user and the ready fact leave the payload ready, and only the merge from GitHub moves it to merged", async () => {
+test("the yes of the user and the mergeable fact leave the payload mergeable, and only the merge from GitHub moves it to merged", async () => {
   const { db, control, telemetry, facts, stageOf, reconcile } = await merging('rungs = []\nmerge = "ask"\n');
   const waiting = stageOf();
   if (waiting !== undefined) sayYes(db, control.config, waiting, 3_000);
   await reconcile();
   await until(() => facts().length === 1);
-  expect(stageOf()?.kind).toBe("ready");
+  expect(stageOf()?.kind).toBe("mergeable");
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
   expect(stageOf()).toEqual({ kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" });
   telemetry.stop();

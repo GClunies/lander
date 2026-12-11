@@ -38,7 +38,7 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
         ]);
         const after = stage(readPayloadRows(db, 1));
         if (result === "fail") expect(after).toEqual({ kind: "qa-failed", rung, reason: `QA failed on ${rung}, waiting for a fix PR` });
-        else if (after.kind === "live") expect(after.rung).toBe(rung);
+        else if (after.kind === "qa-passed") expect(after.rung).toBe(rung);
         else if (after.kind === "qa" || after.kind === "qa-failed") expect(rungNames.indexOf(after.rung)).toBeGreaterThan(rungNames.indexOf(rung));
         else expect(after.kind).toBe("landed");
       }),

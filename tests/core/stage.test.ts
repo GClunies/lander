@@ -6,8 +6,8 @@ import { readIssueRows, readPayloadRows, type PayloadRows, type PullRequestRow, 
 import { stage, type Stage } from "../../src/core/stage.ts";
 import { payloadRows, seed } from "./fixtures.ts";
 
-const stages = ["planned", "working", "ci", "in-review", "ready", "merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
-const afterTheMerge = ["merged", "live", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const stages = ["planned", "working", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const afterTheMerge = ["merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
 
 const none: PayloadRows = {
   rungs: [],
@@ -25,7 +25,7 @@ const none: PayloadRows = {
 const dev = { id: 1, name: "dev" } as const;
 const prod = { id: 2, name: "prod" } as const;
 const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null };
-const ready = (reason: string, pull_request_id = 1): Stage => ({ kind: "ready", pull_request_id, reason });
+const mergeable = (reason: string, pull_request_id = 1): Stage => ({ kind: "mergeable", pull_request_id, reason });
 const passed = (name: string) => ({ pull_request_id: 1, commit_sha: "h1", name, state: "passed" as const });
 /** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the mission at the given times. */
 const botThread = (...mission: number[]): Pick<PayloadRows, "threads" | "threadComments"> => ({
@@ -92,7 +92,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   [
     "a failed check on an earlier commit only",
     { ...none, pullRequests: [open], checkRuns: [{ pull_request_id: 1, commit_sha: "h0", name: "test", state: "failed" }] },
-    ready("waiting for a review"),
+    mergeable("waiting for a review"),
   ],
   [
     "a required check with no run on the head commit",
@@ -107,7 +107,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
       requiredChecks: [{ pull_request_id: 1, name: "test" }],
       checkRuns: [passed("test"), { pull_request_id: 1, commit_sha: "h1", name: "size", state: "failed" }],
     },
-    ready("waiting for a review"),
+    mergeable("waiting for a review"),
   ],
   [
     "no required check, and a workflow run of the head commit that is queued",
@@ -115,14 +115,14 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     { kind: "ci", reason: "waiting for CI: workflow `.github/workflows/ci.yml` is queued" },
   ],
   ["a thread of a bot with no answer", { ...none, pullRequests: [open], ...botThread() }, { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" }],
-  ["a thread of a bot that the mission replied to", { ...none, pullRequests: [open], ...botThread(21) }, ready("waiting for a review")],
-  ["a thread of a bot with a push after it", { ...none, pullRequests: [{ ...open, head_committed_at: 30 }], ...botThread() }, ready("waiting for a review")],
+  ["a thread of a bot that the mission replied to", { ...none, pullRequests: [open], ...botThread(21) }, mergeable("waiting for a review")],
+  ["a thread of a bot with a push after it", { ...none, pullRequests: [{ ...open, head_committed_at: 30 }], ...botThread() }, mergeable("waiting for a review")],
   [
     "a thread of a bot with a reply of the mission before its last comment",
     { ...none, pullRequests: [open], ...botThread(15) },
     { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" },
   ],
-  ["a resolved thread with no answer", { ...none, pullRequests: [open], threads: [{ id: 1, pull_request_id: 1, resolved: 1 }], threadComments: botThread().threadComments }, ready("waiting for a review")],
+  ["a resolved thread with no answer", { ...none, pullRequests: [open], threads: [{ id: 1, pull_request_id: 1, resolved: 1 }], threadComments: botThread().threadComments }, mergeable("waiting for a review")],
   [
     "a change request and an approval",
     {
@@ -133,7 +133,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 2, pull_request_id: 1, author: "bob", state: "changes_requested", submitted_at: 2 },
       ],
     },
-    ready("changes requested by bob"),
+    mergeable("changes requested by bob"),
   ],
   [
     "a change request that its author then approved",
@@ -146,7 +146,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 3, pull_request_id: 1, author: "bob", state: "approved", submitted_at: 3 },
       ],
     },
-    ready("approved by bob"),
+    mergeable("approved by bob"),
   ],
   [
     "a dismissed approval",
@@ -158,7 +158,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { id: 2, pull_request_id: 1, author: "alice", state: "dismissed", submitted_at: 2 },
       ],
     },
-    ready("waiting for a review"),
+    mergeable("waiting for a review"),
   ],
   ["a merge that is on no rung", climbing, { kind: "merged", next: toDev, reason: "waiting for dev" }],
   [
@@ -172,7 +172,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }] },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
   ],
-  ["a QA pass on dev", passedOnDev, { kind: "live", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
+  ["a QA pass on dev", passedOnDev, { kind: "qa-passed", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
   ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", climb: toProd, reason: "live on prod, waiting for the QA report" }],
   [
     "a QA pass on each rung",
@@ -195,7 +195,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
       pullRequests: [merged, { ...open, id: 2, number: 13, opened_at: 2 }],
       qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }],
     },
-    ready("waiting for a review", 2),
+    mergeable("waiting for a review", 2),
   ],
   ["a merge in a Repo with no rungs", { ...none, pullRequests: [merged] }, { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }],
 ];
@@ -205,25 +205,25 @@ describe("stage", () => {
     expect(stage(rows)).toEqual(expected);
   });
 
-  test("only a merge from GitHub moves a payload to merged: an open newest PR gives CI, in review, or ready", () => {
+  test("only a merge from GitHub moves a payload to merged: an open newest PR gives CI, in review, or mergeable", () => {
     fc.assert(
       fc.property(payloadRows, (rows) => {
         const newest = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0];
         const result = stage(rows);
         if (afterTheMerge.includes(result.kind)) expect(newest?.state).toBe("merged");
-        if (newest?.state === "open") expect(["ci", "in-review", "ready"]).toContain(result.kind);
+        if (newest?.state === "open") expect(["ci", "in-review", "mergeable"]).toContain(result.kind);
       }),
       { numRuns: 1000 },
     );
   });
 
-  test("a new comment of a bot in a thread of a ready PR stops the merge, and a reply of the mission or a push clears it", () => {
+  test("a new comment of a bot in a thread of a mergeable PR stops the merge, and a reply of the mission or a push clears it", () => {
     fc.assert(
       fc.property(
-        payloadRows.filter((rows) => stage(rows).kind === "ready"),
+        payloadRows.filter((rows) => stage(rows).kind === "mergeable"),
         (rows) => {
           const before = stage(rows);
-          if (before.kind !== "ready") throw new Error("the filter gives only ready rows");
+          if (before.kind !== "mergeable") throw new Error("the filter gives only mergeable rows");
           const id = before.pull_request_id;
           const later = 1 + Math.max(...rows.pullRequests.map((p) => p.head_committed_at), ...rows.threadComments.map((c) => c.posted_at));
           const thread = { id: 99, pull_request_id: id, resolved: 0 as const };
@@ -319,7 +319,7 @@ describe("stage", () => {
       fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
       fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
     );
-    const beforeTheFirstRung = ["working", "ci", "in-review", "ready", "merged", "no-qa-rungs"];
+    const beforeTheFirstRung = ["working", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
     fc.assert(
       fc.property(
         payloadRows.filter((rows) => rows.pullRequests.length > 0),

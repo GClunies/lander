@@ -183,7 +183,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   // QA passed on dev, and the gate promote_prod asks: the approval of the promotion PR is the yes, so the mission can open the PR at once.
   db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, ?, 'pass')", [merge]);
   await poll();
-  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
 
   // The mission opened the promotion PR 13 from develop to main.
@@ -195,7 +195,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
     { number: 13, role: "promotion", payload_id: null, rung_id: 2, state: "open" },
   ]);
   expect(db.query("SELECT pull_request_id, payload_id FROM promotion_payload").all()).toEqual([{ pull_request_id: 2, payload_id: 1 }]);
-  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "waiting for an approval of promotion PR 13" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), reason: "waiting for an approval of promotion PR 13" });
   await until(() => facts().includes("promotion PR 13 to prod carries PR 12: https://github.com/acme/data/pull/13"));
   const detail = readIssueDetail(db, 1);
   expect(detail.pullRequests).toEqual([
@@ -204,14 +204,14 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   ]);
   expect(detail.signals.map(({ fact }) => fact)).toContain("promotion PR 13 to prod carries PR 12");
 
-  // CI passed on the promotion PR, and alice approved it on GitHub: that is the yes of the user, so the mission gets the ready fact.
+  // CI passed on the promotion PR, and alice approved it on GitHub: that is the yes of the user, so the mission gets the mergeable fact.
   world.checks.set(merge, [{ name: "test", state: "success" }]);
   await poll();
-  expect(facts().some((fact) => fact.startsWith("PR 13 is ready to merge"))).toBe(false);
+  expect(facts().some((fact) => fact.startsWith("PR 13 is mergeable"))).toBe(false);
   world.reviews.set(13, [{ login: "alice", state: "APPROVED" }]);
   await poll();
-  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
-  await until(() => facts().includes("PR 13 is ready to merge: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/13"));
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  await until(() => facts().includes("PR 13 is mergeable: CI passed, and each review thread has an answer: https://github.com/acme/data/pull/13"));
 
   // PR 13 merged to main, and the deploy workflow of main passed on its merge commit, which holds the merge commit of PR 12.
   const promoted = sha("b");
@@ -219,7 +219,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   world.promotions = [];
   world.branches.main?.push(merge, promoted);
   await poll();
-  expect(stageOf()).toEqual({ kind: "live", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
   world.deploys.main?.unshift(promoted);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "prod", climb: next(prod), reason: "live on prod, waiting for the QA report" });
@@ -232,7 +232,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   telemetry.stop();
 });
 
-test("a merge commit of a second payload joins the open promotion PR, a hotfix on main does not, and the PR is ready only when each payload that it carries passed QA on dev", async () => {
+test("a merge commit of a second payload joins the open promotion PR, a hotfix on main does not, and the mission gets the mergeable fact of the PR only when each payload that it carries passed QA on dev", async () => {
   const { db, world, merge, poll, control, fake, telemetry } = await crexiData();
   world.deploys.develop?.unshift(merge);
   await poll();
@@ -270,10 +270,10 @@ test("a merge commit of a second payload joins the open promotion PR, a hotfix o
     "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 16, 'change', (SELECT id FROM payload WHERE mission_id = ?), 3100, ?, 3100, 'open')",
     [hotfix.id, sha("3")],
   );
-  const readyFacts = () => db.query<{ source_id: string }, []>("SELECT source_id FROM signal WHERE source_id LIKE 'ready:acme/data#13:%' ORDER BY id").all().map(({ source_id }) => source_id);
+  const mergeableFacts = () => db.query<{ source_id: string }, []>("SELECT source_id FROM signal WHERE source_id LIKE 'mergeable:acme/data#13:%' ORDER BY id").all().map(({ source_id }) => source_id);
   await poll();
-  expect(readyFacts()).toEqual([`ready:acme/data#13:${merge}`]);
-  // The merge commit of #15 is live on dev and waits for its QA report, so the new head of PR 13 gets no ready fact yet.
+  expect(mergeableFacts()).toEqual([`mergeable:acme/data#13:${merge}`]);
+  // The merge commit of #15 is live on dev and waits for its QA report, so the new head of PR 13 gets no mergeable fact yet.
   expect(db.query("SELECT count(*) AS n FROM deployment WHERE commit_sha = ?").get(merge2)).toEqual({ n: 1 });
 
   db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (2, 1, ?, 'pass')", [merge2]);
@@ -284,7 +284,7 @@ test("a merge commit of a second payload joins the open promotion PR, a hotfix o
     { pull_request_id: 2, payload_id: 2 },
   ]);
   await until(() => fake.prompts(second.mission.session).some((message) => message.includes("promotion PR 13 to prod carries PR 15: https://github.com/acme/data/pull/13")));
-  expect(readyFacts()).toEqual([`ready:acme/data#13:${merge}`, `ready:acme/data#13:${merge2}`]);
+  expect(mergeableFacts()).toEqual([`mergeable:acme/data#13:${merge}`, `mergeable:acme/data#13:${merge2}`]);
   telemetry.stop();
 });
 
