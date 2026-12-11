@@ -1,0 +1,37 @@
+docs/architecture-intent/telemetry.md
+  s_51946d3883740b::t_e1e2ab5172374b 4
+scripts/record-issues.ts
+  s_51946d3883740b::t_0cf6b6b0a49ae9 61
+src/core/rungs.ts
+  s_51946d3883740b::t_291951c239d2d3 52,63
+src/telemetry/pull-request.ts
+  s_51946d3883740b::t_fdf26410ad9d27 54-64,127-130,132,135-137,171-174,179,192,198,206,220,267,289,299,309,321,332
+src/telemetry/rungs.ts
+  s_51946d3883740b::t_69449637b498e0 9,99,110,147,158
+src/telemetry/tracker/issues.ts
+  s_51946d3883740b::t_03319383bdc59f 134-135,137
+tests/telemetry/mission.test.ts
+  s_51946d3883740b::t_013d7abe807ca3 335,447
+tests/telemetry/pull-request.test.ts
+  s_51946d3883740b::t_931514d1e16690 3,212-225,229-233,253-265
+tests/telemetry/rungs.test.ts
+  s_51946d3883740b::t_2ea7b4ee480134 2,302,347-384
+tests/telemetry/tracker/issues.test.ts
+  s_51946d3883740b::t_1f03f8f77df862 5,119-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f46c36c26304312185b5bcabb46c4fd50de7bb40",
+  "prompts": {},
+  "sessions": {
+    "s_51946d3883740b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e7f96586-be32-4be1-8c5b-006e21617454",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
