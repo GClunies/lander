@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readReviewQueue } from "../../../src/core/review-queue.ts";
-import type { Control } from "../../../src/telemetry/mission.ts";
+import { type Control, goToMission, missionOf } from "../../../src/telemetry/mission.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { startReview } from "../../../src/telemetry/review/mission.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
@@ -91,4 +91,20 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
     { number: 2894, mine: true, of_mission: false },
     { number: 3317, mine: false, of_mission: true },
   ]);
+});
+
+test("for a PR whose review mission runs, the shell focuses the tab of that mission, and resumes a lost mission in a new tab first", async () => {
+  const { control, fake } = await world();
+  await reviewByHand(control, "2894", here);
+  const running = await reviewByHand(control, "2894", here);
+  if (running.kind !== "running") throw new Error("The review by hand does not run.");
+  const focused: string[] = [];
+  const focus = async (block: string) => void focused.push(block);
+  expect<string>(await goToMission(control, running.row, focus)).toBe(running.row.block);
+
+  fake.exit(missionOf(running.row));
+  const resumed: string = await goToMission(control, running.row, focus);
+  expect(resumed).not.toBe(running.row.block);
+  expect(focused).toEqual([running.row.block, resumed]);
+  expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);
 });
