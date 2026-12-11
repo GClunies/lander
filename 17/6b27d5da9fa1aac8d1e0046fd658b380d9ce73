@@ -1,0 +1,31 @@
+tests/tui/board.test.ts
+  s_3a18071141cddb::t_3d09970bec6581 6,91,108,216,244,264,286
+tests/tui/config/config-menu.test.ts
+  s_3a18071141cddb::t_e7fc34489175b7 5,21-22,90,151
+tests/tui/config/setup.test.ts
+  s_3a18071141cddb::t_d4443bfbe461aa 25,74,185,206,232
+tests/tui/empty-board.test.ts
+  s_3a18071141cddb::t_b56c2b63000af9 11
+tests/tui/screen.ts
+  s_3a18071141cddb::t_f4bdba58b840ec 26,28-32,34,36,40,42-43,47-49,51,53,58,71-73,75-79,115-117
+tests/tui/telemetry.test.ts
+  s_3a18071141cddb::t_477ea7fbfdca57 86,100,124-125,137,155,170
+tests/tui/tracker.test.ts
+  s_3a18071141cddb::t_fc6dfa140decd2 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "176b27d5da9fa1aac8d1e0046fd658b380d9ce73",
+  "prompts": {},
+  "sessions": {
+    "s_3a18071141cddb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_3a18071141cddb",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
