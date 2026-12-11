@@ -31,6 +31,14 @@ async function started(adapter: HarnessAdapter, request: Parameters<HarnessAdapt
   return { ...tab, session: await session };
 }
 
+/** The status of the session now: the first status of a new watch. It gives undefined for a tab that is gone. */
+async function statusNow(adapter: HarnessAdapter, mission: Mission): Promise<Status | undefined> {
+  const statuses = watch(adapter, mission);
+  const first = await statuses.next();
+  await statuses.return?.(undefined);
+  return first.done === true ? undefined : first.value;
+}
+
 /** Reads statuses until one of the kind. Gives false when the statuses end first. */
 async function reach(statuses: AsyncIterator<Status>, kind: Status["kind"]): Promise<boolean> {
   for (let next = await statuses.next(); next.done !== true; next = await statuses.next()) {
@@ -108,6 +116,19 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
         expect(await reach(statuses, "working")).toBe(true);
         await adapter.deliver(mission, fact);
         expect(await reach(statuses, "idle")).toBe(true);
+        await exit(mission);
+      },
+      timeout,
+    );
+
+    test(
+      "deliver returns while the turn that takes the fact runs",
+      async () => {
+        const { adapter, folder, command, exit } = await subject();
+        const mission = await started(adapter, { command, folder, prompt: longTurn });
+        expect(await reach(watch(adapter, mission), "working")).toBe(true);
+        await adapter.deliver(mission, fact);
+        expect(await statusNow(adapter, mission)).toEqual({ kind: "working" });
         await exit(mission);
       },
       timeout,

@@ -37,7 +37,7 @@ export interface HarnessAdapter {
   start(request: StartRequest): Promise<Started>;
   /** Runs the command in a new Rex tab on an earlier session, with its history. */
   resume(session: SessionId, launch: Launch): Promise<Mission>;
-  /** Gives one fact to the session. It works while the session is working or idle. */
+  /** Gives one fact to the session, and returns when the harness has the fact, before the turn that takes it ends. It works while the session is working or idle. */
   deliver(mission: Mission, fact: string): Promise<void>;
   /**
    * Gives the status now, then each change, also for a tab whose harness has no session yet. It ends when the program of the tab

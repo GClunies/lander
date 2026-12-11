@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { isTable } from "../../core/config/field.ts";
 import type { AbsolutePath } from "../../core/config/user-file.ts";
 import type { SessionId, Status } from "../contract.ts";
@@ -54,6 +55,30 @@ async function search(folder: AbsolutePath, args: readonly string[]): Promise<st
   const [output, errors, code] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   if (code !== 0) throw new Error(`flywheel events search in ${folder} exited with code ${code}: ${errors.trim()}`);
   return output;
+}
+
+/** A fact that Flywheel appended entries to a chat. A user message is one kind of entry, and its content is the text of the message. */
+const appended = z.object({ source: z.literal("store"), type: z.literal("chat.entries.appended"), payload: z.object({ entries: z.array(z.unknown()) }) });
+const userMessage = z.object({ kind: z.literal("message"), message: z.object({ kind: z.literal("user"), content: z.string() }) });
+
+/** The texts of the user messages in the `chat.entries.appended` facts of the output of `flywheel events search --json`, in order. */
+function userMessagesOf(output: string): string[] {
+  return output
+    .split("\n")
+    .filter((line) => line.startsWith("{"))
+    .flatMap((line) => {
+      const fact = appended.safeParse(JSON.parse(line));
+      if (!fact.success) return [];
+      return fact.data.payload.entries.flatMap((entry) => {
+        const user = userMessage.safeParse(entry);
+        return user.success ? [user.data.message.content] : [];
+      });
+    });
+}
+
+/** Whether the chat took the prompt at or after the time: Flywheel appended the prompt to the chat as a user message, also into a turn that runs. */
+export async function tookPrompt(folder: AbsolutePath, chat: SessionId, prompt: string, since: number): Promise<boolean> {
+  return userMessagesOf(await search(folder, ["--session", chat, "--type", "chat.entries.appended", "--since", String(since)])).includes(prompt);
 }
 
 /** The facts of a chat that change its status, after a position of the store when one is given. */

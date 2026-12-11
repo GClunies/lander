@@ -1,7 +1,13 @@
 #!/usr/bin/env bun
-// A recorded Flywheel ACP agent for the tests. For each request, it sends the messages that Flywheel sent after the request
+// A recorded Flywheel for the tests. `flywheel events search` prints the recorded facts of the file LANDER_EVENTS, or no fact.
+// Each other command is the recorded ACP agent: for each request, it sends the messages that Flywheel sent after the request
 // with the same method in the transcript LANDER_ACP_TRANSCRIPT. The reply gets the ID of the new request.
 type Line = { dir: string; msg: { id?: number; method?: string } };
+
+if (Bun.argv[2] === "events") {
+  process.stdout.write(Bun.env.LANDER_EVENTS === undefined ? "" : await Bun.file(Bun.env.LANDER_EVENTS).text());
+  process.exit(0);
+}
 
 const transcript: Line[] = (await Bun.file(Bun.env.LANDER_ACP_TRANSCRIPT ?? "").text())
   .trim()
