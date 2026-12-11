@@ -38,9 +38,9 @@ const adapter: HarnessAdapter = {
   // So resume returns when Codex reports its first status, and a fact that Lander delivers after that gets a turn that Codex reports.
   async resume(session, launch) {
     const block = await openTab(launch, ["resume", session]);
-    const statuses = programStatuses(block);
+    const statuses = programStatuses(block)[Symbol.asyncIterator]();
     const first = await statuses.next();
-    await statuses.return(undefined);
+    await statuses.return?.();
     if (first.done === true) throw new Error(`Codex exited before it opened the thread ${session} in ${launch.folder}.`);
     return { session, block, folder: launch.folder };
   },

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openUserDatabase } from "../../src/core/database.ts";
+import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { scratchFolder } from "../scratch.ts";
 import { openScreen } from "./screen.ts";
 
@@ -260,4 +260,111 @@ test(
     expect(filesIn(temp)).toEqual([]);
   },
   { timeout: 120_000 },
+);
+
+const flywheel = join(import.meta.dir, "..", "harness", "flywheel", "bin", "flywheel");
+
+/**
+ * A fake rex. As in the real Rex, the program of each tab runs until its tab closes, so `rex wait` and `rex events` run until the process
+ * that started them stops them. The OSC 7501 root record of each tab is idle.
+ */
+const rex = `#!/bin/sh
+case "$1 $5" in
+  "api com.superlogical.terminal.process") echo '{"child":{"pid":1}}' ;;
+  "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;
+  "wait "*) while :; do sleep 0.1; done ;;
+  "events "*) echo '{"connected":true}'; while :; do sleep 0.1; done ;;
+  *) exit 1 ;;
+esac
+`;
+
+type Harness = "flywheel" | "claude" | "openai";
+const harnesses: Harness[] = ["flywheel", "claude", "openai"];
+
+/**
+ * A home folder with the Repo `data` and one mission of the harness for #14. Its `bin` folder holds the fake rex and a link to the
+ * recorded Flywheel, so the command line of each process of a fake program holds the path of that folder.
+ */
+function missionHome(harness: Harness) {
+  const folder = scratchFolder("lander-home-");
+  const repo = join(folder, "data");
+  mkdirSync(repo);
+  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
+  mkdirSync(join(folder, ".config", "lander"), { recursive: true });
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\n`);
+  const bin = join(folder, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "rex"), rex);
+  chmodSync(join(bin, "rex"), 0o755);
+  symlinkSync(flywheel, join(bin, "flywheel"));
+  mkdirSync(join(folder, ".local", "share", "lander"), { recursive: true });
+  const db = openDatabase(userDatabaseFile(folder));
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
+    INSERT INTO payload (mission_id, issue_id) VALUES (1, 1);
+  `);
+  db.close();
+  /** The process ID of each process of a fake program. */
+  const processes = () => Bun.spawnSync(["pgrep", "-f", `${bin}/`]).stdout.toString().split("\n").filter((line) => line !== "");
+  return {
+    folder,
+    path: `${bin}:${process.env.PATH}`,
+    processes,
+    /** Waits up to 1 second for each fake program to end, as a process does after a signal, and gives the processes that still run. */
+    async left(): Promise<string[]> {
+      for (const deadline = Date.now() + 1000; processes().length > 0 && Date.now() < deadline; ) await Bun.sleep(50);
+      return processes();
+    },
+    /** Stops each process of a fake program, so a failed test leaves none. */
+    stop: () => Bun.spawnSync(["pkill", "-f", `${bin}/`]),
+  };
+}
+
+/** Waits up to 5 seconds for the exit of the process after `end`, and gives its exit code and the time to the exit in milliseconds. */
+async function exitAfter(process: { exited: Promise<number> }, end: () => void) {
+  const ended = Date.now();
+  end();
+  const code = await Promise.race([process.exited, Bun.sleep(5000).then(() => "runs")]);
+  return { code, fast: Date.now() - ended <= 2000 };
+}
+
+test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as const)))(
+  "a board that watches a %s mission exits with 0 in 2 seconds after %s, and leaves no process",
+  async (harness, end) => {
+    const world = missionHome(harness);
+    await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
+    try {
+      await screen.waitFor((lines) => lines[3]?.includes("○ idle") === true);
+      expect(world.processes()).not.toEqual([]);
+      expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
+      expect(await world.left()).toEqual([]);
+    } finally {
+      // A board that still runs would hold the end of the screen.
+      screen.board.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test.each(harnesses)(
+  "telemetry that watches a %s mission exits with 0 in 2 seconds after SIGTERM, and leaves no process",
+  async (harness) => {
+    const world = missionHome(harness);
+    const telemetry = Bun.spawn([lander, "telemetry"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe" });
+    try {
+      await telemetry.stdout.getReader().read();
+      // Telemetry starts the watch of the mission after its first line.
+      for (const deadline = Date.now() + 10_000; world.processes().length === 0 && Date.now() < deadline; ) await Bun.sleep(50);
+      expect(world.processes()).not.toEqual([]);
+      expect(await exitAfter(telemetry, () => telemetry.kill("SIGTERM"))).toEqual({ code: 0, fast: true });
+      expect(await world.left()).toEqual([]);
+    } finally {
+      telemetry.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
 );
