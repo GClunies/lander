@@ -1,0 +1,51 @@
+README.md
+  s_8bdc4c48904c42::t_8d27729058141c 89
+docs/architecture-intent/data-model.md
+  s_8bdc4c48904c42::t_c139a5e10fc6ca 14
+docs/data-model.md
+  s_8bdc4c48904c42::t_0bda3cf54942e4 12,179-180
+docs/product-intent/mission.md
+  s_8bdc4c48904c42::t_4212a7e855a458 5,16,18
+src/core/mission.ts
+  s_8bdc4c48904c42::t_cfb8d9e38188b2 114-118,121-123,127-129,134,137-138,142-145,147-162
+src/core/schema.sql
+  s_8bdc4c48904c42::t_d084333fb7f932 312-315
+src/telemetry/README.md
+  s_8bdc4c48904c42::t_30bcddd17150cb 62
+src/telemetry/prompt.ts
+  s_8bdc4c48904c42::t_48128d2727943a 4,14-26
+src/telemetry/supervise.ts
+  s_8bdc4c48904c42::t_2f1782af8ccc44 4,9,13-14,72-74,84,86
+tests/core/database.test.ts
+  s_8bdc4c48904c42::t_87c084159cd092 67,78,95,147,177-193
+tests/core/merge.test.ts
+  s_8bdc4c48904c42::t_7c92cbb5c33393 7
+tests/core/promote.test.ts
+  s_8bdc4c48904c42::t_cb4905efee5c8e 73,92,106
+tests/telemetry/mission.test.ts
+  s_8bdc4c48904c42::t_c6fb1a10e57c04 17,256,411
+tests/telemetry/qa.test.ts
+  s_8bdc4c48904c42::t_f7a86963a0d6ed 106-107
+tests/telemetry/rungs.test.ts
+  s_8bdc4c48904c42::t_45d9949b47dc39 153-154
+tests/telemetry/supervise.test.ts
+  s_8bdc4c48904c42::t_f73d29a3ba0e6a 2-4,12,46-48,58,61-62,69,71,74-75,84,89,97-98,100-101,107,117-118,122-127,129,141-145,152-153,157-158,160-164,166-167,169-206,210-212,216,231,241-242,264,370-409,411-419,425-472
+tests/tui/telemetry.test.ts
+  s_8bdc4c48904c42::t_ba8e2355be6e60 170-175,215,255,265,271-272,280,290,296,300-301,342-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "712c03985a32e2a834d9788b2354050867a212b0",
+  "prompts": {},
+  "sessions": {
+    "s_8bdc4c48904c42": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_8bdc4c48904c42",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
