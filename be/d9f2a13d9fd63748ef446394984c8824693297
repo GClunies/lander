@@ -1,0 +1,93 @@
+docs/architecture-intent/claude.md
+  s_905ccecf22d1d5::t_7eb9711a908878 4
+docs/architecture-intent/flywheel.md
+  s_905ccecf22d1d5::t_5701cdaa085ac1 8
+docs/architecture-intent/harness.md
+  s_905ccecf22d1d5::t_29a4618403af50 4,7,24-25
+docs/architecture-intent/mission.md
+  s_905ccecf22d1d5::t_fbb1f194edfb73 3
+docs/architecture-intent/openai.md
+  s_905ccecf22d1d5::t_3c413c1c037507 4
+docs/architecture-intent/start.md
+  s_905ccecf22d1d5::t_9b8b8a3c38da05 1-8
+docs/data-model.md
+  s_905ccecf22d1d5::t_07572936c17d1b 3,19,244-254
+docs/product-intent/start.md
+  s_905ccecf22d1d5::t_4b5be76761e14d 1-5
+src/board/board.tsx
+  s_905ccecf22d1d5::t_ea27abb7729ca3 11,147-160,168-171,205-208,226-229
+src/cli/main.ts
+  s_905ccecf22d1d5::t_aa60602abfb17f 57-58,63-65,67-68,71
+src/core/database.ts
+  s_905ccecf22d1d5::t_a7fc1a3367c776 9-13,19-27
+src/core/mission.ts
+  s_905ccecf22d1d5::t_5ad57798b50fdd 16-18,20,25-26,84,159-162,168,188-200
+src/core/schema.sql
+  s_905ccecf22d1d5::t_f5ffeff4eb7b87 259-278
+src/harness/README.md
+  s_905ccecf22d1d5::t_ba2e0000ef8f8f 21,29,31
+src/harness/claude/index.ts
+  s_905ccecf22d1d5::t_73b10c632aa08b 4,22-25,33-35,37-43
+src/harness/contract.ts
+  s_905ccecf22d1d5::t_11f81a76d9660b 11-21,36-37,42-46
+src/harness/flywheel/index.ts
+  s_905ccecf22d1d5::t_dd2b6d05950857 4,42-59,63-68,94
+src/harness/openai/index.ts
+  s_905ccecf22d1d5::t_818c06beaff983 34
+src/telemetry/launch.ts
+  s_905ccecf22d1d5::t_6fa74c8287df28 1,8-9,17-19,47-63,66-68,76,84-86
+src/telemetry/mission.ts
+  s_905ccecf22d1d5::t_5379a665706c60 7,9,107-110,117,143-145,152-153,161-162,164-165,188,216-221
+src/telemetry/plan.ts
+  s_905ccecf22d1d5::t_e38223a737eef5 2,61
+src/telemetry/review/mission.ts
+  s_905ccecf22d1d5::t_1a1a5d085d804a 6-7,42,62-64
+src/telemetry/supervise.ts
+  s_905ccecf22d1d5::t_f948c902d4cce9 28-29,41-44,48,51,55,60-63,65-66,72,85-86
+tests/core/database.test.ts
+  s_905ccecf22d1d5::t_3efa36f4b68439 69,84,105,130,134,138,142-171
+tests/core/plan.test.ts
+  s_905ccecf22d1d5::t_ede2724e73658a 7,23,144
+tests/core/review-queue.test.ts
+  s_905ccecf22d1d5::t_7c420660f8c4fc 7,106-107,124
+tests/harness/contract.ts
+  s_905ccecf22d1d5::t_82f02c876ad149 3,14-15,24-31,47-52,58,66-86,91,106,120,135
+tests/harness/fake.test.ts
+  s_905ccecf22d1d5::t_99b762ba106adc 17,19-25,31-32,39-47
+tests/harness/fake.ts
+  s_905ccecf22d1d5::t_3654076f0ae3f5 2,7-8,10,12-17,19,25,34,41,48-49,51-56,59-70,75-79,83,86,88,90,93-106
+tests/integration/claude.test.ts
+  s_905ccecf22d1d5::t_44d5c5797af363 6,34-43,47-51
+tests/integration/flywheel.test.ts
+  s_905ccecf22d1d5::t_df35dc3069e196 5,23,27-28
+tests/integration/openai.test.ts
+  s_905ccecf22d1d5::t_80d4336d8afc69 3,6,34-44,50-54
+tests/telemetry/mission.test.ts
+  s_905ccecf22d1d5::t_1f187878d4172c 4-5,7,9,358-438
+tests/telemetry/review/mission.test.ts
+  s_905ccecf22d1d5::t_cae77916d0c005 11,31,84,86,96,103,148,166-167
+tests/telemetry/scene.ts
+  s_905ccecf22d1d5::t_4115aefb5fba15 6-9,58-71,73
+tests/telemetry/supervise.test.ts
+  s_905ccecf22d1d5::t_c73abeedf19284 6,9,47
+tests/tui/board-mission.test.tsx
+  s_905ccecf22d1d5::t_b795326353b700 5-6,9,33,113-163
+tests/tui/board-review.test.tsx
+  s_905ccecf22d1d5::t_9139201d65facf 7,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bed9f2a13d9fd63748ef446394984c8824693297",
+  "prompts": {},
+  "sessions": {
+    "s_905ccecf22d1d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd336b5e-0dab-429f-a4e9-7d47e50bf94d",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
