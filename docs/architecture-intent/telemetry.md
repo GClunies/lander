@@ -12,4 +12,5 @@
 - `ARCH-TELEMETRY-010` When telemetry starts to stop, it writes one JSON line with each step that the stop waits for on each connection to `telemetry.sock`, also on a later connection, and `lander telemetry stop` prints the steps of that line.
 - `ARCH-TELEMETRY-011` Telemetry prints its first line of output only after it handles SIGTERM and SIGINT, so each stop signal after that line gets the clean stop.
 - `ARCH-TELEMETRY-012` The board sends SIGTERM to the process ID of telemetry of another build one time, and it starts its own telemetry only after the connection to that process closes.
-- `ARCH-TELEMETRY-013` Telemetry delivers each fact at least one time and marks a fact whose earlier delivery did not finish as a possible repeat, because exactly one time is not possible when the harness does not help: telemetry that stops during `deliver` cannot know whether the harness got the fact.
+- `ARCH-TELEMETRY-013` A stop of telemetry stops the status watch of each mission, and telemetry exits only after each watch ends, so it leaves no process of a watch.
+- `ARCH-TELEMETRY-014` Telemetry delivers each fact at least one time and marks a fact whose earlier delivery did not finish as a possible repeat, because exactly one time is not possible when the harness does not help: telemetry that stops during `deliver` cannot know whether the harness got the fact.

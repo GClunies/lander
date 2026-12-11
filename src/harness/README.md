@@ -10,6 +10,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.
 - `lines.ts` reads the output of a program line by line.
+- `stoppable.ts` makes a status stream that ends at once when its consumer stops it, also while it waits for the next status. An async generator takes a stop only at its next `yield`, so each adapter gives its statuses through `stoppable`.
 - `flywheel` is the Flywheel adapter. `docs/architecture-intent/flywheel.md` holds its rules.
 - `claude` is the Claude adapter. `docs/architecture-intent/claude.md` holds its rules.
 - `openai` is the OpenAI adapter, for the Codex CLI. `docs/architecture-intent/openai.md` holds its rules.

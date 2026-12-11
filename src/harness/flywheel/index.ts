@@ -4,6 +4,7 @@ import { quote, runCommand } from "../command.ts";
 import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
 import { isRunning, openTab, waitForExit } from "../rex.ts";
 import type { HarnessSetup } from "../setup.ts";
+import { stoppable } from "../stoppable.ts";
 import { openChat } from "./acp.ts";
 import { chatsMade, statusNow, tookPrompt, turnFacts } from "./facts.ts";
 
@@ -63,25 +64,27 @@ async function firstTurn(folder: AbsolutePath, since: number, prompt: string): P
   return chat;
 }
 
-async function* statuses(tab: Tab | Mission): AsyncGenerator<Status> {
+async function* statuses(tab: Tab | Mission, stopped: Promise<void>): AsyncGenerator<Status> {
   const { block, folder } = tab;
   const exit = waitForExit(block);
+  // The statuses end when the program of the tab exits, or when their consumer stops them.
+  const end = Promise.race([exit.ended, stopped]);
   try {
     if (!(await isRunning(block))) return;
     // Flywheel reports a status only for a chat, so a tab with no session yet has no status until its program exits.
     if (!("session" in tab)) {
-      await exit.ended;
+      await end;
       return;
     }
     const { session } = tab;
     let ended = false;
-    exit.ended.then(() => (ended = true));
+    end.then(() => (ended = true));
     let facts = await turnFacts(folder, session);
     let current = statusNow(facts);
     let after = facts.at(-1)?.position;
     yield current;
     while (!ended) {
-      await Promise.race([Bun.sleep(pollMs), exit.ended]);
+      await Promise.race([Bun.sleep(pollMs), end]);
       facts = await turnFacts(folder, session, after);
       after = facts.at(-1)?.position ?? after;
       for (const { status } of facts) if (status.kind !== current.kind) yield (current = status);
@@ -107,7 +110,7 @@ const adapter: HarnessAdapter = {
     return { session, block: await openTab(launch, []), folder: launch.folder };
   },
   deliver: ({ session, folder }, fact) => send(folder, session, fact),
-  status: statuses,
+  status: (tab) => stoppable((stopped) => statuses(tab, stopped)),
   ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["--headless", "--task", question, "--jsonl"], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };

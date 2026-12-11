@@ -17,7 +17,7 @@ import { factLine } from "./prompt.ts";
  * commit that can go to its rung, and reads the missions, the signals, and the queue again. A yes of the user on the board commits a
  * row, so the next `reconcile` writes the fact of that PR or of that promotion. `configure` gives it a new config, for example after the
  * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
- * that runs, and a promise that ends when each step ends.
+ * that runs, and a promise that ends when each step and each watch ends, so the exit of the process leaves no process of a watch.
  */
 export function superviseMissions(
   control: Control,
@@ -142,8 +142,8 @@ export function superviseMissions(
     },
     stop() {
       stopped = true;
-      watches.stop();
-      return { pending: [...running.keys()], ended: idle() };
+      const watched = watches.stop();
+      return { pending: [...running.keys()], ended: Promise.all([watched, idle()]).then(() => undefined) };
     },
   };
 }

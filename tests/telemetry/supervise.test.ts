@@ -407,6 +407,7 @@ function telemetryOf(home: string) {
     import { loadConfig, userConfigFile } from ${JSON.stringify(join(src, "core", "config", "load.ts"))};
     import { openUserDatabase } from ${JSON.stringify(join(src, "core", "database.ts"))};
     import { connectGitHub } from ${JSON.stringify(join(src, "telemetry", "github.ts"))};
+    import { stoppable } from ${JSON.stringify(join(src, "harness", "stoppable.ts"))};
     import { runTelemetry } from ${JSON.stringify(join(src, "telemetry", "process", "run.ts"))};
     const home = ${JSON.stringify(home)};
     process.on("SIGTERM", () => console.log("SIGTERM"));
@@ -416,10 +417,11 @@ function telemetryOf(home: string) {
       start: async () => (console.log("start"), never),
       resume: async () => (console.log("resume"), never),
       deliver: async () => (console.log("deliver"), released),
-      status: async function* () {
-        yield { kind: "idle" };
-        await never;
-      },
+      status: () =>
+        stoppable(async function* (stopped) {
+          yield { kind: "idle" };
+          await stopped;
+        }),
       ask: async () => "",
       probes: () => ({ subagents: false }),
     };

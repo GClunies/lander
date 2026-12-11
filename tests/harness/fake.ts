@@ -1,5 +1,6 @@
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { HarnessAdapter, RexBlockId, SessionId, Status, Tab } from "../../src/harness/contract.ts";
+import { stoppable } from "../../src/harness/stoppable.ts";
 
 /** One status of a tab, and a promise of the next one. The promise gives undefined when the program of the tab exits. */
 type Link = { readonly status: Status; readonly next: Promise<Link | undefined> };
@@ -38,8 +39,9 @@ function turn(tab: FakeTab): void {
   });
 }
 
-async function* statuses(tab: FakeTab | undefined): AsyncGenerator<Status> {
-  for (let link = tab?.latest; link !== undefined; link = await link.next) yield link.status;
+async function* statuses(tab: FakeTab | undefined, stopped: Promise<void>): AsyncGenerator<Status> {
+  const end = stopped.then(() => undefined);
+  for (let link = tab?.latest; link !== undefined; link = await Promise.race([link.next, end])) yield link.status;
 }
 
 /** A harness with no agent and no Rex, for tests. Each prompt is one turn that ends on the next tick. */
@@ -87,7 +89,7 @@ export function fakeHarness(): FakeHarness {
       prompts.get(mission.session)?.push(fact);
       if (status.kind !== "working") turn(state);
     },
-    status: (tab) => statuses(tabs.get(tab.block)),
+    status: (tab) => stoppable((stopped) => statuses(tabs.get(tab.block), stopped)),
     ask: async ({ folder }, question) => `The fake harness got the question "${question}" in ${folder}.`,
     probes: () => ({ subagents: false }),
     distrust(folder) {

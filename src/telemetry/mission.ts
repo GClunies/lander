@@ -114,9 +114,10 @@ export function missionOf(row: MissionRow): Tab | Mission {
 
 /**
  * Calls `onContact` with each status of the mission, and then with lost when the statuses end. A status stream that fails ends with
- * lost too, and `onError` gets the error. The returned function stops the watch, and no contact comes after it.
+ * lost too, and `onError` gets the error. The returned function stops the watch, and no contact comes after it. Its promise ends when
+ * the statuses end.
  */
-export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => void {
+export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => Promise<void> {
   let stopped = false;
   const statuses = adapter.status(mission)[Symbol.asyncIterator]();
   const watch = async () => {
@@ -135,27 +136,29 @@ export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, on
       onError(error);
     },
   );
-  return () => {
+  return async () => {
     stopped = true;
-    statuses.return?.().catch(onError);
+    await statuses.return?.().catch(onError);
   };
 }
 
 /**
  * Watches the contact of each mission of a list. `update` starts a watch for each new mission, for a mission in a new tab, and for a
  * mission whose harness gave its session, and it stops the watch of each mission that left the list. `onContact` gets each contact of a
- * mission with the contact before it, and `contacts` gives the last contact of each mission of the list.
+ * mission with the contact before it, and `contacts` gives the last contact of each mission of the list. The promise of `stop` ends
+ * when the statuses of each watch end.
  */
 export function watchMissions(
   adapterFor: Control["adapterFor"],
   onContact: (row: MissionRow, contact: Contact, before: Contact | undefined) => void,
   onError: (error: Error) => void,
-): { update(rows: readonly MissionRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): void } {
-  type Watch = { block: string; session: string | null; contact: Contact | undefined; stop: () => void };
+): { update(rows: readonly MissionRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): Promise<void> } {
+  type Watch = { block: string; session: string | null; contact: Contact | undefined; stop: () => Promise<void> };
   const watches = new Map<number, Watch>();
   const unwatch = (id: number) => {
-    watches.get(id)?.stop();
+    const stopped = watches.get(id)?.stop();
     watches.delete(id);
+    return stopped;
   };
   return {
     update(rows) {
@@ -164,7 +167,7 @@ export function watchMissions(
         if (last?.block === row.block && last.session === row.session) continue;
         unwatch(row.id);
         // The watch of a tab whose harness gave its session goes on from the last contact of the tab, so a stop gets one notification.
-        const watch: Watch = { block: row.block, session: row.session, contact: last?.block === row.block ? last.contact : undefined, stop: () => undefined };
+        const watch: Watch = { block: row.block, session: row.session, contact: last?.block === row.block ? last.contact : undefined, stop: async () => undefined };
         watches.set(row.id, watch);
         watch.stop = watchContact(
           adapterFor(row.harness),
@@ -180,8 +183,8 @@ export function watchMissions(
       for (const id of watches.keys()) if (!rows.some((row) => row.id === id)) unwatch(id);
     },
     contacts: () => new Map([...watches].flatMap(([id, { contact }]) => (contact === undefined ? [] : [[id, contact]]))),
-    stop() {
-      for (const id of watches.keys()) unwatch(id);
+    async stop() {
+      await Promise.all([...watches.keys()].map(unwatch));
     },
   };
 }
