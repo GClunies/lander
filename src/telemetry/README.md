@@ -10,7 +10,7 @@ The folder `process` holds the process of telemetry:
 
 - `run.ts` claims the socket and polls until the process stops. Before each poll, it keeps `telemetry.log` under its limit.
 - `socket.ts` holds the claim of the socket. The claim holds the write lock of the database, so two processes that start at the same time take turns. On each connection, the process writes one JSON line with its process ID and its build. `connectTelemetry` reads that line.
-- `build.ts` holds the build of the binary. `scripts/build.ts` replaces the module with a hash of the sources.
+- `build.ts` holds the build of the binary. `scripts/build.ts` replaces the module with a hash of each file under `src` and `skills`, of `bun.lock`, of `package.json`, and of `scripts/build.ts`. The build stops with an error when one of these patterns finds no file.
 - `background.ts` holds the start of the board and its watch. The board starts its own binary as `lander telemetry` in a new session, with no input, and with its output at the end of `telemetry.log`. The board keeps one connection to the socket. When the connection closes, the board connects again, and when no process answers, it starts telemetry again one time. The watch gives the state of telemetry to the board: waiting, runs, other build, or failed with the reason and the log.
 
 `lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `stop` sends SIGTERM, and it waits until the connection closes.
