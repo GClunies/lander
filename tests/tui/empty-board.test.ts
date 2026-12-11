@@ -8,7 +8,7 @@ test(
   "lander draws an empty board and exits on q",
   async () => {
     const home = await mkdtemp(join(tmpdir(), "lander-home-"));
-    await using screen = openScreen(home);
+    await using screen = await openScreen(home);
     const frame = await screen.waitFor((l) => l[1]?.includes("No Repos yet.") === true && l[23]?.includes("q quit") === true);
     expect(frame.map((line) => line.trimEnd())).toEqual([
       "Lander  0 Issues",

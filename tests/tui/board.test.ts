@@ -3,7 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openUserDatabase } from "../../src/core/database.ts";
-import { openScreen, quietTelemetry } from "./screen.ts";
+import { openScreen } from "./screen.ts";
 
 const minute = 60_000;
 
@@ -52,8 +52,6 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
   db.run("UPDATE issue SET body = ? WHERE id = 5", [Array.from({ length: 30 }, (_, step) => `Step ${step + 1}.`).join("\n")]);
   signal.run("s5", opened, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
   db.close();
-  // Telemetry writes facts to the database, so a quiet telemetry keeps the rows of each test as the seed wrote them.
-  await quietTelemetry(home);
   return home;
 }
 
@@ -90,7 +88,7 @@ test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, cols, rows, ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"]);
+    await using screen = await openScreen(home, { cols, rows, wrapper: ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"] });
     const frame = trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
     expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - chatBox.length }, () => ""), ...chatBox]);
@@ -107,7 +105,7 @@ test(
   "the keys open the detail pane, close and open a group, filter, show the landed rows, list all keys, and quit",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, cols, rows);
+    await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
 
     screen.press("j\r");
@@ -215,7 +213,7 @@ test(
   "in a terminal of 24 rows, the help keeps its footer, j and k scroll it, and another key closes it",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, 80, 24);
+    await using screen = await openScreen(home);
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
     const footer = "j k scroll · other key close · q quit";
 
@@ -243,7 +241,7 @@ test(
   "j and k scroll a long detail pane",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, cols, rows);
+    await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
     // The last line of the pane is above the chat box.
     const last = rows - 2 - chatBox.length;
@@ -263,7 +261,7 @@ test(
   "the board draws the rows again when they change, with no restart",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = openScreen(home, cols, rows);
+    await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[12]?.includes("#11") === true);
 
     const db = openUserDatabase(home);
@@ -285,7 +283,7 @@ test(
   async () => {
     const now = Date.now();
     const home = await seededHome(now, now - 60 * minute + 5000);
-    await using screen = openScreen(home, cols, rows);
+    await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[12]?.trimEnd().endsWith("59m") === true);
     // The signal of #11 is 1h old 5 seconds after the seed.
     await Bun.sleep(now + 5500 - Date.now());

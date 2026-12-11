@@ -83,7 +83,7 @@ test(
     const ours = () => telemetryProcesses().filter((pid) => !before.includes(pid));
     expect(ours()).toEqual([]);
 
-    await using first = openScreen(folder);
+    await using first = await openScreen(folder, { telemetry: "board" });
     const frame = await first.waitFor(emptyBoard);
     expect(frame.slice(0, 2).map((line) => line.trimEnd())).toEqual(["Lander  0 Issues", "  No Repos yet."]);
     const pid = await until(() => pidOf(folder), "telemetry runs");
@@ -97,7 +97,7 @@ test(
     expect(ours()).toEqual([pid]);
 
     // A second board starts no second process. It gets SIGHUP, as when its Rex tab closes.
-    await using second = openScreen(folder);
+    await using second = await openScreen(folder, { telemetry: "board" });
     await second.waitFor(emptyBoard);
     second.board.kill("SIGHUP");
     expect(await second.board.exited).toBe(0);
@@ -121,8 +121,8 @@ test("two boards that start at the same time give one telemetry process, also wh
   await killed.telemetry.exited;
   expect(existsSync(join(dataOf(folder), "telemetry.sock"))).toBe(true);
 
-  await using left = openScreen(folder);
-  await using right = openScreen(folder);
+  await using left = await openScreen(folder, { telemetry: "board" });
+  await using right = await openScreen(folder, { telemetry: "board" });
   await Promise.all([left.waitFor(emptyBoard), right.waitFor(emptyBoard)]);
   const pid = await until(() => pidOf(folder), "telemetry runs");
   // The start that loses the claim prints "Telemetry runs already." and exits.
@@ -134,7 +134,7 @@ test("when telemetry cannot start, the board shows the reason and the log, and i
   // A folder has the path of the socket, so telemetry cannot listen, and it exits with 1.
   const folder = home();
   mkdirSync(join(dataOf(folder), "telemetry.sock"), { recursive: true });
-  await using screen = openScreen(folder);
+  await using screen = await openScreen(folder, { telemetry: "board" });
   const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry does not run") === true);
   expect(frame.slice(0, 3).map((line) => line.trimEnd())).toEqual([
     "Lander  0 Issues",
@@ -152,7 +152,7 @@ test("when telemetry of another build runs, the board gives the command that res
   const other = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
   await other.stdout.getReader().read();
 
-  await using screen = openScreen(folder);
+  await using screen = await openScreen(folder, { telemetry: "board" });
   const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
   expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
   expect(telemetryOf(folder, "status")).toEqual({ exitCode: 0, stdout: `Telemetry of another build runs with the process ID ${other.pid}. Its log is ${logOf(folder)}.\n` });
@@ -167,7 +167,7 @@ test("when telemetry of another build runs, the board gives the command that res
 
 test("when telemetry stops, the board starts it again one time, and then shows that it does not run", async () => {
   const folder = home();
-  await using screen = openScreen(folder);
+  await using screen = await openScreen(folder, { telemetry: "board" });
   await screen.waitFor(emptyBoard);
   const first = await until(() => pidOf(folder), "telemetry runs");
   process.kill(first, "SIGTERM");
