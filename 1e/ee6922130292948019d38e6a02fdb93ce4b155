@@ -1,0 +1,14 @@
+README.md
+  h_54e5c83907823d 95,111-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1eee6922130292948019d38e6a02fdb93ce4b155",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
