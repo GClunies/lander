@@ -83,13 +83,15 @@ These commands control telemetry:
 | Command | What it does |
 |---|---|
 | `lander telemetry status` | Says whether telemetry runs, with its process ID, its build, and the path of its log. When telemetry of another build runs, it also gives the build of the binary. |
-| `lander telemetry stop` | Stops telemetry. |
+| `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or mission start. It waits up to 30 seconds for each delivery, auto start, and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
+
+A stop loses no signal. Telemetry writes the `delivery` row of a signal after the harness has the fact. If telemetry stops during a delivery, the next telemetry process delivers the signal again. So a mission can get one fact two times, but it never misses a fact.
 
 The header of the board shows a line when telemetry needs you:
 
 - When telemetry stops, the board starts it again one time. If telemetry does not run after that, the line gives the reason and the path of the log.
-- When telemetry of another build of Lander runs, for example after you install a new binary, the line gives the command that restarts it. Run `lander telemetry stop`, and the board starts telemetry of the new build.
+- When telemetry of another build of Lander runs, for example after you install a new binary, the board stops it cleanly one time. Then the board starts telemetry of the new build. The line shows while this runs. If the board cannot stop the other build, the line gives the command that restarts it.
 
 `lander --help` prints the usage of each command.
 

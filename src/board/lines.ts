@@ -105,10 +105,11 @@ export function textLine(text: string, size: number, color?: Color): Line {
 }
 
 /**
- * The one line of telemetry when telemetry does not run, with the reason and the log, or when telemetry of another build runs, with the
- * command that restarts it. The path of the log starts with "~" in the home folder.
+ * The one line of telemetry when telemetry does not run, with the reason and the log, while the board restarts telemetry of another
+ * build, or when telemetry of another build runs, with the command that restarts it. The path of the log starts with "~" in the home folder.
  */
 function telemetryLines(state: TelemetryState, home: string, size: number): Line[] {
+  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", size, "dim")];
   if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", size, "bad")];
   if (state.kind !== "failed") return [];
   const log = state.log.startsWith(`${home}/`) ? `~${state.log.slice(home.length)}` : state.log;

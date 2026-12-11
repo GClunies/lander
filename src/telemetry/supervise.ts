@@ -1,9 +1,11 @@
 import type { Config } from "../core/config/load.ts";
 import { recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
-import { autoQueue, forgetDeliveries, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
+import { autoQueue, type MissionRow, readMissions, recordDeliveries, undeliveredSignals } from "../core/mission.ts";
+import type { Mission } from "../harness/contract.ts";
 import { type Contact, type Control, missionOf, permits, prepareMission, resumeMission, watchMissions } from "./mission.ts";
 import { isQuiet, type Notification } from "./notify.ts";
+import type { Pending } from "./process/socket.ts";
 
 /**
  * Keeps each mission that runs informed. It watches the status of each mission through the harness contract, and delivers each new
@@ -13,91 +15,92 @@ import { isQuiet, type Notification } from "./notify.ts";
  * fewer than `max_auto_missions` auto missions run. `reconcile` writes the fact of each PR that is mergeable and of each merge
  * commit that can go to its rung, and reads the missions, the signals, and the queue again. A yes of the user on the board commits a
  * row, so the next `reconcile` writes the fact of that PR or of that promotion. `configure` gives it a new config, for example after the
- * setup wrote `config.toml`, and each later step uses that config.
+ * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
+ * that runs, and a promise that ends when each step ends.
  */
 export function superviseMissions(
   control: Control,
   warn: (message: string) => void,
   notify: ((notification: Notification) => Promise<void>) | undefined,
-): { reconcile(): void; configure(config: Config): void; stop(): void } {
+): { reconcile(): void; configure(config: Config): void; stop(): { readonly pending: readonly Pending[]; readonly ended: Promise<void> } } {
   const { db } = control;
   let current = control;
-  /** The missions whose delivery runs. */
-  const delivering = new Set<number>();
+  let stopped = false;
+  /** Each step that runs: a delivery, an auto start, an auto mission that waits for its session, or a resume. */
+  const running = new Map<Pending, Promise<void>>();
   /** The missions that this process resumed by itself. A mission that is lost again stays lost, and the board shows lost contact. */
   const resumed = new Set<number>();
-  /**
-   * Whether an auto start runs, and the Issues of the auto starts that failed. A failed start gets no second try while this process
-   * runs. One auto start runs at a time, because a start writes the `mission` row that counts its slot only after its tab opens. The
-   * session comes later, so this process writes it, and a start whose harness gives no session fails.
-   */
-  let starting = false;
+  /** The Issues of the auto starts that failed. A failed start gets no second try while this process runs. */
   const failed = new Set<number>();
 
+  const runs = (match: (pending: Pending) => boolean) => [...running.keys()].some(match);
+
+  /** Keeps the step in `running` until it ends, and gives a promise that ends after that. */
+  function track(pending: Pending, step: Promise<void>): Promise<void> {
+    running.set(pending, step);
+    return step.finally(() => running.delete(pending));
+  }
+
+  /**
+   * One auto start runs at a time, because a start writes the `mission` row that counts its slot only after its tab opens. The session
+   * comes later, so this process writes it, and a start whose harness gives no session fails.
+   */
   function startAutoMissions(): void {
     const { mission } = current.config;
-    if (mission.auto_start_label === undefined || starting) return;
-    const { ready, running } = autoQueue(db, mission.auto_start_label);
+    if (stopped || mission.auto_start_label === undefined || runs(({ kind }) => kind === "start")) return;
+    const { ready, running: count } = autoQueue(db, mission.auto_start_label);
     const issue = ready.find(({ id }) => !failed.has(id));
-    if (issue === undefined || running >= mission.max_auto_missions) return;
-    starting = true;
+    if (issue === undefined || count >= mission.max_auto_missions) return;
+    void track({ kind: "start", issue: issue.url }, startAuto(issue)).then(reconcile);
+  }
+
+  async function startAuto(issue: { id: number; url: string }): Promise<void> {
     const fail = (error: unknown) => {
       failed.add(issue.id);
       warn(`The auto mission for ${issue.url} did not start, and Lander does not try it again until telemetry starts again. ${String(error)}`);
     };
-    prepareMission(current, { kind: "issue", reference: issue.url }, "auto")
-      .then((prepared) => prepared.start())
-      .then(
-        ({ session }) => {
-          starting = false;
-          reconcile();
-          session.then(reconcile, fail);
-        },
-        (error: unknown) => {
-          starting = false;
-          fail(error);
-        },
-      );
-  }
-
-  /**
-   * Delivers the new signals in one message, one fact on each line. The `delivery` rows come first, so a crash cannot give a signal two
-   * times. A mission gets no signal before its harness gives the session, and the write of the session reads the missions again.
-   */
-  async function deliver(row: MissionRow): Promise<void> {
-    const mission = missionOf(row);
-    if (!("session" in mission) || delivering.has(row.id)) return;
-    delivering.add(row.id);
     try {
-      for (let signals = undeliveredSignals(db, row.id); signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
-        recordDeliveries(db, row.id, signals);
-        try {
-          await current.adapterFor(row.harness).deliver(mission, signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
-        } catch (error) {
-          forgetDeliveries(db, row.id, signals);
-          warn(`The delivery to mission ${row.id} failed, and the next status of the mission tries again. ${String(error)}`);
-          return;
-        }
-      }
-    } finally {
-      delivering.delete(row.id);
+      const { id, session } = await (await prepareMission(current, { kind: "issue", reference: issue.url }, "auto")).start();
+      void track({ kind: "session", mission: id }, session.then(reconcile, fail));
+    } catch (error) {
+      fail(error);
     }
   }
 
-  async function resume(row: MissionRow): Promise<void> {
+  /**
+   * Delivers the new signals in one message, one fact on each line, and writes their `delivery` rows when the harness has the fact. So a
+   * stop that ends the process during a delivery leaves no row, and the next process delivers the signals again. A mission gets no
+   * signal before its harness gives the session, and the write of the session reads the missions again.
+   */
+  function deliver(row: MissionRow): void {
+    const mission = missionOf(row);
+    if (stopped || !("session" in mission) || runs((pending) => pending.kind === "delivery" && pending.mission === row.id)) return;
+    void track({ kind: "delivery", mission: row.id }, deliverEach(row, mission));
+  }
+
+  async function deliverEach(row: MissionRow, mission: Mission): Promise<void> {
+    for (let signals = undeliveredSignals(db, row.id); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
+      try {
+        await current.adapterFor(row.harness).deliver(mission, signals.map(({ fact, url }) => `${fact}: ${url}`).join("\n"));
+      } catch (error) {
+        warn(`The delivery to mission ${row.id} failed, and the next status of the mission tries again. ${String(error)}`);
+        return;
+      }
+      recordDeliveries(db, row.id, signals);
+    }
+  }
+
+  function resume(row: MissionRow): void {
     // A mission with no session has nothing to resume: its start failed, and the start removes it.
-    if (!current.config.mission.auto_resume || resumed.has(row.id) || row.session === null) return;
+    if (stopped || !current.config.mission.auto_resume || resumed.has(row.id) || row.session === null) return;
     // The mission can be in a final stage now, or another process resumed it in a new tab.
     const now = readMissions(db, current.config).find(({ id }) => id === row.id);
     if (now?.block !== row.block) return;
     resumed.add(row.id);
-    try {
-      await resumeMission(current, now);
-    } catch (error) {
-      warn(`Lander could not resume mission ${row.id}, so the board shows lost contact. ${String(error)}`);
-      return;
-    }
-    reconcile();
+    void track(
+      { kind: "resume", mission: row.id },
+      resumeMission(current, now).then(reconcile, (error: unknown) => warn(`Lander could not resume mission ${row.id}, so the board shows lost contact. ${String(error)}`)),
+    );
   }
 
   /** The notification of a stop: the mission, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
@@ -110,19 +113,25 @@ export function superviseMissions(
   function onContact(row: MissionRow, contact: Contact, before: Contact | undefined): void {
     // One stop is one run of needs_user statuses, so the stop gets one notification.
     if (contact.kind === "needs_user" && before?.kind !== "needs_user") notifyStop(row, contact.reason);
-    if (contact.kind === "lost") void resume(row);
-    else if (permits(contact)) void deliver(row);
+    if (contact.kind === "lost") resume(row);
+    else if (permits(contact)) deliver(row);
   }
 
   const watches = watchMissions(control.adapterFor, onContact, (error) => warn(error.message));
 
   function reconcile(): void {
+    if (stopped) return;
     recordMergeableFacts(db, current.config, current.now);
     recordPromoteFacts(db, current.config, current.now);
     const missions = readMissions(db, current.config);
     watches.update(missions);
-    for (const row of missions) if (permits(watches.contacts().get(row.id))) void deliver(row);
+    for (const row of missions) if (permits(watches.contacts().get(row.id))) deliver(row);
     startAutoMissions();
+  }
+
+  /** Ends when no step runs. An auto start that ends can add the wait for its session. */
+  async function idle(): Promise<void> {
+    while (running.size > 0) await Promise.allSettled(running.values());
   }
 
   return {
@@ -130,6 +139,10 @@ export function superviseMissions(
     configure(config) {
       current = { ...current, config };
     },
-    stop: () => watches.stop(),
+    stop() {
+      stopped = true;
+      watches.stop();
+      return { pending: [...running.keys()], ended: idle() };
+    },
   };
 }

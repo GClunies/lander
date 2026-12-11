@@ -60,7 +60,7 @@ test("telemetry delivers each new signal of the payload one time, as a fact with
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
   signal("other", 2200, { issue_id: 2 }, "#15 opened");
   telemetry.reconcile();
-  await until(() => facts().length === 1);
+  await until(() => delivered().length === 2);
   expect(facts()).toEqual([
     ["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"].join("\n"),
   ]);
@@ -88,7 +88,7 @@ test("telemetry delivers a signal that comes while the turn of the fact before i
   await until(() => facts().length === 1);
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
   telemetry.reconcile();
-  await until(() => facts().length === 2);
+  await until(() => delivered().length === 2);
   expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"]);
   expect(delivered()).toEqual([
     { signal_id: 1, mission_id: 1 },
@@ -108,8 +108,8 @@ test("telemetry holds the signals while the mission needs the user, and delivers
   expect(delivered()).toEqual([]);
 
   fake.report(mission, { kind: "idle" });
-  await until(() => facts().length === 1);
-  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  await until(() => delivered().length === 1);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
   telemetry.stop();
 });
 
@@ -135,9 +135,71 @@ test("a delivery that fails leaves no delivery row, and the next try delivers th
   expect(warnings).toEqual(["The delivery to mission 1 failed, and the next status of the mission tries again. Error: Flywheel refused the prompt."]);
   expect(delivered()).toEqual([]);
   telemetry.reconcile();
-  await until(() => facts().length === 1);
-  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  await until(() => delivered().length === 1);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
   telemetry.stop();
+});
+
+test("a stop of telemetry while the harness takes a fact leaves no delivery row, and the next telemetry process delivers the signal one time", async () => {
+  // The harness never takes the fact, so the delivery runs until the process stops, as at a SIGKILL or at the limit of a stop.
+  let calls = 0;
+  const neverTakes = (control: Control): Control => ({
+    ...control,
+    adapterFor: (harness) => ({ ...control.adapterFor(harness), deliver: () => new Promise<void>(() => (calls += 1)) }),
+  });
+  const { control, telemetry, signal, facts, delivered } = await supervised(neverTakes);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await until(() => calls === 1);
+  telemetry.stop();
+  expect(delivered()).toEqual([]);
+
+  const next = superviseMissions(control, () => undefined, undefined);
+  next.reconcile();
+  await until(() => delivered().length === 1);
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  next.stop();
+});
+
+test("a stop delivers no new signal, and ends when the delivery that runs ends and writes its delivery row", async () => {
+  const taken = Promise.withResolvers<void>();
+  const slow = (control: Control): Control => ({
+    ...control,
+    adapterFor: (harness) => {
+      const adapter: HarnessAdapter = control.adapterFor(harness);
+      return { ...adapter, deliver: (mission, fact) => taken.promise.then(() => adapter.deliver(mission, fact)) };
+    },
+  });
+  const { telemetry, signal, facts, delivered } = await supervised(slow);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  const { pending, ended } = telemetry.stop();
+  expect(pending).toEqual([{ kind: "delivery", mission: 1 }]);
+  let stopped = false;
+  void ended.then(() => (stopped = true));
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(stopped).toBe(false);
+
+  taken.resolve();
+  await ended;
+  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+});
+
+test("after a stop, telemetry delivers no signal and resumes no lost mission, and the stop waits for nothing", async () => {
+  const { fake, mission, telemetry, signal, facts, block } = await supervised();
+  const { pending, ended } = telemetry.stop();
+  expect(pending).toEqual([]);
+  await ended;
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  fake.exit(mission);
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(facts()).toEqual([]);
+  expect(block()).toBe(mission.block);
 });
 
 test("a lost mission resumes one time by itself in a new tab, and gets the signals that it missed", async () => {
@@ -202,4 +264,53 @@ test("a mission that needs the user in the quiet time sends no notification", as
   await Bun.sleep(50);
   expect(notifications).toEqual([]);
   telemetry.stop();
+});
+
+const stopModule = `${import.meta.dir}/../../src/telemetry/process/stop.ts`;
+
+/**
+ * A process that waits for a stop signal with `exitOnStop` and the limit. Its stop prints "stops" and ends after `ends` milliseconds, or
+ * never. `line` reads the next line of its output, and the first line is "ready".
+ */
+async function stoppable(ends: number | "never", limit: number) {
+  const stop = ends === "never" ? "new Promise(() => {})" : `Bun.sleep(${ends})`;
+  const script = `
+    import { exitOnStop } from ${JSON.stringify(stopModule)};
+    exitOnStop(() => (console.log("stops"), ${stop}), ${limit});
+    setInterval(() => undefined, 1000);
+    console.log("ready");
+  `;
+  const child = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe", stderr: "inherit" });
+  const reader = child.stdout.getReader();
+  const line = async () => new TextDecoder().decode((await reader.read()).value).trim();
+  expect(await line()).toBe("ready");
+  return { child, line };
+}
+
+test.each(["SIGTERM", "SIGINT"] as const)("on %s, the process waits until its stop ends, and exits with 0", async (signal) => {
+  const { child, line } = await stoppable(300, 10_000);
+  const sent = Date.now();
+  child.kill(signal);
+  expect(await line()).toBe("stops");
+  expect(await child.exited).toBe(0);
+  expect(Date.now() - sent).toBeGreaterThanOrEqual(300);
+});
+
+test("a second signal during the stop exits with 1 at once", async () => {
+  const { child, line } = await stoppable("never", 60_000);
+  child.kill("SIGTERM");
+  expect(await line()).toBe("stops");
+  const sent = Date.now();
+  child.kill("SIGINT");
+  expect(await child.exited).toBe(1);
+  expect(Date.now() - sent).toBeLessThan(5_000);
+});
+
+test("a stop that does not end before the limit exits with 1 at the limit", async () => {
+  const { child, line } = await stoppable("never", 200);
+  const sent = Date.now();
+  child.kill("SIGTERM");
+  expect(await line()).toBe("stops");
+  expect(await child.exited).toBe(1);
+  expect(Date.now() - sent).toBeGreaterThanOrEqual(200);
 });

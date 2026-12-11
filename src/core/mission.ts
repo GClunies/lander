@@ -132,19 +132,14 @@ export function undeliveredSignals(db: Database, missionId: number): SignalRow[]
     .all(missionId);
 }
 
-/** Writes one `delivery` row for each signal. A signal that the mission got already makes the write fail, so no signal goes to a mission two times. */
+/**
+ * Writes one `delivery` row for each signal, after the harness of the mission has the fact. A signal with no row is a signal that the
+ * mission did not get, also when a stop of telemetry ended its delivery, so the next delivery gives it.
+ */
 export function recordDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
   const insert = db.query<never, [number, number]>("INSERT INTO delivery (signal_id, mission_id) VALUES (?, ?)");
   db.transaction(() => {
     for (const { id } of signals) insert.run(id, missionId);
-  }).immediate();
-}
-
-/** Removes the `delivery` rows of signals whose delivery failed, so that a later delivery gives them again. */
-export function forgetDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
-  const remove = db.query<never, [number, number]>("DELETE FROM delivery WHERE signal_id = ? AND mission_id = ?");
-  db.transaction(() => {
-    for (const { id } of signals) remove.run(id, missionId);
   }).immediate();
 }
 
@@ -190,6 +185,14 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
     }
     return id;
   }).immediate();
+}
+
+/**
+ * The auto missions with a tab and no session. Only telemetry starts an auto mission and writes its session, and one telemetry process
+ * runs, so when telemetry starts, each such mission is a start that the stop of the process before it interrupted.
+ */
+export function interruptedStarts(db: Database): { id: number; block: string }[] {
+  return db.query<{ id: number; block: string }, []>("SELECT id, block FROM mission WHERE start = 'auto' AND block IS NOT NULL AND session IS NULL ORDER BY id").all();
 }
 
 /** Writes the session that the harness gave to a mission with no session. */

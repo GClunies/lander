@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openDatabase, userDatabaseFile } from "../../src/core/database.ts";
+import { connectTelemetry } from "../../src/telemetry/process/socket.ts";
 import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -48,9 +50,9 @@ async function until<T>(check: () => T | undefined, what: string): Promise<T> {
   }
 }
 
-/** Starts `lander telemetry` from the built binary with its own home folder, and gives its first line of output. */
-async function start(folder: string, binary = lander) {
-  const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, HOME: folder }, stdout: "pipe", stderr: "inherit" });
+/** Starts `lander telemetry` from the built binary with its own home folder and the variables, and gives its first line of output. */
+async function start(folder: string, binary = lander, variables: Record<string, string> = {}) {
+  const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, ...variables, HOME: folder }, stdout: "pipe", stderr: "inherit" });
   const reader = telemetry.stdout.getReader();
   const { value } = await reader.read();
   reader.releaseLock();
@@ -164,33 +166,203 @@ test("the build stops with an error, and makes no binary, when a file that the b
   expect(existsSync(binary)).toBe(false);
 }, { timeout: 30_000 });
 
-test("when telemetry of another build runs, the board gives the command that restarts it", async () => {
+const flywheel = join(import.meta.dir, "..", "harness", "flywheel");
+/** The fact and the link of the signal of #14, as the mission gets them. */
+const fact = "check `test` failed on PR 12: https://github.com/acme/data/pull/12";
+
+/**
+ * A home folder with the Repo `data`, and a Flywheel mission for #14 with one signal that the mission did not get. `variables` give a
+ * PATH with a fake rex, whose tabs run until the process that asks exits, and the recorded Flywheel. Its ACP agent writes each prompt to
+ * a file, and it holds its answer until `release`, so the delivery of the signal runs until then.
+ */
+async function missionHome() {
   const folder = home();
+  const repo = join(folder, "data");
+  await Bun.$`git init -q ${repo}`;
+  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
+  mkdirSync(join(folder, ".config", "lander"), { recursive: true });
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\n`);
+  const bin = join(folder, "bin");
+  mkdirSync(bin);
+  const rex = ["#!/bin/sh", 'case "$1" in', `  api) echo '{"child":{"pid":1}}' ;;`, '  wait) while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;', "  *) exit 1 ;;", "esac", ""];
+  writeFileSync(join(bin, "rex"), rex.join("\n"));
+  chmodSync(join(bin, "rex"), 0o755);
+  mkdirSync(dataOf(folder), { recursive: true });
+  const db = openDatabase(userDatabaseFile(folder));
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', '04f6829ec2fe', 'block-14', '${repo}', 1000);
+    INSERT INTO payload (mission_id, issue_id) VALUES (1, 1);
+    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
+  `);
+  db.close();
+  const prompts = join(folder, "prompts");
+  const release = join(folder, "release");
+  const variables = {
+    PATH: `${bin}:${join(flywheel, "bin")}:${process.env.PATH}`,
+    LANDER_ACP_TRANSCRIPT: join(flywheel, "fixtures", "acp-prompt.jsonl"),
+    LANDER_ACP_PROMPTS: prompts,
+    LANDER_ACP_HOLD: release,
+  };
+  const deliveries = () => {
+    const read = openDatabase(userDatabaseFile(folder));
+    try {
+      return read.query("SELECT signal_id, mission_id FROM delivery").all();
+    } finally {
+      read.close();
+    }
+  };
+  return {
+    folder,
+    variables,
+    /** The prompt of each delivery that reached Flywheel, in order. */
+    prompts: (): string[] => (existsSync(prompts) ? readFileSync(prompts, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
+    release: () => writeFileSync(release, ""),
+    deliveries,
+  };
+}
+
+/** The lines of the output of a process, one at a time. */
+function linesOf(stream: ReadableStream<Uint8Array>) {
+  const reader = stream.getReader();
+  let text = "";
+  return async (): Promise<string | undefined> => {
+    while (!text.includes("\n")) {
+      const { done, value } = await reader.read();
+      if (done) return undefined;
+      text += new TextDecoder().decode(value);
+    }
+    const line = text.slice(0, text.indexOf("\n"));
+    text = text.slice(text.indexOf("\n") + 1);
+    return line;
+  };
+}
+
+test("on SIGTERM and on SIGINT with no delivery, telemetry exits with 0", async () => {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    const { telemetry, line } = await start(home());
+    expect(line).toBe(started);
+    telemetry.kill(signal);
+    expect(await telemetry.exited).toBe(0);
+  }
+}, { timeout: 20_000 });
+
+test("lander telemetry stop prints the delivery that the stop waits for, and telemetry exits with 0 after the delivery", async () => {
+  const world = await missionHome();
+  const { telemetry, line } = await start(world.folder, lander, world.variables);
+  try {
+    expect(line).toBe(started);
+    await until(() => (world.prompts().length === 1 ? true : undefined), "the delivery runs");
+    const stop = Bun.spawn([lander, "telemetry", "stop"], { env: { ...process.env, HOME: world.folder }, stdout: "pipe" });
+    const next = linesOf(stop.stdout);
+    expect(await next()).toBe("Telemetry waits for the delivery to mission 1.");
+    expect(telemetry.exitCode).toBeNull();
+    expect(world.deliveries()).toEqual([]);
+
+    world.release();
+    expect(await next()).toBe("Telemetry stopped.");
+    expect(await stop.exited).toBe(0);
+    expect(await telemetry.exited).toBe(0);
+    expect(world.deliveries()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+    expect(world.prompts()).toEqual([fact]);
+  } finally {
+    world.release();
+    telemetry.kill("SIGKILL");
+    await telemetry.exited;
+  }
+}, { timeout: 30_000 });
+
+test("a second SIGTERM during a delivery stops telemetry at once with 1, and the next telemetry delivers the signal again", async () => {
+  const world = await missionHome();
+  const first = await start(world.folder, lander, world.variables);
+  try {
+    await until(() => (world.prompts().length === 1 ? true : undefined), "the delivery runs");
+    const connection = await connectTelemetry(userDatabaseFile(world.folder));
+    first.telemetry.kill("SIGTERM");
+    expect(await connection?.waits).toEqual([{ kind: "delivery", mission: 1 }]);
+    first.telemetry.kill("SIGTERM");
+    expect(await first.telemetry.exited).toBe(1);
+    expect(world.deliveries()).toEqual([]);
+  } finally {
+    first.telemetry.kill("SIGKILL");
+    await first.telemetry.exited;
+  }
+
+  // Flywheel had the fact of the delivery that the stop ended, and the mission gets it one more time.
+  world.release();
+  const second = await start(world.folder, lander, world.variables);
+  try {
+    await until(() => (world.deliveries().length === 1 ? true : undefined), "the next telemetry delivers the signal");
+    expect(world.prompts()).toEqual([fact, fact]);
+    second.telemetry.kill("SIGTERM");
+    expect(await second.telemetry.exited).toBe(0);
+  } finally {
+    second.telemetry.kill("SIGKILL");
+    await second.telemetry.exited;
+  }
+}, { timeout: 30_000 });
+
+test("a board beside telemetry of another build stops it cleanly, ends with telemetry of its own build, and the signal in delivery at the stop arrives one time", async () => {
+  const world = await missionHome();
   const { binary } = await buildBinary(await copy(changeOneSource));
   const [ours, theirs] = await Promise.all([buildOf(lander), buildOf(binary)]);
   expect(theirs).not.toBe(ours);
-  const other = await start(folder, binary);
+  const other = await start(world.folder, binary, world.variables);
   try {
     expect(other.line).toBe(started);
-    await using screen = await openScreen(folder, { telemetry: "board" });
-    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
-    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
-    expect(telemetryOf(folder, "status")).toEqual({
+    await until(() => (world.prompts().length === 1 ? true : undefined), "the delivery runs");
+    expect(telemetryOf(world.folder, "status")).toEqual({
       exitCode: 0,
-      stdout: `Telemetry of another build runs with the process ID ${other.telemetry.pid} and the build ${theirs}. This binary has the build ${ours}. Its log is ${logOf(folder)}.\n`,
+      stdout: `Telemetry of another build runs with the process ID ${other.telemetry.pid} and the build ${theirs}. This binary has the build ${ours}. Its log is ${logOf(world.folder)}.\n`,
     });
 
-    // The command of the line stops the other build, and the board starts telemetry of its own build.
-    expect(telemetryOf(folder, "stop")).toEqual({ exitCode: 0, stdout: "Telemetry stopped.\n" });
-    await other.telemetry.exited;
-    await screen.waitFor(emptyBoard);
-    const pid = await until(() => pidOf(folder), "telemetry of this build runs");
-    expect(telemetryOf(folder, "status").stdout).toBe(`Telemetry runs with the process ID ${pid} and the build ${ours}. Its log is ${logOf(folder)}.\n`);
+    const variables = Object.entries(world.variables).map(([name, value]) => `${name}=${value}`);
+    await using screen = await openScreen(world.folder, { telemetry: "board", wrapper: ["env", ...variables] });
+    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
+    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build stops. Then telemetry of this build starts.");
+    // The other build waits for the delivery that runs.
+    expect(other.telemetry.exitCode).toBeNull();
+
+    world.release();
+    expect(await other.telemetry.exited).toBe(0);
+    const status = await until(() => {
+      const { stdout } = telemetryOf(world.folder, "status");
+      return stdout.startsWith("Telemetry runs with") ? stdout : undefined;
+    }, "telemetry of this build runs");
+    expect(status).toBe(`Telemetry runs with the process ID ${pidOf(world.folder)} and the build ${ours}. Its log is ${logOf(world.folder)}.\n`);
+    const after = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry") === false);
+    expect(after[1]?.trimEnd()).toBe("▸ data 1");
+    // The new telemetry reads the delivery row, so it gives the fact no second time.
+    await Bun.sleep(1000);
+    expect(world.deliveries()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+    expect(world.prompts()).toEqual([fact]);
+    // A board that watches a Flywheel mission keeps running after SIGTERM, so the test ends it with SIGKILL before the end of the screen.
+    screen.board.kill("SIGKILL");
   } finally {
+    world.release();
     other.telemetry.kill("SIGKILL");
     await other.telemetry.exited;
   }
 }, { timeout: 60_000 });
+
+test("when the board cannot stop telemetry of another build, the header keeps the command that restarts it", async () => {
+  // Telemetry of an older build writes no identity line, so it gives no process ID that the board can stop.
+  const folder = home();
+  mkdirSync(dataOf(folder), { recursive: true });
+  const listen = `Bun.listen({ unix: ${JSON.stringify(join(dataOf(folder), "telemetry.sock"))}, socket: { data() {} } }); console.log("listens");`;
+  const older = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
+  try {
+    await older.stdout.getReader().read();
+    await using screen = await openScreen(folder, { telemetry: "board" });
+    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
+    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
+    expect(older.exitCode).toBeNull();
+  } finally {
+    older.kill();
+    await older.exited;
+  }
+}, { timeout: 30_000 });
 
 test("when telemetry stops, the board starts it again one time, and then shows that it does not run", async () => {
   const folder = home();
@@ -206,7 +378,7 @@ test("when telemetry stops, the board starts it again one time, and then shows t
 
   process.kill(second, "SIGTERM");
   const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry does not run") === true);
-  expect(frame[1]?.trimEnd()).toBe("Telemetry does not run: signal SIGTERM. Log: ~/.local/share/lander/telemetry.log");
+  expect(frame[1]?.trimEnd()).toBe("Telemetry does not run: it stopped. Log: ~/.local/share/lander/telemetry.log");
   await Bun.sleep(1000);
   expect(pidOf(folder)).toBeUndefined();
 }, { timeout: 30_000 });

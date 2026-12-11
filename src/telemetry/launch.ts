@@ -5,8 +5,8 @@ import { join } from "node:path";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath, HarnessName, SkillName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
-import { forgetMission, recordMission, recordSession, type Start, type Subject } from "../core/mission.ts";
-import type { HarnessAdapter, SessionId, Tab } from "../harness/contract.ts";
+import { forgetMission, interruptedStarts, recordMission, recordSession, type Start, type Subject } from "../core/mission.ts";
+import type { HarnessAdapter, RexBlockId, SessionId, Tab } from "../harness/contract.ts";
 import type { Control } from "./mission.ts";
 
 type Repo = Config["repos"][number];
@@ -64,6 +64,23 @@ function sessionOf(db: Database, id: number, session: Promise<SessionId>): Promi
       throw new Error(`Mission ${id} did not start, because its harness gave no session. ${String(error)}`, { cause: error });
     },
   );
+}
+
+/**
+ * Ends each auto start that the stop of the telemetry process before this one interrupted: it closes the tab, and removes the rows of
+ * the mission as a start with no session does. Then the Issue starts an auto mission again. A tab that Rex cannot close keeps its rows,
+ * so no tab stays with no mission, and the next start of telemetry tries again.
+ */
+export async function endInterruptedStarts(db: Database, close: (block: RexBlockId) => Promise<void>, warn: (message: string) => void): Promise<void> {
+  for (const { id, block } of interruptedStarts(db)) {
+    try {
+      await close(block as RexBlockId);
+    } catch (error) {
+      warn(`The start of mission ${id} stopped before its harness gave a session, and Lander could not close its tab. ${String(error)}`);
+      continue;
+    }
+    forgetMission(db, id);
+  }
 }
 
 /**
