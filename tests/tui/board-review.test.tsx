@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
 import { lastReviewMission } from "../../src/core/review-queue.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
-import { missionOf } from "../../src/telemetry/mission.ts";
-import { scene } from "../telemetry/scene.ts";
+import { scene, withSession } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -34,7 +33,7 @@ async function board(toml = "") {
   const review = () => {
     const row = lastReviewMission(world.db);
     if (row === undefined) throw new Error("No review mission.");
-    return missionOf(row);
+    return withSession(row);
   };
   return { ...world, setup, closed, waitFor, review };
 }

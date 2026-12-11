@@ -3,10 +3,10 @@ import { recordSignal } from "../../src/core/signal.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { readMissions } from "../../src/core/mission.ts";
-import { type Control, missionOf } from "../../src/telemetry/mission.ts";
+import type { Control } from "../../src/telemetry/mission.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene, startMission } from "./scene.ts";
+import { scene, startMission, withSession } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -44,7 +44,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
   const current = () => {
     const row = readMissions(world.db, world.control.config).find((mission) => mission.id === id);
     if (row === undefined) throw new Error(`Mission ${id} does not run.`);
-    return missionOf(row);
+    return withSession(row);
   };
   // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
   telemetry.reconcile();

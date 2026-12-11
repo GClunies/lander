@@ -256,3 +256,23 @@ CREATE TABLE promote_yes (
 ) STRICT;
 
 PRAGMA user_version = 8;
+
+CREATE TABLE mission_new (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  harness TEXT NOT NULL,
+  start TEXT NOT NULL DEFAULT 'manual' CHECK (start IN ('manual', 'auto')),
+  session TEXT,
+  block TEXT,
+  folder TEXT,
+  started_at INTEGER,
+  CHECK ((block IS NULL) = (folder IS NULL) AND (folder IS NULL) = (started_at IS NULL) AND (session IS NULL OR block IS NOT NULL))
+) STRICT;
+
+INSERT INTO mission_new (id, repo_id, harness, start, session, block, folder, started_at) SELECT id, repo_id, harness, start, session, block, folder, started_at FROM mission;
+
+DROP TABLE mission;
+
+ALTER TABLE mission_new RENAME TO mission;
+
+PRAGMA user_version = 9;

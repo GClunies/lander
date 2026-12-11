@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { HarnessName } from "../../core/config/user-file.ts";
 import { runCommand } from "../command.ts";
-import type { HarnessAdapter, Launch, Mission, RexBlockId, SessionId, Status } from "../contract.ts";
+import type { HarnessAdapter, RexBlockId, SessionId, Status } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
 import { openTab, rex } from "../rex.ts";
 
@@ -19,11 +19,10 @@ async function type(block: RexBlockId, data: string): Promise<void> {
   if (code !== 0) throw new Error(`Rex typed no text into the tab ${block}: ${errors.trim()}`);
 }
 
-/** Runs the command in a new tab, and gives the mission when Claude reports a status that `ready` accepts. It fails when Claude exits first. */
-async function opened(launch: Launch, args: readonly string[], session: SessionId, ready: (status: Status) => boolean): Promise<Mission> {
-  const block = await openTab(launch, args);
-  for await (const status of programStatuses(block)) if (ready(status)) return { session, block, folder: launch.folder };
-  throw new Error(`Claude exited in ${launch.folder} before it reported a status of the session ${session}.`);
+/** Waits until Claude in the tab reports a status that `ready` accepts. It fails when Claude exits first, and `before` tells what Claude did not do. */
+async function reported(block: RexBlockId, ready: (status: Status) => boolean, before: string): Promise<void> {
+  for await (const status of programStatuses(block)) if (ready(status)) return;
+  throw new Error(`Claude exited before ${before}.`);
 }
 
 /**
@@ -31,13 +30,18 @@ async function opened(launch: Launch, args: readonly string[], session: SessionI
  * Deliver types into the tab, because an ACP client of Claude forks the session.
  */
 const adapter: HarnessAdapter = {
-  // Claude reports idle before it takes the first prompt. So start returns when the turn of the prompt starts, or when Claude needs the user, for example to trust a new folder.
-  start({ command, folder, prompt, skill }) {
+  // Claude reports idle before it takes the first prompt, and in a new folder it asks the user to trust the folder first.
+  // So the session comes when Claude reports the turn of the first prompt.
+  async start({ command, folder, prompt, skill }) {
     const session = crypto.randomUUID() as SessionId;
-    const first = skill === undefined ? prompt : `/${skill} ${prompt}`;
-    return opened({ command, folder }, ["--session-id", session, first], session, ({ kind }) => kind !== "idle");
+    const block = await openTab({ command, folder }, ["--session-id", session, skill === undefined ? prompt : `/${skill} ${prompt}`]);
+    return { tab: { block, folder }, session: reported(block, ({ kind }) => kind === "working", `it took the first prompt in ${folder}`).then(() => session) };
   },
-  resume: (session, launch) => opened(launch, ["--resume", session], session, () => true),
+  async resume(session, launch) {
+    const block = await openTab(launch, ["--resume", session]);
+    await reported(block, () => true, `it reported a status of the session ${session} in ${launch.folder}`);
+    return { session, block, folder: launch.folder };
+  },
   async deliver({ block }, fact) {
     // A bracketed paste keeps each line of the fact in one prompt. Enter in its own write sends the prompt.
     await type(block, `\x1b[200~${fact}\x1b[201~`);

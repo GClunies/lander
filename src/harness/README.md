@@ -18,7 +18,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 The tests of the contract are in `tests/harness`:
 
 - `contract.ts` holds `testContract`, the contract test suite. Each adapter runs it.
-- `fake.ts` holds `fakeHarness`, an adapter with no real harness. Other tests use it.
+- `fake.ts` holds `fakeHarness`, an adapter with no real harness. Other tests use it. `distrust` makes it ask the user first in a folder, as a trust dialog does, and `answer` acts the answer of the user.
 - `flywheel` holds the unit tests of the Flywheel adapter. They use messages that Flywheel sent in real runs.
 - `claude` holds the unit tests of the Claude adapter. They use outputs of Rex and Claude from real runs.
 - `openai` holds the unit tests of the OpenAI adapter. They use messages that Codex sent in real runs.
@@ -26,6 +26,6 @@ The tests of the contract are in `tests/harness`:
 
 `tests/integration/flywheel.test.ts` runs the contract suite against the installed `flywheel`. `tests/integration/mission.test.ts` runs one mission with it: the start, a delivered signal, and the resume after its tab closes. Run `bun run test:flywheel` in a Rex tab of a session of your own. Each mission tab opens in the session of that tab. `bun run test` and CI do not run them.
 
-`tests/integration/claude.test.ts` runs the contract suite against the installed `claude`. Run `bun run test:claude` in a Rex tab. Each test gets a new worktree of the repo `$TMPDIR/lander-claude-repo`. Before the first run, run `claude` in that repo and pick "Yes, I trust this folder".
+`tests/integration/claude.test.ts` runs the contract suite against the installed `claude`. Run `bun run test:claude` in a Rex tab. Each test gets a new worktree of the repo `$TMPDIR/lander-claude-repo`. Before the first run, run `claude` in that repo and pick "Yes, I trust this folder". The test of a folder where Claude asks first makes a new Git repo in `$TMPDIR`, and it closes the tab at the trust dialog.
 
-`tests/integration/openai.test.ts` runs the contract suite against the installed `codex`. Run `bun run test:openai` in a Rex tab. Set `LANDER_OPENAI_REPO` to a Git repo that you trust in Codex. Each test works in a new folder in that repo. `bun run test` and CI do not run it.
+`tests/integration/openai.test.ts` runs the contract suite against the installed `codex`. Run `bun run test:openai` in a Rex tab. Set `LANDER_OPENAI_REPO` to a Git repo that you trust in Codex. Each test works in a new folder in that repo. The test of a folder where Codex asks first makes a new Git repo in `$TMPDIR`, and it closes the tab at the trust dialog. `bun run test` and CI do not run it.

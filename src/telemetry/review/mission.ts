@@ -3,8 +3,8 @@ import { gatesOf } from "../../core/config/gates.ts";
 import type { SkillName } from "../../core/config/user-file.ts";
 import { type Candidate, lastReviewMission } from "../../core/review-queue.ts";
 import type { MissionRow } from "../../core/mission.ts";
-import type { Mission, RexBlockId } from "../../harness/contract.ts";
-import { launch } from "../launch.ts";
+import type { RexBlockId } from "../../harness/contract.ts";
+import { type Launched, launch } from "../launch.ts";
 import { type Control, missionOf, repoNamed } from "../mission.ts";
 import { parallelRule, writingPreference } from "../prompt.ts";
 
@@ -39,7 +39,7 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
  * harness, and its first prompt. Then it writes the `mission` row and the `review_mission` row, and closes the tab of the review before
  * it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A fault of the checks of `lander doctor` stops the start.
  */
-export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<{ id: number; mission: Mission }> {
+export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<Launched> {
   const repo = repoNamed(control.config, pr.repo);
   const ask = waitsForYes(control.config, pr);
   const before = lastReviewMission(control.db);
@@ -59,6 +59,8 @@ export async function startReview(control: Control, pr: PullRequest, close: (blo
  */
 export async function giveYes(control: Control, pr: PullRequest, row: MissionRow): Promise<boolean> {
   if (!waitsForYes(control.config, pr)) return false;
-  await control.adapterFor(row.harness).deliver(missionOf(row), `The user says yes to your draft review of ${pr.github_repo}#${pr.number}. Post it on GitHub now.`);
+  const mission = missionOf(row);
+  if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session yet, so it cannot get the yes. Try again when its harness has taken the first prompt.`);
+  await control.adapterFor(row.harness).deliver(mission, `The user says yes to your draft review of ${pr.github_repo}#${pr.number}. Post it on GitHub now.`);
   return true;
 }

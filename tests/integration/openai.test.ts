@@ -1,8 +1,9 @@
 import { afterAll } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
-import type { Mission } from "../../src/harness/contract.ts";
+import type { Tab } from "../../src/harness/contract.ts";
 import { registration } from "../../src/harness/openai/index.ts";
 import { testContract } from "../harness/contract.ts";
 
@@ -30,11 +31,24 @@ async function scratchFolder(): Promise<AbsolutePath> {
   return folder as AbsolutePath;
 }
 
-/** Closes the tab of the mission, as the user does. */
-async function exit({ block }: Mission): Promise<void> {
+/** A new Git repo outside the repo of LANDER_OPENAI_REPO, so that Codex asks the user to trust it. The suite never answers. */
+async function newRepo(): Promise<AbsolutePath> {
+  const folder = await mkdtemp(join(tmpdir(), "lander-openai-new-"));
+  folders.push(folder);
+  await Bun.$`git -C ${folder} init -q`;
+  await Bun.$`git -C ${folder} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
+  return folder as AbsolutePath;
+}
+
+/** Closes the tab, as the user does. */
+async function exit({ block }: Tab): Promise<void> {
   await Bun.$`rex block close -s ${block} ${block}`.quiet();
 }
 
 afterAll(() => Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true }))));
 
-testContract("openai", async () => ({ adapter: registration.adapter, folder: await scratchFolder(), command, chatCommand, exit }));
+testContract(
+  "openai",
+  async () => ({ adapter: registration.adapter, folder: await scratchFolder(), command, chatCommand, exit }),
+  async () => ({ adapter: registration.adapter, folder: await newRepo(), command, chatCommand, exit }),
+);

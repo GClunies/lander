@@ -31,11 +31,7 @@ const adapter: HarnessAdapter = {
     const since = Date.now();
     const block = await openTab({ command, folder }, ["-C", folder, skill === undefined ? prompt : `$${skill}\n\n${prompt}`]);
     const exit = waitForExit(block);
-    try {
-      return { session: await threadOfTab(folder, since, exit.ended), block, folder };
-    } finally {
-      exit.stop();
-    }
+    return { tab: { block, folder }, session: threadOfTab(folder, since, exit.ended).finally(exit.stop) };
   },
   // Codex can run a fact that waits in its queue before it reports a status, and then it reports no turn for that fact.
   // So resume returns when Codex reports its first status, and a fact that Lander delivers after that gets a turn that Codex reports.

@@ -54,20 +54,21 @@ async function mission(control: Control, args: string[]): Promise<number> {
     console.error(usage);
     return 1;
   }
-  return started.then(
-    (result) => {
+  return started
+    .then(async (result) => {
       if (result === undefined) {
         console.error("The mission did not start.");
         return 1;
       }
-      console.log(`Mission ${result.id} runs in the Rex tab ${result.mission.block}.`);
+      console.log(`Mission ${result.id} runs in the Rex tab ${result.tab.block}.`);
+      // Only this process writes the session, so it waits for the session, for example until the user answers a trust dialog in the tab.
+      await result.session;
       return 0;
-    },
-    (error: Error) => {
+    })
+    .catch((error: Error) => {
       console.error(error.message);
       return 1;
-    },
-  );
+    });
 }
 
 const db = openUserDatabase(homedir());

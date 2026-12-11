@@ -4,7 +4,7 @@ import fc from "fast-check";
 import type { Config } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { recordMission } from "../../src/core/mission.ts";
+import { recordMission, recordSession } from "../../src/core/mission.ts";
 import { readReviewQueue, skipPullRequest } from "../../src/core/review-queue.ts";
 
 type Settings = Pick<Config["review_queue"], "rules" | "only_matching">;
@@ -103,7 +103,8 @@ const review = (number: number) => ({ kind: "review", github_repo: "acme/data", 
 test("the PR of a review mission stays first until the user skips it, so a new PR with a better rule does not take its place", () => {
   const db = openDatabase(":memory:");
   add(db, { number: 4, author: "octocat" });
-  const id = recordMission(db, { ...tab, session: "session-1", started_at: 1_000 }, review(4));
+  const id = recordMission(db, { ...tab, started_at: 1_000 }, review(4));
+  recordSession(db, id, "session-1");
   add(db, { number: 20, title: "hotfix: urgent" });
   const queue = readReviewQueue(db, { rules, only_matching: false }, repos);
   expect(queue.pullRequests.map((pr) => pr.number)).toEqual([4, 20]);
@@ -120,7 +121,7 @@ test("a review that starts after the skip of its PR keeps that PR first", () => 
   add(db, { number: 4, author: "octocat" });
   add(db, { number: 20, title: "hotfix: urgent" });
   skipPullRequest(db, { github_repo: "acme/data", number: 20 }, 1_000);
-  recordMission(db, { ...tab, session: "session-2", started_at: 2_000 }, review(20));
+  recordMission(db, { ...tab, started_at: 2_000 }, review(20));
   expect(numbers(db, { rules, only_matching: false })).toEqual([20, 4]);
 });
 

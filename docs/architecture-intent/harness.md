@@ -1,10 +1,10 @@
 # Harness
 
 - `ARCH-HARNESS-001` The interface `HarnessAdapter` in `src/harness/contract.ts` is the one contract of each adapter, with the operations start, resume, deliver, status, ask, and probes.
-- `ARCH-HARNESS-002` `start` runs the command of the harness in one new Rex tab in the folder, gives the first prompt and the optional skill to the harness, and returns when the harness has a session ID.
+- `ARCH-HARNESS-002` `start` runs the command of the harness in one new Rex tab in the folder, gives the first prompt and the optional skill to the harness, and returns the tab when the tab opens, before the harness has a session ID.
 - `ARCH-HARNESS-003` `resume` runs the command of the harness in a new Rex tab on an earlier session, with the history of the session.
 - `ARCH-HARNESS-004` `deliver` gives one fact to a session while the session is working or idle.
-- `ARCH-HARNESS-005` `status` gives the status now and then each change, and it ends when the program of the tab exits, or at once when the tab is gone.
+- `ARCH-HARNESS-005` `status` gives the status now and then each change, also for a tab whose harness has no session yet, and it ends when the program of the tab exits, or at once when the tab is gone.
 - `ARCH-HARNESS-006` `ask` runs the command of the chat harness, which the user makes read-only, to answer one question with no Rex tab, it changes no file that Git sees in the folder, and an abort of its signal kills each process of the session of its shell.
 - `ARCH-HARNESS-007` `probes` gives one fixed fact about the harness: whether it has subagents, and whether each subagent gets its own worktree or gets one only on request.
 - `ARCH-HARNESS-008` An adapter uses ACP for an operation only where `docs/harness-spike.md` shows that the ACP client and the Rex tab share one chat, and the record shows this only for Flywheel.
@@ -21,3 +21,5 @@
 - `ARCH-HARNESS-019` An adapter runs the command in the interactive login shell of the user, in the folder of the Repo, so that the startup files of the shell and `direnv` apply.
 - `ARCH-HARNESS-020` An adapter never reads or changes the configuration of a harness, that is, its permissions, its trust list, its sign-in, its settings, and its configuration folders, and the CLI of the harness is its only way in.
 - `ARCH-HARNESS-021` A trust dialog or a permission prompt of the harness shows as `needs_user`, and the adapter does not answer it.
+- `ARCH-HARNESS-022` The session of a start comes when the harness has taken the first prompt, which can be after the user answers a trust dialog in the tab, and it fails when the program of the tab exits first.
+- `ARCH-HARNESS-023` `deliver` and `resume` take a session, so the types give no way to deliver to a tab or to resume a tab whose harness has no session.

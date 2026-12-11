@@ -8,7 +8,7 @@ import { lastReviewMission } from "../../../src/core/review-queue.ts";
 import type { Control } from "../../../src/telemetry/mission.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { superviseMissions } from "../../../src/telemetry/supervise.ts";
-import { scene } from "../scene.ts";
+import { scene, settled } from "../scene.ts";
 import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
 
 const pr = { repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
@@ -28,7 +28,7 @@ async function reviews(toml = "") {
 
 test("a review starts a new session in a new tab, in a worktree at the HEAD of the Repo, with the review skill, and the first prompt names the PR, the writing skill, and the yes", async () => {
   const { home, repo, db, fake, starts, control, close } = await reviews('[harness.flywheel]\nreview_skill = "pr-review"\nwriting_skill = "simple-english"\n');
-  const { id, mission } = await startReview(control, pr, close);
+  const { id, mission } = await settled(startReview(control, pr, close));
 
   const folder = join(home, ".local", "share", "lander", "worktrees", "data", "review-acme-data-12");
   expect<unknown>(mission.folder).toBe(folder);
@@ -81,9 +81,9 @@ test("with no writing skill, the first prompt gives the writing skill of Lander,
 
 test("each review has a fresh context: a new session in a new tab, and then the tab of the review before it closes", async () => {
   const { fake, control, closed, close } = await reviews();
-  const first = await startReview(control, pr, close);
+  const first = await settled(startReview(control, pr, close));
   expect(closed).toEqual([]);
-  const second = await startReview(control, { ...pr, number: 13, title: "Add the export" }, close);
+  const second = await settled(startReview(control, { ...pr, number: 13, title: "Add the export" }, close));
   expect(second.mission.session).not.toBe(first.mission.session);
   expect(second.mission.block).not.toBe(first.mission.block);
   expect(closed).toEqual([first.mission.block]);
@@ -93,14 +93,14 @@ test("each review has a fresh context: a new session in a new tab, and then the 
 
 test("the yes of the user goes to the review mission as a fact, and with post_review = auto Lander gives nothing", async () => {
   const ask = await reviews();
-  const { mission } = await startReview(ask.control, pr, ask.close);
+  const { mission } = await settled(startReview(ask.control, pr, ask.close));
   const row = lastReviewMission(ask.db);
   if (row === undefined) throw new Error("No review mission.");
   expect(await giveYes(ask.control, pr, row)).toBe(true);
   expect(ask.fake.prompts(mission.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
 
   const auto = await reviews('[gates."acme/*"]\npost_review = "auto"\n');
-  const started = await startReview(auto.control, pr, auto.close);
+  const started = await settled(startReview(auto.control, pr, auto.close));
   const autoRow = lastReviewMission(auto.db);
   if (autoRow === undefined) throw new Error("No review mission.");
   expect(await giveYes(auto.control, pr, autoRow)).toBe(false);
@@ -145,7 +145,7 @@ test("telemetry sends one notification for the review mission of the PR on the l
   const { db, fake, control, close } = await reviews();
   queue(db);
   const { telemetry, notifications } = supervised(control);
-  const { id, mission } = await startReview(control, pr, close);
+  const { id, mission } = await settled(startReview(control, pr, close));
   telemetry.reconcile();
   await Bun.sleep(20);
   fake.report(mission, { kind: "needs_user", reason: "question" });
@@ -163,8 +163,8 @@ test("telemetry does not watch or resume the review before the newest one, becau
   const { db, fake, control, close } = await reviews();
   queue(db);
   const { telemetry, notifications } = supervised(control);
-  const first = await startReview(control, pr, close);
-  const second = await startReview(control, { ...pr, number: 13, title: "Add the export" }, close);
+  const first = await settled(startReview(control, pr, close));
+  const second = await settled(startReview(control, { ...pr, number: 13, title: "Add the export" }, close));
   telemetry.reconcile();
   await Bun.sleep(20);
   expect(readMissions(db, control.config).map((row) => row.id)).toEqual([second.id]);

@@ -13,16 +13,17 @@ export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: st
 
 /**
  * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, or it is the review mission of the
- * PR that the review queue shows. The session, the block, and the folder are the `Mission` of the harness contract. The label is the key
- * and the title of the Issue of its payload, the request of a payload with no Issue, what a plan mission plans, or the PR of a review.
+ * PR that the review queue shows. The block and the folder are the `Tab` of the harness contract, and the session is null until the
+ * harness gives it. The label is the key and the title of the Issue of its payload, the request of a payload with no Issue, what a plan
+ * mission plans, or the PR of a review.
  */
-export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; label: string };
+export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string };
 
 /** A plan mission that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the mission. */
 export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
-/** A new mission in its Repo. The session, the block, and the folder are the `Mission` of the harness contract. */
-export type NewTab = { repo: string; harness: HarnessName; start: Start; session: string; block: string; folder: AbsolutePath; started_at: number };
+/** A new mission in its Repo. The block and the folder are the `Tab` of the harness contract. */
+export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number };
 
 /** A payload of a new mission: an Issue, or a request with no Issue. */
 export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
@@ -80,7 +81,7 @@ function missionsWithWork(db: Database): MissionRow[] {
           (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1),
           (SELECT 'Plan of ' || coalesce(issue.key || ' ' || issue.title, 'the Project ' || project.title) FROM plan LEFT JOIN issue ON issue.id = plan.issue_id LEFT JOIN project ON project.id = plan.project_id WHERE plan.mission_id = mission.id)
         ) AS label
-      FROM mission WHERE session IS NOT NULL ORDER BY id`,
+      FROM mission WHERE block IS NOT NULL ORDER BY id`,
     )
     .all()
     .filter((mission) => plans.has(mission.id) || payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
@@ -155,13 +156,16 @@ export function moveMission(db: Database, id: number, from: string, to: { sessio
   );
 }
 
-/** Writes the mission and the rows of its subject in one transaction, and gives the ID of the mission. A Repo with no row gets one. */
+/**
+ * Writes the mission with its tab and the rows of its subject in one transaction, and gives the ID of the mission. A Repo with no row gets
+ * one. The mission has no session until `recordSession` writes it.
+ */
 export function recordMission(db: Database, tab: NewTab, subject: Subject): number {
   return db.transaction(() => {
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
     const { lastInsertRowid } = db
       .query<never, NewTab>(
-        "INSERT INTO mission (repo_id, harness, start, session, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $session, $block, $folder, $started_at)",
+        "INSERT INTO mission (repo_id, harness, start, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at)",
       )
       .run(tab);
     const id = Number(lastInsertRowid);
@@ -179,5 +183,18 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
         break;
     }
     return id;
+  })();
+}
+
+/** Writes the session that the harness gave to a mission with no session. */
+export function recordSession(db: Database, id: number, session: string): void {
+  db.query<never, [string, number]>("UPDATE mission SET session = ? WHERE id = ? AND session IS NULL").run(session, id);
+}
+
+/** Removes a mission whose harness gave no session, with the rows of its subject, so that the target of its start can start again. */
+export function forgetMission(db: Database, id: number): void {
+  db.transaction(() => {
+    for (const table of ["payload", "plan", "review_mission"]) db.query<never, [number]>(`DELETE FROM ${table} WHERE mission_id = ?`).run(id);
+    db.query<never, [number]>("DELETE FROM mission WHERE id = ?").run(id);
   })();
 }
