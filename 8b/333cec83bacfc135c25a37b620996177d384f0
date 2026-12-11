@@ -1,0 +1,21 @@
+tests/lock.ts
+  s_554425e229704a::t_333576f45aaa27 4-6
+tests/tui/board-mission.test.tsx
+  s_554425e229704a::t_4cef7fdf2621ae 215-217,226-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b333cec83bacfc135c25a37b620996177d384f0",
+  "prompts": {},
+  "sessions": {
+    "s_554425e229704a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_554425e229704a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
