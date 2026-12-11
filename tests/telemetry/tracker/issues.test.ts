@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { checkConfig } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import { autoQueue } from "../../../src/core/mission.ts";
+import { autoQueue, forgetMission } from "../../../src/core/mission.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubLabeled, linearBefore } from "./before.ts";
@@ -114,6 +114,23 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(totalChanges(db)).toBe(changes);
     expect(github.warnings).toEqual([]);
   });
+});
+
+test("a PR whose payload the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
+  const responses = await recording("github-GClunies-lander-issues");
+  const before = githubBefore(responses);
+  const db = openDatabase(":memory:");
+  const github = fakeGitHub((request) => {
+    // The start of the mission of #14 failed, and its cleanup removes the mission with its payload while telemetry reads the PR of #14.
+    if (request === "GET /repos/GClunies/lander/pulls/50") forgetMission(db, 1);
+    return request.startsWith('POST /graphql {"owner":') ? before : responses[request];
+  });
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), () => 1);
+  await poll();
+  startMission(db, "#14");
+  await poll();
+  expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 0 });
+  expect(github.warnings).toEqual([]);
 });
 
 describe("a poll of the Issues of the Linear team DATA", async () => {

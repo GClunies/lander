@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { forgetMission } from "../../src/core/mission.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
@@ -298,7 +299,7 @@ async function mergedPayload(landerToml: string) {
     [id, sha("1"), merge],
   );
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
-  return { ...scenery, merge, stageOf };
+  return { ...scenery, id, merge, stageOf };
 }
 
 test("the deployment kind holds when the newest deployment to the environment that succeeded contains the merge commit", async () => {
@@ -342,6 +343,44 @@ test("the command kind holds when the command exits with 0 in the folder of the 
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" } }, reason: "live on dev, waiting for the QA report" });
   expect(warnings).toEqual([]);
 }, 20_000);
+
+test("a merge commit whose payload the cleanup of a failed start removes while telemetry checks the rung gets no deployment, and the poll goes on", async () => {
+  const { db, control, id, merge } = await mergedPayload('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
+  const { github, warnings } = fakeGitHub((request) => {
+    if (request === `GET ${repo}/deployments?environment=dev&per_page=10`) {
+      // The start of the mission failed, and its cleanup removes the mission with its payload and its PR while telemetry reads GitHub.
+      forgetMission(db, id);
+      return [{ id: 1, sha: merge, environment: "dev" }];
+    }
+    if (request === `GET ${repo}/deployments/1/statuses?per_page=1`) return [{ node_id: "status-1", state: "success" }];
+    if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
+    return undefined;
+  });
+  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  expect(db.query("SELECT count(*) AS n FROM deployment").get()).toEqual({ n: 0 });
+  expect(warnings).toEqual([]);
+});
+
+test("a merged PR whose payload the cleanup of a failed start removes while telemetry reads a promotion PR joins no promotion PR, and the poll goes on", async () => {
+  const { db, control, id, merge } = await mergedPayload(crexiRungs);
+  const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", state: "open", head: { sha: merge }, merged: false };
+  const { github, warnings } = fakeGitHub((request) => {
+    if (request === `GET ${repo}/pulls/20/commits?per_page=100&page=1`) {
+      // The start of the mission failed, and its cleanup removes the mission with its payload and its PR while telemetry reads GitHub.
+      forgetMission(db, id);
+      return [{ sha: merge }];
+    }
+    return {
+      [`GET ${repo}/pulls?state=open&head=acme%3Adevelop&base=main&per_page=100`]: [{ number: 20 }],
+      [`GET ${repo}/pulls/20`]: promotion,
+      [`GET ${repo}/git/commits/${merge}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+    }[request];
+  });
+  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  expect(db.query("SELECT number, role FROM pull_request").all()).toEqual([{ number: 20, role: "promotion" }]);
+  expect(db.query("SELECT count(*) AS n FROM promotion_payload").get()).toEqual({ n: 0 });
+  expect(warnings).toEqual([]);
+});
 
 test("a Repo with rungs = [] has no rung rows, and its merged payload shows no QA rungs", async () => {
   const { db, control, stageOf } = await mergedPayload("rungs = []\n");

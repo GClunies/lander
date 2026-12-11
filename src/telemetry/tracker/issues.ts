@@ -131,10 +131,10 @@ async function linkPullRequests(poll: Poll, tracker: TrackerName, issues: Tracke
   );
   const known = poll.db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?");
   for (const issue of issues) {
-    const payload = payloadOf.get(tracker, issue.source_id);
-    if (payload === null) continue;
+    const payloadOfIssue = () => payloadOf.get(tracker, issue.source_id)?.id;
+    if (payloadOfIssue() === undefined) continue;
     for (const ref of issue.pullRequests) {
-      if (known.get(ref.github_repo, ref.number) === null) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, payload.id, ref));
+      if (known.get(ref.github_repo, ref.number) === null) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, payloadOfIssue, ref));
     }
   }
 }
