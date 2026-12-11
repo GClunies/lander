@@ -33,7 +33,7 @@ After the install, run the setup. Open the board in a Rex tab, press `tab` to go
 lander
 ```
 
-The setup asks one question at a time: the harness and its command, the chat, the skills, your Repos, the gates, the notifications, the auto missions, and the review queue. For most questions, select an option with `j` and `k`, and press `enter`. `enter` on an empty text keeps the current value. `←` goes back to the question before, and `esc` stops the setup and writes nothing. After the last question, the setup shows each change. Press `y` to write `config.toml`. The board uses the new values at once, and the setup then runs the checks of `lander doctor`.
+The setup asks one question at a time: the harness and its command, the chat, the skills, your Repos, the gates, the notifications, the auto missions, and the review queue. For most questions, select an option with `j` and `k`, and press `enter`. `enter` on an empty text keeps the current value. `←` goes back to the question before, and `esc` stops the setup and writes nothing. After the last question, the setup shows each change. Press `y` to write `config.toml`. The board and telemetry use the new values with no restart, and the setup then runs the checks of `lander doctor`.
 
 Lander reads two files:
 
@@ -62,7 +62,7 @@ A Repo with no deploy target needs only this `.lander.toml`:
 rungs = []
 ```
 
-You can also change one key of `config.toml` on the board. Press `,` to open the config menu. Press `j` and `k` to select a key, and `enter` to change it. Press `enter` to save the value, or `esc` to go back. The menu checks each value before it writes the file. After a change in the menu or in an editor, start the board again. Telemetry reads `config.toml` when it starts, so start telemetry again after each change.
+You can also change one key of `config.toml` on the board. Press `,` to open the config menu. Press `j` and `k` to select a key, and `enter` to change it. Press `enter` to save the value, or `esc` to go back. The menu checks each value before it writes the file. After a change in the menu or in an editor, start the board again. Telemetry reads `config.toml` again before each poll when the file changed, so it needs no restart.
 
 `docs/configuration.md` gives each key of the two files.
 
@@ -92,6 +92,8 @@ lander doctor
 - The mission harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
+
+Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A note does not change the exit code.
 
 ## Start a mission
 

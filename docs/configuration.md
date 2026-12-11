@@ -22,7 +22,7 @@ Only three questions take text: the folder of a Repo, the rules of the review qu
 | `esc` | Stop the setup. Lander writes nothing. |
 | `y` | After the last question, write `config.toml`. |
 
-After the last question, the setup shows each change as `key: old value -> new value`. With `y`, Lander writes `config.toml` one time. The file keeps its comments and the order of its keys. The board uses the new values at once, and the setup runs the checks of `lander doctor`. Telemetry reads `config.toml` when it starts, so start telemetry again.
+After the last question, the setup shows each change as `key: old value -> new value`. With `y`, Lander writes `config.toml` one time. The file keeps its comments and the order of its keys. The board and telemetry use the new values with no restart, and the setup runs the checks of `lander doctor`.
 
 The setup calls no harness. It does not read or change the configuration of a harness, and it does not change `.lander.toml`. A folder with no `.lander.toml` fails the folder question, and the setup names the file.
 
@@ -45,10 +45,10 @@ The setup lists the skills of `~/.agents/skills` and of `.agents/skills` of each
 | Harness | `~/.agents/skills` | `.agents/skills` of a Repo |
 |---|---|---|
 | `flywheel` | Reads it. | Does not read it. Flywheel reads `.flywheel/skills` of the Repo. |
-| `claude` | Does not read it. Claude reads the folder only through a link in its own folder, for example `~/.claude/skills`. | Does not read it. Claude reads `.claude/skills` of the Repo. |
+| `claude` | Reads it only through a folder of its own, `~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, when that folder links to `~/.agents/skills`. | Does not read it. Claude reads `.claude/skills` of the Repo. |
 | `openai` | Reads it. | Reads it. |
 
-If the harness does not read the folder of a skill, the setup and `lander doctor` show the command that makes a link to the skill in the folder of the harness. Lander does not run this command, because it writes to a folder of the harness. Lander cannot see a link in a folder of a harness, so a skill that you linked before still shows the fault.
+If the harness does not read the folder of a skill, the setup and `lander doctor` show a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then the setup and `lander doctor` show one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness.
 
 ## The files
 
@@ -57,7 +57,7 @@ Lander reads two TOML files when it starts:
 - `~/.config/lander/config.toml` holds the choices of the user.
 - `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
-Lander reads each file one time, at start. A bad file stops Lander with one error. The error names the file, the key, and the correct form:
+Lander reads each file one time, at start. Telemetry reads `config.toml` again before each poll when its text changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
 ```text
 /Users/me/.config/lander/config.toml: chat.height_percent must be an integer from 10 to 90.

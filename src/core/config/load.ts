@@ -23,6 +23,28 @@ export async function loadConfig(file: string): Promise<Config> {
   return checkConfig(file, await readText(file));
 }
 
+/**
+ * A reader of `config.toml` for a process that runs for a long time, for example telemetry. Each call reads the file, and checks it again
+ * only when its text changed since the last check, so a new Repo of the setup needs no restart. A text that fails the check keeps the
+ * config before it, and `refused` gets the ConfigError one time for that text.
+ */
+export async function followConfig(file: string, refused: (error: ConfigError) => void): Promise<() => Promise<Config>> {
+  let text = await readText(file);
+  let config = await checkConfig(file, text);
+  return async () => {
+    const now = await readText(file);
+    if (now === text) return config;
+    text = now;
+    try {
+      config = await checkConfig(file, now);
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      refused(error);
+    }
+    return config;
+  };
+}
+
 /** Reads `config.toml`, and no `.lander.toml`. A bad file throws one ConfigError. */
 export async function loadUserConfig(file: string): Promise<UserConfig> {
   return checkUserConfig(file, await readText(file));

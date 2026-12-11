@@ -73,3 +73,9 @@ test("an adapter names its own configuration folder only in the repair command o
   const outside = await check({ "src/harness/claude/index.ts": 'const folder = "~/.claude/skills";\nexport const setup = { repair: () => folder };' });
   expect(outside.exitCode).toBe(1);
 });
+
+test("an adapter names its own configuration folder in the check command of a shared skill folder", async () => {
+  const through = 'export const setup = { home: { reads: "through", check: "ls -ld ~/.claude/skills", repair: "ln -s ~/.agents/skills ~/.claude/skills" } };';
+  expect(await check({ "src/harness/claude/index.ts": through })).toEqual({ exitCode: 0, errors: "" });
+  expect((await check({ "src/harness/openai/index.ts": through })).exitCode).toBe(1);
+});

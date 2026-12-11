@@ -102,3 +102,18 @@ test("lander doctor changes no file and no row, makes no database, and never run
   expect(snapshot(mac.root, mac.database)).toEqual(before);
   expect(existsSync(mac.ran)).toBe(false);
 }, { timeout: 30_000 });
+
+test("lander doctor prints a note apart from the faults, and a note alone keeps the exit code 0", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.program("claude", "exit 1");
+  mac.write(join(mac.home, ".agents", "skills", "grilling", "SKILL.md"), "---\nname: grilling\n---\n");
+  mac.write(userConfigFile(mac.home), `[mission]\nharness = "claude"\n[harness.claude]\nwork_skill = "grilling"\n[[repos]]\npath = "${mac.repo}"\n`);
+  expect(await doctor(mac)).toEqual({
+    code: 0,
+    lines: [
+      "Lander finds no fault.",
+      'Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read. Check: ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
+    ],
+  });
+}, { timeout: 30_000 });

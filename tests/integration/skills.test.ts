@@ -6,7 +6,7 @@ import { sharedSkills } from "../../src/core/config/skills.ts";
 import type { AbsolutePath, SkillName } from "../../src/core/config/user-file.ts";
 import { setupFor } from "../../src/harness/adapters.ts";
 import { lines } from "../../src/harness/lines.ts";
-import { repairOf } from "../../src/harness/setup.ts";
+import { type HarnessSetup, reachOf } from "../../src/harness/setup.ts";
 
 // The shared skill folders that each adapter declares, against the installed harness: a made-up skill in .agents/skills of a new Repo,
 // and one in ~/.agents/skills. Run `bun run test:skills`. `bun run test` and CI do not run it. No test changes a folder of a harness
@@ -28,11 +28,20 @@ async function folders() {
   return { repo, home, names };
 }
 
+/** Whether the harness of the setup data reads each shared skill folder by itself, with no folder of its own between. */
+function reads(setup: HarnessSetup, repo: AbsolutePath): { home: boolean; repo: boolean } {
+  const name = "any" as SkillName;
+  return {
+    home: reachOf(setup, { name, folder: "home" }).kind === "reads",
+    repo: reachOf(setup, { name, folder: "repo", repo: { name: "repo", path: repo } }).kind === "reads",
+  };
+}
+
 /** Runs the repair command of the adapter for a skill of the Repo, as the user runs it. */
 async function repair(harness: "claude" | "flywheel", name: SkillName, repo: AbsolutePath): Promise<void> {
-  const command = repairOf(setupFor(harness), { name, folder: "repo", repo: { name: "repo", path: repo } });
-  if (command === undefined) throw new Error(`${harness} reads .agents/skills of a Repo.`);
-  await Bun.$`sh -c ${command}`.quiet();
+  const reach = reachOf(setupFor(harness), { name, folder: "repo", repo: { name: "repo", path: repo } });
+  if (reach.kind !== "missing") throw new Error(`${harness} reads .agents/skills of a Repo.`);
+  await Bun.$`sh -c ${reach.repair}`.quiet();
 }
 
 /** The skills that Claude lists in the first event of `claude -p`, with a home folder of the test. Claude reads its configuration from CLAUDE_CONFIG_DIR. */
@@ -50,11 +59,10 @@ async function claudeSkills(folder: string, home: string): Promise<string[]> {
   }
 }
 
-test("Claude reads no shared skill folder, and the repair command of a Repo makes the skill a skill of Claude", async () => {
+test("Claude reads no shared skill folder by itself, and the repair command of a Repo makes the skill a skill of Claude", async () => {
   const { repo, home, names } = await folders();
-  const setup = setupFor("claude");
   const seen = await claudeSkills(repo, home);
-  expect({ home: seen.includes(names.home), repo: seen.includes(names.repo) }).toEqual({ home: setup.skills.home.reads, repo: setup.skills.repo.reads });
+  expect({ home: seen.includes(names.home), repo: seen.includes(names.repo) }).toEqual(reads(setupFor("claude"), repo));
   await repair("claude", names.repo, repo);
   expect(await claudeSkills(repo, home)).toContain(names.repo);
 }, 120_000);
@@ -87,9 +95,8 @@ async function codexSkills(folder: string, home: string): Promise<string[]> {
 
 test("Codex reads both shared skill folders", async () => {
   const { repo, home, names } = await folders();
-  const setup = setupFor("openai");
   const seen = await codexSkills(repo, home);
-  expect({ home: seen.includes(names.home), repo: seen.includes(names.repo) }).toEqual({ home: setup.skills.home.reads, repo: setup.skills.repo.reads });
+  expect({ home: seen.includes(names.home), repo: seen.includes(names.repo) }).toEqual(reads(setupFor("openai"), repo));
 }, 60_000);
 
 /**
@@ -125,13 +132,12 @@ async function flywheelLoads(folder: string, skill: string): Promise<boolean> {
 
 test("Flywheel reads ~/.agents/skills and not .agents/skills of a Repo, and the repair command makes the skill of the Repo a skill of Flywheel", async () => {
   const { repo, names } = await folders();
-  const setup = setupFor("flywheel");
   // Flywheel gives its agent no skill that only a person can start, so the test uses a skill with no `disable-model-invocation: true`.
   const skills = await sharedSkills(homedir(), []);
   const texts = await Promise.all(skills.map(({ name }) => Bun.file(join(homedir(), ".agents", "skills", name, "SKILL.md")).text()));
   const own = skills.find((_, at) => !/^disable-model-invocation: true$/m.test(texts[at] ?? ""));
   if (own === undefined) throw new Error("The test needs one skill in ~/.agents/skills that the agent can start.");
-  expect({ home: await flywheelLoads(repo, own.name), repo: await flywheelLoads(repo, names.repo) }).toEqual({ home: setup.skills.home.reads, repo: setup.skills.repo.reads });
+  expect({ home: await flywheelLoads(repo, own.name), repo: await flywheelLoads(repo, names.repo) }).toEqual(reads(setupFor("flywheel"), repo));
   await repair("flywheel", names.repo, repo);
   expect(await flywheelLoads(repo, names.repo)).toBe(true);
 }, 600_000);

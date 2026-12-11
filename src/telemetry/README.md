@@ -4,7 +4,7 @@ The background process that polls GitHub and Linear, stores each signal in SQLit
 
 `lander telemetry` starts the process. The process listens on `~/.local/share/lander/telemetry.sock`, so only one process runs. A second start prints "Telemetry runs already." and stops. The process writes to `~/.local/share/lander/lander.db`.
 
-Each minute, telemetry reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
+Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
 
 ## Issues
 
@@ -65,7 +65,7 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - `rex --autostart=false server status` says that the Rex server runs.
 - A process listens on `telemetry.sock`. Telemetry uses the same test at its start.
 - The `.lander.toml` of each Repo exists and loads.
-- The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. Lander reads no folder of a harness, so it cannot see a link that the user made.
+- The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. A harness that reads a shared folder only through a folder of its own gives one note for that folder, with a command that shows the folder and the repair command. Lander reads no folder of a harness. A note does not change the exit code.
 
 `missionFaults` runs the same checks, except the check of the skills, for the harness and the Repo of one mission. A mission starts only when it finds no fault.
 

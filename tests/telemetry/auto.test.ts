@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { checkConfig } from "../../src/core/config/load.ts";
 import { readWork } from "../../src/core/work.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, startMission } from "./scene.ts";
@@ -80,5 +82,21 @@ test("with no auto_start_label, no mission starts by itself", async () => {
   await Bun.sleep(50);
   expect(starts).toEqual([]);
   expect(readWork(db, control.config).issues.find((issue) => issue.key === "#21")?.stage).toEqual({ kind: "planned", reason: "no mission yet" });
+  telemetry.stop();
+});
+
+test("a new config with an auto_start_label starts auto missions with no restart of telemetry", async () => {
+  const { db, control, home } = await scene();
+  label(db);
+  const telemetry = superviseMissions(control, () => undefined, undefined);
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect(missions(db)).toEqual([]);
+
+  const config = await checkConfig(join(home, ".config", "lander", "config.toml"), `[mission]\nauto_start_label = "lander"\nmax_auto_missions = 1\n\n[[repos]]\npath = "${join(home, "repos", "data")}"\n`);
+  telemetry.configure(config);
+  telemetry.reconcile();
+  await until(() => missions(db).length === 1);
+  expect(missions(db)).toEqual([{ key: "#21", start: "auto" }]);
   telemetry.stop();
 });

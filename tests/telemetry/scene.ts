@@ -12,13 +12,13 @@ import { fakeHarness } from "../harness/fake.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
-/** Sources of the setup that read nothing: no shared skill, no git remote, no label, no Linear team, and no fault of `lander doctor`. */
+/** Sources of the setup that read nothing: no shared skill, no git remote, no label, no Linear team, and no finding of `lander doctor`. */
 export const noSources: SetupSources = {
   skills: async () => [],
   remotes: async () => [],
   labels: async () => [],
   teams: async () => [],
-  faults: async () => [],
+  doctor: async () => ({ faults: [], notes: [] }),
 };
 
 /**

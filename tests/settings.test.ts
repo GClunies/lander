@@ -174,3 +174,18 @@ test("a bad text among the changes of the setup writes nothing", async () => {
   expect((refused as ConfigError).message).toBe(`${file}: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.`);
   expect(await text()).toBe(commented);
 });
+
+test("a new table of a table goes at the end of the file as a section, with no empty header and below the comments", async () => {
+  const { file, text } = await folder(commented);
+  await changeSettings(file, new Map([["harness.claude.command", "claude --model fable"], ["mission.harness", "claude"]]));
+  expect(await text()).toBe(`${commented}
+[mission]
+harness = "claude"
+
+[harness.claude]
+command = "claude --model fable"
+`);
+  const empty = await folder("");
+  await changeSettings(empty.file, new Map([["harness.claude.command", "claude --model fable"], ["harness.claude.work_skill", "grilling"]]));
+  expect(await empty.text()).toBe('[harness.claude]\ncommand = "claude --model fable"\nwork_skill = "grilling"\n');
+});

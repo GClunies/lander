@@ -46,12 +46,6 @@ async function openSetup(screen: Screen): Promise<string[]> {
 const written = `[mission]
 harness = "claude"
 
-[harness]
-
-[harness.claude]
-command = "claude --model fable"
-work_skill = "grilling"
-
 [chat]
 command = "claude --model haiku --permission-mode plan"
 height_percent = 40
@@ -67,6 +61,10 @@ quiet_time = "22:00-07:00"
 
 [review_queue]
 rules = [ { title = "^fix" } ]
+
+[harness.claude]
+command = "claude --model fable"
+work_skill = "grilling"
 `;
 
 test(
@@ -112,10 +110,13 @@ test(
       "The skill of a mission that executes a payload.",
       "  ● no skill",
       "▸   grilling  ~/.agents/skills",
-      "The harness claude does not read ~/.agents/skills, so it does not find the skill grilling of",
-      "harness.claude.work_skill.",
-      'Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" && ln -s ~/.agents/skills/\'grilling\'',
-      '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"',
+      // Claude reads ~/.agents/skills only through a folder of its own, which Lander does not read, so the setup gives a note and no fault.
+      "Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does",
+      "not read.",
+      'Check: ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"',
+      'Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e',
+      '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills',
+      '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
     ]);
     await answer(screen, "\r", "harness.claude.qa_skill");
     await answer(screen, "\r", "harness.claude.review_skill");
@@ -175,8 +176,11 @@ test(
 
     screen.press("y");
     const done = trimmed(await screen.waitFor((l) => titleOf(l) === "done" && !l.some((line) => line.includes("runs its checks"))));
-    expect(done.slice(2, 4)).toEqual([`── Setup · done ${"─".repeat(84)}`, "Lander wrote ~/.config/lander/config.toml. The board uses the new values."]);
+    expect(done.slice(2, 4)).toEqual([`── Setup · done ${"─".repeat(84)}`, "Lander wrote ~/.config/lander/config.toml. The board and telemetry use the new values."]);
     expect(done).toContain("Telemetry does not run. Repair: lander telemetry");
+    // The note of Claude comes after the faults, and it is not a fault.
+    expect(done.join(" ")).toContain("Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.");
+    expect(done.join(" ")).not.toContain("does not find the skill grilling");
     expect(done.at(-1)).toBe("any key close");
     expect(await files.config()).toBe(written.replace('"~/repos/data"', '"~/repos/data/"'));
 

@@ -5,7 +5,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `contract.ts` holds the interface `HarnessAdapter` and its types.
 - `registry.ts` gives the registration of a harness name: the adapter, and the setup data of the harness.
 - `adapters.ts` lists the registration of each adapter, and gives the adapter and the setup data of a harness name.
-- `setup.ts` holds the types of the setup data of each adapter: the options of the mission command and of the chat command, each with its flag, and how the harness reads each shared skill folder, with the command that repairs a folder that it does not read.
+- `setup.ts` holds the types of the setup data of each adapter: the options of the mission command and of the chat command, each with its flag, and how the harness reads each shared skill folder: by itself, only through a folder of its own, with a command that shows that folder and the repair command, or not at all, with the command that repairs each skill.
 - `command.ts` runs the command of a harness in the interactive login shell of the user. An abort kills each process of the session of the shell, because an interactive shell ignores SIGTERM.
 - `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.

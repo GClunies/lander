@@ -6,12 +6,21 @@ import type { Command, HarnessName, RepoEntry, SkillName } from "../core/config/
 import { userDatabaseFile } from "../core/database.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
-import { repairOf } from "../harness/setup.ts";
+import { reachOf } from "../harness/setup.ts";
 import { linearTokenCommand } from "./tracker/linear.ts";
 import { telemetryRuns } from "./telemetry.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
 export type Fault = { readonly fault: string; readonly repair: string };
+
+/**
+ * A note about what Lander cannot see, for example a folder of a harness: the note, the command that shows the user what Lander cannot
+ * see, and the command that repairs it. A note is not a fault.
+ */
+type Note = { readonly note: string; readonly check: string; readonly repair: string };
+
+/** The faults and the notes of the checks of `lander doctor`. */
+export type Findings = { readonly faults: Fault[]; readonly notes: Note[] };
 
 /** What the checks read from the Mac: the PATH that finds each program, and the home folder of `config.toml` and of the database. */
 type Environment = { readonly PATH: string; readonly home: string };
@@ -103,23 +112,29 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
 const skillKeys = ["plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill"] as const;
 
 /**
- * The faults of a skill of the harness: the skill is in shared skill folders, and the harness reads none of them, so the harness finds the
- * skill only after the repair. A skill in no shared folder belongs to the harness, which Lander does not see, so it has no fault.
+ * The findings of a skill of the harness in the shared skill folders. A skill in no shared folder belongs to the harness, which Lander does
+ * not see, and a folder that the harness reads gives it the skill, so neither has a finding. A folder that the harness reads only through a
+ * folder of its own gives a note, because Lander does not read that folder. Else each folder of the skill gives a fault with its repair.
  */
-export function skillFaults(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Fault[] {
-  const places = shared.filter(({ name }) => name === skill);
-  const faults = places.flatMap((place) => {
-    const repair = repairOf(setupFor(harness), place);
-    return repair === undefined ? [] : [{ fault: `The harness ${harness} does not read ${folderName(place)}, so it does not find the skill ${skill} of ${key}.`, repair }];
-  });
-  // A folder that the harness reads gives it the skill, so no repair is necessary.
-  return faults.length === places.length ? faults : [];
+export function skillFindings(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Findings {
+  const places = shared.filter(({ name }) => name === skill).map((place) => ({ place, reach: reachOf(setupFor(harness), place) }));
+  if (places.some(({ reach }) => reach.kind === "reads")) return { faults: [], notes: [] };
+  const notes = places.flatMap(({ place, reach }) =>
+    reach.kind === "through" ? [{ note: `The harness ${harness} reads ${folderName(place)} only through a folder of its own, which Lander does not read.`, check: reach.check, repair: reach.repair }] : [],
+  );
+  if (notes.length > 0) return { faults: [], notes };
+  const faults = places.flatMap(({ place, reach }) =>
+    reach.kind === "missing" ? [{ fault: `The harness ${harness} does not read ${folderName(place)}, so it does not find the skill ${skill} of ${key}.`, repair: reach.repair }] : [],
+  );
+  return { faults, notes: [] };
 }
 
-/** The faults of the skills of the mission harness in the shared skill folders of the home folder and of the Repos. */
-async function skillFaultsOf({ mission, harness, repos }: UserConfig, env: Environment): Promise<Fault[]> {
+/** The findings of the skills of the mission harness, with one note for each folder, also when the folder holds more than one of the skills. */
+async function skillFindingsOf({ mission, harness, repos }: UserConfig, env: Environment): Promise<Findings> {
   const shared = await sharedSkills(env.home, repos);
-  return skillKeys.flatMap((key) => skillFaults(mission.harness, `harness.${mission.harness}.${key}`, harness[mission.harness][key], shared));
+  const found = skillKeys.map((key) => skillFindings(mission.harness, `harness.${mission.harness}.${key}`, harness[mission.harness][key], shared));
+  const notes = new Map(found.flatMap(({ notes }) => notes).map((note) => [note.note, note]));
+  return { faults: found.flatMap(({ faults }) => faults), notes: [...notes.values()] };
 }
 
 /** The keys of the config that give the harness of a mission and its command. */
@@ -135,23 +150,31 @@ export function missionFaults(config: MissionHarness, repo: RepoEntry, env = use
 }
 
 /**
- * The faults of each harness command, each Repo, and each skill of the mission harness of `config.toml`. A bad `config.toml` is one fault,
- * and the checks that need no config run too.
+ * The findings of each harness command, each Repo, and each skill of the mission harness of `config.toml`. A bad `config.toml` is one
+ * fault, and the checks that need no config run too.
  */
-export async function doctorFaults(env = userEnvironment()): Promise<Fault[]> {
+export async function doctorFindings(env = userEnvironment()): Promise<Findings> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    return [await configFault(error), ...(await faultsOf([], [], env))];
+    return { faults: [await configFault(error), ...(await faultsOf([], [], env))], notes: [] };
   }
   const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
-  return [...(await faultsOf(commands, config.repos, env)), ...(await skillFaultsOf(config, env))];
+  const skills = await skillFindingsOf(config, env);
+  return { faults: [...(await faultsOf(commands, config.repos, env)), ...skills.faults], notes: skills.notes };
 }
 
-/** `lander doctor`: prints one line for each fault, with the command that repairs it, and gives the exit code, 0 with no fault and 1 with one. */
+/**
+ * `lander doctor`: prints one line for each fault, with the command that repairs it, then one line for each note, and gives the exit code,
+ * 0 with no fault and 1 with one. A note does not change the exit code.
+ */
 export async function runDoctor(): Promise<number> {
-  const faults = await doctorFaults();
-  console.log(faults.length === 0 ? "Lander finds no fault." : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`).join("\n"));
+  const { faults, notes } = await doctorFindings();
+  const lines = [
+    ...(faults.length === 0 ? ["Lander finds no fault."] : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`)),
+    ...notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check} Repair: ${repair}`),
+  ];
+  console.log(lines.join("\n"));
   return faults.length === 0 ? 0 : 1;
 }

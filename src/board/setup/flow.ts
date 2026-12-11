@@ -2,15 +2,15 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Setting } from "../../core/config/settings.ts";
-import type { Fault } from "../../telemetry/doctor.ts";
+import type { Findings } from "../../telemetry/doctor.ts";
 import { broken, type Line, line, textLine } from "../lines.ts";
 import { type Draft, type Fact, type Facts, factKey, type Need, type Question, walk } from "./questions.ts";
 
 /** The text input of a question: the place in the list, the typed text, and the result of the check of the typed text, which the board runs. */
 type Input = { readonly cursor: number; readonly text: string; readonly check: { readonly text: string; readonly fault: string | undefined } | undefined };
 
-/** The end of the setup: the error of the loader for the write, or the write with the faults of `lander doctor`, which load. */
-type Result = { readonly kind: "refused"; readonly error: string } | { readonly kind: "written"; readonly faults: readonly Fault[] | undefined };
+/** The end of the setup: the error of the loader for the write, or the write with the findings of `lander doctor`, which load. */
+type Result = { readonly kind: "refused"; readonly error: string } | { readonly kind: "written"; readonly findings: Findings | undefined };
 
 /**
  * The guided setup in the chat box: the keys of `config.toml` and the facts that the questions read, the answer to each question by its
@@ -115,7 +115,7 @@ export function withText(setup: Setup, text: string): Setup {
   return { ...setup, input: { ...setup.input, text, check: undefined } };
 }
 
-/** The setup after its write: the error of the loader, or the faults of `lander doctor` when they load. */
+/** The setup after its write: the error of the loader, or the findings of `lander doctor` when they load. */
 export function withResult(setup: Setup, result: Result): Setup {
   return { ...setup, result };
 }
@@ -168,14 +168,19 @@ function questionLines(setup: Setup, question: Question, size: number, room: num
   return [...help, ...listed, ...notes].slice(0, room);
 }
 
-/** The lines of the changes, the error of the write, or the result of the write with the faults of `lander doctor`. */
+/** The lines of the findings of `lander doctor`: each fault with its repair, then each note apart from the faults. */
+function doctorLines(findings: Findings | undefined, size: number): Line[] {
+  if (findings === undefined) return rows(["lander doctor runs its checks…"], size, "dim");
+  const { faults, notes } = findings;
+  const faultLines = faults.length === 0 ? rows(["lander doctor finds no fault."], size, "dim") : rows(faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`), size, "bad");
+  return [...faultLines, ...rows(notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check} Repair: ${repair}`), size, "dim")];
+}
+
+/** The lines of the changes, the error of the write, or the result of the write with the findings of `lander doctor`. */
 function endLines(setup: Setup, file: string, size: number): Line[] {
   if (setup.result?.kind === "written") {
-    const { faults } = setup.result;
-    const doctor =
-      faults === undefined ? ["lander doctor runs its checks…"] : faults.length === 0 ? ["lander doctor finds no fault."] : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`);
     const shown = file.startsWith(`${homedir()}/`) ? `~${file.slice(homedir().length)}` : file;
-    return [...rows([`Lander wrote ${shown}. The board uses the new values.`], size, "good"), ...rows(doctor, size, faults === undefined || faults.length === 0 ? "dim" : "bad")];
+    return [...rows([`Lander wrote ${shown}. The board and telemetry use the new values.`], size, "good"), ...doctorLines(setup.result.findings, size)];
   }
   const changes = changesOf(setup);
   const error = setup.result?.kind === "refused" ? rows([setup.result.error], size, "bad") : [];

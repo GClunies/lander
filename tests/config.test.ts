@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { ConfigError, type Field } from "../src/core/config/field.ts";
 import { gatesOf } from "../src/core/config/gates.ts";
 import { kinds } from "../src/core/config/kinds.ts";
-import { loadConfig } from "../src/core/config/load.ts";
+import { followConfig, loadConfig } from "../src/core/config/load.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
 import { userFile } from "../src/core/config/user-file.ts";
 
@@ -413,4 +413,25 @@ test("docs/configuration.md shows each key and each kind with an example", () =>
   const missing = [...patterns, ...kindPatterns].filter((pattern) => !pattern.test(docs));
   expect(missing).toEqual([]);
   expect(kinds.length).toBe(11);
+});
+
+test("a process that follows config.toml gets a new Repo with no restart, and keeps the config before a text that fails the check", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lander-follow-"));
+  const file = join(root, "config.toml");
+  for (const name of ["data", "web"]) await Bun.write(join(root, name, ".lander.toml"), "rungs = []\n");
+  await Bun.write(file, `[[repos]]\npath = "${root}/data"\n`);
+  const refused: string[] = [];
+  const configNow = await followConfig(file, (error) => refused.push(error.message));
+  const first = await configNow();
+  expect(first.repos.map(({ name }) => name)).toEqual(["data"]);
+  expect(await configNow()).toBe(first);
+
+  await Bun.write(file, `[[repos]]\npath = "${root}/data"\n\n[[repos]]\npath = "${root}/web"\n`);
+  const added = await configNow();
+  expect(added.repos.map(({ name }) => name)).toEqual(["data", "web"]);
+
+  await Bun.write(file, "[chat]\nheight_percent = 120\n");
+  expect(await configNow()).toBe(added);
+  expect(await configNow()).toBe(added);
+  expect(refused).toEqual([`${file}: chat.height_percent must be an integer from 10 to 90.`]);
 });

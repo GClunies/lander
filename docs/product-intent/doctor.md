@@ -8,3 +8,5 @@
 - `PROD-DOCTOR-006` `lander doctor` checks only that the program of a harness command is on the `PATH`, so it never runs a harness and never reads or changes the configuration of a harness.
 - `PROD-DOCTOR-007` `lander doctor` changes no file and no row, so it opens no database, starts no Rex server, and refreshes no token of `gh`.
 - `PROD-DOCTOR-008` Before a mission starts, Lander runs the same checks for the harness and the Repo of the mission, except the check of the skills, and a fault shows on the board with its repair command and stops the start.
+- `PROD-DOCTOR-009` When the mission harness reads a shared skill folder only through a folder of its own, which Lander does not read, `lander doctor` prints one note for each harness and shared folder, apart from the faults, with a command that shows that folder and the command that repairs it.
+- `PROD-DOCTOR-010` A note does not change the exit code, so `lander doctor` exits with 0 when it finds notes and no fault.

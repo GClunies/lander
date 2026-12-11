@@ -71,8 +71,8 @@ export function setupRunner(runner: Runner, state: State, failed: (error: string
       .then(runner.written)
       .then(
         () => {
-          update((current) => withResult(current, { kind: "written", faults: undefined }));
-          return runner.sources.faults().then((faults) => update((current) => withResult(current, { kind: "written", faults })));
+          update((current) => withResult(current, { kind: "written", findings: undefined }));
+          return runner.sources.doctor().then((findings) => update((current) => withResult(current, { kind: "written", findings })));
         },
         (error: unknown) => {
           if (!(error instanceof ConfigError)) throw error;

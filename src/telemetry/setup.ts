@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { type SharedSkill, sharedSkills } from "../core/config/skills.ts";
 import type { AbsolutePath } from "../core/config/user-file.ts";
-import { type Fault, doctorFaults } from "./doctor.ts";
+import { doctorFindings, type Findings } from "./doctor.ts";
 import { connectGitHub, ghToken, ownerAndName } from "./github.ts";
 import { connectLinear, linearToken } from "./tracker/linear.ts";
 
 /**
  * What the setup reads to give the options of its questions: the shared skills, the GitHub repositories of the git remotes of a folder,
- * the labels of GitHub repositories, the Linear teams of the sign-in of the user, and after the write the faults of `lander doctor`.
+ * the labels of GitHub repositories, the Linear teams of the sign-in of the user, and after the write the findings of `lander doctor`.
  * No source calls a harness.
  */
 export type SetupSources = {
@@ -15,7 +15,7 @@ export type SetupSources = {
   remotes(folder: AbsolutePath): Promise<string[]>;
   labels(repositories: readonly string[]): Promise<string[]>;
   teams(): Promise<string[]>;
-  faults(): Promise<Fault[]>;
+  doctor(): Promise<Findings>;
 };
 
 /** The GitHub repository of the URL of a git remote, as "owner/name", for the https, ssh, and scp forms of git. */
@@ -55,6 +55,6 @@ export function setupSources(home: string): SetupSources {
       return [...new Set(lists.flat().map(({ name }) => name))].sort();
     },
     teams: async () => (await linear.graphql("query { teams(first: 250) { nodes { key } } }", {}, teamList)).teams.nodes.map(({ key }) => key).sort(),
-    faults: () => doctorFaults(),
+    doctor: () => doctorFindings(),
   };
 }

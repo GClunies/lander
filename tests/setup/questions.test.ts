@@ -156,9 +156,15 @@ test("a skill question lists the shared skills, and says when the harness does n
   const inRepo: SharedSkill = { name: "spike" as SkillName, folder: "repo", repo };
   expect((await note("openai", inRepo)).options).toEqual(["no skill", "grilling  ~/.agents/skills", "spike  /repos/data/.agents/skills"]);
   expect((await note("openai", inRepo)).notes).toEqual([]);
+  // Claude reads ~/.agents/skills only through a folder of its own, which Lander does not read, so the setup gives a note and no fault.
   expect((await note("claude", home("deslop"))).notes).toEqual([
-    "The harness claude does not read ~/.agents/skills, so it does not find the skill deslop of harness.claude.work_skill.",
-    `Repair: mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" && ln -s ~/.agents/skills/'deslop' "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"`,
+    "Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.",
+    'Check: ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"',
+    'Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
+  ]);
+  expect((await note("claude", inRepo)).notes).toEqual([
+    "The harness claude does not read /repos/data/.agents/skills, so it does not find the skill spike of harness.claude.work_skill.",
+    "Repair: cd '/repos/data' && mkdir -p .claude/skills && ln -s ../../.agents/skills/'spike' .claude/skills/",
   ]);
   expect((await note("flywheel", home("deslop"))).notes).toEqual([]);
   expect((await note("flywheel", inRepo)).notes).toEqual([

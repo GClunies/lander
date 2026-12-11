@@ -12,7 +12,7 @@ const height = 30;
 
 /**
  * The board of a scene, drawn in this process. Each operation of the harness contract that reaches the harness goes to `calls`, and each
- * read of the setup goes to `reads`. The sources give made-up values: one git remote, two labels, two Linear teams, and one fault.
+ * read of the setup goes to `reads`. The sources give made-up values: one git remote, two labels, two Linear teams, one fault, and one note.
  */
 async function board() {
   const world = await scene("# My settings\n");
@@ -48,7 +48,7 @@ async function board() {
     remotes: async (folder) => (reads.push(`remotes ${folder}`), ["acme/data"]),
     labels: async (repositories) => (reads.push(`labels ${repositories.join(" ")}`), ["bug", "lander"]),
     teams: async () => (reads.push("teams"), ["DATA", "WEB"]),
-    faults: async () => (reads.push("faults"), [{ fault: "Rex does not run.", repair: "rex server start" }]),
+    doctor: async () => (reads.push("doctor"), { faults: [{ fault: "Rex does not run.", repair: "rex server start" }], notes: [{ note: "A made-up note.", check: "ls -ld x", repair: "ln -s y x" }] }),
   };
   const setup = await testRender(() => <Board configFile={world.configFile} control={control} focus={async () => undefined} close={async () => undefined} sources={sources} />, {
     width,
@@ -137,11 +137,11 @@ test("a full setup reads its options, calls no harness, writes config.toml one t
   setup.mockInput.pressKey("y");
   const done = await waitFor((lines) => lines.some((line) => line.includes("Rex does not run.")));
   expect(done[15]).toBe(`── Setup · done ${"─".repeat(84)}`);
-  expect(done.slice(16, -1).filter((line) => line !== "").join(" ")).toBe(`Lander wrote ${world.configFile}. The board uses the new values. Rex does not run. Repair: rex server start`);
+  expect(done.slice(16, -1).filter((line) => line !== "").join(" ")).toBe(`Lander wrote ${world.configFile}. The board and telemetry use the new values. Rex does not run. Repair: rex server start Note: A made-up note. Check: ls -ld x Repair: ln -s y x`);
   expect(await Bun.file(world.configFile).text()).toBe(
     `# My settings\n\n[[repos]]\npath = "${world.repo}"\ngithub = [ "acme/data" ]\nlinear = [ "DATA" ]\n\n[chat]\nharness = "openai"\ncommand = "codex --sandbox read-only"\nheight_percent = 40\n\n[notifications]\nchannel = "none"\n\n[mission]\nauto_start_label = "lander"\nmax_auto_missions = 3\n`,
   );
-  expect(reads).toEqual(["skills", `remotes ${world.repo}`, "teams", "labels acme/data", "faults"]);
+  expect(reads).toEqual(["skills", `remotes ${world.repo}`, "teams", "labels acme/data", "doctor"]);
   expect(calls).toEqual([]);
 
   // The board uses the new values: the chat box has 40 percent of the height, and the chat asks the new chat harness with the new command.

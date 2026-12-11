@@ -6,7 +6,7 @@ import { folderName, type SharedSkill } from "../../core/config/skills.ts";
 import { type AbsolutePath, defaultCommand, type HarnessName, type SkillName, userFile } from "../../core/config/user-file.ts";
 import { setupFor } from "../../harness/adapters.ts";
 import type { CommandOption } from "../../harness/setup.ts";
-import { skillFaults } from "../../telemetry/doctor.ts";
+import { skillFindings } from "../../telemetry/doctor.ts";
 
 /** One item of the setup skill: the key of `config.toml` that its question sets, and the help of the question. */
 type Item = { readonly key: string; readonly help: string };
@@ -161,7 +161,10 @@ function command(step: Step, help: string, key: string, program: string, options
   if (build(values) !== current) step.set(key, build(values));
 }
 
-/** A skill key of the mission harness. The options are the skills of the shared skill folders, and a note gives the repair when the harness does not read the folder of the skill. */
+/**
+ * A skill key of the mission harness. The options are the skills of the shared skill folders. The lines under the list give the fault and
+ * its repair when the harness does not read the folder of the skill, or the note when it reads that folder only through a folder of its own.
+ */
 function skill(name: string): Asker {
   return (step, { help }) => {
     const harness = missionHarness(step);
@@ -182,10 +185,18 @@ function skill(name: string): Asker {
       needs: found === undefined || found.kind === "loading" ? { kind: "skills" } : undefined,
       notes: (answer) => [
         ...(found?.kind === "failed" ? [`Lander cannot read the shared skill folders: ${found.error}`] : []),
-        ...skillFaults(harness, key, answer === "" ? undefined : (answer as SkillName), shared).flatMap(({ fault, repair }) => [fault, `Repair: ${repair}`]),
+        ...findingLines(skillFindings(harness, key, answer === "" ? undefined : (answer as SkillName), shared)),
       ],
     });
   };
+}
+
+/** The lines of the findings of a skill: each fault with its repair, and each note with its check and its repair. */
+function findingLines({ faults, notes }: ReturnType<typeof skillFindings>): string[] {
+  return [
+    ...faults.flatMap(({ fault, repair }) => [fault, `Repair: ${repair}`]),
+    ...notes.flatMap(({ note, check, repair }) => [`Note: ${note}`, `Check: ${check}`, `Repair: ${repair}`]),
+  ];
 }
 
 /** A list of steps in the range of an integer key, with its current value. */

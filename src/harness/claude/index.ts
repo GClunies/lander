@@ -61,16 +61,18 @@ const options: readonly CommandOption[] = [
 ];
 
 /**
- * Claude reads the skills of its own folders, and no shared skill folder. A link in its folder to the shared skill makes the skill a
- * skill of Claude. A test with the installed claude confirms this: tests/integration/skills.test.ts.
+ * Claude reads the skills of its own folders, and no shared skill folder. It reads `~/.agents/skills` only when its folder of the skills of
+ * the user links to it, and a link in `.claude/skills` of a Repo to a shared skill makes the skill a skill of Claude. A test with the
+ * installed claude confirms this: tests/integration/skills.test.ts.
  */
 const setup: HarnessSetup = {
   mission: options,
   chat: options,
   skills: {
     home: {
-      reads: false,
-      repair: ({ name }) => `mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" && ln -s ~/.agents/skills/${quote(name)} "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"`,
+      reads: "through",
+      check: `ls -ld "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"`,
+      repair: `mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }`,
     },
     repo: { reads: false, repair: ({ name, repo }) => `cd ${quote(repo.path)} && mkdir -p .claude/skills && ln -s ../../.agents/skills/${quote(name)} .claude/skills/` },
   },

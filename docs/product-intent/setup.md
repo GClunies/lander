@@ -14,7 +14,7 @@
 - `PROD-SETUP-012` Each list of an option has "the default of the harness" first, which adds no flag, and the setup adds no flag that the user did not select.
 - `PROD-SETUP-013` "A command of my own" opens a text input for a command with other flags or with variables, and Lander runs the stored command as written.
 - `PROD-SETUP-014` A skill question lists `no skill`, then the skills of `~/.agents/skills` and of `.agents/skills` of each Repo.
-- `PROD-SETUP-015` When the mission harness does not read the shared folder of the selected skill, the setup says so and shows the command that repairs it, and Lander does not run that command.
+- `PROD-SETUP-015` When the mission harness does not read the shared folder of the selected skill, the setup shows the fault and the command that repairs it, and when the harness reads that folder only through a folder of its own, the setup shows a note with a command that shows that folder and the repair command, and Lander runs neither command.
 - `PROD-SETUP-016` Only the folder of a Repo, the rules of the review queue, and "a command of my own" take text, and each one shows its current value.
 - `PROD-SETUP-017` `enter` on an empty text input keeps the current value, and `tab` completes the path in the folder question.
 - `PROD-SETUP-018` The setup checks a typed text with the check of the config loader, shows the result under the input, and `enter` takes only a text that passes.
@@ -22,6 +22,6 @@
 - `PROD-SETUP-020` `←` goes back to the question before with its answer, and `esc` stops the setup and writes nothing.
 - `PROD-SETUP-021` After the last question, the setup shows each change as `key: old value -> new value` and asks for a yes.
 - `PROD-SETUP-022` With `y`, Lander writes `config.toml` one time, with its comments and the order of its keys, and with no yes Lander writes nothing.
-- `PROD-SETUP-023` After the write, the board uses the new values with no restart, and the setup shows each fault of the checks of `lander doctor` with its repair command.
+- `PROD-SETUP-023` After the write, the board and telemetry use the new values with no restart, and the setup shows each fault of the checks of `lander doctor` with its repair command, and each note apart from the faults.
 - `PROD-SETUP-024` When `config.toml` does not exist as the board opens, the chat box shows one line that names `/lander-setup`.
 - `PROD-SETUP-025` The setup never reads or changes the configuration of a harness, and it calls no operation of the harness contract.

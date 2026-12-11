@@ -1,4 +1,4 @@
-import { patch } from "@decimalturn/toml-patch";
+import { patch, stringify } from "@decimalturn/toml-patch";
 import { type At, ConfigError, type Field, isTable } from "./field.ts";
 import { checkConfig, readText, readToml } from "./load.ts";
 import { userFile } from "./user-file.ts";
@@ -21,15 +21,19 @@ type Definition = Field<unknown> & {
  */
 export type Setting = { key: string; path: string[]; field: Definition; text: string; isDefault: boolean; options: string[] };
 
-// No trailing comma in a new inline table keeps the file TOML 1.0, and the file ends with one newline. A new table of a harness or of a
-// gate is a section, for example [harness.claude], as docs/configuration.md writes it.
-const format = { trailingComma: false, trailingNewline: 1, inlineTableStart: 2 };
+// No trailing comma in a new inline table keeps the file TOML 1.0, and the file ends with one newline.
+const format = { trailingComma: false, trailingNewline: 1 };
+
+/** A key of TOML: a bare key, or a key in quotes, for example "crexi/*". */
+function keyText(key: string): string {
+  return /^[\w-]+$/.test(key) ? key : JSON.stringify(key);
+}
 
 /** A value as TOML, for example `[{ path = "~/repos/data" }]`. */
 export function toml(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(toml).join(", ")}]`;
   if (!isTable(value)) return typeof value === "string" ? JSON.stringify(value) : String(value);
-  const pairs = Object.entries(value).map(([key, inner]) => `${/^[\w-]+$/.test(key) ? key : JSON.stringify(key)} = ${toml(inner)}`);
+  const pairs = Object.entries(value).map(([key, inner]) => `${keyText(key)} = ${toml(inner)}`);
   return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
 }
 
@@ -44,7 +48,7 @@ function settingsIn(node: Definition, value: unknown, path: string[]): Setting[]
     const named = Object.keys(value).filter((key) => !Object.hasOwn(fields, key));
     return [...own, ...named.flatMap((key) => settingsIn(item, inner(key), [...path, key]))];
   }
-  const key = path.map((part) => (/^[\w-]+$/.test(part) ? part : JSON.stringify(part))).join(".");
+  const key = path.map(keyText).join(".");
   // Lander starts with the defaults when config.toml does not exist, so each key has a default or can have no value.
   const fallback = node.parse(undefined, { file: "config.toml", key });
   const shown = value ?? fallback;
@@ -127,6 +131,27 @@ function withTexts(toml: unknown, texts: ReadonlyMap<string, string>): Record<st
 }
 
 /**
+ * The text of `config.toml` with the values of `next`, with the comments and the order of the file. toml-patch writes a new table of a
+ * table, for example [harness.claude], above the first line of the file, or after an empty [harness]. So each new table of a table goes
+ * after the end of the file as a section of its own.
+ */
+function patched(old: string, before: unknown, next: Record<string, unknown>): string {
+  const added: { header: string; table: Record<string, unknown> }[] = [];
+  const kept = Object.entries(next).flatMap(([top, value]): [string, unknown][] => {
+    const parent = isTable(before) ? before[top] : undefined;
+    if (!isTable(value)) return [[top, value]];
+    const inner = Object.entries(value).filter(([sub, table]) => {
+      const fresh = isTable(table) && !(isTable(parent) && isTable(parent[sub]));
+      if (fresh) added.push({ header: `${keyText(top)}.${keyText(sub)}`, table });
+      return !fresh;
+    });
+    return inner.length === 0 && !isTable(parent) ? [] : [[top, Object.fromEntries(inner)]];
+  });
+  const text = patch(old, Object.fromEntries(kept), format);
+  return added.reduce((file, { header, table }) => `${file.trimEnd()}${file.trim() === "" ? "" : "\n\n"}[${header}]\n${stringify(table, format)}`, text);
+}
+
+/**
  * The keys of `config.toml` for the setup, which changes many keys and writes them one time: `with` gives the settings of the file with
  * each text in place of the value of its key. A text works as in `changeSetting`. A file that fails the check of the loader throws its ConfigError.
  */
@@ -144,7 +169,8 @@ export async function readDraft(file: string): Promise<{ readonly settings: Sett
  */
 export async function changeSettings(file: string, texts: ReadonlyMap<string, string>): Promise<Setting[]> {
   const old = await readText(file);
-  const next = patch(old, withTexts(readToml(file, old), texts), format);
+  const before = readToml(file, old);
+  const next = patched(old, before, withTexts(before, texts));
   await checkConfig(file, next);
   await Bun.write(file, next);
   return settingsIn(userFile, readToml(file, next), []);
