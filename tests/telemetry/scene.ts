@@ -1,5 +1,3 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
@@ -12,6 +10,7 @@ import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { fakeGitHub } from "./fake-github.ts";
+import { scratchFolder } from "../scratch.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
@@ -32,7 +31,7 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
  * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n") {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
   await Bun.$`git init -q ${repo}`;
   await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;

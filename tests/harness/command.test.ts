@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scratchFolder } from "../scratch.ts";
 
 // Lander runs in a Rex tab, so it has a terminal. script(1) gives the test a terminal, as a Rex tab does. zsh is the default shell of macOS.
 const ask = `import { runCommand } from "${import.meta.dir}/../../src/harness/command.ts";
@@ -28,7 +27,7 @@ test(
   "an abort stops the command and each process of its shell, while the shell starts and after it runs the command",
   async () => {
     // An interactive shell ignores SIGTERM, and the command keeps that after exec. The slow startup file is in a home folder of the test.
-    const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+    const home = scratchFolder("lander-home-");
     await Bun.write(join(home, ".zshrc"), "sleep 1\n");
     const run = Bun.spawn(["bun", "-e", abort], { env: { ...Bun.env, HOME: home, SHELL: "/bin/zsh" }, stdout: "pipe" });
     expect((await run.stdout.text()).trim().split("\n")).toEqual(["stopped before the command could end", "stopped before the command could end"]);

@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBinary, copyOfSources, openScreen } from "../screen.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const cols = 100;
 const rows = 30;
@@ -21,7 +20,7 @@ path = "~/repo"
  * telemetry, so no poll writes the row of the Repo, and the board stays at "No Repos yet." for each step of the test.
  */
 async function seededHome() {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const configFile = join(home, ".config", "lander", "config.toml");
   const landerFile = join(home, "repo", ".lander.toml");
   await Bun.write(configFile, config);

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
@@ -9,9 +10,9 @@ const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 
 type Mac = ReturnType<typeof fakeMac>;
 
-/** Runs the built binary on the fake Mac, with its home folder and its PATH as the only environment. */
+/** Runs the built binary on the fake Mac, with its home folder, its PATH, and the temp folder of the test as the only environment. */
 function run(mac: Mac, command: string) {
-  return Bun.spawn([lander, command], { env: { HOME: mac.home, PATH: mac.bin }, stdout: "pipe", stderr: "inherit" });
+  return Bun.spawn([lander, command], { env: { HOME: mac.home, PATH: mac.bin, TMPDIR: tmpdir() }, stdout: "pipe", stderr: "inherit" });
 }
 
 /** Runs `lander doctor`, and gives its exit code and the lines of its output. */

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { isQuiet } from "../../src/telemetry/notify.ts";
+import { scratchFolder } from "../scratch.ts";
 
 const time = (hour: number, minute: number) => new Date(2026, 11, 10, hour, minute).getTime();
 
@@ -20,7 +20,7 @@ test.each([
 
 test("a macOS notification runs osascript with the title and the message as arguments, so no text runs as AppleScript", async () => {
   // The notification runs in a process that finds a fake osascript first on its PATH. The fake writes its arguments to a file, so the test sends no notification.
-  const bin = await mkdtemp(join(tmpdir(), "lander-bin-"));
+  const bin = scratchFolder("lander-bin-");
   const args = join(bin, "args.txt");
   await Bun.write(join(bin, "osascript"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${args}\n`);
   await chmod(join(bin, "osascript"), 0o755);

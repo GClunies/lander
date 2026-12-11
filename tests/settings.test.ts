@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError } from "../src/core/config/field.ts";
 import { changeSetting, changeSettings, readSettings, type Setting } from "../src/core/config/settings.ts";
+import { scratchFolder } from "./scratch.ts";
 
 /** A folder with `config.toml`, and a Repo with a `.lander.toml` in `<root>/repo`. */
 async function folder(config?: string) {
-  const root = await mkdtemp(join(tmpdir(), "lander-settings-"));
+  const root = scratchFolder("lander-settings-");
   const file = join(root, "config.toml");
   if (config !== undefined) await Bun.write(file, config.replaceAll("<root>", root));
   await Bun.write(join(root, "repo", ".lander.toml"), "rungs = []\n");

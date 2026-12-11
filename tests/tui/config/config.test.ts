@@ -1,16 +1,15 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBinary, copyOfSources } from "../screen.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const repo = join(import.meta.dir, "..", "..", "..");
 const lander = join(repo, "dist", "lander");
 
 /** A home folder with `config.toml`, and one Repo with the given `.lander.toml`. */
 async function home(files: { config: string; repo?: string }): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const folder = scratchFolder("lander-home-");
   await Bun.write(join(folder, ".config", "lander", "config.toml"), files.config.replaceAll("<home>", folder));
   if (files.repo !== undefined) await Bun.write(join(folder, "repo", ".lander.toml"), files.repo);
   return folder;

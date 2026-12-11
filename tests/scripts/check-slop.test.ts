@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchFolder } from "../scratch.ts";
 
-const script = `${import.meta.dir}/../scripts/check-slop.ts`;
+const script = `${import.meta.dir}/../../scripts/check-slop.ts`;
 
 async function repo(base: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), "lander-slop-"));
+  const root = scratchFolder("lander-slop-");
   const git = (...args: string[]) =>
     Bun.spawnSync(["git", "-c", "user.name=Lander", "-c", "user.email=lander@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root });
   const add = (files: Record<string, string>) => Promise.all(Object.entries(files).map(([path, text]) => Bun.write(join(root, path), text)));

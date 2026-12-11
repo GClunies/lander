@@ -1,10 +1,10 @@
-import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
 import { registration } from "../../src/harness/claude/index.ts";
 import type { Tab } from "../../src/harness/contract.ts";
 import { testContract } from "../harness/contract.ts";
+import { scratchFolder } from "../scratch.ts";
 
 // The contract suite against the installed claude. Run `bun run test:claude` in a Rex tab: the tab of each mission opens in the session of that tab.
 // Claude asks the user to trust each new Git repo, and it trusts each worktree of a repo that the user trusts. So each test gets a new worktree of one repo.
@@ -26,14 +26,14 @@ async function trustedRepo(): Promise<string> {
 }
 
 async function worktree(): Promise<AbsolutePath> {
-  const folder = join(await mkdtemp(join(tmpdir(), "lander-claude-")), "repo");
+  const folder = join(scratchFolder("lander-claude-"), "repo");
   await Bun.$`git -C ${await trustedRepo()} worktree add -q --detach ${folder} HEAD`;
   return folder as AbsolutePath;
 }
 
 /** A new Git repo that Claude does not trust, so that Claude asks the user to trust it. The suite never answers. */
 async function newRepo(): Promise<AbsolutePath> {
-  const folder = await mkdtemp(join(tmpdir(), "lander-claude-new-"));
+  const folder = scratchFolder("lander-claude-new-");
   await Bun.$`git -C ${folder} init -q`;
   await Bun.$`git -C ${folder} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
   return folder as AbsolutePath;

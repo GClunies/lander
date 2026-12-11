@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import setupSkill from "../../skills/lander-setup/SKILL.md" with { type: "text" };
 import { pressSetup, questionOf, type Setup, setupLines, startSetup, withCheck, withFact } from "../../src/board/setup/flow.ts";
@@ -8,10 +6,11 @@ import { itemsOf, walk } from "../../src/board/setup/questions.ts";
 import { readDraft } from "../../src/core/config/settings.ts";
 import type { SharedSkill } from "../../src/core/config/skills.ts";
 import type { AbsolutePath, SkillName } from "../../src/core/config/user-file.ts";
+import { scratchFolder } from "../scratch.ts";
 
 /** A home folder with a config.toml of the test and a Repo with a .lander.toml, and the draft of the setup on that config.toml. */
 async function draftOf(toml: string) {
-  const home = await mkdtemp(join(tmpdir(), "lander-setup-"));
+  const home = scratchFolder("lander-setup-");
   const repo = join(home, "repos", "data");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
   const file = join(home, ".config", "lander", "config.toml");

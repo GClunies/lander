@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scratchFolder } from "../scratch.ts";
 
-const script = `${import.meta.dir}/../scripts/check-terminology.ts`;
+const script = `${import.meta.dir}/../../scripts/check-terminology.ts`;
 const glossary = [
   "# Glossary",
   "",
@@ -20,7 +19,7 @@ const glossary = [
 ].join("\n");
 
 async function check(files: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), "lander-terminology-"));
+  const root = scratchFolder("lander-terminology-");
   const all = { "GLOSSARY.md": glossary, ...files };
   await Promise.all(Object.entries(all).map(([path, text]) => Bun.write(join(root, path), text)));
   const run = Bun.spawnSync([process.execPath, script], { cwd: root });

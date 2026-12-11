@@ -1,12 +1,11 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
+import { scratchFolder } from "../scratch.ts";
 
 const brief = [
   "repo",
@@ -59,56 +58,44 @@ test("the database refuses a row that names a row that does not exist", () => {
 });
 
 test("a second open of the same file keeps the rows and does not migrate again", () => {
-  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
-  try {
-    const first = openDatabase(path);
-    first.run("INSERT INTO repo (name) VALUES ('lander')");
-    first.close();
-    const second = openDatabase(path);
-    expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
-    second.close();
-  } finally {
-    rmSync(path, { force: true });
-  }
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = openDatabase(path);
+  first.run("INSERT INTO repo (name) VALUES ('lander')");
+  first.close();
+  const second = openDatabase(path);
+  expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  second.close();
 });
 
 test("a database of version 1 gets the new tables and keeps its rows", () => {
-  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
-  try {
-    const first = new Database(path);
-    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
-    first.run("INSERT INTO repo (name) VALUES ('lander')");
-    first.close();
-    const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
-    expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-    expect(tables(db).map((t) => t.name)).toContain("workflow_run");
-    db.close();
-  } finally {
-    rmSync(path, { force: true });
-  }
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = new Database(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
+  first.run("INSERT INTO repo (name) VALUES ('lander')");
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  expect(tables(db).map((t) => t.name)).toContain("workflow_run");
+  db.close();
 });
 
 test("a database of version 2 keeps its rows, its missions started manual, and its Issues have no labels", () => {
-  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
-  try {
-    const first = new Database(path);
-    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 2;\n") + "PRAGMA user_version = 2;\n".length));
-    first.exec(`
-      INSERT INTO repo (id, name) VALUES (1, 'lander');
-      INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#33', 'Configuration 2', '', 'https://github.com/GClunies/lander/issues/33', 'open');
-      INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
-    `);
-    first.close();
-    const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
-    expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
-    expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
-    db.close();
-  } finally {
-    rmSync(path, { force: true });
-  }
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = new Database(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 2;\n") + "PRAGMA user_version = 2;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'lander');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#33', 'Configuration 2', '', 'https://github.com/GClunies/lander/issues/33', 'open');
+    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
+  expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
+  db.close();
 });
 
 test("a mission row records manual or auto, and an issue row holds its labels as a JSON array", () => {
@@ -144,55 +131,47 @@ test("a mission row has its tab, its folder, and its start time, or none of them
 });
 
 test("a database of version 8 keeps its missions and the rows that name them, and the foreign keys hold after the rebuild of the mission table", () => {
-  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
-  try {
-    const first = new Database(path);
-    first.exec("PRAGMA foreign_keys = ON");
-    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 8;\n") + "PRAGMA user_version = 8;\n".length));
-    first.exec(`
-      INSERT INTO repo (id, name) VALUES (1, 'lander');
-      INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'auto', 's1', 'block:1', '/tmp/lander-14', 5);
-      INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo');
-      INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
-      INSERT INTO delivery (signal_id, mission_id) VALUES (1, 1);
-    `);
-    first.close();
-    const db = openDatabase(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
-    expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
-      { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
-    ]);
-    expect(db.query("SELECT mission.id FROM payload JOIN mission ON mission.id = payload.mission_id").all()).toEqual([{ id: 1 }]);
-    expect(db.query("SELECT mission_id FROM delivery").all()).toEqual([{ mission_id: 1 }]);
-    expect(() => db.run("INSERT INTO payload (mission_id, request) VALUES (99, 'Fix the README')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
-    db.close();
-  } finally {
-    rmSync(path, { force: true });
-  }
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = new Database(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 8;\n") + "PRAGMA user_version = 8;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'lander');
+    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'auto', 's1', 'block:1', '/tmp/lander-14', 5);
+    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo');
+    INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
+    INSERT INTO delivery (signal_id, mission_id) VALUES (1, 1);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+  expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
+    { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
+  ]);
+  expect(db.query("SELECT mission.id FROM payload JOIN mission ON mission.id = payload.mission_id").all()).toEqual([{ id: 1 }]);
+  expect(db.query("SELECT mission_id FROM delivery").all()).toEqual([{ mission_id: 1 }]);
+  expect(() => db.run("INSERT INTO payload (mission_id, request) VALUES (99, 'Fix the README')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
+  db.close();
 });
 
 test("a database of version 10 keeps its skips, its reviews are reviews of the queue, and its review_candidate table is new and empty until the next poll", () => {
-  const path = join(tmpdir(), `lander-${crypto.randomUUID()}.db`);
-  try {
-    const first = new Database(path);
-    first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 10;\n") + "PRAGMA user_version = 10;\n".length));
-    first.exec(`
-      INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 12, 't', 'mona', 'u', 0, 1, 0, '[]', '[]');
-      INSERT INTO review_skip (github_repo, number, skipped_at) VALUES ('acme/data', 12, 5);
-      INSERT INTO repo (id, name) VALUES (1, 'data');
-      INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/review', 4);
-      INSERT INTO review_mission (mission_id, github_repo, number) VALUES (1, 'acme/data', 12);
-    `);
-    first.close();
-    const db = openDatabase(path);
-    expect(db.query("SELECT count(*) AS count FROM review_candidate").get()).toEqual({ count: 0 });
-    expect(db.query("SELECT name FROM pragma_table_info('review_candidate') WHERE name IN ('mine', 'reviewed', 'reviewed_at') ORDER BY name").all()).toEqual([{ name: "mine" }, { name: "reviewed_at" }]);
-    expect(db.query("SELECT github_repo, number, skipped_at FROM review_skip").all()).toEqual([{ github_repo: "acme/data", number: 12, skipped_at: 5 }]);
-    expect(db.query("SELECT mission_id, by_hand FROM review_mission").all()).toEqual([{ mission_id: 1, by_hand: 0 }]);
-    db.close();
-  } finally {
-    rmSync(path, { force: true });
-  }
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = new Database(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 10;\n") + "PRAGMA user_version = 10;\n".length));
+  first.exec(`
+    INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 12, 't', 'mona', 'u', 0, 1, 0, '[]', '[]');
+    INSERT INTO review_skip (github_repo, number, skipped_at) VALUES ('acme/data', 12, 5);
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/review', 4);
+    INSERT INTO review_mission (mission_id, github_repo, number) VALUES (1, 'acme/data', 12);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("SELECT count(*) AS count FROM review_candidate").get()).toEqual({ count: 0 });
+  expect(db.query("SELECT name FROM pragma_table_info('review_candidate') WHERE name IN ('mine', 'reviewed', 'reviewed_at') ORDER BY name").all()).toEqual([{ name: "mine" }, { name: "reviewed_at" }]);
+  expect(db.query("SELECT github_repo, number, skipped_at FROM review_skip").all()).toEqual([{ github_repo: "acme/data", number: 12, skipped_at: 5 }]);
+  expect(db.query("SELECT mission_id, by_hand FROM review_mission").all()).toEqual([{ mission_id: 1, by_hand: 0 }]);
+  db.close();
 });
 
 test("a review_candidate row holds its teams and its paths as JSON arrays, and a review_mission row names a mission", () => {
@@ -221,14 +200,14 @@ test("a second write of the same signal changes nothing", () => {
 });
 
 test("the database of the user is a file in the home folder, with its folder made on the first open", async () => {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   openUserDatabase(home).run("INSERT INTO repo (name) VALUES ('lander')");
   expect(existsSync(join(home, ".local", "share", "lander", "lander.db"))).toBe(true);
   expect(openUserDatabase(home).query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
 });
 
 test("the watch calls back once after each commit of another connection, and not after the watch stops", async () => {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const board = openUserDatabase(home);
   const telemetry = openUserDatabase(home);
   let changes = 0;
@@ -245,7 +224,7 @@ test("the watch calls back once after each commit of another connection, and not
 });
 
 test("a read waits for the write of another process to end", async () => {
-  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  const home = scratchFolder("lander-home-");
   const board = openUserDatabase(home);
   const file = join(home, ".local", "share", "lander", "lander.db");
   const writer = Bun.spawn(

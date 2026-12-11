@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
 import { testContract } from "./contract.ts";
 import { fakeHarness } from "./fake.ts";
+import { scratchFolder } from "../scratch.ts";
 
 async function scratchRepo(): Promise<AbsolutePath> {
-  const folder = await mkdtemp(join(tmpdir(), "lander-fake-"));
+  const folder = scratchFolder("lander-fake-");
   await Bun.$`git init -q ${folder}`;
   return folder as AbsolutePath;
 }

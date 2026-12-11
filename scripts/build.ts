@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import solidPlugin from "@opentui/solid/bun-plugin";
 import { kindModules } from "../src/core/config/kinds.ts";
@@ -29,12 +30,16 @@ for (const path of files.sort()) {
 }
 const build = `export const build = "${hash.digest("hex").slice(0, 12)}";`;
 
+// Bun 1.3.12 leaves a copy of its runtime of 61 MB, a `.<hash>.bun-build` file, in the working folder after each compile.
+const leftovers = () => new Set(new Bun.Glob(".*.bun-build").scanSync({ dot: true }));
+const before = leftovers();
 await Bun.build({
   entrypoints: ["src/cli/main.ts"],
   files: { [kindsModule]: kinds, [buildModule]: build },
   plugins: [solidPlugin],
   compile: { outfile, autoloadDotenv: false, autoloadBunfig: false },
 });
+for (const path of leftovers().difference(before)) rmSync(path);
 
 // Bun 1.3.12 writes a truncated code signature, and macOS kills the binary: https://github.com/oven-sh/bun/issues/29120
 await Bun.$`codesign --remove-signature ${outfile}`;

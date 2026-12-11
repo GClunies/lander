@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { ConfigError, type Field } from "../src/core/config/field.ts";
 import { gatesOf } from "../src/core/config/gates.ts";
@@ -8,6 +7,7 @@ import { kinds } from "../src/core/config/kinds.ts";
 import { followConfig, loadConfig } from "../src/core/config/load.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
 import { userFile } from "../src/core/config/user-file.ts";
+import { scratchFolder } from "./scratch.ts";
 
 const docs = await Bun.file(`${import.meta.dir}/../docs/configuration.md`).text();
 
@@ -21,7 +21,7 @@ function docsExample(name: string): string {
 
 /** Writes `config.toml` and the `.lander.toml` of one Repo in a new folder, and loads them. */
 async function load(files: { config?: string; repo?: string }) {
-  const root = await mkdtemp(join(tmpdir(), "lander-config-"));
+  const root = scratchFolder("lander-config-");
   const config = files.config ?? '[[repos]]\npath = "<root>/repo"\n';
   await Bun.write(join(root, "config.toml"), config.replaceAll("<root>", root));
   if (files.repo !== undefined) await Bun.write(join(root, "repo", ".lander.toml"), files.repo);
@@ -80,7 +80,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 });
 
 test("starts with the defaults when config.toml does not exist", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lander-config-"));
+  const root = scratchFolder("lander-config-");
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
     mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
     chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
@@ -416,7 +416,7 @@ test("docs/configuration.md shows each key and each kind with an example", () =>
 });
 
 test("a process that follows config.toml gets a new Repo with no restart, and keeps the config before a text that fails the check", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lander-follow-"));
+  const root = scratchFolder("lander-follow-");
   const file = join(root, "config.toml");
   for (const name of ["data", "web"]) await Bun.write(join(root, name, ".lander.toml"), "rungs = []\n");
   await Bun.write(file, `[[repos]]\npath = "${root}/data"\n`);

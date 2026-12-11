@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildBinary, copyOfSources, openScreen } from "../screen.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const cols = 100;
 const rows = 30;
@@ -10,7 +9,7 @@ const trimmed = (lines: string[]) => lines.map((line) => line.trimEnd()).filter(
 
 /** A scratch home folder with a Repo that has a .lander.toml and a git remote, and a made-up skill in ~/.agents/skills. */
 async function scratchHome(config?: string) {
-  const home = await mkdtemp(join(tmpdir(), "lander-setup-home-"));
+  const home = scratchFolder("lander-setup-home-");
   const data = join(home, "repos", "data");
   await Bun.write(join(data, ".lander.toml"), "rungs = []\n");
   await Bun.$`git init -q ${data}`;
