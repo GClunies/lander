@@ -1,0 +1,19 @@
+tests/core/qa.test.ts
+  s_4509699e12a88f::t_9e197239a99a37 6,40-42,44-51,54-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ad1728fa863223f237ab0fa392724ca9bd7cf7ed",
+  "prompts": {},
+  "sessions": {
+    "s_4509699e12a88f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "91e89070-c499-4efd-ab17-bae2c6a42460",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
