@@ -6,7 +6,7 @@ import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } 
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
-import { type Launched, launch } from "./launch.ts";
+import { branchName, type Launched, launch } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 
 type Repo = Config["repos"][number];
@@ -199,12 +199,14 @@ export async function prepareMission(control: Control, target: Target, start: St
   const asks = assignment.kind === "project" && gateOf(control.config.gates, repo, "start_project") === "ask";
   return {
     question: asks ? `Start one mission for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,
-    start: () =>
-      launch(control, repo, { kind: "branch", name: branchOf(assignment, control.now()) }, start, (settings, probes) => ({
+    start: () => {
+      const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
+      return launch(control, repo, place, start, (settings, probes) => ({
         skill: settings.work_skill,
-        prompt: firstPrompt(repo.name, assignment, probes.subagents, settings, repo.rungs),
+        prompt: firstPrompt(repo.name, branchName(place), assignment, probes.subagents, settings, repo.rungs),
         subject: { kind: "payloads", payloads: payloadsOf(assignment) },
-      })),
+      }));
+    },
   };
 }
 

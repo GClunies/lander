@@ -70,11 +70,25 @@ test("a start for a request with no Issue gives the request in the first prompt,
   const { id } = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
     {
-      prompt: ["Your payload is this request in the Repo data:", "", "Fix the typo in the README", "", "The payload is done when the change does what the request asks.", "", ...rules, "", ...landerWriting].join("\n"),
+      prompt: [
+        "Your payload is this request in the Repo data:",
+        "",
+        "Fix the typo in the README",
+        "",
+        "The payload is done when the change does what the request asks.",
+        "Lander follows a PR only when its head branch is `lander/fix-the-typo-in-the-readme-rs`, the branch of your worktree. Open each PR of the payload from that branch.",
+        "",
+        ...rules,
+        "",
+        ...landerWriting,
+      ].join("\n"),
       skill: undefined,
     },
   ]);
-  expect(starts[0]?.folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
+  const folder = starts[0]?.folder ?? "";
+  expect(folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
+  expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/fix-the-typo-in-the-readme-rs");
+  expect(db.query("SELECT branch FROM mission").all()).toEqual([{ branch: "lander/fix-the-typo-in-the-readme-rs" }]);
   expect(db.query("SELECT mission_id, issue_id, request FROM payload").all()).toEqual([{ mission_id: id, issue_id: null, request: "Fix the typo in the README" }]);
 });
 

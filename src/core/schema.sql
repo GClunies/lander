@@ -276,3 +276,7 @@ DROP TABLE mission;
 ALTER TABLE mission_new RENAME TO mission;
 
 PRAGMA user_version = 9;
+
+ALTER TABLE mission ADD COLUMN branch TEXT;
+
+PRAGMA user_version = 10;

@@ -76,15 +76,23 @@ export function issueCount(issues: readonly unknown[]): string {
   return `${issues.length} ${issues.length === 1 ? "Issue" : "Issues"}`;
 }
 
-/** The payloads and what done means. A Project mission also gets its blocked-by links and its ready payloads, and the help to define the links when its Issues have none. */
-function payloadLines(repo: string, assignment: Assignment): string[] {
+/** The link that telemetry follows from a PR to a payload with no Issue: the head branch of the PR is the branch of the worktree. */
+function branchRule(branch: string): string {
+  return `Lander follows a PR only when its head branch is \`${branch}\`, the branch of your worktree. Open each PR of the payload from that branch.`;
+}
+
+/**
+ * The payloads and what done means, in the Repo and on the branch of the worktree. A Project mission also gets its blocked-by links and its
+ * ready payloads, and the help to define the links when its Issues have none.
+ */
+function payloadLines(repo: string, branch: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
       return [`Your payload is the Issue ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The payload is done when the change meets each acceptance criterion of the Issue.", closeRule];
     }
     case "request":
-      return [`Your payload is this request in the Repo ${repo}:`, "", assignment.request, "", "The payload is done when the change does what the request asks."];
+      return [`Your payload is this request in the Repo ${repo}:`, "", assignment.request, "", "The payload is done when the change does what the request asks.", branchRule(branch)];
     case "project": {
       const { project, issues } = assignment;
       const ready = issues.filter((issue) => issue.ready).map((issue) => issue.key);
@@ -108,10 +116,10 @@ function payloadLines(repo: string, assignment: Assignment): string[] {
  * the user prefers. A Project mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when
  * `subagents`, the `probes` fact of the harness, is false. The prompt states no stage and no method.
  */
-export function firstPrompt(repo: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
+export function firstPrompt(repo: string, branch: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the payloads one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
-    ...payloadLines(repo, assignment),
+    ...payloadLines(repo, branch, assignment),
     "",
     signalRule,
     "",

@@ -22,8 +22,8 @@ export type MissionRow = { id: number; harness: HarnessName; start: Start; sessi
 /** A plan mission that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the mission. */
 export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
-/** A new mission in its Repo. The block and the folder are the `Tab` of the harness contract. */
-export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number };
+/** A new mission in its Repo. The block and the folder are the `Tab` of the harness contract, and the branch is the branch that Lander made for the worktree, if it made one. */
+export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null };
 
 /** A payload of a new mission: an Issue, or a request with no Issue. */
 export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
@@ -165,7 +165,7 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
     const { lastInsertRowid } = db
       .query<never, NewTab>(
-        "INSERT INTO mission (repo_id, harness, start, block, folder, started_at) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at)",
+        "INSERT INTO mission (repo_id, harness, start, block, folder, started_at, branch) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at, $branch)",
       )
       .run(tab);
     const id = Number(lastInsertRowid);

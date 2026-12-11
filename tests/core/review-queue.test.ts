@@ -97,7 +97,7 @@ test("the queue leaves out each PR of a mission", () => {
   expect(numbers(db, { rules, only_matching: false })).toEqual([3, 4, 1, 5, 8]);
 });
 
-const tab = { repo: "data", harness: "flywheel", start: "manual", block: "block-1", folder: "/tmp/review" as AbsolutePath } as const;
+const tab = { repo: "data", harness: "flywheel", start: "manual", block: "block-1", folder: "/tmp/review" as AbsolutePath, branch: null } as const;
 const review = (number: number) => ({ kind: "review", github_repo: "acme/data", number }) as const;
 
 test("the PR of a review mission stays first until the user skips it, so a new PR with a better rule does not take its place", () => {

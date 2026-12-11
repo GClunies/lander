@@ -12,7 +12,12 @@ import type { Control } from "./mission.ts";
 type Repo = Config["repos"][number];
 
 /** The folder of the tab of a mission: a new worktree on the branch `lander/<name>`, a new worktree at the HEAD with no branch, or the main checkout of the Repo. */
-export type Place = { readonly kind: "branch" | "detached"; readonly name: string } | { readonly kind: "checkout" };
+export type Place = { readonly kind: "branch"; readonly name: string } | { readonly kind: "detached"; readonly name: string } | { readonly kind: "checkout" };
+
+/** The new branch of a worktree on a branch. */
+export function branchName(place: Extract<Place, { kind: "branch" }>): string {
+  return `lander/${place.name}`;
+}
 
 /** A mission that started: its ID and its tab, and its session, which comes when the harness has taken the first prompt. */
 export type Launched = { readonly id: number; readonly tab: Tab; readonly session: Promise<SessionId> };
@@ -38,7 +43,7 @@ async function worktree(home: string, repo: Repo, place: Extract<Place, { name: 
   // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
   if (existsSync(folder)) return folder;
   await mkdir(worktrees, { recursive: true });
-  const options = place.kind === "branch" ? ["-b", `lander/${place.name}`] : ["--detach"];
+  const options = place.kind === "branch" ? ["-b", branchName(place)] : ["--detach"];
   const made = await Bun.$`lockf -k ${join(worktrees, `${repo.name}.lock`)} git -C ${repo.path} worktree add -q ${options} ${folder}`.nothrow().quiet();
   if (made.exitCode !== 0) throw new Error(`git could not make the worktree ${folder}: ${made.stderr.toString().trim()}`);
   return folder;
@@ -82,6 +87,6 @@ export async function launch(
   const { skill, prompt, subject } = brief(settings, adapter.probes());
   const folder = place.kind === "checkout" ? repo.path : await worktree(control.home, repo, place);
   const { tab, session } = await adapter.start({ command: settings.command, folder, prompt, ...(skill === undefined ? {} : { skill }) });
-  const id = recordMission(control.db, { repo: repo.name, harness, start, ...tab, started_at }, subject);
+  const id = recordMission(control.db, { repo: repo.name, harness, start, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null }, subject);
   return { id, tab, session: sessionOf(control.db, id, session) };
 }

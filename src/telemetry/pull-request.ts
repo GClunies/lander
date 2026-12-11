@@ -1,8 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
+import type { Config } from "../core/config/load.ts";
 import { readyAfterMerge } from "../core/project.ts";
-import { ciPhrases, type CiState } from "../core/rows.ts";
+import { ciPhrases, type CiState, readPayloadRows } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
+import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
 import * as shapes from "./shapes.ts";
 import type { PullRequestRef } from "./tracker/tracker.ts";
@@ -130,6 +132,37 @@ export async function linkPullRequest(db: Database, github: GitHub, now: () => n
     recordSignal(db, { ...change, observed_at: now(), pull_request_id: inserted.id, issue_id: null });
     if (row.state === "merged") readySignals(db, now, inserted.id);
   })();
+}
+
+/**
+ * Writes each new PR whose head branch is the branch of the mission of a payload with no Issue, as a PR of that payload, while the payload
+ * is not in a final stage. Lander made the branch, and GitHub gives the head branch of each PR, so the link is typed data on both sides.
+ * Telemetry reads the PRs of the branch in each GitHub repository of the Repo of the mission.
+ */
+export async function linkBranchPullRequests(
+  db: Database,
+  github: GitHub,
+  repos: readonly Pick<Config["repos"][number], "name" | "github">[],
+  warn: (message: string) => void,
+  now: () => number,
+): Promise<void> {
+  const poll: Poll = { db, github, warn, now };
+  const payloads = db
+    .query<{ id: number; branch: string; repo: string }, []>(
+      "SELECT payload.id, mission.branch, repo.name AS repo FROM payload JOIN mission ON mission.id = payload.mission_id JOIN repo ON repo.id = mission.repo_id WHERE payload.issue_id IS NULL AND mission.branch IS NOT NULL ORDER BY payload.id",
+    )
+    .all()
+    .filter(({ id }) => !isFinal(stage(readPayloadRows(db, id))));
+  const known = db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?");
+  for (const { id, branch, repo } of payloads) {
+    for (const githubRepo of repos.find(({ name }) => name === repo)?.github ?? []) {
+      const query = new URLSearchParams({ state: "all", head: `${ownerAndName(githubRepo).owner}:${branch}`, per_page: "100" });
+      const pulls = (await attempt(poll, () => github.get(`/repos/${githubRepo}/pulls?${query}`, shapes.pullNumbers))) ?? [];
+      for (const { number } of pulls) {
+        if (known.get(githubRepo, number) === null) await attempt(poll, () => linkPullRequest(db, github, now, id, { github_repo: githubRepo, number }));
+      }
+    }
+  }
 }
 
 async function checkRuns(poll: Poll, pr: PullRequest): Promise<void> {
