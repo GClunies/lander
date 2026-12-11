@@ -19,5 +19,5 @@
 - `PROD-BOARD-017` In the filter, `enter` keeps the filter and gives the keys back, and `esc` clears the filter.
 - `PROD-BOARD-018` The board hides the landed Issues, and `d` shows them or hides them again, for this run only.
 - `PROD-BOARD-019` `R` reads the database again, and the ages count from the time of the last read.
-- `PROD-BOARD-020` `?` lists each key of the board with its action, and the next key closes the list.
+- `PROD-BOARD-020` `?` lists each key of the board with its action, `j` and `k` scroll the list, and each other key closes it.
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.

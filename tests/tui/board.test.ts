@@ -173,8 +173,8 @@ test(
     const help = trimmed(await screen.waitFor((l) => l[1] === "Keys".padEnd(cols)));
     expect(help.slice(1, 14)).toEqual([
       "Keys",
-      "  j ↓    move down, or scroll the detail pane down",
-      "  k ↑    move up, or scroll the detail pane up",
+      "  j ↓    move down, or scroll the detail pane or the help down",
+      "  k ↑    move up, or scroll the detail pane or the help up",
       "  h ←    close the group of the selected line",
       "  l →    open the selected group",
       "  enter  open the selected Project or Issue in the detail pane",
@@ -201,6 +201,34 @@ test(
     await screen.waitFor(screen.left);
   },
   { timeout: 30_000 },
+);
+
+test(
+  "in a terminal of 24 rows, the help keeps its footer, j and k scroll it, and another key closes it",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = openScreen(home, 80, 24);
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    const footer = "j k scroll · other key close · q quit";
+
+    screen.press("?");
+    const first = trimmed(await screen.waitFor((l) => l[1]?.startsWith("Keys") === true));
+    expect(first[22]).toBe("  -      make the chat box shorter");
+    expect(first[23]).toBe(footer);
+
+    screen.press("jjj");
+    const last = trimmed(await screen.waitFor((l) => l[22]?.startsWith("  w ") === true));
+    expect(last[1]).toBe("  k ↑    move up, or scroll the detail pane or the help up");
+    expect(last[22]).toBe("  w      show the last texts that the mission of the selected line wrote");
+    expect(last[23]).toBe(footer);
+
+    screen.press("k");
+    expect(trimmed(await screen.waitFor((l) => l[22]?.startsWith("  m ") === true))[1]).toBe("  j ↓    move down, or scroll the detail pane or the help down");
+
+    screen.press("x");
+    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+  },
+  { timeout: 20_000 },
 );
 
 test(
