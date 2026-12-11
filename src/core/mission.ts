@@ -137,7 +137,7 @@ export function recordDeliveries(db: Database, missionId: number, signals: reado
   const insert = db.query<never, [number, number]>("INSERT INTO delivery (signal_id, mission_id) VALUES (?, ?)");
   db.transaction(() => {
     for (const { id } of signals) insert.run(id, missionId);
-  })();
+  }).immediate();
 }
 
 /** Removes the `delivery` rows of signals whose delivery failed, so that a later delivery gives them again. */
@@ -145,7 +145,7 @@ export function forgetDeliveries(db: Database, missionId: number, signals: reado
   const remove = db.query<never, [number, number]>("DELETE FROM delivery WHERE signal_id = ? AND mission_id = ?");
   db.transaction(() => {
     for (const { id } of signals) remove.run(id, missionId);
-  })();
+  }).immediate();
 }
 
 /** Moves the mission from the tab `from` to the new tab of a resume. It changes nothing and gives false when the mission is in another tab already. */
@@ -189,7 +189,7 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
         break;
     }
     return id;
-  })();
+  }).immediate();
 }
 
 /** Writes the session that the harness gave to a mission with no session. */
@@ -224,5 +224,5 @@ function removeWithDependents(db: Database, table: string, rowids: readonly numb
  * can start again, and a poll writes those rows again only for a new payload.
  */
 export function forgetMission(db: Database, id: number): void {
-  db.transaction(() => removeWithDependents(db, "mission", [id]))();
+  db.transaction(() => removeWithDependents(db, "mission", [id])).immediate();
 }

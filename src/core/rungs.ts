@@ -31,7 +31,7 @@ export function recordRungs(db: Database, repos: readonly Pick<Repo, "name" | "r
       repo.run(name);
       for (const settings of rungs) rung.run(name, settings.name);
     }
-  })();
+  }).immediate();
 }
 
 /** The settings of the rung that the merge commit climbs to, from the config. A Repo or a rung that the config no longer has gives undefined. */

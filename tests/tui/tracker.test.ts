@@ -24,7 +24,7 @@ test(
     await poll();
 
     // 40 lines give each of the 17 Issues a line above the chat box.
-    await using screen = openScreen(home, 100, 40);
+    await using screen = await openScreen(home, { cols: 100, rows: 40 });
     const frame = await screen.waitFor((lines) => rowOf(lines, "#24") !== undefined && lines[39]?.includes("q quit") === true);
     expect(frame.slice(0, 3).map((line) => line.trimEnd())).toEqual(["Lander  17 Issues · 17 planned", "▸ lander 17", "    Lander · 0/17 landed"]);
     expect(rowOf(frame, "#11")).toBe("      #11  Telemetry for Issues, Projects, and d…  planned · blocked by #7                       now");

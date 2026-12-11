@@ -10,3 +10,4 @@
 - `ARCH-DATA-MODEL-008` A payload is landed only if QA passed on the last rung of its Repo, for the commit that is live there.
 - `ARCH-DATA-MODEL-009` The newest change PR or fix PR of a payload decides its stage, so a new fix PR moves the payload back before the first rung.
 - `ARCH-DATA-MODEL-010` The rungs of a Repo climb in the order dev, staging, prod.
+- `ARCH-DATA-MODEL-011` Each transaction that writes starts with `BEGIN IMMEDIATE`, so it waits up to the busy timeout for the write lock of another process, for example during the claim of `telemetry.sock`.

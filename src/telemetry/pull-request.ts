@@ -59,7 +59,7 @@ function signal(poll: Poll, pr: PullRequest, changes: number, change: Change): v
 export function writeIfFollowed(db: Database, id: number, write: () => void): void {
   db.transaction(() => {
     if (db.query<{ id: number }, [number]>("SELECT id FROM pull_request WHERE id = ?").get(id) !== null) write();
-  })();
+  }).immediate();
 }
 
 /**
@@ -119,7 +119,7 @@ async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullReques
       .run({ ...row, id: pr.id });
     signal(poll, pr, changes, change);
     if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
-  })();
+  }).immediate();
   return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha };
 }
 
@@ -145,7 +145,7 @@ export async function linkPullRequest(db: Database, github: GitHub, now: () => n
     if (inserted === null) return;
     recordSignal(db, { ...change, observed_at: now(), pull_request_id: inserted.id, issue_id: null });
     if (row.state === "merged") readySignals(db, now, inserted.id);
-  })();
+  }).immediate();
 }
 
 /**

@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openDatabase } from "../../../src/core/database.ts";
 import { recordMission } from "../../../src/core/mission.ts";
 import { readReviewQueue } from "../../../src/core/review-queue.ts";
@@ -154,4 +157,24 @@ test("a repository that GitHub does not give gets a warning, and the poll goes o
   await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, [{ name: "gone", github: ["acme/gone"] }, ...repos], (message) => warnings.push(message));
   expect(warnings).toEqual(['POST /graphql {"owner":"acme","name":"gone","after":null}: GitHub answered 404.']);
   expect(rows(db)).toHaveLength(9);
+});
+
+test("a poll waits while another process holds the write lock, as a second telemetry process does in its claim, and then writes", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "lander-"));
+  const file = join(folder, "lander.db");
+  const db = openDatabase(file);
+  await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, repos, () => undefined);
+  const lock = `const db = new (require("bun:sqlite").Database)(${JSON.stringify(file)}); db.exec("BEGIN IMMEDIATE"); console.log("locked"); setTimeout(() => db.exec("COMMIT"), 500);`;
+  const writer = Bun.spawn([process.execPath, "-e", lock], { stdout: "pipe" });
+  try {
+    await writer.stdout.getReader().read();
+    // The repository left the config, so the poll removes its rows when the other process lets it write.
+    await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, [], () => undefined);
+    expect(rows(db)).toEqual([]);
+    expect(await writer.exited).toBe(0);
+  } finally {
+    await writer.exited;
+    db.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

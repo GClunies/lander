@@ -23,35 +23,39 @@ async function identityOf(home: string): Promise<string> {
   return text;
 }
 
-let builds: Promise<string> | undefined;
+const builds = new Map<string, Promise<string>>();
 
-/** The build of the built binary, from the identity line of its telemetry in a new home folder. */
-function buildOf(): Promise<string> {
-  builds ??= (async () => {
+/** The build of the binary, from the identity line of its telemetry in a new home folder. */
+function buildOf(binary: string): Promise<string> {
+  const known = builds.get(binary);
+  if (known !== undefined) return known;
+  const build = (async () => {
     const home = await mkdtemp(join(tmpdir(), "lander-build-"));
-    const telemetry = Bun.spawn([lander, "telemetry"], { env: { ...process.env, HOME: home }, stdout: "pipe" });
+    const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, HOME: home }, stdout: "pipe" });
     await telemetry.stdout.getReader().read();
-    const { build } = JSON.parse(await identityOf(home));
+    const identity = JSON.parse(await identityOf(home));
     telemetry.kill();
     await telemetry.exited;
     await rm(home, { recursive: true, force: true });
-    return build;
+    return identity.build;
   })();
-  return builds;
+  builds.set(binary, build);
+  return build;
 }
 
 /**
- * Listens on the socket of telemetry in the home folder with the build of the built binary, as its telemetry does, but polls nothing.
- * So the board starts no telemetry, and no process writes to the database while a test reads the board. The end of the screen stops it.
- * It makes the data folder of the home folder first, because the socket is in that folder.
+ * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, but polls nothing. So the
+ * board starts no telemetry, and no process writes to the database while a test reads the board. It makes the data folder of the home
+ * folder first, because the socket is in that folder.
  */
-export async function quietTelemetry(home: string): Promise<void> {
+async function quietTelemetry(home: string, binary: string) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
-  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf())} }) + "\\n";
+  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
   await quiet.stdout.getReader().read();
+  return quiet;
 }
 
 /**
@@ -64,10 +68,15 @@ async function stopTelemetry(home: string, binary: string): Promise<void> {
 }
 
 /**
- * The built binary in a headless terminal, with `home` as its home folder. `wrapper` is a command that runs the binary, for example a
- * sandbox. The board starts telemetry in the home folder, and the end of the screen stops it.
+ * How a screen opens. `wrapper` is a command that runs the binary, for example a sandbox. `telemetry` is "quiet" by default: a process
+ * that polls nothing answers on the socket of telemetry before the board opens, so no process writes rows while the test reads the board.
+ * With "board", the board starts its own telemetry, for a test of that start.
  */
-export function openScreen(home: string, cols = 80, rows = 24, wrapper: string[] = [], binary = lander) {
+type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board" };
+
+/** The binary in a headless terminal, with `home` as its home folder. The end of the screen stops its telemetry. */
+export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet" }: ScreenOptions = {}) {
+  const quiet = telemetry === "quiet" ? await quietTelemetry(home, binary) : undefined;
   const screen = new Terminal({ cols, rows, allowProposedApi: true });
   const read = () => Array.from({ length: rows }, (_, y) => screen.buffer.active.getLine(y)?.translateToString(true) ?? "");
   // The board wraps each frame in synchronized output (DEC mode 2026), and a frame reaches the terminal in parts.
@@ -103,7 +112,9 @@ export function openScreen(home: string, cols = 80, rows = 24, wrapper: string[]
       board.kill();
       await board.exited;
       await terminal[Symbol.asyncDispose]();
-      await stopTelemetry(home, binary);
+      if (quiet === undefined) return stopTelemetry(home, binary);
+      quiet.kill();
+      await quiet.exited;
     },
   };
 }

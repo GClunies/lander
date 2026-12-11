@@ -22,7 +22,7 @@ async function scratchHome(config?: string) {
   return { home, config: () => Bun.file(configFile).text(), exists: () => Bun.file(configFile).exists() };
 }
 
-type Screen = ReturnType<typeof openScreen>;
+type Screen = Awaited<ReturnType<typeof openScreen>>;
 
 /** The title of the question that the chat box shows, from its rule, for example "mission.harness". */
 function titleOf(lines: string[]): string | undefined {
@@ -71,7 +71,7 @@ test(
   "a full setup in a scratch home walks the questions, writes config.toml one time after the yes, and the board uses the new values",
   async () => {
     const files = await scratchHome();
-    await using screen = openScreen(files.home, cols, rows);
+    await using screen = await openScreen(files.home, { cols, rows });
     const opened = await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     // The chat box takes 30 percent of 30 lines: the rule on line 20, then the line that names the setup.
     expect(opened.slice(20, 22).map((line) => line.trimEnd())).toEqual([`── Chat ${"─".repeat(92)}`, "  No config.toml yet. Type /lander-setup in the chat box to configure Lander."]);
@@ -182,7 +182,7 @@ test(
     screen.press("y");
     const done = trimmed(await screen.waitFor((l) => titleOf(l) === "done" && !l.some((line) => line.includes("runs its checks"))));
     expect(done.slice(2, 4)).toEqual([`── Setup · done ${"─".repeat(84)}`, "Lander wrote ~/.config/lander/config.toml. The board and telemetry use the new values."]);
-    // The board started telemetry, so the checks find no fault of telemetry.
+    // A process answers on the socket of telemetry, so the checks find no fault of telemetry.
     expect(done.join(" ")).not.toContain("Telemetry does not run.");
     // The note of Claude comes after the faults, and it is not a fault.
     expect(done.join(" ")).toContain("Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read.");
@@ -203,7 +203,7 @@ test(
   async () => {
     const config = "# My settings\n[chat]\nheight_percent = 40 # a taller chat\n";
     const files = await scratchHome(config);
-    await using screen = openScreen(files.home, cols, rows);
+    await using screen = await openScreen(files.home, { cols, rows });
     await openSetup(screen);
     await answer(screen, "jj\r", "harness.openai.command");
     await answer(screen, "\r", "harness.openai.command · model");
@@ -229,7 +229,7 @@ test(
     await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
 
     const files = await scratchHome();
-    await using screen = openScreen(files.home, cols, rows, [], join(copy, "dist", "lander"));
+    await using screen = await openScreen(files.home, { cols, rows, binary: join(copy, "dist", "lander") });
     await openSetup(screen);
     for (let title = "mission.harness"; title !== "notifications.channel"; ) {
       screen.press("\r");

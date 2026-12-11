@@ -161,7 +161,7 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Pro
   poll.db.transaction(() => {
     const written = issues.map(({ issue, repo_id }) => ({ issue, id: writeIssue(poll, tracker.name, issue, repo_id) }));
     for (const { issue, id } of written) writeBlockers(poll, tracker.name, issue, id);
-  })();
+  }).immediate();
   await linkPullRequests(poll, tracker.name, issues.map(({ issue }) => issue));
 }
 

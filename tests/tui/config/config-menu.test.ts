@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen, quietTelemetry } from "../screen.ts";
+import { openScreen } from "../screen.ts";
 
 const repo = join(import.meta.dir, "..", "..", "..");
 const cols = 100;
@@ -18,8 +18,8 @@ path = "~/repo"
 `;
 
 /**
- * A home folder with `config.toml` and one Repo. The Repo path starts with `~/`, so it is in this home folder. Telemetry writes the row of
- * the Repo at its first poll, so a quiet telemetry keeps the board at "No Repos yet." for each step of the test.
+ * A home folder with `config.toml` and one Repo. The Repo path starts with `~/`, so it is in this home folder. The screen has a quiet
+ * telemetry, so no poll writes the row of the Repo, and the board stays at "No Repos yet." for each step of the test.
  */
 async function seededHome() {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
@@ -27,7 +27,6 @@ async function seededHome() {
   const landerFile = join(home, "repo", ".lander.toml");
   await Bun.write(configFile, config);
   await Bun.write(landerFile, "rungs = []\n");
-  await quietTelemetry(home);
   return { home, config: () => Bun.file(configFile).text(), lander: () => Bun.file(landerFile).text() };
 }
 
@@ -88,7 +87,7 @@ test(
   ", opens the config menu, a bad value writes nothing, and a good change writes config.toml with its comments",
   async () => {
     const files = await seededHome();
-    await using screen = openScreen(files.home, cols, rows);
+    await using screen = await openScreen(files.home, { cols, rows });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
 
     screen.press(",");
@@ -149,7 +148,7 @@ test(
     await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
 
     const files = await seededHome();
-    await using screen = openScreen(files.home, cols, rows, [], join(copy, "dist", "lander"));
+    await using screen = await openScreen(files.home, { cols, rows, binary: join(copy, "dist", "lander") });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     screen.press(",");
     const opened = trimmed(await screen.waitFor((l) => l[2]?.includes("sounds.bell") === true));
