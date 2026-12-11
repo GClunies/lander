@@ -1,0 +1,23 @@
+tests/core/database.test.ts
+  s_0f1ec8d3cca081::t_c811e3a5f85801 9,248,252-265
+tests/core/lock.ts
+  s_0f1ec8d3cca081::t_ca27937ef1ae2f 1-21
+tests/telemetry/review/poll.test.ts
+  s_0f1ec8d3cca081::t_a22061c7ea0c59 11,167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b309788b51758e40e6b596a11e035b2a3c28c188",
+  "prompts": {},
+  "sessions": {
+    "s_0f1ec8d3cca081": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_0f1ec8d3cca081",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
