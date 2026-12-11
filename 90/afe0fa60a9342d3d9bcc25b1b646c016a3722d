@@ -1,0 +1,21 @@
+tests/tui/board-mission.test.tsx
+  s_6f6ae7fa812f67::t_52e54d21642100 8-12,169-225
+tests/tui/cli.test.ts
+  s_6f6ae7fa812f67::t_079701c9dd47c8 2,269-270,278,287-288,290,296,315,374-399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90afe0fa60a9342d3d9bcc25b1b646c016a3722d",
+  "prompts": {},
+  "sessions": {
+    "s_6f6ae7fa812f67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_6f6ae7fa812f67",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
