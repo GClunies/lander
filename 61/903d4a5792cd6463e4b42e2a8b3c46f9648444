@@ -1,0 +1,32 @@
+tests/tui/telemetry.test.ts
+  s_9e06bae8242de4::t_c31348fb2398bc 2,5,8,11,17,21-31,60-61,158-174,177-182,187-196
+  s_9e06bae8242de4::t_166fd9a6c119ce 183-185
+  s_9e06bae8242de4::t_6320456ad62957 186
+  s_9e06bae8242de4::t_e477ff8ad5ae57 197-199
+  s_9e06bae8242de4::t_f38416eaf4a6f7 200-201
+tests/tui/screen.ts
+  s_9e06bae8242de4::t_6400ae648bcefb 47
+  s_9e06bae8242de4::t_fd5e2c774106b3 6-7,29-45
+tests/tui/config/config-menu.test.ts
+  s_9e06bae8242de4::t_f6f1faa74aab10 5,139,145-146,149
+tests/tui/config/config.test.ts
+  s_9e06bae8242de4::t_e9afded6ba8745 6,76,80-81,84
+tests/tui/config/setup.test.ts
+  s_9e06bae8242de4::t_57a9db0ab6b342 5,220,226-227,230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "61903d4a5792cd6463e4b42e2a8b3c46f9648444",
+  "prompts": {},
+  "sessions": {
+    "s_9e06bae8242de4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57422d06-901e-4b2a-ad8e-6fa0f96b76f3",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
