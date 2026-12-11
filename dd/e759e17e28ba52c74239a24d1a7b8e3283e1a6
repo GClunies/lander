@@ -1,0 +1,35 @@
+README.md
+  s_21a865db50ad5a::t_180839b22d876d 69,71,74,77-94
+docs/architecture-intent/telemetry.md
+  s_21a865db50ad5a::t_911c7b3d7a23aa 5-10
+docs/configuration.md
+  s_21a865db50ad5a::t_5fd18881d3cc53 5-7
+docs/product-intent/cli.md
+  s_21a865db50ad5a::t_eeb780163f2bbc 1-4
+docs/product-intent/doctor.md
+  s_21a865db50ad5a::t_c5d4de0ee50359 13
+docs/product-intent/telemetry.md
+  s_21a865db50ad5a::t_3e78fa77e9707f 1-15
+src/board/README.md
+  s_21a865db50ad5a::t_0ba681aff2dea9 7-8
+src/cli/README.md
+  s_21a865db50ad5a::t_9236dcf388930d 5-7
+src/telemetry/README.md
+  s_21a865db50ad5a::t_200fcd864c277b 5-16,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dde759e17e28ba52c74239a24d1a7b8e3283e1a6",
+  "prompts": {},
+  "sessions": {
+    "s_21a865db50ad5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_21a865db50ad5a",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
