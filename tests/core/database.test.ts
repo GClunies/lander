@@ -6,6 +6,7 @@ import { openDatabase, openUserDatabase, watchDatabase } from "../../src/core/da
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 import { scratchFolder } from "../scratch.ts";
+import { holdLock } from "./lock.ts";
 
 const brief = [
   "repo",
@@ -244,15 +245,21 @@ test("a read waits for the write of another process to end", async () => {
   const home = scratchFolder("lander-home-");
   const board = openUserDatabase(home);
   const file = join(home, ".local", "share", "lander", "lander.db");
-  const writer = Bun.spawn(
-    [
-      process.execPath,
-      "-e",
-      `const db = new (require("bun:sqlite").Database)(${JSON.stringify(file)}); db.exec("BEGIN EXCLUSIVE"); db.exec("INSERT INTO repo (name) VALUES ('lander')"); console.log("locked"); await Bun.sleep(500); db.exec("COMMIT");`,
-    ],
-    { stdout: "pipe" },
-  );
-  for await (const chunk of writer.stdout) if (new TextDecoder().decode(chunk).includes("locked")) break;
+  const writer = await holdLock(file, "BEGIN EXCLUSIVE; INSERT INTO repo (name) VALUES ('lander')", 500);
   expect(board.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(await writer.exited).toBe(0);
+});
+
+test("the commit of a write of another process waits while this process reads, so the write does not fail with database is locked", async () => {
+  const file = join(scratchFolder("lander-db-"), "lander.db");
+  const db = openDatabase(file);
+  // A read in a transaction holds the read lock until the transaction ends, and the commit of a write needs each read lock to end.
+  db.exec("BEGIN");
+  db.query("SELECT count(*) FROM repo").get();
+  const writer = await holdLock(file, "BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('lander')", 100);
+  await Bun.sleep(300);
+  db.exec("COMMIT");
+  expect(await writer.exited).toBe(0);
+  expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  db.close();
 });
