@@ -82,7 +82,7 @@ These commands control telemetry:
 
 | Command | What it does |
 |---|---|
-| `lander telemetry status` | Says whether telemetry runs, with its process ID and the path of its log. |
+| `lander telemetry status` | Says whether telemetry runs, with its process ID, its build, and the path of its log. When telemetry of another build runs, it also gives the build of the binary. |
 | `lander telemetry stop` | Stops telemetry. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
 

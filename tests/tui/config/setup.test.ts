@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen } from "../screen.ts";
+import { buildBinary, copyOfSources, openScreen } from "../screen.ts";
 
-const repo = join(import.meta.dir, "..", "..", "..");
 const cols = 100;
 const rows = 30;
 const trimmed = (lines: string[]) => lines.map((line) => line.trimEnd()).filter((line) => line !== "");
@@ -218,18 +217,17 @@ test(
 test(
   "a new value of a key with fixed values shows as an option, with no change to the setup",
   async () => {
-    const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
-    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
-    await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
+    const copy = await copyOfSources();
     const definition = join(copy, "src", "core", "config", "user-file.ts");
     const anchor = 'channel: withDefault(choice(["macos", "none"]), "macos"),';
     const source = await Bun.file(definition).text();
     expect(source).toContain(anchor);
     await Bun.write(definition, source.replace(anchor, 'channel: withDefault(choice(["macos", "none", "slack"]), "macos"),'));
-    await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
+    const { errors, binary } = await buildBinary(copy);
+    expect(errors).toBe("");
 
     const files = await scratchHome();
-    await using screen = await openScreen(files.home, { cols, rows, binary: join(copy, "dist", "lander") });
+    await using screen = await openScreen(files.home, { cols, rows, binary });
     await openSetup(screen);
     for (let title = "mission.harness"; title !== "notifications.channel"; ) {
       screen.press("\r");

@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openScreen } from "../screen.ts";
+import { buildBinary, copyOfSources, openScreen } from "../screen.ts";
 
-const repo = join(import.meta.dir, "..", "..", "..");
 const cols = 100;
 const rows = 30;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
@@ -137,18 +136,17 @@ test(
 test(
   "a new key in the definition shows in the menu with no change to the menu",
   async () => {
-    const copy = await mkdtemp(join(tmpdir(), "lander-copy-"));
-    await Bun.$`cp -R src scripts skills package.json tsconfig.json ${copy}`.cwd(repo);
-    await Bun.$`ln -s ${join(repo, "node_modules")} ${join(copy, "node_modules")}`;
+    const copy = await copyOfSources();
     const definition = join(copy, "src", "core", "config", "user-file.ts");
     const anchor = "export const userFile = table({\n";
     const source = await Bun.file(definition).text();
     expect(source).toContain(anchor);
     await Bun.write(definition, source.replace(anchor, `${anchor}  sounds: table({ bell: optional(text('a sound, for example "glass"')) }),\n`));
-    await Bun.$`bun scripts/build.ts`.cwd(copy).quiet();
+    const { errors, binary } = await buildBinary(copy);
+    expect(errors).toBe("");
 
     const files = await seededHome();
-    await using screen = await openScreen(files.home, { cols, rows, binary: join(copy, "dist", "lander") });
+    await using screen = await openScreen(files.home, { cols, rows, binary });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     screen.press(",");
     const opened = trimmed(await screen.waitFor((l) => l[2]?.includes("sounds.bell") === true));
