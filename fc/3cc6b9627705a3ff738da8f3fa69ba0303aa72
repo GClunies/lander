@@ -1,0 +1,41 @@
+docs/architecture-intent/flywheel.md
+  s_51946d3883740b::t_7882e2e37a44d1 3-4
+docs/architecture-intent/harness.md
+  s_51946d3883740b::t_a94808749f3b43 6
+docs/architecture-intent/telemetry.md
+  s_51946d3883740b::t_44cee34a53aade 1-3
+src/harness/contract.ts
+  s_51946d3883740b::t_2fbf8900684657 40
+src/harness/flywheel/facts.ts
+  s_51946d3883740b::t_a043ff000447b3 1,60-83
+src/harness/flywheel/index.ts
+  s_51946d3883740b::t_114031ea113da5 7,24,29,38-43,52-54,56-61,108
+tests/harness/contract.ts
+  s_51946d3883740b::t_482307099c135d 34-41,124-136
+tests/harness/flywheel/bin/flywheel
+  s_51946d3883740b::t_45bb3899924d55 2-3,7-11
+tests/harness/flywheel/deliver.test.ts
+  s_51946d3883740b::t_9dd9abb2fa0d5f 1-46
+tests/harness/flywheel/fixtures/acp-turn-runs.jsonl
+  s_51946d3883740b::t_7ef60ba1fd4dac 1-12
+tests/harness/flywheel/fixtures/took-fact.jsonl
+  s_51946d3883740b::t_e1d6486e51decd 1-3
+tests/telemetry/supervise.test.ts
+  s_51946d3883740b::t_b673ec7d69b8d3 82-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc3cc6b9627705a3ff738da8f3fa69ba0303aa72",
+  "prompts": {},
+  "sessions": {
+    "s_51946d3883740b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e7f96586-be32-4be1-8c5b-006e21617454",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
