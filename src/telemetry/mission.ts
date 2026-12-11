@@ -6,6 +6,7 @@ import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } 
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
+import type { GitHub } from "./github.ts";
 import { branchName, type Launched, launch } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 
@@ -13,7 +14,7 @@ type Repo = Config["repos"][number];
 
 /**
  * What a mission needs from Lander: the database, the configuration, the home folder, the adapter of each harness, the checks of
- * `lander doctor` for the Repo of a mission, and the clock.
+ * `lander doctor` for the Repo of a mission, the client of GitHub, and the clock.
  */
 export type Control = {
   readonly db: Database;
@@ -21,6 +22,7 @@ export type Control = {
   readonly home: string;
   readonly adapterFor: (harness: HarnessName) => HarnessAdapter;
   readonly faultsOf: (config: Config, repo: Repo) => Promise<Fault[]>;
+  readonly github: GitHub;
   readonly now: () => number;
 };
 
@@ -208,6 +210,19 @@ export async function prepareMission(control: Control, target: Target, start: St
       }));
     },
   };
+}
+
+/**
+ * Moves the focus to the tab of the mission, and gives the tab. A lost mission, whose harness gives no status now, resumes in a new tab
+ * first, with the history of its session.
+ */
+export async function goToMission(control: Control, row: MissionRow, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
+  const statuses = control.adapterFor(row.harness).status(missionOf(row))[Symbol.asyncIterator]();
+  const now = await statuses.next();
+  await statuses.return?.();
+  const block = now.done === true ? (await resumeMission(control, row)).block : missionOf(row).block;
+  await focus(block);
+  return block;
 }
 
 /**

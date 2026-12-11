@@ -34,22 +34,27 @@ function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: 
   ].join("\n");
 }
 
+/** How a review starts: from the line of the queue, which closes the tab of the review of the queue before it, or by hand, which closes no tab. */
+export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockId) => Promise<void> } | { readonly kind: "hand" };
+
 /**
  * Starts the review mission of the PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the
- * harness, and its first prompt. Then it writes the `mission` row and the `review_mission` row, and closes the tab of the review before
- * it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A fault of the checks of `lander doctor` stops the start.
+ * harness, and its first prompt. Then it writes the `mission` row and the `review_mission` row. A review of the queue closes the tab of
+ * the review of the queue before it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A review by hand has its
+ * own new session too, and it closes no tab, so it runs next to the review of the queue and the other reviews by hand. A fault of the
+ * checks of `lander doctor` stops the start.
  */
-export async function startReview(control: Control, pr: PullRequest, close: (block: RexBlockId) => Promise<void>): Promise<Launched> {
+export async function startReview(control: Control, pr: PullRequest, origin: Origin): Promise<Launched> {
   const repo = repoNamed(control.config, pr.repo);
   const ask = waitsForYes(control.config, pr);
-  const before = lastReviewMission(control.db);
+  const before = origin.kind === "queue" ? lastReviewMission(control.db) : undefined;
   const place = { kind: "detached", name: `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}` } as const;
   const started = await launch(control, repo, place, "manual", (settings) => ({
     skill: settings.review_skill,
     prompt: firstPrompt(pr, settings.writing_skill, ask),
-    subject: { kind: "review", github_repo: pr.github_repo, number: pr.number },
+    subject: { kind: "review", github_repo: pr.github_repo, number: pr.number, by_hand: origin.kind === "hand" },
   }));
-  if (before !== undefined) await close(missionOf(before).block);
+  if (origin.kind === "queue" && before !== undefined) await origin.close(missionOf(before).block);
   return started;
 }
 

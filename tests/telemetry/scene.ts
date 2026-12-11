@@ -10,6 +10,7 @@ import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
 import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
+import { fakeGitHub } from "./fake-github.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
@@ -27,7 +28,7 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo
- * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got.
+ * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n") {
   const home = await mkdtemp(join(tmpdir(), "lander-home-"));
@@ -54,7 +55,7 @@ export async function scene(toml = "", landerToml = "rungs = []\n") {
       return fake.start(request);
     },
   };
-  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], now: () => 1_000 };
+  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000 };
   return { home, configFile, repo, db, fake, starts, control };
 }
 

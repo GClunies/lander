@@ -1,16 +1,29 @@
 # Review queue
 
 - `PROD-REVIEW-QUEUE-001` The review queue holds each open PR of a GitHub repository of the config that asks the signed-in user for a review, and each one that matches a rule of `review_queue.rules` and that the user did not review.
-- `PROD-REVIEW-QUEUE-002` The queue leaves out each PR that the signed-in user opened, by the GitHub login of its author, and each PR that has a `pull_request` row of a mission.
+- `PROD-REVIEW-QUEUE-002` The queue leaves out each PR that the signed-in user opened, by the GitHub login of its author, each PR that has a `pull_request` row of a mission, and each PR with a review by hand that runs.
 - `PROD-REVIEW-QUEUE-003` The first rule that matches a PR gives its place in the queue, a PR that matches no rule goes after each PR that matches one, and in one rule the oldest PR goes first.
 - `PROD-REVIEW-QUEUE-004` With `only_matching = true`, a PR that matches no rule stays out of the queue, also when it asks the user for a review.
 - `PROD-REVIEW-QUEUE-005` The board shows the queue as one line above the Repos, with the count of its PRs and one PR with its author, and it shows no line for an empty queue.
-- `PROD-REVIEW-QUEUE-006` `shift+enter` on the line starts a review mission for its PR in a new session in a new Rex tab, and then closes the tab of the review before it, so each review starts with a fresh context.
+- `PROD-REVIEW-QUEUE-006` `shift+enter` on the line starts a review mission for its PR in a new session in a new Rex tab, and then closes the tab of the review of the queue before it, so each review starts with a fresh context.
 - `PROD-REVIEW-QUEUE-007` A review mission loads the `review_skill` of the harness when the config names one, and its first prompt names the `writing_skill` that the user prefers for the draft review, or gives the writing skill of Lander when the config names none.
 - `PROD-REVIEW-QUEUE-008` With `post_review = "ask"`, the first prompt tells the mission to post nothing to GitHub before the yes and to show the draft in its tab, where the user can ask for changes.
 - `PROD-REVIEW-QUEUE-009` `y` on the line gives the yes of the user to the review mission as a fact while the mission works or is idle, and with `post_review = "auto"` the first prompt tells the mission to post the review when the draft is done.
 - `PROD-REVIEW-QUEUE-010` The PR of a review mission stays on the line until the user finishes it, that is, until GitHub has a review of the user and asks for no new one, or until the user skips it.
 - `PROD-REVIEW-QUEUE-011` `s` skips the PR on the line, so it goes to the end of the queue and the next PR loads.
-- `PROD-REVIEW-QUEUE-012` With `enabled = false`, telemetry reads no PR for review, and the board shows no queue.
+- `PROD-REVIEW-QUEUE-012` With `enabled = false`, telemetry reads no PR for the queue, and the board shows no queue line.
 - `PROD-REVIEW-QUEUE-013` `t` on the line goes to the tab of the review mission, and resumes a lost review mission first.
 - `PROD-REVIEW-QUEUE-014` The review mission of the PR on the line gets the notification of a stop and the resume of a lost mission as each mission does, and the notification names the PR.
+- `PROD-REVIEW-QUEUE-015` `/review <PR>` in the chat box and `lander review <PR>` in the shell start a review by hand: a review mission for the PR in a new session in a new Rex tab, at once.
+- `PROD-REVIEW-QUEUE-016` `<PR>` is a URL of a PR, `owner/name#number`, or a number, and in the chat box a number names a PR of the GitHub repository of the selected line.
+- `PROD-REVIEW-QUEUE-017` A review by hand does not wait for the queue, it closes no tab, and it changes neither the review mission of the queue nor the PR on the queue line.
+- `PROD-REVIEW-QUEUE-018` More than one review by hand can run at the same time, each in its own tab.
+- `PROD-REVIEW-QUEUE-019` Lander starts a review by hand only for an open PR of a GitHub repository of a Repo of the config, because the review mission runs in the folder of that Repo.
+- `PROD-REVIEW-QUEUE-020` A refused review shows one line with the reason: the text is not a PR, GitHub has no such PR, the PR is closed or merged, or no Repo of the config has its GitHub repository.
+- `PROD-REVIEW-QUEUE-021` No filter of the queue applies to a review by hand, so the user can review a PR that the user opened, a PR of a mission, a PR that asks for no review, a PR that matches no rule, and a PR that the user reviewed before, also with `enabled = false`.
+- `PROD-REVIEW-QUEUE-022` `/review` for a PR whose review mission runs, by hand or on the queue line, starts no second mission, and it goes to the tab of that mission and resumes a lost mission first.
+- `PROD-REVIEW-QUEUE-023` The board shows each review by hand that runs as its own line under the queue line, with the PR, its author, and the status of its mission.
+- `PROD-REVIEW-QUEUE-024` On the line of a review by hand, `t` goes to its tab and resumes a lost mission first, `y` gives the yes to post the review, and `s` ends the review, closes its tab, and removes the line.
+- `PROD-REVIEW-QUEUE-025` The line of a review by hand leaves the board when GitHub has a review of the user that is newer than the start, or when the PR closes or merges.
+- `PROD-REVIEW-QUEUE-026` A review by hand writes its draft, waits for the yes, and gets the notification of a stop and the resume of a lost mission in the same way as the review mission of the queue.
+- `PROD-REVIEW-QUEUE-027` The reviews by hand stay after a restart of the board and of telemetry.

@@ -14,7 +14,7 @@ async function board(toml = "") {
   const control = { ...world.control, config: { ...world.control.config, repos } };
   for (const [number, title, opened_at] of [[12, "Fix the totals", 100], [13, "Add the export", 200]] as const) {
     world.db
-      .query("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', ?, ?, 'mona', ?, ?, 1, 0, '[]', '[]')")
+      .query("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths) VALUES ('acme/data', ?, ?, 'mona', ?, ?, 0, 1, NULL, '[]', '[]')")
       .run(number, title, `https://github.com/acme/data/pull/${number}`, opened_at);
   }
   const closed: RexBlockId[] = [];
@@ -52,7 +52,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   const reviewOf12 = review();
 
   // An older PR that asks for a review comes first in the order, but the PR under review stays first until the user finishes or skips it.
-  db.run("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 11, 'Old fix', 'lisa', 'https://github.com/acme/data/pull/11', 50, 1, 0, '[]', '[]')");
+  db.run("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths) VALUES ('acme/data', 11, 'Old fix', 'lisa', 'https://github.com/acme/data/pull/11', 50, 0, 1, NULL, '[]', '[]')");
   setup.mockInput.pressKey("R");
   expect((await waitFor((lines) => lines[1]?.startsWith("▸ Review queue 3") === true))[1]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ○ idle"));
 
@@ -61,7 +61,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect(fake.prompts(reviewOf12.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
 
   // The review is on GitHub: telemetry sees that GitHub no longer asks the user, and that the user has a review of the PR.
-  db.run("UPDATE review_candidate SET requested = 0, reviewed = 1 WHERE number = 12");
+  db.run("UPDATE review_candidate SET requested = 0, reviewed_at = 5000 WHERE number = 12");
   setup.mockInput.pressKey("R");
   expect((await waitFor((lines) => lines[1]?.includes("#11") === true))[1]).toBe(line("2  acme/data#11  Old fix", "lisa"));
 

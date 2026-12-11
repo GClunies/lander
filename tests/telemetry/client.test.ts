@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { connectGitHub, GitHubError, RateLimited } from "../../src/telemetry/github.ts";
+import { connectGitHub, GitHubError, NotFound, RateLimited } from "../../src/telemetry/github.ts";
 
 type Init = { method: string; headers: Record<string, string>; body?: string };
 
@@ -81,6 +81,18 @@ describe("typed errors", () => {
     const github = connectGitHub(token, answers(Response.json({ data: null, errors: [{ message: "Could not resolve to a Repository." }] })).fetch, () => 0);
     const error = await github.graphql("query { viewer { login } }", { owner: "o" }, shape).catch((caught: unknown) => caught);
     expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository."));
+  });
+
+  test("a GraphQL response whose errors each have the type NOT_FOUND gives NotFound, and other errors give a GitHubError", async () => {
+    // The answer of GitHub for a PR number that no PR of the repository has.
+    const missing = { type: "NOT_FOUND", path: ["repository", "pullRequest"], message: "Could not resolve to a PullRequest with the number of 99999." };
+    const ask = (errors: object[]) =>
+      connectGitHub(token, answers(Response.json({ data: { repository: { pullRequest: null } }, errors })).fetch, () => 0)
+        .graphql("query { viewer { login } }", { number: 99999 }, shape)
+        .catch((caught: unknown) => caught);
+    expect(await ask([missing])).toEqual(new NotFound('POST /graphql {"number":99999}', "Could not resolve to a PullRequest with the number of 99999."));
+    expect(await ask([missing])).toBeInstanceOf(NotFound);
+    expect(await ask([missing, { type: "FORBIDDEN", message: "No access." }])).not.toBeInstanceOf(NotFound);
   });
 
   test("a failed request gives a GitHubError", async () => {

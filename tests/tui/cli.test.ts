@@ -20,6 +20,7 @@ const each = [
   "       lander mission start --project <project>",
   "       lander mission plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
+  "       lander review <PR>",
   "",
 ].join("\n");
 
@@ -176,5 +177,30 @@ test("lander qa report writes one qa_run row for the live commit, with one evide
     { qa_run_id: 1, command: "curl -fsS https://dev.example.com/health", output: "ok" },
     { qa_run_id: 1, command: "bun run qa", output: "3 checks\n0 warnings" },
   ]);
+  db.close();
+});
+
+const reviewUsage = "Usage: lander review <PR>\n";
+
+function review(home: string, ...args: string[]) {
+  const result = Bun.spawnSync([lander, "review", ...args], { env: { ...process.env, HOME: home } });
+  return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+}
+
+test.each<string[]>([[], ["acme/data#1", "acme/data#2"]])("lander review %p gives the usage and exits with 1", async (...args) => {
+  expect(review(await mkdtemp(join(tmpdir(), "lander-home-")), ...args)).toEqual({ exitCode: 1, stdout: "", stderr: reviewUsage });
+});
+
+test("lander review refuses a text that is not a PR, a number, and a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lander-home-"));
+  expect(review(home, "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, owner/name#12, or a number.\n" });
+  expect(review(home, "12")).toEqual({ exitCode: 1, stdout: "", stderr: "A number names a PR of the selected line of the board. Give a URL of a PR, or owner/name#12.\n" });
+  expect(review(home, "https://github.com/acme/data/pull/12")).toEqual({
+    exitCode: 1,
+    stdout: "",
+    stderr: "No Repo of config.toml has the GitHub repository acme/data. The review mission of a PR runs in the folder of its Repo.\n",
+  });
+  const db = openUserDatabase(home);
+  expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
   db.close();
 });

@@ -280,3 +280,25 @@ PRAGMA user_version = 9;
 ALTER TABLE mission ADD COLUMN branch TEXT;
 
 PRAGMA user_version = 10;
+
+DROP TABLE review_candidate;
+
+CREATE TABLE review_candidate (
+  id INTEGER PRIMARY KEY,
+  github_repo TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number > 0),
+  title TEXT NOT NULL,
+  author TEXT NOT NULL,
+  url TEXT NOT NULL,
+  opened_at INTEGER NOT NULL,
+  mine INTEGER NOT NULL CHECK (mine IN (0, 1)),
+  requested INTEGER NOT NULL CHECK (requested IN (0, 1)),
+  reviewed_at INTEGER,
+  teams TEXT NOT NULL CHECK (json_valid(teams) AND json_type(teams) = 'array'),
+  paths TEXT NOT NULL CHECK (json_valid(paths) AND json_type(paths) = 'array'),
+  UNIQUE (github_repo, number)
+) STRICT;
+
+ALTER TABLE review_mission ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0 CHECK (by_hand IN (0, 1));
+
+PRAGMA user_version = 11;

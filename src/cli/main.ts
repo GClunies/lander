@@ -6,8 +6,10 @@ import { openUserDatabase, userDatabaseFile } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
-import { type Control, prepareMission, type Target } from "../telemetry/mission.ts";
+import { connectGitHub, ghToken } from "../telemetry/github.ts";
+import { type Control, goToMission, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
+import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { setupSources } from "../telemetry/setup.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
@@ -23,6 +25,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   telemetry: (control) => runTelemetry(control).then(() => 0),
   mission: (control) => mission(control, args),
   qa: (control) => qaReport(control.db, args),
+  review: (control) => review(control, args),
 };
 
 // These commands run before the load, because they need no config, and before the database opens, because they change no row.
@@ -92,8 +95,34 @@ async function mission(control: Control, args: string[]): Promise<number> {
     });
 }
 
+/**
+ * `lander review <PR>` starts the review of the PR by hand. The shell has no selected line, so a PR is a URL or owner/name#number. For a PR
+ * whose review mission runs already, the tab of that mission gets the focus. As `lander mission start`, it waits for the session.
+ */
+async function review(control: Control, args: string[]): Promise<number> {
+  const [text, ...rest] = args;
+  if (text === undefined || rest.length > 0) {
+    console.error(usageOf("review"));
+    return 1;
+  }
+  return reviewByHand(control, text, undefined)
+    .then(async (review) => {
+      if (review.kind === "running") {
+        console.log(`${review.name} has the review mission ${review.row.id} already, in the Rex tab ${await goToMission(control, review.row, focusTab)}.`);
+        return 0;
+      }
+      console.log(`Mission ${review.launched.id} reviews ${review.name} in the Rex tab ${review.launched.tab.block}.`);
+      await review.launched.session;
+      return 0;
+    })
+    .catch((error: Error) => {
+      console.error(error.message);
+      return 1;
+    });
+}
+
 const db = openUserDatabase(home);
-const control: Control = { db, config, home, adapterFor, faultsOf: missionFaults, now: Date.now };
+const control: Control = { db, config, home, adapterFor, faultsOf: missionFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now };
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);
 else {

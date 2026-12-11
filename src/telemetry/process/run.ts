@@ -1,6 +1,6 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
-import { connectGitHub, ghToken, RateLimited } from "../github.ts";
+import { RateLimited } from "../github.ts";
 import type { Control } from "../mission.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
@@ -32,7 +32,7 @@ export async function runTelemetry(start: Control): Promise<void> {
     console.log("Telemetry runs already.");
     return;
   }
-  const github = connectGitHub(ghToken, fetch, Date.now);
+  const { github } = start;
   const linear = connectLinear(linearToken, Date.now);
   const closers = connectClosers(github, linear);
   const warn = (message: string) => console.warn(`warning: ${message}`);
@@ -55,7 +55,7 @@ export async function runTelemetry(start: Control): Promise<void> {
       await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
       await linkBranchPullRequests(db, github, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
-      await pollReviewQueue(db, github, config.review_queue, config.repos.flatMap((repo) => repo.github), warn);
+      await pollReviewQueue(db, github, config.review_queue, config.repos, warn);
       await pollRungs(db, github, config, warn, Date.now);
       await closeLanded(db, closers, warn, Date.now);
       missions.reconcile();

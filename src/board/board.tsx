@@ -5,6 +5,7 @@ import { loadConfig } from "../core/config/load.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
+import type { MissionRow } from "../core/mission.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
 import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
@@ -15,7 +16,7 @@ import { type Contact, type Control, missionOf, permits, type PreparedStart, pre
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import type { SetupSources } from "../telemetry/setup.ts";
-import { askChat, chatCommands, chatLines, chatRows, type Exchange, resized } from "./chat.ts";
+import { chatCommands, chatLines, chatRows, chatSender, type Exchange, resized } from "./chat.ts";
 import { type Color, columnsOf, headerLines, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
 import { type Menu, menuFooter, pressMenu } from "./menu.ts";
 import { MenuPopup, Row } from "./rows.tsx";
@@ -50,7 +51,7 @@ export function Board(props: BoardProps) {
     const { config } = control();
     return {
       work: readWork(db, config),
-      review: config.review_queue.enabled ? readReviewQueue(db, config.review_queue, config.repos) : undefined,
+      review: readReviewQueue(db, config.review_queue, config.repos),
       now: Date.now(),
     };
   };
@@ -143,14 +144,18 @@ export function Board(props: BoardProps) {
     const missionId = item === undefined ? null : missionIdOf(item);
     return data().work.missions.find((row) => row.id === missionId);
   };
-  /** Shows a start in the footer when its tab opens, and the reason when its harness gives no session. The board writes the session, so it reads again. */
-  const started = (text: (id: number) => string) => ({ id, session }: Launched) => {
-    setNotice({ text: text(id) });
+  /** Reads the rows of a start when its tab opens, and again when its harness gives the session, or shows the reason when it gives none. */
+  const watchStart = ({ session }: Launched) => {
     reload();
     session.then(reload, (error: Error) => {
       fail(error);
       reload();
     });
+  };
+  /** Shows a start in the footer when its tab opens, and watches its session. */
+  const started = (text: (id: number) => string) => (launched: Launched) => {
+    setNotice({ text: text(launched.id) });
+    watchStart(launched);
   };
   /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
   const review = (item: Extract<Item, { kind: "review" }>) => {
@@ -158,25 +163,27 @@ export function Board(props: BoardProps) {
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     setStarting(new Set([...starting(), item.id]));
     setNotice({ text: `Starting the review of ${name}…`, color: "dim" });
-    startReview(control(), item.pr, props.close)
+    startReview(control(), item.pr, { kind: "queue", close: props.close })
       .then(started((id) => `Mission ${id} reviews ${name}.`), fail)
       .finally(() => {
         startEnded(item.id);
         reload();
       });
   };
-  /** Skips the PR of the review queue, so the next PR loads. The skipped PR goes to the end of the queue. */
+  /** Skips the PR of the review queue, so the next PR loads and the skipped PR goes to the end of the queue, or ends a review by hand and closes its tab. */
   const skip = () => {
     const item = selected();
-    if (item?.kind !== "review") return;
+    if (item?.kind !== "review" && item?.kind !== "hand") return;
+    const name = `${item.pr.github_repo}#${item.pr.number}`;
     skipPullRequest(db, item.pr, Date.now());
-    setNotice({ text: `Skipped ${item.pr.github_repo}#${item.pr.number}. It goes to the end of the review queue.`, color: "dim" });
+    if (item.kind === "hand") props.close(missionOf(item.mission).block).catch(fail);
+    setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "dim" });
     reload();
   };
   /** Gives the yes of the user to the draft review, while the review mission works or is idle, so the mission posts it. */
   const approveDraft = () => {
     const item = selected();
-    if (item?.kind !== "review" || item.mission === undefined) return;
+    if ((item?.kind !== "review" && item?.kind !== "hand") || item.mission === undefined) return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     if (!permits(contacts().get(item.mission.id))) {
       setNotice({ text: "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.", color: "bad" });
@@ -233,9 +240,7 @@ export function Board(props: BoardProps) {
     }, fail);
   };
   /** Moves the focus to the tab of the mission. A lost mission resumes in a new tab first, with the history of its session. */
-  const goToTab = () => {
-    const row = selectedMission();
-    if (row === undefined) return;
+  const goTo = (row: MissionRow) => {
     if (contacts().get(row.id)?.kind !== "lost") {
       props.focus(missionOf(row).block).catch(fail);
       return;
@@ -248,6 +253,10 @@ export function Board(props: BoardProps) {
         return props.focus(mission.block);
       })
       .catch(fail);
+  };
+  const goToTab = () => {
+    const row = selectedMission();
+    if (row !== undefined) goTo(row);
   };
   /** The Issue or the request of the selected line, with its stage and its mission. */
   const selectedPayload = () => {
@@ -339,22 +348,10 @@ export function Board(props: BoardProps) {
   const showChat = () => setChatShown(!chatShown());
   const taller = () => setChatPercent((percent) => resized(percent, 1));
   const shorter = () => setChatPercent((percent) => resized(percent, -1));
-  // The question that loads. A new question and the quit of the board stop its command.
-  let asking = new AbortController();
-  onCleanup(() => asking.abort());
-  /** Sends the question to the chat harness. A new question replaces the last one, so the answer of an older question does not show. */
-  const ask = () => {
-    const question = draft().trim();
-    if (question === "") return;
-    const sent: Exchange = { question, answer: { kind: "loading" } };
-    setDraft("");
-    setExchange(sent);
-    asking.abort();
-    asking = new AbortController();
-    askChat(control(), data().work, contacts(), selected(), question, asking.signal).then((answer) =>
-      setExchange((shown) => (shown === sent ? { question, answer } : shown)),
-    );
-  };
+  const board = () => ({ control: control(), work: data().work, contacts: contacts(), selected: selected(), tabs: { started: watchStart, goTo } });
+  const sender = chatSender(board, { get: exchange, set: setExchange }, { setup: () => runner.open(), reload });
+  // A new question and the quit of the board stop the command of the question that loads.
+  onCleanup(sender.stop);
 
   const bindings: Binding[] = [
     { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
@@ -372,8 +369,8 @@ export function Board(props: BoardProps) {
     { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project, or the review of the PR of the review queue", list: start },
     { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
-    { keys: ["s"], label: "s", does: "skip the PR of the review queue, and load the next PR", list: skip },
-    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" ? approveDraft() : promote()) },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
+    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
     { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
@@ -398,16 +395,15 @@ export function Board(props: BoardProps) {
     if (press.kind === "save") save(pane.menu, press.setting, press.text);
   };
 
-  /** In the chat box, the setup takes the keys while it runs. A draft that names a command of the chat runs the command, and each other draft goes to ask. */
+  /** In the chat box, the setup takes the keys while it runs, and `enter` sends the draft. */
   const typeChat = (pane: Extract<Mode, { kind: "chat" }>, key: Key) => {
     if (setup() !== undefined) {
       if (!runner.press(nameOf(key), (text) => edited(text, key))) setMode(pane.under);
     } else if (key.name === "tab") setMode(pane.under);
-    else if (key.name === "return" && chatCommands.some(({ name }) => name === draft().trim())) {
+    else if (key.name === "return") {
+      sender.send(draft().trim());
       setDraft("");
-      runner.open();
-    } else if (key.name === "return") ask();
-    else setDraft(edited(draft(), key));
+    } else setDraft(edited(draft(), key));
   };
 
   useKeyboard((key) => {
@@ -473,6 +469,7 @@ export function Board(props: BoardProps) {
       case "list":
         if (filter() !== "") return `/${filter()}  esc clear · ? all keys · q quit`;
         if (selected()?.kind === "review") return "⇧enter review · t tab · y post · s skip · ? all keys · q quit";
+        if (selected()?.kind === "hand") return "t tab · y post · s end · ? all keys · q quit";
         return `enter open · / filter · d ${landed() ? "hide" : "show"} landed · ? all keys · q quit`;
     }
   };
