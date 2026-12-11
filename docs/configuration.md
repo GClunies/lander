@@ -119,7 +119,7 @@ The review queue holds each open PR of the GitHub repositories of your Repos tha
 
 ## Gates
 
-A gate is a stop that Lander adds. Each gate is `"ask"` or `"auto"`. With `"ask"`, Lander waits for the yes of the user on the board. With `"auto"`, Lander goes on.
+Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, Lander waits for the yes of the user on the board. With `"auto"`, Lander goes on.
 
 | Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
 |---|---|---|
