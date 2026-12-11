@@ -1,0 +1,99 @@
+.oxlintrc.json
+  s_d305a74c624a04::t_40f9f4dc03be42 1-53
+docs/audits/audit-1.md
+  s_d305a74c624a04::t_2853f8b5a6e812 35
+package.json
+  s_d305a74c624a04::t_f0bd23288d4904 11-12
+scripts/build.ts
+  s_d305a74c624a04::t_833e6fad15d3d0 1,26-28,35
+tests/config.test.ts
+  s_d305a74c624a04::t_d1580b34aff305 2,10,24,83,419
+tests/core/database.test.ts
+  s_d305a74c624a04::t_e6de13d8ce5d10 3,8,61-68,72-81,85-98,134-154,158-174,203,210,227
+tests/core/skills.test.ts
+  s_d305a74c624a04::t_13096faad80a63 2,6,9
+tests/harness/command.test.ts
+  s_d305a74c624a04::t_90aed5e8d574e3 3,30
+tests/harness/fake.test.ts
+  s_d305a74c624a04::t_6a28eb55a1f4d2 5,8
+tests/harness/flywheel/acp.test.ts
+  s_d305a74c624a04::t_98cfa2e4a5083c 2,16
+tests/harness/flywheel/deliver.test.ts
+  s_d305a74c624a04::t_b0d841b3cda0e6 2,28
+tests/harness/openai/threads.test.ts
+  s_d305a74c624a04::t_98a9385cfdc111 2-3,18
+tests/integration/claude.test.ts
+  s_d305a74c624a04::t_a154f738b3e8ba 7,29,36
+tests/integration/flywheel.test.ts
+  s_d305a74c624a04::t_ee6940cabdfa5c 5,14
+tests/integration/openai.test.ts
+  s_d305a74c624a04::t_6ffda0672ab2c0 5,9,24-25,29,42
+tests/integration/skills.test.ts
+  s_d305a74c624a04::t_3098c26f8c7c95 2,9,17
+tests/scratch-root.ts
+  s_d305a74c624a04::t_d93f74c917deb7 1-3
+tests/scratch.test.ts
+  s_d305a74c624a04::t_756de835e09298 1-65
+tests/scratch.ts
+  s_d305a74c624a04::t_1d635f456d8958 1-35
+tests/scripts/check-architecture.test.ts
+  s_d305a74c624a04::t_6a83dfa8fe805e 3,5,10
+tests/scripts/check-boundaries.test.ts
+  s_d305a74c624a04::t_27e450062e5de0 3,5,8
+tests/scripts/check-slop.test.ts
+  s_d305a74c624a04::t_bc3806ee76638b 2,4,6,9
+tests/scripts/check-terminology.test.ts
+  s_d305a74c624a04::t_87dbc1d413e334 3,5,22
+tests/scripts/check-title.test.ts
+  s_d305a74c624a04::t_aeaf70c9ef5971 3
+tests/settings.test.ts
+  s_d305a74c624a04::t_6fbf3a3d7c7632 5,9
+tests/setup/questions.test.ts
+  s_d305a74c624a04::t_94ada46734c4e7 9,13
+tests/setup/sources.test.ts
+  s_d305a74c624a04::t_7706f10852b3eb 5,17
+tests/telemetry/fake-mac.ts
+  s_d305a74c624a04::t_a8156d9cbb0efb 2,7,22
+tests/telemetry/notify.test.ts
+  s_d305a74c624a04::t_ab08b25aebe534 2,5,23
+tests/telemetry/review/poll.test.ts
+  s_d305a74c624a04::t_5cda878395f734 10,162
+tests/telemetry/scene.ts
+  s_d305a74c624a04::t_dc8b2111e8464b 13,34
+tests/tui/board.test.ts
+  s_d305a74c624a04::t_bedbc40c697756 4,13
+tests/tui/cli.test.ts
+  s_d305a74c624a04::t_0aa0f15a11d536 5,28,47,79,109,190,194
+tests/tui/config/config-menu.test.ts
+  s_d305a74c624a04::t_11e6831507097d 4,24,139
+tests/tui/config/config.test.ts
+  s_d305a74c624a04::t_87e877f794373c 4,11,74
+tests/tui/config/setup.test.ts
+  s_d305a74c624a04::t_29390d773fb6f4 4,13,220
+tests/tui/doctor.test.ts
+  s_d305a74c624a04::t_b27a4408044728 3,13,15
+tests/tui/empty-board.test.ts
+  s_d305a74c624a04::t_1fedb1a0ed35bf 3,8
+tests/tui/screen.ts
+  s_d305a74c624a04::t_c23f9af4b6299d 1,4,33
+tests/tui/telemetry.test.ts
+  s_d305a74c624a04::t_5b388b9579c819 1-2,5,11
+tests/tui/tracker.test.ts
+  s_d305a74c624a04::t_6cf36bd3e1452d 8,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5f25f0aa8735bdea84e9aef4c7450003cfefd6dd",
+  "prompts": {},
+  "sessions": {
+    "s_d305a74c624a04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_d305a74c624a04",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
