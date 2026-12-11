@@ -86,7 +86,7 @@ These commands control telemetry:
 | `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or mission start. It waits up to 30 seconds for each delivery, auto start, and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
 
-A stop loses no signal. Telemetry writes the `delivery` row of a signal after the harness has the fact. If telemetry stops during a delivery, the next telemetry process delivers the signal again. So a mission can get one fact two times, but it never misses a fact.
+A stop loses no signal. Each line of a delivery starts with the ID of its signal, for example `[signal 7]`. If telemetry stops during a delivery, it cannot know if the harness got the fact. So the next telemetry process delivers the signal again, and the line ends with `(can be a repeat: telemetry stopped during its delivery)`. A mission can get one fact two times, but it never misses a fact, and it can tell a repeat from a new signal with the same text.
 
 The header of the board shows a line when telemetry needs you:
 

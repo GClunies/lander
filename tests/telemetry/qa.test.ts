@@ -103,7 +103,8 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     await Bun.sleep(30);
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
-  const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n"));
+  /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
+  const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
   const closed: string[] = [];
   const closers: Closers = { github: async (sourceId) => void closed.push(sourceId), linear: () => Promise.reject(new Error("The Repo has no Linear team.")) };
   const close = () => closeLanded(scenery.db, closers, warn, () => 3_000);

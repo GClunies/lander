@@ -1,7 +1,7 @@
 import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
-import type { IssueRow } from "../core/mission.ts";
+import type { IssueRow, SignalRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf, type RungSettings } from "../core/rungs.ts";
 
@@ -11,8 +11,19 @@ export type Assignment =
   | { readonly kind: "request"; readonly request: string }
   | { readonly kind: "project"; readonly project: ProjectRow; readonly issues: readonly ProjectIssue[] };
 
-const signalRule =
-  "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as a fact with a link, for example: check `test` failed on PR 12.";
+/** The end of the line of a signal whose delivery started and did not finish, because telemetry stopped during it. */
+const repeatMark = "(can be a repeat: telemetry stopped during its delivery)";
+
+const signalRule = `Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check \`test\` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with ${repeatMark} can give a fact that you got before.`;
+
+/**
+ * The line of a signal in a delivery: the ID of the signal, so a mission can tell two copies of one fact from two signals with the same
+ * text, the fact, and its link. The line of an interrupted delivery ends with the mark of a fact that can be a repeat.
+ */
+export function factLine({ id, fact, url, interrupted }: SignalRow): string {
+  return `[signal ${id}] ${fact}: ${url}${interrupted ? ` ${repeatMark}` : ""}`;
+}
+
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";

@@ -70,7 +70,7 @@ test("a merge commit that passed QA on dev can go to staging at once, because th
   await reconcile();
   expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev", reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"]);
   await reconcile();
   expect(facts()).toHaveLength(1);
   telemetry.stop();
@@ -89,7 +89,7 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   ]);
   await reconcile();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
   const after = stageOf();
   expect(after).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
   expect(after === undefined ? undefined : sayPromoteYes(db, control.config, after, 4_000)).toBeUndefined();
@@ -103,6 +103,6 @@ test('with promote_prod = "auto", a promotion to prod waits for no yes', async (
   expect(result).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
   expect(result === undefined ? undefined : sayPromoteYes(db, control.config, result, 3_000)).toBeUndefined();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
   telemetry.stop();
 });

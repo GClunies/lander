@@ -111,36 +111,55 @@ export function autoQueue(db: Database, label: string): { ready: { id: number; u
   return { ready, running: missionsWithWork(db).filter((mission) => mission.start === "auto").length };
 }
 
-/** A signal for a mission: the fact and its link. */
-export type SignalRow = { id: number; fact: string; url: string };
+/**
+ * A signal for a mission: its ID, the fact, and its link. `interrupted` is true when a delivery of the signal started and did not finish,
+ * because telemetry stopped during it, so the harness can have the fact already.
+ */
+export type SignalRow = { id: number; fact: string; url: string; interrupted: boolean };
 
 /**
- * The signals of the payloads of the mission that telemetry saw after the start and that the mission did not get, oldest first.
- * A signal of a payload belongs to its Issue, to one of its PRs, or to a promotion PR that carries it.
+ * The signals of the payloads of the mission that telemetry saw after the start and whose delivery did not finish, oldest first: each
+ * signal with no `delivery` row, and each signal whose `delivery` row is not finished. A signal of a payload belongs to its Issue, to one
+ * of its PRs, or to a promotion PR that carries it.
  */
 export function undeliveredSignals(db: Database, missionId: number): SignalRow[] {
   return db
-    .query<SignalRow, [number]>(
-      `SELECT signal.id, signal.fact, signal.url FROM signal JOIN mission ON mission.id = ?1
+    .query<Omit<SignalRow, "interrupted"> & { interrupted: 0 | 1 }, [number]>(
+      `SELECT signal.id, signal.fact, signal.url, delivery.signal_id IS NOT NULL AS interrupted FROM signal JOIN mission ON mission.id = ?1
+      LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.mission_id = ?1
       WHERE signal.observed_at >= mission.started_at
         AND (signal.issue_id IN (SELECT issue_id FROM payload WHERE mission_id = ?1)
           OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN payload ON payload.id = pull_request.payload_id WHERE payload.mission_id = ?1)
           OR signal.pull_request_id IN (SELECT promotion_payload.pull_request_id FROM promotion_payload JOIN payload ON payload.id = promotion_payload.payload_id WHERE payload.mission_id = ?1))
-        AND NOT EXISTS (SELECT 1 FROM delivery WHERE delivery.signal_id = signal.id AND delivery.mission_id = ?1)
+        AND coalesce(delivery.finished, 0) = 0
       ORDER BY signal.observed_at, signal.id`,
     )
-    .all(missionId);
+    .all(missionId)
+    .map((signal) => ({ ...signal, interrupted: signal.interrupted === 1 }));
 }
 
 /**
- * Writes one `delivery` row for each signal, after the harness of the mission has the fact. A signal with no row is a signal that the
- * mission did not get, also when a stop of telemetry ended its delivery, so the next delivery gives it.
+ * Gives the signals to the mission with `send`, and records the state of each delivery in its `delivery` row: `finished = 0` before the
+ * send starts, and `finished = 1` when `send` returns, because then the harness has the fact. So a stop of telemetry during the send
+ * leaves the row of each signal with `finished = 0`, and the next delivery gives the signal again as a fact that can be a repeat. A send
+ * that fails removes the rows that it wrote and throws the error, because the harness does not have the fact.
  */
-export function recordDeliveries(db: Database, missionId: number, signals: readonly SignalRow[]): void {
-  const insert = db.query<never, [number, number]>("INSERT INTO delivery (signal_id, mission_id) VALUES (?, ?)");
-  db.transaction(() => {
-    for (const { id } of signals) insert.run(id, missionId);
-  }).immediate();
+export async function deliverSignals(db: Database, missionId: number, signals: readonly SignalRow[], send: () => Promise<void>): Promise<void> {
+  const write = (sql: string, rows: readonly SignalRow[]) => {
+    const statement = db.query<never, [number, number]>(sql);
+    db.transaction(() => {
+      for (const { id } of rows) statement.run(id, missionId);
+    }).immediate();
+  };
+  const unsent = signals.filter(({ interrupted }) => !interrupted);
+  write("INSERT INTO delivery (signal_id, mission_id, finished) VALUES (?, ?, 0)", unsent);
+  try {
+    await send();
+  } catch (error) {
+    write("DELETE FROM delivery WHERE signal_id = ? AND mission_id = ?", unsent);
+    throw error;
+  }
+  write("UPDATE delivery SET finished = 1 WHERE signal_id = ? AND mission_id = ?", signals);
 }
 
 /** Moves the mission from the tab `from` to the new tab of a resume. It changes nothing and gives false when the mission is in another tab already. */

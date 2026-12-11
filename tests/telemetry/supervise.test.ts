@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { openUserDatabase } from "../../src/core/database.ts";
 import { recordSignal } from "../../src/core/signal.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
@@ -6,6 +9,7 @@ import { readMissions } from "../../src/core/mission.ts";
 import type { Control } from "../../src/telemetry/mission.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
+import { scratchFolder } from "../scratch.ts";
 import { scene, startMission, withSession } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
@@ -39,7 +43,9 @@ async function supervised(change: (control: Control) => Control = (control) => c
       url: `https://github.com/acme/data/${source}`,
     });
   const facts = () => world.fake.prompts(mission.session).slice(1);
-  const delivered = () => world.db.query("SELECT signal_id, mission_id FROM delivery ORDER BY signal_id").all();
+  const delivered = () => world.db.query<{ signal_id: number; mission_id: number; finished: number }, []>("SELECT signal_id, mission_id, finished FROM delivery ORDER BY signal_id").all();
+  /** Whether the mission has `count` delivery rows, and each one is finished. */
+  const finished = (count: number) => delivered().length === count && delivered().every((row) => row.finished === 1);
   const block = () => world.db.query<{ block: string }, [number]>("SELECT block FROM mission WHERE id = ?").get(id)?.block;
   const current = () => {
     const row = readMissions(world.db, world.control.config).find((mission) => mission.id === id);
@@ -49,24 +55,24 @@ async function supervised(change: (control: Control) => Control = (control) => c
   // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
   telemetry.reconcile();
   await Bun.sleep(20);
-  return { ...world, id, mission, telemetry, warnings, notifications, signal, facts, delivered, block, current };
+  return { ...world, id, mission, telemetry, warnings, notifications, signal, facts, delivered, finished, block, current };
 }
 
-test("telemetry delivers each new signal of the payload one time, as a fact with a link, and writes a delivery row", async () => {
-  const { db, telemetry, signal, facts, delivered } = await supervised();
+test("telemetry delivers each new signal of the payload one time, as a line with the ID of the signal, the fact, and a link, and finishes its delivery row", async () => {
+  const { db, telemetry, signal, facts, delivered, finished } = await supervised();
   db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'Board chat input', '', 'u', 'open')");
   signal("opened", 500, { issue_id: 1 }, "#14 opened");
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
   signal("other", 2200, { issue_id: 2 }, "#15 opened");
   telemetry.reconcile();
-  await until(() => delivered().length === 2);
+  await until(() => finished(2));
   expect(facts()).toEqual([
-    ["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"].join("\n"),
+    ["[signal 2] check `test` failed on PR 12: https://github.com/acme/data/check", "[signal 3] alice commented on #14: https://github.com/acme/data/comment"].join("\n"),
   ]);
   expect(delivered()).toEqual([
-    { signal_id: 2, mission_id: 1 },
-    { signal_id: 3, mission_id: 1 },
+    { signal_id: 2, mission_id: 1, finished: 1 },
+    { signal_id: 3, mission_id: 1, finished: 1 },
   ]);
 
   telemetry.reconcile();
@@ -75,12 +81,12 @@ test("telemetry delivers each new signal of the payload one time, as a fact with
   signal("merged", 2300, { pull_request_id: 1 }, "PR 12 merged as abc1234");
   telemetry.reconcile();
   await until(() => facts().length === 2);
-  expect(facts()[1]).toBe("PR 12 merged as abc1234: https://github.com/acme/data/merged");
+  expect(facts()[1]).toBe("[signal 5] PR 12 merged as abc1234: https://github.com/acme/data/merged");
   telemetry.stop();
 });
 
 test("telemetry delivers a signal that comes while the turn of the fact before it runs, in that turn and in order", async () => {
-  const { fake, mission, telemetry, signal, facts, delivered } = await supervised();
+  const { fake, mission, telemetry, signal, facts, delivered, finished } = await supervised();
   // A long turn: the mission works until the harness reports another status.
   fake.report(mission, { kind: "working" });
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
@@ -88,17 +94,17 @@ test("telemetry delivers a signal that comes while the turn of the fact before i
   await until(() => facts().length === 1);
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
   telemetry.reconcile();
-  await until(() => delivered().length === 2);
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check", "alice commented on #14: https://github.com/acme/data/comment"]);
+  await until(() => finished(2));
+  expect(facts()).toEqual(["[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check", "[signal 2] alice commented on #14: https://github.com/acme/data/comment"]);
   expect(delivered()).toEqual([
-    { signal_id: 1, mission_id: 1 },
-    { signal_id: 2, mission_id: 1 },
+    { signal_id: 1, mission_id: 1, finished: 1 },
+    { signal_id: 2, mission_id: 1, finished: 1 },
   ]);
   telemetry.stop();
 });
 
 test("telemetry holds the signals while the mission needs the user, and delivers them when the status permits it", async () => {
-  const { fake, mission, telemetry, signal, facts, delivered } = await supervised();
+  const { fake, mission, telemetry, signal, facts, delivered, finished } = await supervised();
   fake.report(mission, { kind: "needs_user", reason: "permission" });
   await Bun.sleep(20);
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
@@ -108,14 +114,19 @@ test("telemetry holds the signals while the mission needs the user, and delivers
   expect(delivered()).toEqual([]);
 
   fake.report(mission, { kind: "idle" });
-  await until(() => delivered().length === 1);
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  await until(() => finished(1));
+  expect(facts()).toEqual(["[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check"]);
   telemetry.stop();
 });
 
-test("a delivery that fails leaves no delivery row, and the next try delivers the signal", async () => {
+/** The line of the signal of the check, and the same line with the mark of a fact that can be a repeat. */
+const line = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check";
+const marked = `${line} (can be a repeat: telemetry stopped during its delivery)`;
+
+/** A harness whose `deliver` fails one time, as when Flywheel refuses the prompt, and then delivers. */
+function failOnce(control: Control): Control {
   let failures = 1;
-  const failOnce = (control: Control): Control => ({
+  return {
     ...control,
     adapterFor: (harness) => {
       const adapter: HarnessAdapter = control.adapterFor(harness);
@@ -127,41 +138,82 @@ test("a delivery that fails leaves no delivery row, and the next try delivers th
         },
       };
     },
-  });
-  const { telemetry, signal, facts, delivered, warnings } = await supervised(failOnce);
+  };
+}
+
+test("a delivery that fails leaves no delivery row, and the next try delivers the signal with no mark", async () => {
+  const { telemetry, signal, facts, delivered, finished, warnings } = await supervised(failOnce);
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   telemetry.reconcile();
   await until(() => warnings.length === 1);
   expect(warnings).toEqual(["The delivery to mission 1 failed, and the next status of the mission tries again. Error: Flywheel refused the prompt."]);
   expect(delivered()).toEqual([]);
   telemetry.reconcile();
-  await until(() => delivered().length === 1);
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  await until(() => finished(1));
+  expect(facts()).toEqual([line]);
   telemetry.stop();
 });
 
-test("a stop of telemetry while the harness takes a fact leaves no delivery row, and the next telemetry process delivers the signal one time", async () => {
-  // The harness never takes the fact, so the delivery runs until the process stops, as at a SIGKILL or at the limit of a stop.
-  let calls = 0;
-  const neverTakes = (control: Control): Control => ({
-    ...control,
-    adapterFor: (harness) => ({ ...control.adapterFor(harness), deliver: () => new Promise<void>(() => (calls += 1)) }),
-  });
-  const { control, telemetry, signal, facts, delivered } = await supervised(neverTakes);
+test("a delivery of a fact that can be a repeat keeps its mark when the delivery fails", async () => {
+  const { db, telemetry, signal, facts, delivered, finished, warnings } = await supervised(failOnce);
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  // The row that a stop of telemetry during the send leaves.
+  db.run("INSERT INTO delivery (signal_id, mission_id, finished) VALUES (1, 1, 0)");
   telemetry.reconcile();
-  await until(() => calls === 1);
+  await until(() => warnings.length === 1);
+  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1, finished: 0 }]);
+  telemetry.reconcile();
+  await until(() => finished(1));
+  expect(facts()).toEqual([marked]);
   telemetry.stop();
-  expect(delivered()).toEqual([]);
+});
+
+/**
+ * A harness whose `deliver` never returns, as when the telemetry process ends during the send. With `takes`, the harness has the fact
+ * first, as when the process ends after the send and before the finish.
+ */
+const neverReturns = (takes: boolean) => (control: Control): Control => ({
+  ...control,
+  adapterFor: (harness) => {
+    const adapter: HarnessAdapter = control.adapterFor(harness);
+    return {
+      ...adapter,
+      deliver: async (mission, fact) => {
+        if (takes) await adapter.deliver(mission, fact);
+        await new Promise<void>(() => undefined);
+      },
+    };
+  },
+});
+
+const unchanged = (control: Control) => control;
+const started = [{ signal_id: 1, mission_id: 1, finished: 0 }];
+const finishedRow = [{ signal_id: 1, mission_id: 1, finished: 1 }];
+/** Each point where a stop can end a delivery: the rows that it leaves, the lines before the stop, and the lines after the next process. */
+const stops = [
+  { point: "before the first row", outcome: "sends the fact with no mark", harness: unchanged, sends: false, rows: [], before: [], after: [line] },
+  { point: "during the send", outcome: "sends the fact with the mark", harness: neverReturns(false), sends: true, rows: started, before: [], after: [marked] },
+  { point: "after the send and before the finish", outcome: "sends the fact again with the mark", harness: neverReturns(true), sends: true, rows: started, before: [line], after: [line, marked] },
+  { point: "after the finish", outcome: "does not send the fact again", harness: unchanged, sends: true, rows: finishedRow, before: [line], after: [line] },
+];
+
+test.each(stops)("a stop of telemetry $point, and the next telemetry process $outcome", async ({ harness, sends, rows, before, after }) => {
+  const { control, telemetry, signal, facts, delivered, finished } = await supervised(harness);
+  signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
+  if (sends) telemetry.reconcile();
+  await until(() => Bun.deepEquals(delivered(), rows));
+  telemetry.stop();
+  expect(facts()).toEqual(before);
 
   const next = superviseMissions(control, () => undefined, undefined);
   next.reconcile();
-  await until(() => delivered().length === 1);
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  await until(() => finished(1));
+  await Bun.sleep(50);
+  expect(facts()).toEqual(after);
   next.stop();
 });
 
-test("a stop delivers no new signal, and ends when the delivery that runs ends and writes its delivery row", async () => {
+test("a stop delivers no new signal, and ends when the delivery that runs ends and finishes its delivery row, so it leaves no delivery in the middle", async () => {
   const taken = Promise.withResolvers<void>();
   const slow = (control: Control): Control => ({
     ...control,
@@ -176,6 +228,7 @@ test("a stop delivers no new signal, and ends when the delivery that runs ends a
   await Bun.sleep(20);
   const { pending, ended } = telemetry.stop();
   expect(pending).toEqual([{ kind: "delivery", mission: 1 }]);
+  expect(delivered()).toEqual(started);
   let stopped = false;
   void ended.then(() => (stopped = true));
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
@@ -185,8 +238,8 @@ test("a stop delivers no new signal, and ends when the delivery that runs ends a
 
   taken.resolve();
   await ended;
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
-  expect(delivered()).toEqual([{ signal_id: 1, mission_id: 1 }]);
+  expect(facts()).toEqual([line]);
+  expect(delivered()).toEqual(finishedRow);
 });
 
 test("after a stop, telemetry delivers no signal and resumes no lost mission, and the stop waits for nothing", async () => {
@@ -208,7 +261,7 @@ test("a lost mission resumes one time by itself in a new tab, and gets the signa
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   await until(() => block() !== mission.block);
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  expect(facts()).toEqual([line]);
 
   const resumed = current();
   expect(resumed.session).toBe(mission.session);
@@ -314,3 +367,106 @@ test("a stop that does not end before the limit exits with 1 at the limit", asyn
   expect(await child.exited).toBe(1);
   expect(Date.now() - sent).toBeGreaterThanOrEqual(200);
 });
+
+const src = join(import.meta.dir, "..", "..", "src");
+
+/**
+ * A home folder with the Repo `data` of the GitHub repository acme/data and the label `lander` for auto missions, and a mission for #14
+ * with one signal that it did not get.
+ */
+async function missionHome() {
+  const home = scratchFolder("lander-home-");
+  const repo = join(home, "data");
+  await Bun.$`git init -q ${repo}`;
+  await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
+  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
+  await Bun.write(
+    join(home, ".config", "lander", "config.toml"),
+    `[mission]\nharness = "flywheel"\nauto_start_label = "lander"\nmax_auto_missions = 1\n\n[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\n`,
+  );
+  const db = openUserDatabase(home);
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', 's14', 'block-14', '${repo}', 1000);
+    INSERT INTO payload (mission_id, issue_id) VALUES (1, 1);
+    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
+  `);
+  return { home, db };
+}
+
+/**
+ * The telemetry process of the home folder, with a fake GitHub and a fake harness. Each call to them prints one line: `github`, `deliver`,
+ * `start`, or `resume`. The process prints `SIGTERM` when it gets the signal, before the stop of telemetry. GitHub asks for a retry after
+ * one second, so telemetry polls one time each second. The harness reports idle, and each delivery runs until the file `release` exists.
+ * `lines` holds each line of the output so far.
+ */
+function telemetryOf(home: string) {
+  const script = `
+    import { existsSync } from "node:fs";
+    import { loadConfig, userConfigFile } from ${JSON.stringify(join(src, "core", "config", "load.ts"))};
+    import { openUserDatabase } from ${JSON.stringify(join(src, "core", "database.ts"))};
+    import { connectGitHub } from ${JSON.stringify(join(src, "telemetry", "github.ts"))};
+    import { stoppable } from ${JSON.stringify(join(src, "harness", "stoppable.ts"))};
+    import { runTelemetry } from ${JSON.stringify(join(src, "telemetry", "process", "run.ts"))};
+    const home = ${JSON.stringify(home)};
+    process.on("SIGTERM", () => console.log("SIGTERM"));
+    const never = new Promise(() => undefined);
+    const released = new Promise((resolve) => setInterval(() => existsSync(${JSON.stringify(join(home, "release"))}) && resolve(), 20));
+    const adapter = {
+      start: async () => (console.log("start"), never),
+      resume: async () => (console.log("resume"), never),
+      deliver: async () => (console.log("deliver"), released),
+      status: () =>
+        stoppable(async function* (stopped) {
+          yield { kind: "idle" };
+          await stopped;
+        }),
+      ask: async () => "",
+      probes: () => ({ subagents: false }),
+    };
+    const rateLimited = async () => (console.log("github"), new Response("{}", { status: 429, headers: { "retry-after": "1" } }));
+    const github = connectGitHub(async () => "token", rateLimited, Date.now);
+    const config = await loadConfig(userConfigFile(home));
+    await runTelemetry({ db: openUserDatabase(home), config, home, adapterFor: () => adapter, faultsOf: async () => [], github, now: Date.now });
+  `;
+  const child = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "ignore" });
+  const lines: string[] = [];
+  void (async () => {
+    let text = "";
+    for await (const chunk of child.stdout) {
+      text += new TextDecoder().decode(chunk);
+      const parts = text.split("\n");
+      text = parts.pop() ?? "";
+      lines.push(...parts);
+    }
+  })();
+  return { child, lines };
+}
+
+test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new mission start, and it exits with 0 when the delivery that runs finishes", async () => {
+  const { home, db } = await missionHome();
+  const { child, lines } = telemetryOf(home);
+  try {
+    await until(() => lines.includes("deliver") && lines.filter((line) => line === "github").length >= 2);
+    expect(lines[0]).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
+    child.kill("SIGTERM");
+    await until(() => lines.includes("SIGTERM"));
+    // A new signal of #14 and an Issue with the label of auto missions, written by another process, as a poll of a board writes them.
+    db.exec(`
+      INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14');
+      INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'Auto', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]');
+    `);
+    // Two times the wait that GitHub asks for, and many reads of the database by telemetry.
+    await Bun.sleep(2_500);
+    writeFileSync(join(home, "release"), "");
+    const exit = await Promise.race([child.exited, Bun.sleep(5_000).then(() => "runs after 5 seconds")]);
+    expect(lines.slice(lines.indexOf("SIGTERM") + 1)).toEqual([]);
+    expect(exit).toBe(0);
+    expect(db.query("SELECT signal_id, mission_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, mission_id: 1, finished: 1 }]);
+    expect(db.query("SELECT id FROM mission").all()).toEqual([{ id: 1 }]);
+  } finally {
+    child.kill("SIGKILL");
+    await child.exited;
+  }
+}, { timeout: 20_000 });

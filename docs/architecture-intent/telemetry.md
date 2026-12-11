@@ -13,3 +13,4 @@
 - `ARCH-TELEMETRY-011` Telemetry prints its first line of output only after it handles SIGTERM and SIGINT, so each stop signal after that line gets the clean stop.
 - `ARCH-TELEMETRY-012` The board sends SIGTERM to the process ID of telemetry of another build one time, and it starts its own telemetry only after the connection to that process closes.
 - `ARCH-TELEMETRY-013` A stop of telemetry stops the status watch of each mission, and telemetry exits only after each watch ends, so it leaves no process of a watch.
+- `ARCH-TELEMETRY-014` Telemetry delivers each fact at least one time and marks a fact whose earlier delivery did not finish as a possible repeat, because exactly one time is not possible when the harness does not help: telemetry that stops during `deliver` cannot know whether the harness got the fact.
