@@ -3,23 +3,28 @@ import { recordQaReport } from "../../src/core/qa.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { closeLanded, type Closers } from "../../src/telemetry/tracker/close.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
+import { type Writers, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { scene, startMission } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 
-/** Three rungs: the merge puts a commit on dev, a workflow promotes it to staging, and a command promotes it to prod. Each rung has its own qa part, or none. */
+/**
+ * Three rungs: the merge puts a commit on dev, a workflow promotes it to staging, and a command promotes it to prod. Each rung has its own qa part, or
+ * none. Dev and staging have a status for the Tracker, and prod has none.
+ */
 const threeRungs = `[[rungs]]
 name = "dev"
 live = [{ kind = "branch", branch = "develop" }]
 promote = { kind = "none" }
+status = "In QA (dev)"
 
 [[rungs]]
 name = "staging"
 live = [{ kind = "branch", branch = "staging" }]
 promote = { kind = "workflow", workflow = "promote.yml" }
 qa = { kind = "command", command = "./scripts/qa.sh" }
+status = "In QA (staging)"
 
 [[rungs]]
 name = "prod"
@@ -95,20 +100,31 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const warn = (message: string) => warnings.push(message);
   const telemetry = superviseMissions(scenery.control, warn, undefined);
   const repos = [{ name: "data", github: ["acme/data"], linear: [] }];
-  /** One poll of telemetry: the Issues, then the rungs, then a reconcile that writes the facts and delivers them. */
+  /** Each write of Lander to the Tracker of #14. */
+  const writes: string[] = [];
+  const noLinearIssue = () => Promise.reject(new Error("The Repo has no Linear team."));
+  const writers: Writers = {
+    github: {
+      close: async (id) => void writes.push(`close ${id}`),
+      setStatus: async (id, status) => {
+        writes.push(`${status} on ${id}`);
+        return true;
+      },
+    },
+    linear: { close: noLinearIssue, setStatus: noLinearIssue },
+  };
+  /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
     await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, warn, () => 2_000);
     await pollRungs(scenery.db, github.github, scenery.control.config, warn, () => 2_000);
+    await writeTrackers(scenery.db, writers, scenery.control.config, warn, () => 3_000);
     telemetry.reconcile();
     await Bun.sleep(30);
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
   /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
   const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
-  const closed: string[] = [];
-  const closers: Closers = { github: async (sourceId) => void closed.push(sourceId), linear: () => Promise.reject(new Error("The Repo has no Linear team.")) };
-  const close = () => closeLanded(scenery.db, closers, warn, () => 3_000);
-  return { ...scenery, world, github, merge, warnings, telemetry, poll, stageOf, facts, closed, close };
+  return { ...scenery, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
 }
 
 test("the first prompt states what done means for QA, the QA that the team prefers on each rung, and the QA report that Lander needs", async () => {
@@ -137,8 +153,8 @@ test("with no qa part and no QA skill in the config, the first prompt gives a ge
   telemetry.stop();
 });
 
-test("a pass on each rung in order moves the payload to the promotion of the next rung, and a pass on the last rung lands it and closes its Issue one time", async () => {
-  const { db, world, merge, poll, stageOf, facts, telemetry, closed, close, warnings } = await climbing();
+test("a pass on each rung in order moves the payload to the promotion of the next rung, the status of each rung that has one goes on the Issue one time, and a pass on the last rung lands it and closes its Issue one time", async () => {
+  const { db, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing();
   const rung = (id: number, name: "dev" | "staging" | "prod") => ({ pull_request_id: 1, commit: merge, rung: { id, name } });
   await poll();
   expect(stageOf()).toEqual({ kind: "merged", next: rung(1, "dev"), reason: "waiting for dev" });
@@ -147,6 +163,10 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: rung(1, "dev"), reason: "live on dev, waiting for the QA report" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  await until(() => facts().includes(`Lander set the status "In QA (dev)" on #14, because its merge commit is live on dev: ${issueUrl}`));
+  // A person moves the card after the write, and the next poll writes nothing.
+  await poll();
+  expect(writes).toEqual(["In QA (dev) on i14"]);
 
   expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence })).toEqual({ key: "#14", commit: merge });
   await poll();
@@ -164,7 +184,8 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   world.branches.main?.push(merge);
   await poll();
   expect(stageOf()).toMatchObject({ kind: "qa", rung: "prod" });
-  expect(closed).toEqual([]);
+  // Prod has no status, so Lander writes nothing for it.
+  expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14"]);
   recordQaReport(db, { reference: "#14", rung: "prod", result: "pass", evidence });
   await poll();
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
@@ -174,17 +195,20 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
     { name: "prod", commit_sha: merge, result: "pass", evidence: 1 },
   ]);
 
-  // GitHub did not close #14, so Lander closes it one time.
-  await close();
-  await close();
-  expect(closed).toEqual(["i14"]);
-  expect(readIssueDetail(db, 1).signals[0]).toEqual({ observed_at: 3_000, fact: "Lander closed #14, because it landed", url: issueUrl });
+  // GitHub did not close #14, so Lander closes it one time, and it sets the status Done one time, because it set the status of a rung.
+  await poll();
+  await poll();
+  expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14", "close i14", "Done on i14"]);
+  expect(readIssueDetail(db, 1).signals.slice(0, 2)).toEqual([
+    { observed_at: 3_000, fact: 'Lander set the status "Done" on #14, because it landed', url: issueUrl },
+    { observed_at: 3_000, fact: "Lander closed #14, because it landed", url: issueUrl },
+  ]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });
 
-test("a QA failure on staging starts a fix PR for the same payload, and the merge of the fix starts the climb again at the first rung", async () => {
-  const { db, world, merge, poll, stageOf, telemetry, closed, close, warnings } = await climbing();
+test("a QA failure on staging starts a fix PR for the same payload, and the merge of the fix starts the climb again at the first rung and sets each status again", async () => {
+  const { db, world, merge, poll, stageOf, telemetry, writes, warnings } = await climbing();
   // GitHub closed #14 at the merge of PR 12.
   world.issue.state = "CLOSED";
   world.branches.develop?.push(merge);
@@ -222,9 +246,11 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   }
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
 
-  // GitHub closed #14 already, so Lander does not close it.
-  await close();
-  expect(closed).toEqual([]);
+  // GitHub closed #14 already, so Lander does not close it. It set the status of dev and of staging on the closed Issue for each merge commit,
+  // so it sets the status Done one time.
+  await poll();
+  await poll();
+  expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14", "In QA (dev) on i14", "In QA (staging) on i14", "Done on i14"]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });

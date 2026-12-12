@@ -1,5 +1,5 @@
 import { rungNames } from "../rows.ts";
-import { child, choice, type Field, fail, isTable, list, type Parsed, quoted, table } from "./field.ts";
+import { child, choice, type Field, fail, isTable, list, optional, type Parsed, quoted, table, text } from "./field.ts";
 import { repoGates } from "./gates.ts";
 import type { KindName, Part, Strategy } from "./kind.ts";
 import { kinds } from "./kinds.ts";
@@ -27,6 +27,7 @@ const rung = table({
   live: list(strategy("live"), 'a list of one or more live strategies, for example live = [{ kind = "branch", branch = "main" }]', 1),
   promote: strategy("promote"),
   qa: strategy("qa", "skill"),
+  status: optional(text('the name of a status of the Tracker, for example "In QA (staging)"')),
 });
 
 const rungList = list(rung, "a list of rungs, for example rungs = [] for a Repo with no deploy target");

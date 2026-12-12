@@ -16,13 +16,13 @@ The folder `process` holds the process of telemetry:
 
 `lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `status` also gives the build of the process, and the build of the binary when the two are not the same. `stop` sends SIGTERM, prints each step that the stop waits for, and waits until the connection closes.
 
-Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that GitHub or Linear did not close.
+Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it sets the `status` of each rung where a merge commit got live on its Issue, and it closes the Issue of each landed payload that GitHub or Linear did not close.
 
 ## Issues
 
 `config.toml` gives the GitHub repositories and the Linear teams of each Repo. `docs/configuration.md` gives the keys.
 
-The folder `tracker` holds the reads of both Trackers:
+The folder `tracker` holds the reads and the writes of both Trackers:
 
 - `tracker.ts` holds `TrackerIssue`, the one shape of an Issue from GitHub or from Linear.
 - `github-issues.ts` reads the open Issues of a GitHub repository with the GraphQL API: the labels, the native blocked-by links, the first Project of the Issue, and the PRs that close the Issue.
@@ -30,7 +30,8 @@ The folder `tracker` holds the reads of both Trackers:
 - `linear-issues.ts` reads the open Issues of a Linear team: the labels, the blocking relations, the Project, and the GitHub PRs that Linear attaches to the Issue.
 - `issues.ts` writes a `repo` row for each Repo, and a `project`, `issue`, and `blocked_by` row for each fact. The `issue` row holds the names of the labels of the Issue, so `auto_start_label` finds the Issue. An Issue that was open, and that its source no longer gives as open, closed or moved, so telemetry reads it again by its ID. Telemetry also reads a closed Issue again while its payload is not in a final stage, so a fix PR links to it.
 - A PR links to its Issue only by typed data: the closing reference of GitHub, or a PR attachment of Linear with the link kind `closes`. If the Issue has a payload, telemetry writes the PR as a PR of the payload, and then follows the PR. The PR is a fix PR when the payload has a merged PR already, else a change PR.
-- `close.ts` closes the Issue of each landed payload that GitHub or Linear did not close, one time. It is the one write of Lander to a Tracker. A signal records each close, so an Issue that the user opens again stays open.
+- `write.ts` holds the writes of Lander to a Tracker. It closes the Issue of each landed payload that GitHub or Linear did not close, and it sets the `status` of a rung on the Issue of each payload whose merge commit is live on that rung: the workflow state of the Linear team, or the option of the Status field in each open GitHub Project of the Issue that has it, with the exact name. When the payload of a GitHub Issue with such a status is landed, it sets the status "Done" on the Issue, open or closed. A signal records each write, so it happens one time: an Issue that the user opens again stays open, and a status that a person sets later stays. A write that fails gives a warning, and the next poll tries again.
+- `statuses.ts` reads the statuses of each Linear team and of each open GitHub Project that is linked to a GitHub repository, so `lander doctor` reports each `status` of a rung that the Tracker does not have, and each GitHub Project with a `status` and no "Done".
 
 Each row that changed gets one `signal` row, so a poll that sees no change writes nothing. A blocker that has no row blocks nothing: it is in no source of the config, or it closed before telemetry saw it.
 
@@ -79,9 +80,10 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - `rex --autostart=false server status` says that the Rex server runs.
 - A process listens on `telemetry.sock`. Telemetry uses the same test at its start. The repair is `lander`.
 - The `.lander.toml` of each Repo exists and loads.
+- The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo, through `tracker/statuses.ts`. Each of these Projects with an option of a `status` has the option "Done". A Tracker that is not signed in has only its sign-in fault, so the check reads none of its statuses. A read that fails is a fault with the repair of the sign-in.
 - The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. A harness that reads a shared folder only through a folder of its own gives one note for that folder, with a command that shows the folder and the repair command. Lander reads no folder of a harness. A note does not change the exit code.
 
-`missionFaults` runs the same checks, except the check of the skills, for the harness and the Repo of one mission. A mission starts only when it finds no fault.
+`missionFaults` runs the same checks, except the checks of the skills and of the statuses, for the harness and the Repo of one mission. A mission starts only when it finds no fault.
 
 ## Setup
 

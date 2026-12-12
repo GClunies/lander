@@ -22,3 +22,4 @@
 - `PROD-RUNGS-020` The yes of the user, the fact that a commit can go to a rung, and the mergeable fact of a promotion PR change no stage, and only a `deployment` row puts a merge commit on a rung.
 - `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged payload as `no QA rungs`.
 - `PROD-RUNGS-022` The detail pane of an Issue lists each promotion PR that carries its payload, with the signals of that PR.
+- `PROD-RUNGS-023` A rung can have a `status`, the name of a status of the Tracker, and a rung with no `status` writes nothing to the Issue.

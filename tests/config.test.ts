@@ -142,6 +142,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
       ],
       promote: { kind: "none" },
       qa: { kind: "skill", skill: undefined },
+      status: undefined,
     },
     {
       name: "prod",
@@ -151,6 +152,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
       ],
       promote: { kind: "pull_request", from: "develop", to: "main" },
       qa: { kind: "skill", skill: undefined },
+      status: undefined,
     },
   ]);
 });
@@ -381,6 +383,10 @@ test.each([
     repo: devToml + devToml,
     message:
       '<root>/repo/.lander.toml: rungs[1].name must be a name after "dev", because the rungs go in the order "dev", "staging", "prod", each one time.',
+  },
+  {
+    repo: `${devToml}status = 3\n`,
+    message: '<root>/repo/.lander.toml: rungs[0].status must be the name of a status of the Tracker, for example "In QA (staging)".',
   },
   {
     repo: 'rungs = []\nmerge = "auto"\n',

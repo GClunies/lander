@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { z } from "zod";
 import { connectGitHub, GitHubError, NotFound, RateLimited } from "../../src/telemetry/github.ts";
+import { scratchFolder } from "../scratch.ts";
 
 type Init = { method: string; headers: Record<string, string>; body?: string };
 
@@ -66,6 +68,13 @@ describe("the sign-in of the gh CLI", () => {
     await expect(github.get("/a", shape)).rejects.toBeInstanceOf(GitHubError);
     expect(await github.get("/a", shape)).toEqual({ number: 7 });
     expect(sent.map((s) => s.init.headers.Authorization)).toEqual(["Bearer gho_old", "Bearer gho_new"]);
+  });
+
+  test("a gh that is not on the PATH gives a GitHubError", () => {
+    // Bun finds the program of a spawn with the PATH of the process at its start, so the check runs in a process with an empty PATH.
+    const script = `import { ghToken } from ${JSON.stringify(join(import.meta.dir, "../../src/telemetry/github.ts"))};\nghToken().catch((error) => console.log(error.constructor.name, error.message));`;
+    const run = Bun.spawnSync([process.execPath, "-e", script], { env: { PATH: scratchFolder("lander-path-") } });
+    expect(run.stdout.toString()).toBe("GitHubError gh auth token: telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.\n");
   });
 });
 
