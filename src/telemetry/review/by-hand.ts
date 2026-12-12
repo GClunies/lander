@@ -6,20 +6,11 @@ import { readPullRequest, writeCandidate } from "./poll.ts";
 /** What a review by hand did, with the name of its PR: it started a review mission, or the PR has a review mission that runs already. */
 export type HandStart = ReviewStart & { readonly name: string };
 
-/**
- * The PR that the text names: a URL of a PR, "owner/name#12", or a number of a PR in the one GitHub repository of the selected line of
- * the board, `here`. The shell has no selected line, so `here` is undefined there. A text that names no PR throws an Error with the reason.
- */
-function pullRequestNamed(text: string, here: readonly string[] | undefined): PullRequestName {
+/** The PR that the text names: a URL of a PR, or "owner/name#12". A text that names no PR throws an Error with the reason. */
+function pullRequestNamed(text: string): PullRequestName {
   const named = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/.exec(text) ?? /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(text);
-  if (named?.[1] !== undefined) return { github_repo: named[1], number: Number(named[2]) };
-  const number = /^#?([1-9]\d*)$/.exec(text)?.[1];
-  if (number === undefined) throw new Error(`${text} is not a PR. Give a URL of a PR, owner/name#12, or a number.`);
-  if (here === undefined) throw new Error(`A number names a PR of the selected line of the board. Give a URL of a PR, or owner/name#${number}.`);
-  const [github_repo, ...others] = here;
-  if (github_repo === undefined) throw new Error(`The Repo of the selected line names no GitHub repository. Give a URL of a PR, or owner/name#${number}.`);
-  if (others.length > 0) throw new Error(`The Repo of the selected line names ${here.length} GitHub repositories. Give owner/name#${number}.`);
-  return { github_repo, number: Number(number) };
+  if (named?.[1] === undefined) throw new Error(`${text} is not a PR. Give a URL of a PR, or owner/name#12.`);
+  return { github_repo: named[1], number: Number(named[2]) };
 }
 
 /**
@@ -29,9 +20,9 @@ function pullRequestNamed(text: string, here: readonly string[] | undefined): Pu
  * commands come at the same time, because `startReview` claims the PR. The start writes the row of the PR first, so the board shows the
  * line of the review before the next poll of telemetry.
  */
-export async function reviewByHand(control: Control, text: string, here: readonly string[] | undefined): Promise<HandStart> {
+export async function reviewByHand(control: Control, text: string): Promise<HandStart> {
   const { db, config, github } = control;
-  const named = pullRequestNamed(text, here);
+  const named = pullRequestNamed(text);
   const name = `${named.github_repo}#${named.number}`;
   const repo = config.repos.find((entry) => entry.github.some((source) => source.toLowerCase() === named.github_repo.toLowerCase()));
   if (repo === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. The review mission of a PR runs in the folder of its Repo.`);

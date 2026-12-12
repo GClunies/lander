@@ -18,8 +18,6 @@ const repo = trustedRepo();
 
 /** A small model keeps the cost of the suite low. */
 const command = "codex -m gpt-6-luna" as Command;
-/** A read-only chat command, as the user writes it. */
-const chatCommand = "codex -m gpt-6-luna -s read-only" as Command;
 
 /** A new folder in the repo of LANDER_OPENAI_REPO. */
 const trustedFolder = () => scratchFolder("lander-openai-", repo) as AbsolutePath;
@@ -39,6 +37,6 @@ async function exit({ block }: Tab): Promise<void> {
 
 testContract(
   "openai",
-  async () => ({ adapter: registration.adapter, folder: trustedFolder(), command, chatCommand, exit }),
-  async () => ({ adapter: registration.adapter, folder: await newRepo(), command, chatCommand, exit }),
+  async () => ({ adapter: registration.adapter, folder: trustedFolder(), command, exit }),
+  async () => ({ adapter: registration.adapter, folder: await newRepo(), command, exit }),
 );

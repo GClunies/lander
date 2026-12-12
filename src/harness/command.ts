@@ -9,13 +9,13 @@ export function commandLine(command: string, args: readonly string[]): string {
 }
 
 /**
- * Runs the command in the interactive login shell of the user in the folder, and gives its output: the command of a harness, or a
- * command of the `.lander.toml` of a Repo. The shell reads the line as its input, so its prompt hooks, for example the hook of direnv,
+ * Runs the command in the interactive login shell of the user in the folder, and gives its output: a command of the
+ * `.lander.toml` of a Repo. The shell reads the line as its input, so its prompt hooks, for example the hook of direnv,
  * run first. An abort of the signal stops the command. A command that exits with another code than 0 rejects.
  */
 export async function runCommand({ command, folder }: { readonly command: string; readonly folder: string }, args: readonly string[], signal?: AbortSignal): Promise<string> {
   const shell = Bun.env.SHELL;
-  if (shell === undefined) throw new Error("Lander needs the SHELL variable to run the command of a harness.");
+  if (shell === undefined) throw new Error("Lander needs the SHELL variable to run a command of the .lander.toml of a Repo.");
   // The shell starts in a session of its own, with no terminal. An interactive shell that has the terminal of Lander reads its input from the terminal, and not the line.
   const run = Bun.spawn([shell, "-l", "-i"], { cwd: folder, detached: true, stdin: new Blob([`${commandLine(command, args)}\n`]), stdout: "pipe", stderr: "pipe" });
   // An interactive shell ignores SIGTERM, and the command keeps that after exec, so an abort kills each process of the session of the shell.

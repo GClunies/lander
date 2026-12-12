@@ -9,10 +9,11 @@ import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToMission, missionOf, prepareMission, type Target } from "../telemetry/mission.ts";
 import { startPlan } from "../telemetry/plan.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
-import { setupSources } from "../telemetry/setup.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
+import { printGuide } from "./guide.ts";
 import { qaReport } from "./qa.ts";
+import { printStatus } from "./status.ts";
 import { telemetryCommand } from "./telemetry.ts";
 import { usageOf } from "./usage.ts";
 
@@ -21,15 +22,19 @@ const home = homedir();
 
 /** The commands that need the config and the database, by name. With no name, `lander` opens the board. */
 const commands: Record<string, (control: Control) => Promise<number>> = {
+  status: (control) => printStatus(control, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
   mission: (control) => mission(control, args),
   qa: (control) => qaReport(control.db, args),
   review: (control) => review(control, args),
 };
 
+const configFile = userConfigFile(home);
+
 // These commands run before the load, because they need no config, and before the database opens, because they change no row.
-// The doctor reports a bad config file as a fault.
+// The doctor reports a bad config file as a fault, and the guide names its repair as the next setup step.
 if (command === "doctor") process.exit(await runDoctor());
+if (command === "guide") process.exit(await printGuide(configFile, args));
 if (command === "--help" || command === "-h") {
   console.log(usageOf());
   process.exit(0);
@@ -40,7 +45,6 @@ if (command !== undefined && !Object.hasOwn(commands, command)) {
   process.exit(1);
 }
 
-const configFile = userConfigFile(home);
 const config = await loadConfig(configFile).catch((error: unknown) => {
   if (!(error instanceof ConfigError)) throw error;
   console.error(error.message);
@@ -104,7 +108,7 @@ async function review(control: Control, args: string[]): Promise<number> {
     console.error(usageOf("review"));
     return 1;
   }
-  return reviewByHand(control, text, undefined)
+  return reviewByHand(control, text)
     .then(async (review) => {
       if (review.kind === "running") {
         // The shell watches no mission, so Rex tells if the mission is lost: its tab is gone, or the program of the tab exited.
@@ -131,5 +135,5 @@ else {
   const { openBoard } = await import("../board/board.tsx");
   // The board starts telemetry with the same binary when it does not run, so `lander` is the one command that starts Lander.
   const telemetry = watchTelemetry(db.filename, [process.execPath, "telemetry"]);
-  await openBoard({ configFile, control, focus: focusTab, close: closeTab, sources: setupSources(home), telemetry });
+  await openBoard({ configFile, control, focus: focusTab, close: closeTab, telemetry });
 }

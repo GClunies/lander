@@ -422,7 +422,6 @@ function telemetryOf(home: string) {
           yield { kind: "idle" };
           await stopped;
         }),
-      ask: async () => "",
       probes: () => ({ subagents: false }),
     };
     const rateLimited = async () => (console.log("github"), new Response("{}", { status: 429, headers: { "retry-after": "1" } }));

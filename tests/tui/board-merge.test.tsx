@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { recordRungs } from "../../src/core/rungs.ts";
-import { scene, startMission, noSources, noTelemetry } from "../telemetry/scene.ts";
+import { scene, startMission, noTelemetry } from "../telemetry/scene.ts";
 
 test('with merge = "ask", the line of a mergeable PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');
@@ -15,7 +15,7 @@ test('with merge = "ask", the line of a mergeable PR waits for the yes, m says y
     INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ${id}, 'GClunies', 'person', 'The value is never null here.', 2100);
     INSERT INTO comment (source_id, pull_request_id, mission_id, author, author_kind, body, posted_at) VALUES ('c3', 1, ${id}, 'GClunies', 'person', 'The PR adds the null check of the config.', 1600);
   `);
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
     height: 20,
     kittyKeyboard: true,
@@ -36,15 +36,15 @@ test('with merge = "ask", the line of a mergeable PR waits for the yes, m says y
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   // The preview of the selected line shows its whole reason.
-  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[15]).toBe("   data · No Project · ● mergeable · ○ idle · press m to allow the merge");
+  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[17]).toBe("   data · No Project · ● mergeable · ○ idle · press m to allow the merge");
   setup.mockInput.pressKey("m");
-  // The notice shows in place of the keys, at the right of the bottom border of the chat box.
-  const said = await waitFor((lines) => lines[19]?.endsWith(" You said yes to the merge of PR 12. ─╯") === true);
+  // The notice shows in place of the keys, at the left of the rule on the last line.
+  const said = await waitFor((lines) => lines[19]?.startsWith(" ── You said yes to the merge of PR 12. ──") === true);
   expect(said[5]).toContain("● mergeable  waiting for a review");
   expect(world.db.query("SELECT pull_request_id FROM merge_yes").all()).toEqual([{ pull_request_id: 1 }]);
 
   setup.mockInput.pressKey("m");
-  expect((await waitFor((lines) => lines[19]?.includes("The selected line") === true))[19]).toEndWith(" The selected line waits for no yes to merge. ─╯");
+  expect((await waitFor((lines) => lines[19]?.includes("The selected line") === true))[19]).toStartWith(" ── The selected line waits for no yes to merge. ──");
 
   setup.mockInput.pressKey("w");
   const texts = await waitFor((lines) => lines[3]?.startsWith(" Texts") === true);
@@ -81,7 +81,7 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1');
     INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass');
   `);
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
     height: 20,
     kittyKeyboard: true,
@@ -101,14 +101,14 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
   expect(waiting[5]).toContain("◆ QA passed  press y to allow the promotion…");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[15]).toBe("   data · No Project · ◆ QA passed · ○ idle · press y to allow the promotion to prod");
+  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[17]).toBe("   data · No Project · ◆ QA passed · ○ idle · press y to allow the promotion to prod");
   setup.mockInput.pressKey("y");
-  const said = await waitFor((lines) => lines[19]?.endsWith(" You said yes to the promotion to prod. ─╯") === true);
+  const said = await waitFor((lines) => lines[19]?.startsWith(" ── You said yes to the promotion to prod. ──") === true);
   expect(said[5]).toContain("◆ QA passed  QA passed on dev, waiting for …");
-  expect(said[15]).toBe("   data · No Project · ◆ QA passed · ○ idle · QA passed on dev, waiting for prod");
+  expect(said[17]).toBe("   data · No Project · ◆ QA passed · ○ idle · QA passed on dev, waiting for prod");
   expect(world.db.query("SELECT rung_id, commit_sha FROM promote_yes").all()).toEqual([{ rung_id: 2, commit_sha: "m1" }]);
 
   setup.mockInput.pressKey("y");
-  expect((await waitFor((lines) => lines[19]?.includes("The selected line") === true))[19]).toEndWith(" The selected line waits for no yes to promote. ─╯");
+  expect((await waitFor((lines) => lines[19]?.includes("The selected line") === true))[19]).toStartWith(" ── The selected line waits for no yes to promote. ──");
   setup.renderer.destroy();
 }, 30_000);

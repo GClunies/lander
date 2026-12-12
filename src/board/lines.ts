@@ -158,7 +158,7 @@ export function textLine(text: string, size: number, color?: Token, bold?: boole
 }
 
 /** A line with the left parts at the left and the right parts at the right, each one cell in from its edge. Right parts that do not fit leave the line. */
-export function spread(left: Part[], right: Part[], size: number): Line {
+function spread(left: Part[], right: Part[], size: number): Line {
   const room = size - 2 - widthOf(left);
   const shown = widthOf(right) <= room ? right : [];
   return line([{ text: " " }, ...left, { text: " ".repeat(Math.max(0, room - widthOf(shown))) }, ...shown], size);
@@ -271,15 +271,22 @@ export function headerLines(work: Work, telemetry: TelemetryState, home: string,
   ];
 }
 
-/** The stage of a line with its reason, as the chat gives it, for example "planned · no mission yet". */
+/** The stage of a line with its reason, as `lander status` gives it, for example "planned · no mission yet". */
 function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
 }
 
-/** The whole text of a line of the list, with no cut and no marker, for the chat, for example "    #14 Mission for one payload · planned · no mission yet". */
-export function itemText(item: Item, contacts: ReadonlyMap<number, Contact>): string {
-  const contact = contactOf(item, contacts);
-  const mission = contact === undefined ? [] : [`mission ${contactText(contact)}`];
+/** A mission that runs, as a line of `lander status` names it: the ID of its Rex tab, and its contact, which is undefined while its harness gave no status. */
+export type MissionNow = { tab: string; contact: Contact | undefined };
+
+/**
+ * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
+ * "    #14 Mission for one payload · working · the PR is open · mission ● working · tab <ID>". Only a line whose mission runs names a mission.
+ */
+export function itemText(item: Item, missions: ReadonlyMap<number, MissionNow>): string {
+  const id = missionIdOf(item);
+  const now = id === null ? undefined : missions.get(id);
+  const mission = now === undefined ? [] : [`mission ${now.contact === undefined ? "no status yet" : contactText(now.contact)}`, `tab ${now.tab}`];
   if (item.kind === "review" || item.kind === "hand") {
     const pr = `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`;
     return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...mission].join(" · ");

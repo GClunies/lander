@@ -9,6 +9,7 @@ Lander runs on macOS. It needs these programs:
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
 - The `linear` CLI, signed in, if a Repo uses Linear.
+- `npx`, which comes with Node.js, to install the skills of Lander.
 
 ## Install
 
@@ -25,15 +26,30 @@ ln -sf "$PWD/dist/lander" ~/.local/bin/lander
 
 `bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. A mission in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
 
+Then install the two skills of Lander for your agent:
+
+```sh
+npx skills add GClunies/lander --skill lander -g -a universal -y
+npx skills add GClunies/lander --skill lander-setup -g -a universal -y
+```
+
+The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup.
+
 ## Configure
 
-After the install, run the setup. Open the board in a Rex tab, press `tab` to go to the chat box, type `/lander-setup`, and press `enter`:
+Open the board in a Rex tab:
 
 ```sh
 lander
 ```
 
-The setup asks one question at a time: the harness and its command, the chat, the skills, your Repos, the gates, the notifications, the auto missions, and the review queue. For most questions, select an option with `j` and `k`, and press `enter`. `enter` on an empty text keeps the current value. `←` goes back to the question before, and `esc` stops the setup and writes nothing. After the last question, the setup shows each change. Press `y` to write `config.toml`. The board and telemetry use the new values with no restart, and the setup then runs the checks of `lander doctor`.
+With no `config.toml`, the board shows `New here? Ask your agent to set up Lander.` Split a pane next to the board with Rex, start your harness in it, and ask your agent to set up Lander. The agent runs the `lander-setup` skill in three stages:
+
+1. Start: the harness and its command, one Repo and its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the Repo has none. Then the agent runs `lander doctor`.
+2. The automations of GitHub Projects or of Linear that let your team see work move.
+3. Tune: the rungs, QA, the skills, the gates, the notifications, the auto missions, and the review queue.
+
+The agent asks one question at a time and gives its recommended answer first. You can stop after any stage. To go on later, ask your agent to tune Lander. `lander guide` and the help screen of the board (`?`) show the next setup step until the config has it. The board and telemetry use the new values with no restart.
 
 Lander reads two files:
 
@@ -62,7 +78,7 @@ A Repo with no deploy target needs only this `.lander.toml`:
 rungs = []
 ```
 
-You can also change one key of `config.toml` on the board. Press `,` to open the config menu. Press `j` and `k` to select a key, and `enter` to change it. Press `enter` to save the value, or `esc` to go back. The menu checks each value before it writes the file. After a change in the menu or in an editor, start the board again. Telemetry reads `config.toml` again before each poll when the file changed, so it needs no restart.
+You can also change one key of `config.toml` on the board. Press `,` to open the config menu. Press `j` and `k` to select a key, and `enter` to change it. Press `enter` to save the value, or `esc` to go back. The menu checks each value before it writes the file. The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, and telemetry before each poll, so a change in the menu, in an editor, or by your agent needs no restart.
 
 `docs/configuration.md` gives each key of the two files.
 
@@ -134,6 +150,18 @@ The header of the board shows a line when telemetry needs you:
 
 `lander --help` prints the usage of each command.
 
+## Work with your agent
+
+Run your harness in a Rex pane next to the board. With the `lander` skill, your agent uses these commands:
+
+| Command | What it does |
+|---|---|
+| `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
+| `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
+| `lander status` | Prints the board now: each line of the review queue, Repo, Project, Issue, and payload, with its stage, the reason, the status of its mission, and the ID of the Rex tab of its mission. It needs no board that runs. |
+
+Each mission runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of a mission by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
+
 ## Check the setup
 
 ```sh
@@ -142,7 +170,7 @@ lander doctor
 
 `lander doctor` checks these things:
 
-- The program of the mission command and of the chat command is on the PATH.
+- The program of the mission command is on the PATH.
 - `gh` is signed in to github.com.
 - Rex runs, and telemetry runs.
 - Each Repo has a `.lander.toml` that loads.
@@ -174,27 +202,20 @@ Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md
 
 ## Review a PR by hand
 
-The review queue shows one PR at a time. To review another PR at once, type `/review` and the PR in the chat box, and press `enter`:
-
-```text
-/review https://github.com/octocat/data/pull/12
-/review octocat/data#12
-/review 12
-```
-
-A number names a PR of the GitHub repository of the selected line. The PR must be open, in a GitHub repository of one of your Repos. Lander opens a new Rex tab with a review mission for the PR. The tab of the queue stays open, and more than one review by hand can run at the same time. The rules of the queue do not apply. When the PR has a review mission already, Lander goes to its tab.
-
-Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, `y` gives the yes to post the review, and `s` ends the review and closes its tab. The line leaves the board after your review on GitHub, or when the PR closes or merges.
-
-From a shell, give a URL or `owner/name#12`:
+The review queue shows one PR at a time. To review another PR at once, give its URL or `owner/name#12` to `lander review`:
 
 ```sh
+lander review https://github.com/octocat/data/pull/12
 lander review 'octocat/data#12'
 ```
 
+Put `owner/name#12` in quotes, because `#` starts a comment in the shell. The PR must be open, in a GitHub repository of one of your Repos. Lander opens a new Rex tab with a review mission for the PR. The tab of the queue stays open, and more than one review by hand can run at the same time. The rules of the queue do not apply. When the PR has a review mission already, Lander goes to its tab.
+
+Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, `y` gives the yes to post the review, and `s` ends the review and closes its tab. The line leaves the board after your review on GitHub, or when the PR closes or merges.
+
 ## Keys
 
-The board has these keys. Press `?` on the board to see the same list.
+The board has these keys. Press `?` on the board to see the same list. The last line of the board shows the keys of the current view, and a notice takes their place until the next key.
 
 | Key | What it does |
 |---|---|
@@ -215,10 +236,6 @@ The board has these keys. Press `?` on the board to see the same list.
 | `t` | Go to the Rex tab of the mission, and resume a lost mission first. |
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
-| `tab` | Move the focus to the chat box, and back to the board. In the chat box, type `/lander-setup` to start the setup, or `/review <PR>` to start the review of a PR in a new tab. |
-| `c` | Hide or show the chat box. |
-| `+` | Raise the largest height of the chat box, up to which it grows with its content. |
-| `-` | Lower the largest height of the chat box. |
 | `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
 | `w` | Show the last texts that the mission of the selected line wrote. |
 

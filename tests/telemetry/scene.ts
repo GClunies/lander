@@ -6,7 +6,6 @@ import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
 import type { ReviewStart } from "../../src/telemetry/review/mission.ts";
-import type { SetupSources } from "../../src/telemetry/setup.ts";
 import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { fakeGitHub } from "./fake-github.ts";
@@ -14,30 +13,22 @@ import { scratchFolder } from "../scratch.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
-/** Sources of the setup that read nothing: no shared skill, no git remote, no label, no Linear team, and no finding of `lander doctor`. */
-export const noSources: SetupSources = {
-  skills: async () => [],
-  remotes: async () => [],
-  labels: async () => [],
-  teams: async () => [],
-  doctor: async () => ({ faults: [], notes: [] }),
-};
-
 /** A watch of telemetry that gives no state, so the board shows no line of telemetry and starts no process. */
 export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
- * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo and the TOML of the test, and a database with the Repo
- * and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that it got. GitHub answers 404 to each request.
+ * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
+ * the test, and a database with the Repo and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that
+ * it got. GitHub answers 404 to each request.
  */
-export async function scene(toml = "", landerToml = "rungs = []\n") {
+export async function scene(toml = "", landerToml = "rungs = []\n", github: readonly string[] = []) {
   const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
   await Bun.$`git init -q ${repo}`;
   await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
   await Bun.write(join(repo, ".lander.toml"), landerToml);
   const configFile = join(home, ".config", "lander", "config.toml");
-  const configText = `${toml}\n[[repos]]\npath = "${repo}"\n`;
+  const configText = `${toml}\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`;
   await Bun.write(configFile, configText);
   const config = await checkConfig(configFile, configText);
   const db = openDatabase(":memory:");

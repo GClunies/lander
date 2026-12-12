@@ -1,8 +1,7 @@
 # Setup
 
-- `ARCH-SETUP-001` `skills/lander-setup/SKILL.md` holds the one ordered list of questions, each with its key of `config.toml` and one sentence of help, and `src/board/setup` parses it one time.
-- `ARCH-SETUP-002` The options and the check of each answer come from the typed definition in `src/core/config` and from the setup data of each adapter, and a key with fixed values needs no code in the setup.
-- `ARCH-SETUP-003` Each adapter registration holds its setup data as types: the options of its mission command and its chat command, each with its flag and its values, and how its harness reads each shared skill folder: by itself, only through a folder of its own, or not at all.
-- `ARCH-SETUP-004` The setup gets its facts only from `SetupSources` of `src/telemetry/setup.ts`: `~/.agents/skills`, `.agents/skills` of each Repo, the git remotes of a folder, the labels of GitHub, the teams of Linear, and the checks of `lander doctor`.
-- `ARCH-SETUP-005` The setup calls no operation of the harness contract, and it writes `config.toml` only with `changeSettings` of `src/core/config/settings.ts`, one time, after the check of the loader.
-- `ARCH-SETUP-006` After the write, the board loads `config.toml` again into the config of its control, so each later read of the board uses the new values.
+- `ARCH-SETUP-001` `skills/lander-setup/SKILL.md` holds the one setup of Lander as stages for an agent, and no code of Lander parses it.
+- `ARCH-SETUP-002` The setup skill takes each key, its form, and its default from `lander guide config`, and the next setup step from `lander guide`, so it holds no copy of the reference of the keys.
+- `ARCH-SETUP-003` Each adapter registration holds its setup data `HarnessSetup` of `src/harness/setup.ts` as types: how its harness reads each shared skill folder, by itself, only through a folder of its own, or not at all, which `lander doctor` checks.
+- `ARCH-SETUP-006` The board reads `config.toml` and the `.lander.toml` of each Repo again with `followConfig` of `src/core/config/load.ts` on its 15 second tick, puts a new config into its control, keeps the config before it for a text that fails the check of the loader, and reads the files again on the next tick after a read that fails.
+- `ARCH-SETUP-007` `nextStep` in `src/core/config/next-step.ts` is the one source of the next setup step, a pure function of the config that stores nothing, and `lander guide` and the help screen of the board call it.

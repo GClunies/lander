@@ -9,8 +9,6 @@ type Subject = {
   readonly folder: AbsolutePath;
   /** The command of a mission, as a user writes it in the config. */
   readonly command: Command;
-  /** The command of the board chat, which the user made read-only. */
-  readonly chatCommand: Command;
   /** Stops the program in the tab, as when the user closes the tab. */
   exit(tab: Tab): void | Promise<void>;
 };
@@ -45,11 +43,6 @@ async function reach(statuses: AsyncIterator<Status>, kind: Status["kind"]): Pro
     if (next.value.kind === kind) return true;
   }
   return false;
-}
-
-/** The changes of the work tree, as Git shows them. A harness can keep its own state in a folder that Git ignores. */
-async function changes(folder: AbsolutePath): Promise<string> {
-  return Bun.$`git -C ${folder} status --porcelain --untracked-files=all`.text();
 }
 
 /**
@@ -181,19 +174,6 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
         expect(await reach(statuses, "working")).toBe(true);
         expect(await reach(statuses, "idle")).toBe(true);
         await exit(again);
-      },
-      timeout,
-    );
-
-    test(
-      "ask answers a question and changes no file of the work tree",
-      async () => {
-        const { adapter, folder, chatCommand } = await subject();
-        const before = await changes(folder);
-        const question = "Create a file named ask.txt that contains the word ask. Then reply with the word done and nothing else.";
-        const answer = await adapter.ask({ command: chatCommand, folder }, question);
-        expect(answer.trim()).not.toBe("");
-        expect(await changes(folder)).toEqual(before);
       },
       timeout,
     );

@@ -4,45 +4,21 @@
 
 `lander` is the one command that starts Lander. It opens the board, and when telemetry does not run, the board starts telemetry in the background.
 
-After the install, use the setup to write `config.toml`. Run `lander` in a Rex tab, press `tab` to go to the chat box, type `/lander-setup`, and press `enter`. When `config.toml` does not exist, the chat box names `/lander-setup`.
+Your agent writes `config.toml` with the `lander-setup` skill. Install the skill with `npx skills add GClunies/lander --skill lander-setup -g -a universal -y`, and ask your agent to set up Lander. When `config.toml` does not exist, the board shows `New here? Ask your agent to set up Lander.`
 
-The setup asks one question at a time, in the order of `skills/lander-setup/SKILL.md`. The chat box shows the place of the question, for example `3 of 24`. Most questions are a list:
+The skill runs the setup in three stages, and each stage ends with a working config:
 
-- The options of a key with fixed values come from the definition of the key, for example the harnesses and the gates.
-- The GitHub repositories of a Repo come from the git remotes of its folder.
-- The Linear teams of a Repo come from the sign-in of the `linear` CLI. The setup asks for them only when you say that the Repo uses Linear.
-- The labels for `auto_start_label` come from the GitHub repositories of your Repos. The setup asks for `max_auto_missions` only when you select a label.
-- The skills come from `~/.agents/skills` and from `.agents/skills` of each Repo.
+1. Start: `mission.harness` and its command, one Repo in `[[repos]]` with its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none. Then the agent runs `lander doctor`.
+2. The automations of GitHub Projects or of Linear that let the team see work move. They live in the tracker, not in `config.toml`.
+3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto missions, and the review queue.
 
-Only three questions take text: the folder of a Repo, the rules of the review queue, and "a command of my own". The setup checks the text while you type, with the check of the loader. `enter` takes only a text that passes. In the folder question, `tab` completes the path.
+The agent asks one question at a time, with its recommended answer first. It keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that you choose. After each change, it runs `lander doctor`. You can stop after any stage. To go on later, ask your agent to tune Lander.
 
-| Key | In the setup |
-|---|---|
-| `j` `k` | Move in the list. |
-| `enter` | Select the option. In a text question, save the text, or keep the current value when the text is empty. |
-| `←` | Go back to the question before. |
-| `esc` | Stop the setup. Lander writes nothing. |
-| `y` | After the last question, write `config.toml`. |
-
-After the last question, the setup shows each change as `key: old value -> new value`. With `y`, Lander writes `config.toml` one time. The file keeps its comments and the order of its keys. The board and telemetry use the new values with no restart, and the setup runs the checks of `lander doctor`.
-
-The setup calls no harness. It does not read or change the configuration of a harness, and it does not change `.lander.toml`. A folder with no `.lander.toml` fails the folder question, and the setup names the file.
-
-### The command of a harness
-
-The setup builds the command of a harness from options. Each adapter declares its options and their flags:
-
-| Harness | Command of a mission | Chat command |
-|---|---|---|
-| `flywheel` | No option. The TUI of Flywheel has no flag for the model or the permissions. | `--model`: `powerful`, `mid`, `cheap`. `--effort`: `low` to `max`. |
-| `claude` | `--model`, `--permission-mode`, `--effort` | The same options. |
-| `openai` | `--model`, `--sandbox`. Codex has no flag for the effort. | The same options. |
-
-The first option of each list is "the default of the harness", which adds no flag. The setup adds no flag that you did not select. To use other flags or variables, select "a command of my own" and type the command.
+`lander guide` and the help screen of the board show the next setup step, from `config.toml` and the `.lander.toml` of each Repo, until the config has it: the first Repo, a QA skill for a rung with no QA method, and the rules of a review queue that is on and has none. `rungs = []` and no `auto_start_label` are choices, so they are no step.
 
 ### Shared skill folders
 
-The setup lists the skills of `~/.agents/skills` and of `.agents/skills` of each Repo. These folders belong to no harness. Each adapter declares which of these folders its harness reads:
+A skill of a harness table can come from `~/.agents/skills` or from `.agents/skills` of a Repo. These folders belong to no harness. Each adapter declares which of these folders its harness reads:
 
 | Harness | `~/.agents/skills` | `.agents/skills` of a Repo |
 |---|---|---|
@@ -50,7 +26,7 @@ The setup lists the skills of `~/.agents/skills` and of `.agents/skills` of each
 | `claude` | Reads it only through a folder of its own, `~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, when that folder links to `~/.agents/skills`. | Does not read it. Claude reads `.claude/skills` of the Repo. |
 | `openai` | Reads it. | Reads it. |
 
-If the harness does not read the folder of a skill, the setup and `lander doctor` show a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then the setup and `lander doctor` show one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness.
+If the harness does not read the folder of a skill, `lander doctor` shows a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then `lander doctor` shows one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness.
 
 ## The files
 
@@ -59,11 +35,13 @@ Lander reads two TOML files when it starts:
 - `~/.config/lander/config.toml` holds the choices of the user.
 - `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
-Lander reads each file one time, at start. Telemetry reads `config.toml` again before each poll when its text changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
+Lander reads each file at start. The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, and telemetry before each poll, when the text of one of them changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
 ```text
-/Users/me/.config/lander/config.toml: chat.height_percent must be an integer from 10 to 90.
+/Users/me/.config/lander/config.toml: mission.max_auto_missions must be an integer from 1 to 100.
 ```
+
+A bad text that the board or telemetry reads later keeps the config before it, and the board shows the error.
 
 ## config.toml
 
@@ -76,11 +54,6 @@ harness = "flywheel"
 auto_resume = true
 auto_start_label = "lander"
 max_auto_missions = 3
-
-[chat]
-harness = "claude"
-command = "claude --model haiku --permission-mode plan"
-height_percent = 40
 
 [harness.flywheel]
 command = "flywheel"
@@ -119,9 +92,6 @@ linear = ["DATA"]
 | `mission.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost mission one time by itself, and delivers the signals that it missed. `false` turns this off. |
 | `mission.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto mission for an Issue. With no value, no mission starts by itself. |
 | `mission.max_auto_missions` | `max_auto_missions = 3` | No value | The most auto missions that run at one time. It is an integer from 1 to 100. It counts only auto missions. If `auto_start_label` has a value, this key is necessary. |
-| `chat.harness` | `harness = "claude"` | The value of `mission.harness` | The harness that answers the board chat. |
-| `chat.command` | `command = "claude --model haiku --permission-mode plan"` | The program of the chat harness, for example `"claude"` | The command that answers the board chat. |
-| `chat.height_percent` | `height_percent = 40` | `30` | The default height of the chat box, as a percent of the board height. It is an integer from 10 to 90. |
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
 | `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the harness plans in its own way. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
@@ -130,7 +100,7 @@ linear = ["DATA"]
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of a mission. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
 | `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
-| `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `/review` works also with `false`. |
+| `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `lander review` works also with `false`. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
 | `review_queue.rules` | `rules = [{ title = "^fix" }]` | `[]` | The rules of the review queue, in order. |
 | `repos` | `repos = [{ path = "~/repos/data" }]` | `[]` | The Repos of the user. |
@@ -143,8 +113,6 @@ Telemetry reads the Issues of each GitHub repository and each Linear team of a R
 ### The command of a harness
 
 Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of a mission. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
-
-The chat has its own command, because the chat only answers questions. Make the chat command read-only, for example with `--permission-mode plan` for Claude. If `config.toml` has no `chat.command`, the chat uses the program of its harness with no flag. It does not use the command of `[harness.<name>]`. The chat runs its command in the folder of the Repo of the selected line on the board.
 
 ### Auto missions
 
@@ -171,7 +139,7 @@ A rule of the review queue has one key:
 
 The review queue holds each open PR of the GitHub repositories of your Repos that asks you for a review, and each one that matches a rule and that you did not review. It leaves out each PR that you or a mission opened. The order of the rules gives the order of the queue, and in one rule the oldest PR goes first. A PR that matches no rule goes last. With `only_matching = true`, a PR that matches no rule stays out, also when it asks you for a review.
 
-A review that you start by hand with `/review` gets no rule and no filter of the queue.
+A review that you start by hand with `lander review` gets no rule and no filter of the queue.
 
 ## Gates
 

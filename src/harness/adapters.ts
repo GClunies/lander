@@ -12,5 +12,5 @@ const registered = registry([flywheel, claude, openai]);
 /** Gives the adapter of a harness name. */
 export const adapterFor = (harness: HarnessName): HarnessAdapter => registered(harness).adapter;
 
-/** Gives what the setup knows of a harness: the options of its commands, and the shared skill folders that it reads. */
+/** Gives what Lander knows of the setup of a harness: the shared skill folders that it reads. */
 export const setupFor = (harness: HarnessName): HarnessSetup => registered(harness).setup;

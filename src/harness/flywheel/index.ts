@@ -1,6 +1,5 @@
 import type { AbsolutePath, HarnessName } from "../../core/config/user-file.ts";
-import { isTable } from "../../core/config/field.ts";
-import { quote, runCommand } from "../command.ts";
+import { quote } from "../command.ts";
 import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
 import { isRunning, openTab, waitForExit } from "../rex.ts";
 import type { HarnessSetup } from "../setup.ts";
@@ -10,17 +9,6 @@ import { chatsMade, statusNow, tookPrompt, turnFacts } from "./facts.ts";
 
 const pollMs = 500;
 const chatWaitMs = 60_000;
-
-/** The final message in the output of `flywheel --headless --task --jsonl`. */
-export function answerOf(output: string): string {
-  for (const line of output.split("\n").filter((text) => text.startsWith("{"))) {
-    const record: unknown = JSON.parse(line);
-    if (!isTable(record) || record.kind !== "chat.terminal") continue;
-    if (record.completed === true && typeof record.finalMessage === "string") return record.finalMessage;
-    throw new Error(`Flywheel ended the question with no answer: ${JSON.stringify(record.termination)}`);
-  }
-  throw new Error("Flywheel printed no chat.terminal record.");
-}
 
 /** The chat that the TUI in a new tab makes when it starts. Each mission has its own folder, so the first chat in the folder after the tab opened is the chat of the tab. */
 async function chatOfTab(folder: AbsolutePath, since: number): Promise<SessionId> {
@@ -111,22 +99,14 @@ const adapter: HarnessAdapter = {
   },
   deliver: ({ session, folder }, fact) => send(folder, session, fact),
   status: (tab) => stoppable((stopped) => statuses(tab, stopped)),
-  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["--headless", "--task", question, "--jsonl"], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
 /**
- * The TUI of Flywheel 0.1.5 has no flag for the model or the permissions, so a mission command has no option. `flywheel --help` gives
- * `--model` and `--effort` for `--headless --task`, which the chat runs: a model tier, and the effort levels of Flywheel.
  * Flywheel reads `~/.agents/skills`, and in a Repo it reads `.flywheel/skills` and not `.agents/skills`. A link in `.flywheel/skills`
  * to the shared skill makes the skill a skill of Flywheel. A test with the installed flywheel confirms this: tests/integration/skills.test.ts.
  */
 const setup: HarnessSetup = {
-  mission: [],
-  chat: [
-    { kind: "model", flag: "--model", values: ["powerful", "mid", "cheap"] },
-    { kind: "effort", flag: "--effort", values: ["low", "medium", "high", "xhigh", "max"] },
-  ],
   skills: {
     home: { reads: true },
     repo: { reads: false, repair: ({ name, repo }) => `cd ${quote(repo.path)} && mkdir -p .flywheel/skills && ln -s ../../.agents/skills/${quote(name)} .flywheel/skills/` },

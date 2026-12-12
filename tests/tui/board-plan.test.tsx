@@ -3,7 +3,7 @@ import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
-import { scene, noSources, noTelemetry } from "../telemetry/scene.ts";
+import { scene, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -23,8 +23,8 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     focused.push(block);
   };
   const control = { ...world.control, db };
-  // 16 lines leave 7 lines for the list between the header and the preview above the chat box.
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 16, kittyKeyboard: true });
+  // 16 lines leave 9 lines for the list between the header and the preview above the rule.
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 16, kittyKeyboard: true });
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();
@@ -39,7 +39,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   setup.mockInput.pressKey("p");
   const project = await waitFor((lines) => lines[4]?.includes("idle") === true);
   expect(project[4]).toBe(" ›   Billing     ━━━━━━━━━━  0/1 landed · planning  ○ idle");
-  expect(project[15]).toEndWith(" Plan mission 1 runs for Billing. ─╯");
+  expect(project[15]).toStartWith(" ── Plan mission 1 runs for Billing. ──");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -57,8 +57,8 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     " ›     #14  Mission for one payload                                ○ planned  planning  ○ idle",
   ]);
   // The preview of the selected line shows the whole reason of its stage.
-  expect(issue[11]).toBe("   data · No Project · ○ planned · ○ idle · planning");
-  expect(issue[15]).toEndWith(" Plan mission 2 runs for #14. ─╯");
+  expect(issue[13]).toBe("   data · No Project · ○ planned · ○ idle · planning");
+  expect(issue[15]).toStartWith(" ── Plan mission 2 runs for #14. ──");
 
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);

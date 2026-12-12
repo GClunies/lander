@@ -1,11 +1,10 @@
 # Harness
 
-- `ARCH-HARNESS-001` The interface `HarnessAdapter` in `src/harness/contract.ts` is the one contract of each adapter, with the operations start, resume, deliver, status, ask, and probes.
+- `ARCH-HARNESS-001` The interface `HarnessAdapter` in `src/harness/contract.ts` is the one contract of each adapter, with the operations start, resume, deliver, status, and probes.
 - `ARCH-HARNESS-002` `start` runs the command of the harness in one new Rex tab in the folder, gives the first prompt and the optional skill to the harness, and returns the tab when the tab opens, before the harness has a session ID.
 - `ARCH-HARNESS-003` `resume` runs the command of the harness in a new Rex tab on an earlier session, with the history of the session.
 - `ARCH-HARNESS-004` `deliver` gives one fact to a session while the session is working or idle, and it returns when the harness has the fact, before the turn that takes the fact ends.
 - `ARCH-HARNESS-005` `status` gives the status now and then each change, also for a tab whose harness has no session yet, and it ends when the program of the tab exits, at once when the tab is gone, and at once when its consumer stops it, also while it waits for the next status.
-- `ARCH-HARNESS-006` `ask` runs the command of the chat harness, which the user makes read-only, to answer one question with no Rex tab, it changes no file that Git sees in the folder, and an abort of its signal kills each process of the session of its shell.
 - `ARCH-HARNESS-007` `probes` gives one fixed fact about the harness: whether it has subagents, and whether each subagent gets its own worktree or gets one only on request.
 - `ARCH-HARNESS-008` An adapter uses ACP for an operation only where `docs/harness-spike.md` shows that the ACP client and the Rex tab share one chat, and the record shows this only for Flywheel.
 - `ARCH-HARNESS-009` An adapter whose harness sends OSC 7501 reads the status from the `program_status_changed` and `program_status_removed` events of `rex events`, and another adapter reads the typed events of its harness.
@@ -17,7 +16,7 @@
 - `ARCH-HARNESS-015` Each adapter module exports one registration that holds the name of its harness, its adapter, and its setup data.
 - `ARCH-HARNESS-016` Code outside the adapters gets an adapter and its setup data only from `registry` in `src/harness/registry.ts`, by a harness name, and never branches on the name.
 - `ARCH-HARNESS-017` The names in the registry have the type `HarnessName` of `src/core/config/user-file.ts`, which are the harness names of the configuration.
-- `ARCH-HARNESS-018` `start`, `resume`, and `ask` take the command of the harness as the user wrote it in the config, and the adapter adds only what the contract needs, for example the first prompt or a session ID, and never a permission flag or a flag that turns tools on or off.
+- `ARCH-HARNESS-018` `start` and `resume` take the command of the harness as the user wrote it in the config, and the adapter adds only what the contract needs, for example the first prompt or a session ID, and never a permission flag or a flag that turns tools on or off.
 - `ARCH-HARNESS-019` An adapter runs the command in the interactive login shell of the user, in the folder of the Repo, so that the startup files of the shell and `direnv` apply.
 - `ARCH-HARNESS-020` An adapter never reads or changes the configuration of a harness, that is, its permissions, its trust list, its sign-in, its settings, and its configuration folders, and the CLI of the harness is its only way in.
 - `ARCH-HARNESS-021` A trust dialog or a permission prompt of the harness shows as `needs_user`, and the adapter does not answer it.

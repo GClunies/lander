@@ -1,38 +1,55 @@
 ---
 name: lander-setup
-description: The guided setup of Lander. The user types /lander-setup in the chat box of the board, and Lander asks these questions in this order. Lander runs the setup by itself and calls no harness.
+description: Set up or tune Lander for the user, in three stages. Use when the user asks to set up Lander, to tune Lander, or to add a Repo, rungs, QA, gates, auto missions, or the review queue to Lander.
 ---
 
 # The setup of Lander
 
-Lander asks one question at a time in the chat box, and writes `~/.config/lander/config.toml` one time, after a yes. Each item below is one question: the key of `config.toml` that the answer sets, and the help that the question shows. `<harness>` is the harness of `mission.harness`. Lander asks each `repos` question for each Repo.
+You set up Lander for the user in three stages. Each stage ends with a working config and offers the next stage. The user can stop after any stage and come back later: "Ask your agent to tune Lander" starts the next stage.
 
-The options of each question come from the typed definition of the key in `src/core/config`, and from the data of each adapter in `src/harness`.
+Before you start, run `lander guide` for the words of Lander and the next setup step, and `lander guide config` for the reference of each key of `~/.config/lander/config.toml` and of `.lander.toml`. Take each key, its form, and its default from the reference.
 
-## Questions
+Rules for each stage:
 
-- `mission.harness`: The harness that runs each mission in its Rex tab.
-- `harness.<harness>.command`: The command that starts the harness of a mission, and Lander adds only the first prompt to it.
-- `chat.harness`: The harness that answers the questions of the chat box.
-- `chat.command`: The command that answers the chat, so give it only the permissions that read.
-- `chat.height_percent`: The height of the chat box when the board opens, as a percent of the board height.
-- `harness.<harness>.plan_skill`: The skill of a plan mission.
-- `harness.<harness>.work_skill`: The skill of a mission that executes a payload.
-- `harness.<harness>.qa_skill`: The QA skill that the first prompt gives for a rung with no `qa` part.
-- `harness.<harness>.review_skill`: The skill of a review mission.
-- `harness.<harness>.writing_skill`: The skill for each text that a mission writes in your name.
-- `repos.path`: The folder of the Repo, which must have a `.lander.toml`.
-- `repos.github`: The GitHub repositories whose Issues belong to the Repo.
-- `repos.linear`: The Linear teams whose Issues belong to the Repo.
-- `gates.merge`: With "ask", Lander waits for your yes before a merge.
-- `gates.promote_prod`: With "ask", Lander waits for your yes before a promotion to prod.
-- `gates.start_project`: With "ask", Lander waits for your yes before it starts a mission for a Project.
-- `gates.post_review`: With "ask", Lander waits for your yes before it posts a review.
-- `notifications.channel`: Where Lander sends a notification when a mission stops.
-- `notifications.quiet_time`: The time of day when Lander sends no notification.
-- `mission.auto_resume`: With true, Lander resumes a lost mission one time by itself.
-- `mission.auto_start_label`: The label that starts an auto mission for an Issue.
-- `mission.max_auto_missions`: The most auto missions that run at one time.
-- `review_queue.enabled`: With false, the board shows no review queue.
-- `review_queue.only_matching`: With true, the review queue keeps out each PR that matches no rule.
-- `review_queue.rules`: The rules of the review queue, in order, as a TOML list.
+- Ask one question at a time. Give your recommended answer first, from what you can see on this machine, for example the harnesses on the PATH, the Git remotes of a folder, and the skills in `~/.agents/skills`.
+- Edit `config.toml` and keep its comments and its order. Write only the keys that the user chose. A key at its default stays out.
+- After each change, run `lander doctor`, and fix each fault with the user before you go on.
+- The board and telemetry read `config.toml` and the `.lander.toml` of each Repo again by themselves, so they need no restart.
+- When the user comes back after stage 1, ask whether the automations of stage 2 are on in the tracker of each Repo, or which stage the user wants. The config does not show stage 2, so the next setup step of `lander guide` cannot tell it. Start at stage 2 or at stage 3 by the answer.
+
+## Stage 1: start
+
+Ask only what a new user needs to start, as fast as you can:
+
+1. The mission harness: `mission.harness`, and its command in `harness.<harness>.command` only when the user wants flags, for example a model.
+2. One Repo: the folder of the Repo, and its tracker: the GitHub repositories or the Linear teams whose Issues belong to the Repo. Add it to `[[repos]]`.
+3. If the folder has no `.lander.toml`, write one with `rungs = []`, so the Repo starts with no rungs.
+
+Write `config.toml`, run `lander doctor`, and tell the user to run `lander` in a Rex tab to see the board.
+
+Then offer stage 2: "Your Linear or GitHub Project can move each Issue as its work moves. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
+
+## Stage 2: let the team see work move
+
+Lander moves a payload only on a signal from GitHub or Linear, and the team sees the work move in its tracker. Help the user turn on the automations of the tracker of each Repo:
+
+- GitHub Projects: the built-in workflows that set the status of an item when its Issue or PR opens, closes, or merges. See https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations.
+- Linear: the GitHub integration, which links each PR to its Issue and moves the status of the Issue as the PR moves. See https://linear.app/docs/github and https://linear.app/docs/configuring-workflows.
+
+These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check with them that each one is on.
+
+Then offer stage 3: "Lander can follow each deploy, check QA, ask before a merge, start missions by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
+
+## Stage 3: tune
+
+Go through these parts in order, and let the user skip any part. When the next setup step of `lander guide` names one of the parts, offer that part first.
+
+1. Rungs: the `[[rungs]]` of the `.lander.toml` of each Repo: how Lander sees that a merge commit is live on each rung, and how the commit goes to the next rung.
+2. QA: the `qa` part of each rung, or `harness.<harness>.qa_skill` for each rung with no `qa` part.
+3. Skills: the plan, work, review, and writing skills of the harness.
+4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories.
+5. Notifications: `[notifications]`.
+6. Auto missions: `mission.auto_start_label` and `mission.max_auto_missions`.
+7. The review queue: `[review_queue]` and its rules.
+
+After the last part, run `lander doctor`. Tell the user that `lander guide` and the help screen of the board name the next setup step while the config does not have it, and that they can come back at any time: ask your agent to tune Lander.

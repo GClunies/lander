@@ -9,12 +9,12 @@ import type { HarnessAdapter, Status } from "../../src/harness/contract.ts";
 import { type Control, missionOf } from "../../src/telemetry/mission.ts";
 import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../telemetry/fake-github.ts";
-import { scene, startMission, withSession, noSources, noTelemetry } from "../telemetry/scene.ts";
+import { scene, startMission, withSession, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
-/** The bottom border of the chat box: the idle chat status at the left, and the key hints or a notice at the right. */
-const bottom = (keys: string) => ` ╰ ○ idle ${"─".repeat(width - 15 - keys.length)} ${keys} ─╯`;
+/** The rule on the last line of the board, with a notice at the left. */
+const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
 /** The board of a scene, drawn in this process with the fake harness. `focused` holds each tab that the board focused. */
 async function board() {
@@ -24,7 +24,7 @@ async function board() {
     focused.push(block);
   };
   const { configFile } = world;
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 9, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 9, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -57,7 +57,7 @@ test("shift+enter starts a mission for the selected Issue, its line shows each s
     "     No Project  ━━━━━━━━━━  0/1 landed",
     " ›     #14  Mission for one payload                               ◐ working  no PR yet  ○ idle",
   ]);
-  expect(idle[8]).toBe(bottom("Mission 1 runs for #14."));
+  expect(idle[8]).toBe(notice("Mission 1 runs for #14."));
 
   fake.report(mission(), { kind: "needs_user", reason: "permission" });
   expect((await waitFor((lines) => lines[5]?.includes("needs you") === true))[5]).toBe(
@@ -88,7 +88,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
   const setup = await testRender(
     () => (
       <Board
-        sources={noSources} telemetry={noTelemetry}
+        telemetry={noTelemetry}
         configFile={world.configFile}
         control={world.control}
         focus={async (block) => {
@@ -128,7 +128,7 @@ async function askingBoard() {
   world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const { configFile } = world;
   const tabs = { focus: async () => undefined, close: async () => undefined };
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} {...tabs} />, { width, height: 9, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} {...tabs} />, { width, height: 9, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -153,7 +153,7 @@ test("a start where the harness asks first shows needs you before the harness ha
   const { setup, fake, waitFor, tab } = await askingBoard();
   const asked = await waitFor((lines) => lines[5]?.includes("needs you") === true);
   expect(asked[5]).toBe(" ›     #14  Mission for one payload             ◐ working  no PR yet  ◆ needs you · permission");
-  expect(asked[8]).toBe(bottom("Mission 1 runs for #14."));
+  expect(asked[8]).toBe(notice("Mission 1 runs for #14."));
   expect(tab().session).toBeNull();
 
   fake.answer(tab().tab);
@@ -167,12 +167,12 @@ test("a start whose tab closes before the harness has a session gives the reason
   const { setup, fake, waitFor, tab } = await askingBoard();
   await waitFor((lines) => lines[5]?.includes("needs you") === true);
   fake.exit(tab().tab);
-  // The reason is wider than the bottom border, so it wraps whole onto the last lines inside the chat box, and the list keeps one line.
-  const failed = await waitFor((lines) => lines[3]?.endsWith("○ planned") === true);
-  expect(failed[3]).toBe(" ›     #14  Mission for one payload                                                  ○ planned");
-  const reason = failed.slice(6, 8).map((line) => line.slice(3, -1).trim()).join(" ");
+  // The reason is wider than the rule, so it wraps whole onto the lines above a bare rule, and the preview leaves to give the list its room.
+  const failed = await waitFor((lines) => lines[5]?.endsWith("○ planned") === true);
+  expect(failed[5]).toBe(" ›     #14  Mission for one payload                                                  ○ planned");
+  const reason = failed.slice(6, 8).map((line) => line.trim()).join(" ");
   expect(reason).toMatch(/^Mission 1 did not start, because its harness gave no session\. Error: The program of the fake tab \S+ exited before the user answered its question\.$/);
-  expect(failed[8]).toStartWith(" ╰ ○ idle ─");
+  expect(failed[8]).toBe(` ${"─".repeat(width - 2)}`);
   setup.renderer.destroy();
 });
 
@@ -191,26 +191,22 @@ const noStatus = (): AsyncIterable<Status> => ({
 });
 
 test("each key of a mission acts in 1 second or less while its harness gives no status, as Flywheel does for a tab with no session", async () => {
-  const world = await scene("[review_queue]\nenabled = false\n");
-  const repos = world.control.config.repos.map((repo) => ({ ...repo, github: ["tc39/proposal-temporal"] }));
+  const world = await scene("[review_queue]\nenabled = false\n", undefined, ["tc39/proposal-temporal"]);
   const silent: HarnessAdapter = { ...world.control.adapterFor("flywheel"), status: noStatus };
   const github = fakeGitHub(signedIn("GClunies", await recording("reviews-tc39-proposal-temporal"))).github;
-  const control: Control = { ...world.control, config: { ...world.control.config, repos }, adapterFor: () => silent, github };
-  const review = await reviewByHand(control, "tc39/proposal-temporal#2894", undefined);
+  const control: Control = { ...world.control, adapterFor: () => silent, github };
+  const review = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (review.kind !== "started") throw new Error("The review by hand did not start.");
   // The harness asks the user first in the worktree of #14, so the mission of #14 gets a tab and no session.
   world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const focused: string[] = [];
   const closed: string[] = [];
   const tabs = { focus: async (block: string) => void focused.push(block), close: async (block: string) => void closed.push(block) };
-  const height = 11;
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} {...tabs} />, { width, height, kittyKeyboard: true });
+  const height = 9;
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={control} {...tabs} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").slice(0, height).map((line) => line.trimEnd());
-  /** Whether the whole notice shows: in the bottom border of the chat box, the last line of the board, or wrapped onto the last lines inside the box. */
-  const shows = (notice: string) => {
-    const inside = frame().filter((line) => line.startsWith(" │ ")).map((line) => line.slice(3, -1).trim());
-    return frame()[height - 1]?.endsWith(` ${notice} ─╯`) === true || inside.join(" ").endsWith(notice);
-  };
+  /** Whether the whole notice shows: set into the rule on the last line of the board, or wrapped onto the lines above a bare rule. */
+  const shows = (notice: string) => frame()[height - 1]?.startsWith(` ── ${notice} `) === true || frame().map((line) => line.trim()).join(" ").includes(notice);
   /** Presses the key, and gives the milliseconds until the board shows what the key did. */
   const timeOf = async (press: () => void, done: () => boolean): Promise<number> => {
     const pressed = Date.now();

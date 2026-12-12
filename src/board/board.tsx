@@ -1,7 +1,8 @@
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show } from "solid-js";
 import { ConfigError } from "../core/config/field.ts";
-import { loadConfig } from "../core/config/load.ts";
+import { followConfig } from "../core/config/load.ts";
+import { nextStep } from "../core/config/next-step.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
@@ -15,30 +16,26 @@ import type { TelemetryState, TelemetryWatch } from "../telemetry/process/backgr
 import { type Contact, type Control, goToMission, missionOf, permits, type PreparedStart, prepareMission, type Target, watchMissions } from "../telemetry/mission.ts";
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
-import type { SetupSources } from "../telemetry/setup.ts";
-import { boxLines, chatCommands, chatLines, chatRows, chatSender, chatStatus, type Exchange, keysLine, resized } from "./chat.ts";
-import { headerLines, type Line, line, textLine } from "./lines.ts";
+import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { MenuPopup, Row } from "./rows.tsx";
-import { edited, type Key, keysOf, type Mode, nameOf, type Notice } from "./keys.ts";
-import { type Setup, setupLines, setupTitle } from "./setup/flow.ts";
+import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice } from "./keys.ts";
 import { theme } from "./theme.ts";
-import { setupRunner } from "./setup/run.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { groupOf, issueMissionId, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
-/** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, the sources of the setup, and the watch of telemetry, which the first frame does not wait for. */
-type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; sources: SetupSources; telemetry: TelemetryWatch };
+/** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
+type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
 export function Board(props: BoardProps) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
-  // The setup writes a new config.toml, and the board then uses the new config with no restart.
+  // The agent of the user sets up and tunes config.toml while the board runs, and the board then uses the new config with no restart.
   const [control, setControl] = createSignal(props.control);
   const read = () => {
     const { config } = control();
@@ -52,14 +49,31 @@ export function Board(props: BoardProps) {
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));
   const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
-  // The header tells how long ago the board read the database, so the time moves on with no read.
-  const [clock, setClock] = createSignal(Date.now());
-  const tick = setInterval(() => setClock(Date.now()), 15_000);
-  onCleanup(() => clearInterval(tick));
-  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
-
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
+  // With no config.toml, the empty list names the setup.
+  const [configured, setConfigured] = createSignal(true);
+  // The follow gives the config that it read last, so a config that is not the config of the control is a change. A change that fails
+  // the check of the loader keeps the config before it, and its error shows one time. A read that fails shows its error, and the next
+  // read reads the files again.
+  const following = followConfig(props.configFile, fail);
+  const readConfig = async () => {
+    const [exists, configNow] = await Promise.all([Bun.file(props.configFile).exists(), following]);
+    setConfigured(exists);
+    const config = await configNow();
+    if (config === control().config) return;
+    setControl({ ...control(), config });
+    reload();
+  };
+  readConfig().catch(fail);
+  // The header tells how long ago the board read the database, so the time moves on with no read. The same tick reads the config.
+  const [clock, setClock] = createSignal(Date.now());
+  const tick = setInterval(() => {
+    setClock(Date.now());
+    readConfig().catch(fail);
+  }, 15_000);
+  onCleanup(() => clearInterval(tick));
+  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
   // The contact of each mission that runs, from the status of its harness. A resume gives a mission a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
   const watches = watchMissions(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
@@ -77,30 +91,6 @@ export function Board(props: BoardProps) {
   const [filter, setFilter] = createSignal("");
   const [landed, setLanded] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
-  const [chatShown, setChatShown] = createSignal(true);
-  const [chatPercent, setChatPercent] = createSignal(props.control.config.chat.height_percent);
-  const [draft, setDraft] = createSignal("");
-  const [exchange, setExchange] = createSignal<Exchange>();
-  const [setup, setSetup] = createSignal<Setup>();
-  // With no config.toml, the chat box names the setup.
-  const [configured, setConfigured] = createSignal(true);
-  Bun.file(props.configFile).exists().then(setConfigured);
-  const runner = setupRunner(
-    {
-      file: props.configFile,
-      sources: props.sources,
-      repos: () => control().config.repos,
-      written: async () => {
-        const config = await loadConfig(props.configFile);
-        setControl({ ...control(), config });
-        setChatPercent(config.chat.height_percent);
-        setConfigured(true);
-        reload();
-      },
-    },
-    { get: setup, set: setSetup },
-    (error) => setExchange({ question: chatCommands[0].name, answer: { kind: "failed", error } }),
-  );
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), landed: landed() };
@@ -325,20 +315,6 @@ export function Board(props: BoardProps) {
     );
   };
 
-  const focusChat = () => {
-    const pane = mode();
-    if ("under" in pane) return;
-    setChatShown(true);
-    setMode({ kind: "chat", under: pane });
-  };
-  const showChat = () => setChatShown(!chatShown());
-  const taller = () => setChatPercent((percent) => resized(percent, 1));
-  const shorter = () => setChatPercent((percent) => resized(percent, -1));
-  const board = () => ({ control: control(), work: data().work, contacts: contacts(), selected: selected(), tabs: { started: watchStart, goTo } });
-  const sender = chatSender(board, { get: exchange, set: setExchange }, { setup: () => runner.open(), reload });
-  // A new question and the quit of the board stop the command of the question that loads.
-  onCleanup(sender.stop);
-
   const bindings: Binding[] = [
     { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
@@ -357,10 +333,6 @@ export function Board(props: BoardProps) {
     { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
-    { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
-    { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
-    { keys: ["+"], label: "+", does: "raise the largest height of the chat box", list: taller, detail: taller },
-    { keys: ["-"], label: "-", does: "lower the largest height of the chat box", list: shorter, detail: shorter },
     { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
   ];
@@ -381,23 +353,11 @@ export function Board(props: BoardProps) {
     if (press.kind === "save") save(pane.menu, press.setting, press.text);
   };
 
-  /** In the chat box, the setup takes the keys while it runs, and `enter` sends the draft. */
-  const typeChat = (pane: Extract<Mode, { kind: "chat" }>, key: Key) => {
-    if (setup() !== undefined) {
-      if (!runner.press(nameOf(key), (text) => edited(text, key))) setMode(pane.under);
-    } else if (key.name === "tab") setMode(pane.under);
-    else if (key.name === "return") {
-      sender.send(draft().trim());
-      setDraft("");
-    } else setDraft(edited(draft(), key));
-  };
-
   useKeyboard((key) => {
     setNotice(undefined);
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
-    else if (pane.kind === "chat") typeChat(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
       if (nameOf(key) === "y") pane.yes();
@@ -415,7 +375,11 @@ export function Board(props: BoardProps) {
     if (current.kind === "help") return helpLines().slice(current.offset, current.offset + height());
     const pane = "under" in current ? current.under : current;
     if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
-    if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "muted")];
+    if (filter() !== "" && items().length === 0) return [textLine("  No Issue matches the filter.", width, "muted")];
+    if (items().length === 0) {
+      const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
+      return [textLine("  No Repos yet.", width, "muted"), ...hint];
+    }
     const columns = columnsOf(items(), contacts(), width);
     const chosen = selected();
     return rows()
@@ -428,26 +392,19 @@ export function Board(props: BoardProps) {
     return pane.kind === "config" ? pane.menu : undefined;
   };
 
-  /**
-   * The chat box with the keys in its bottom border: the setup while it runs, with at least 14 lines so that its list has room, and else
-   * the chat, as high as its lines up to `chat.height_percent` of the board. Each keeps the header and one line of the list. The help and
-   * a hidden chat box leave the line of the keys.
-   */
-  const keys = () => keysOf({ mode: mode(), notice: notice(), setup: setup(), filter: filter(), landed: landed(), selected: selected()?.kind });
-  const bottom = createMemo((): Line[] => {
-    const width = size().width;
-    if (!chatShown() || mode().kind === "help") return [keysLine(keys(), width)];
-    const room = size().height - header().length - 1;
-    const most = chatRows(chatPercent(), size().height, room);
-    const running = setup();
-    const focused = mode().kind === "chat";
-    const box =
-      running === undefined
-        ? { title: "Chat", status: chatStatus(exchange()), rows: most, body: (inner: number) => chatLines(exchange(), draft(), focused, configured(), width - 6, inner) }
-        : { title: setupTitle(running), status: [], rows: Math.max(most, Math.min(room, 14)), body: (inner: number) => setupLines(running, props.configFile, width - 6, inner) };
-    return boxLines({ ...box, tag: `${control().config.chat.harness} · ask only`, keys: keys(), focused }, width);
-  });
-  /** The preview of the selected line above the chat box, while the list shows and keeps at least as many lines as the preview. */
+  /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
+  const tip = (): Line[] => {
+    const step = mode().kind === "help" ? nextStep(control().config) : undefined;
+    if (step === undefined) return [];
+    const parts = [{ text: "Next:", color: "accent" as const, bold: true }, { text: ` ${step.text}. ` }, { text: step.ask, color: "muted" as const }];
+    return wrapParts(parts, size().width - 2).map((shown) => line([{ text: " " }, ...shown], size().width));
+  };
+  /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
+  const bottom = createMemo((): Line[] => [
+    ...tip(),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), landed: landed(), selected: selected()?.kind }), size().width),
+  ]);
+  /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {
     const pane = mode();
     const shown = "under" in pane ? pane.under : pane;

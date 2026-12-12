@@ -37,7 +37,7 @@ const commandText = text('a command that starts the harness, for example "claude
 const command: Field<Command> = { form: commandText.form, parse: (value, at) => commandText.parse(value, at) as Command };
 
 /** The command of each harness when `config.toml` gives none: the program of the harness, with no flag. */
-export const defaultCommand = { flywheel: "flywheel", claude: "claude", openai: "codex" } as Record<HarnessName, Command>;
+const defaultCommand = { flywheel: "flywheel", claude: "claude", openai: "codex" } as Record<HarnessName, Command>;
 
 const skillName = text('the name of a skill, for example "grilling"');
 const skill = optional<Field<SkillName>>({ form: skillName.form, parse: (value, at) => skillName.parse(value, at) as SkillName });
@@ -182,17 +182,9 @@ const quietTime: Field<{ from: number; to: number }> = {
   },
 };
 
-/** The range of `chat.height_percent`. The keys of the board raise and lower the largest height of the chat box in the same range. */
-export const chatPercents = { min: 10, max: 90 } as const;
-
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table({
   mission,
-  chat: table({
-    harness: optional(harnessName),
-    command: optional(command),
-    height_percent: withDefault(integer(chatPercents.min, chatPercents.max), 30),
-  }),
   harness: record(harnessName, (name) =>
     table({
       command: withDefault(command, defaultCommand[name]),

@@ -90,7 +90,6 @@ export function fakeHarness(): FakeHarness {
       if (status.kind !== "working") turn(state);
     },
     status: (tab) => stoppable((stopped) => statuses(tabs.get(tab.block), stopped)),
-    ask: async ({ folder }, question) => `The fake harness got the question "${question}" in ${folder}.`,
     probes: () => ({ subagents: false }),
     distrust(folder) {
       distrusted.add(folder);

@@ -1,27 +1,9 @@
-import { z } from "zod";
 import type { HarnessName } from "../../core/config/user-file.ts";
-import { runCommand } from "../command.ts";
 import type { HarnessAdapter } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
 import { openTab, waitForExit } from "../rex.ts";
-import type { CommandOption, HarnessSetup } from "../setup.ts";
+import type { HarnessSetup } from "../setup.ts";
 import { threadOfTab } from "./threads.ts";
-
-const agentMessage = z.object({ type: z.literal("item.completed"), item: z.object({ type: z.literal("agent_message"), text: z.string() }) });
-
-/** The answer in the output of `codex exec --json`: the text of the last agent message. */
-export function answerOf(output: string): string {
-  const messages = output
-    .split("\n")
-    .filter((line) => line.startsWith("{"))
-    .flatMap((line) => {
-      const event = agentMessage.safeParse(JSON.parse(line));
-      return event.success ? [event.data.item.text] : [];
-    });
-  const answer = messages.at(-1);
-  if (answer === undefined) throw new Error("Codex printed no agent message.");
-  return answer;
-}
 
 /**
  * The OpenAI adapter, for the Codex CLI. The TUI runs in the tab, and the adapter reaches its thread by the thread ID.
@@ -50,18 +32,10 @@ const adapter: HarnessAdapter = {
     if (code !== 0) throw new Error(`codex queue for the thread ${session} exited with code ${code}: ${errors.trim()}`);
   },
   status: ({ block }) => programStatuses(block),
-  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["exec", "--ephemeral", "--json", question], signal)),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
-// The flags come from `codex --help` of codex-cli 0.175.0, and the models are the listed models of `codex debug models`. Codex has no flag
-// for the effort. The flags before `exec` also work for the chat.
-const options: readonly CommandOption[] = [
-  { kind: "model", flag: "--model", values: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"] },
-  { kind: "permission mode", flag: "--sandbox", values: ["read-only", "workspace-write", "danger-full-access"] },
-];
-
 /** Codex reads both shared skill folders. A test with the installed codex confirms this: tests/integration/skills.test.ts. */
-const setup: HarnessSetup = { mission: options, chat: options, skills: { home: { reads: true }, repo: { reads: true } } };
+const setup: HarnessSetup = { skills: { home: { reads: true }, repo: { reads: true } } };
 
 export const registration = { harness: "openai", adapter, setup } satisfies { harness: HarnessName; adapter: HarnessAdapter; setup: HarnessSetup };

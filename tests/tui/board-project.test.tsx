@@ -2,23 +2,20 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { readMissions } from "../../src/core/mission.ts";
-import { billing, noSources, noTelemetry } from "../telemetry/scene.ts";
+import { billing, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 const height = 17;
 
-/** The bottom border of the chat box, the last line of the board: the chat status at the left, and the keys or the notice at the right. */
-function bottom(text: string): string {
-  const left = "╰ ○ idle ";
-  const right = ` ${text} ─╯`;
-  return ` ${left}${"─".repeat(width - 2 - left.length - right.length)}${right}`;
-}
+/** The rule on the last line of the board, with the key hints at the right, and with a notice at the left. */
+const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
+const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
 /** The board of the Billing scene, drawn in this process with the fake harness. */
 async function board(toml = "") {
   const world = await billing(toml);
   const { configFile } = world;
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -35,17 +32,17 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   await waitFor((lines) => lines[4]?.includes("Billing") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
-  const question = bottom("Start one mission for 3 Issues of Billing in data?  y yes  other key no");
+  const question = keys("Start one mission for 3 Issues of Billing in data?  y yes  other key no");
   expect((await waitFor((lines) => lines[height - 1] === question))[height - 1]).toBe(question);
 
   setup.mockInput.pressKey("n");
-  await waitFor((lines) => lines[height - 1] === bottom("enter open  / filter  d show landed  ? all keys  q quit"));
+  await waitFor((lines) => lines[height - 1] === keys("enter open  / filter  d show landed  ? all keys  q quit"));
   expect(starts).toEqual([]);
 
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === question);
   setup.mockInput.pressKey("y");
-  const started = await waitFor((lines) => lines[height - 1] === bottom("Mission 1 runs for Billing.") && lines[7]?.includes("idle") === true);
+  const started = await waitFor((lines) => lines[height - 1] === notice("Mission 1 runs for Billing.") && lines[7]?.includes("idle") === true);
   expect(started.slice(0, 10)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 4 Issues  ○ 2 planned  ◐ 2 working",
@@ -68,7 +65,7 @@ test('with start_project = "auto", shift+enter on a Project line starts the miss
   await waitFor((lines) => lines[4]?.includes("Billing") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[height - 1] === bottom("Mission 1 runs for Billing."));
+  await waitFor((lines) => lines[height - 1] === notice("Mission 1 runs for Billing."));
   expect(starts.map(({ prompt }) => prompt.split("\n")[0])).toEqual(["Your payloads are 3 Issues of the Project Billing in the Repo data: https://github.com/orgs/acme/projects/1"]);
   setup.renderer.destroy();
 });
