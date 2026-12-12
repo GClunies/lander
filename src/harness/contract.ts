@@ -44,8 +44,6 @@ export interface HarnessAdapter {
    * exits, at once for a tab that is gone, and at once when its consumer stops it with `return`, also while it waits for the next status.
    */
   status(tab: Tab | Mission): AsyncIterable<Status>;
-  /** Runs the command of the chat harness, which the user made read-only, to answer one question with no tab. An abort of the signal stops the command. */
-  ask(launch: Launch, question: string, signal?: AbortSignal): Promise<string>;
   /** A fixed fact about the harness. */
   probes(): ProbeSupport;
 }

@@ -11,6 +11,9 @@ const usage =
 
 const each = [
   "Usage: lander",
+  "       lander status",
+  "       lander guide",
+  "       lander guide config",
   "       lander doctor",
   "       lander telemetry",
   "       lander telemetry status",
@@ -42,6 +45,40 @@ test.each(["board", "--version", "help"])("lander %s is an unknown command, so l
 test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander telemetry %p gives the usage of telemetry and exits with 1", async (...args) => {
   const telemetry = "Usage: lander telemetry\n       lander telemetry status\n       lander telemetry stop\n";
   expect(await bare("telemetry", ...args)).toEqual({ exitCode: 1, stdout: "", stderr: telemetry, data: false });
+});
+
+const glossary = readFileSync(join(import.meta.dir, "..", "..", "GLOSSARY.md"), "utf8");
+const configuration = readFileSync(join(import.meta.dir, "..", "..", "docs", "configuration.md"), "utf8");
+
+test("lander guide prints what Lander is, the glossary, the usage of each command, and the next setup step, with no config and no database", async () => {
+  const { exitCode, stdout, stderr, data } = await bare("guide");
+  expect({ exitCode, stderr, data }).toEqual({ exitCode: 0, stderr: "", data: false });
+  expect(stdout).toStartWith("# Lander\n");
+  expect(stdout).toContain("`lander status`");
+  expect(stdout).toContain(glossary.trimEnd());
+  expect(stdout).toContain(`## Commands\n\n${each}`);
+  expect(stdout).toEndWith("## Setup\n\nNext: add your first Repo. Ask your agent to set up Lander.\n");
+});
+
+test("lander guide config prints the reference of the config files, and a bad config.toml or .lander.toml makes its repair the next step", async () => {
+  expect(await bare("guide", "config")).toEqual({ exitCode: 0, stdout: `${configuration.trimEnd()}\n`, stderr: "", data: false });
+  expect(await bare("guide", "rungs")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander guide\n       lander guide config\n", data: false });
+  const home = scratchFolder("lander-home-");
+  mkdirSync(join(home, ".config", "lander"), { recursive: true });
+  writeFileSync(join(home, ".config", "lander", "config.toml"), "[chat]\nheight_percent = 40\n");
+  const guide = () => Bun.spawnSync([lander, "guide"], { env: { ...process.env, HOME: home } }).stdout.toString();
+  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".config", "lander", "config.toml")}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".\n`);
+  // The Repo folder has no .lander.toml.
+  writeFileSync(join(home, ".config", "lander", "config.toml"), `[[repos]]\npath = "${home}"\n`);
+  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.\n`);
+});
+
+test("lander status with no mission prints the board and exits at once, with no wait for a status", async () => {
+  const started = Date.now();
+  const { exitCode, stdout, stderr } = await bare("status");
+  expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "No Repos yet.\n", stderr: "" });
+  // The wait for the status of the missions is 2 seconds.
+  expect(Date.now() - started).toBeLessThan(1_500);
 });
 
 async function run(...args: string[]) {
@@ -191,10 +228,10 @@ test.each<string[]>([[], ["acme/data#1", "acme/data#2"]])("lander review %p give
   expect(review(scratchFolder("lander-home-"), ...args)).toEqual({ exitCode: 1, stdout: "", stderr: reviewUsage });
 });
 
-test("lander review refuses a text that is not a PR, a number, and a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
+test("lander review refuses a text that is not a PR, a bare number, and a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
   const home = scratchFolder("lander-home-");
-  expect(review(home, "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, owner/name#12, or a number.\n" });
-  expect(review(home, "12")).toEqual({ exitCode: 1, stdout: "", stderr: "A number names a PR of the selected line of the board. Give a URL of a PR, or owner/name#12.\n" });
+  expect(review(home, "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, or owner/name#12.\n" });
+  expect(review(home, "12")).toEqual({ exitCode: 1, stdout: "", stderr: "12 is not a PR. Give a URL of a PR, or owner/name#12.\n" });
   expect(review(home, "https://github.com/acme/data/pull/12")).toEqual({
     exitCode: 1,
     stdout: "",

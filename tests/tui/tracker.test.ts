@@ -22,7 +22,7 @@ test(
     const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), Date.now);
     await poll();
 
-    // 40 lines give each of the 17 Issues a line above the chat box.
+    // 40 lines give each of the 17 Issues a line above the preview and the rule.
     await using screen = await openScreen(home, { cols: 100, rows: 40 });
     const frame = await screen.waitFor((lines) => rowOf(lines, "#24") !== undefined && lines[39]?.includes("q quit") === true);
     expect(frame.slice(0, 5).map((line) => line.trimEnd())).toEqual([

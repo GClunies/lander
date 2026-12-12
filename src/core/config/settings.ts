@@ -30,7 +30,7 @@ function keyText(key: string): string {
 }
 
 /** A value as TOML, for example `[{ path = "~/repos/data" }]`. */
-export function toml(value: unknown): string {
+function toml(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(toml).join(", ")}]`;
   if (!isTable(value)) return typeof value === "string" ? JSON.stringify(value) : String(value);
   const pairs = Object.entries(value).map(([key, inner]) => `${keyText(key)} = ${toml(inner)}`);
@@ -102,32 +102,12 @@ function valueOf(field: Definition, text: string): TomlValue | undefined {
   return text === "" ? undefined : takesText(field, text) ? text : (tomlValue(text) ?? text);
 }
 
-/** The reason that the check of the loader gives for the text of the key, or undefined when the key takes the text. A text works as in `changeSetting`. */
-export function checkText(setting: Setting, text: string): string | undefined {
-  try {
-    setting.field.parse(valueOf(setting.field, text), { file: "config.toml", key: setting.key });
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-    return error.message;
-  }
-}
-
 /** The TOML table with the value at the path. The value undefined removes the key at the path. */
 function withValue(toml: unknown, [key = "", ...rest]: string[], value: unknown): Record<string, unknown> {
   const table = isTable(toml) ? toml : {};
   if (rest.length > 0) return { ...table, [key]: withValue(table[key], rest, value) };
   if (value !== undefined) return { ...table, [key]: value };
   return Object.fromEntries(Object.entries(table).filter(([other]) => other !== key));
-}
-
-/** The TOML table with each text in place of the value of its key. A key that the table does not have stays out. */
-function withTexts(toml: unknown, texts: ReadonlyMap<string, string>): Record<string, unknown> {
-  const settings = settingsIn(userFile, toml, []);
-  return [...texts].reduce<Record<string, unknown>>((table, [key, text]) => {
-    const setting = settings.find((s) => s.key === key);
-    return setting === undefined ? table : withValue(table, setting.path, valueOf(setting.field, text));
-  }, isTable(toml) ? toml : {});
 }
 
 /**
@@ -152,36 +132,16 @@ function patched(old: string, before: unknown, next: Record<string, unknown>): s
 }
 
 /**
- * The keys of `config.toml` for the setup, which changes many keys and writes them one time: `with` gives the settings of the file with
- * each text in place of the value of its key. A text works as in `changeSetting`. A file that fails the check of the loader throws its ConfigError.
- */
-export async function readDraft(file: string): Promise<{ readonly settings: Setting[]; with(texts: ReadonlyMap<string, string>): Setting[] }> {
-  const text = await readText(file);
-  await checkConfig(file, text);
-  const toml = readToml(file, text);
-  return { settings: settingsIn(userFile, toml, []), with: (texts) => settingsIn(userFile, withTexts(toml, texts), []) };
-}
-
-/**
- * Sets each key of `config.toml` to its text, and gives the new settings. Each text works as in `changeSetting`. The new text of the file
- * goes through the check of the loader before it replaces the file, one time, and the file keeps its comments and its order. A bad value
- * throws the ConfigError of the loader and writes nothing.
- */
-export async function changeSettings(file: string, texts: ReadonlyMap<string, string>): Promise<Setting[]> {
-  const old = await readText(file);
-  const before = readToml(file, old);
-  const next = patched(old, before, withTexts(before, texts));
-  await checkConfig(file, next);
-  await Bun.write(file, next);
-  return settingsIn(userFile, readToml(file, next), []);
-}
-
-/**
  * Sets one key of `config.toml` to a text from the menu, and gives the new settings. The key takes the text as a string
  * when its check takes a string, and else as a TOML value, for example `40`. An empty text removes the key, so the key
  * gets its default. The new text goes through the check of the loader before it replaces the file, and the file keeps its
  * comments and its order. A bad value throws the ConfigError of the loader and writes nothing.
  */
-export function changeSetting(file: string, setting: Setting, text: string): Promise<Setting[]> {
-  return changeSettings(file, new Map([[setting.key, text]]));
+export async function changeSetting(file: string, setting: Setting, text: string): Promise<Setting[]> {
+  const old = await readText(file);
+  const before = readToml(file, old);
+  const next = patched(old, before, withValue(before, setting.path, valueOf(setting.field, text)));
+  await checkConfig(file, next);
+  await Bun.write(file, next);
+  return settingsIn(userFile, readToml(file, next), []);
 }

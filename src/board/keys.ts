@@ -1,7 +1,6 @@
 import type { useKeyboard } from "@opentui/solid";
-import { hintParts, type Part } from "./lines.ts";
+import { hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
 import { type Menu, menuKeys } from "./menu.ts";
-import { type Setup, setupKeys } from "./setup/flow.ts";
 import type { Token } from "./theme.ts";
 import type { Item } from "./tree.ts";
 
@@ -10,14 +9,13 @@ export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of a mission. */
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
+/** What the board shows and how it reads keys. The help, the config menu, and a question go back to the pane under them. `y` answers yes to the question. */
 export type Mode =
   | Pane
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
-  | { kind: "chat"; under: Pane }
   | { kind: "question"; under: Pane; text: string; yes: () => void };
-/** A text in place of the keys, until the next key, for example the result of a mission start. */
+/** A text at the left of the last line in place of the keys, until the next key, for example the result of a mission start. */
 export type Notice = { text: string; color?: Token };
 
 /** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */
@@ -33,29 +31,57 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the setup that runs, the filter, whether landed Issues show, and the kind of the selected line. */
-type View = { mode: Mode; notice: Notice | undefined; setup: Setup | undefined; filter: string; landed: boolean; selected: Item["kind"] | undefined };
+/** What the keys of the board depend on: the mode, the notice, the filter, whether landed Issues show, and the kind of the selected line. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; landed: boolean; selected: Item["kind"] | undefined };
 
-/** The keys of the mode for the bottom of the board, or the notice until the next key. The filter, the config menu, and a question keep their keys. */
-export function keysOf({ mode, notice, setup, filter, landed, selected }: View): Part[] {
-  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "question") return [{ text: notice.text, color: notice.color ?? "text" }];
+/**
+ * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
+ * shrink to `? all keys  q quit` when they do not fit, as the keys of the list and of the detail pane do.
+ */
+type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly shrinks: boolean };
+
+const short = hintParts([["?", "all keys"], ["q", "quit"]]);
+
+/** The last line of the mode: the notice until the next key, and else the keys. The filter, the config menu, and a question keep their keys. */
+export function bottomOf({ mode, notice, filter, landed, selected }: View): Bottom {
+  const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
+  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   switch (mode.kind) {
     case "filter":
-      return [{ text: `/${filter}▏`, color: "accent" }, { text: "  " }, ...hintParts([["enter", "keep"], ["esc", "clear"]])];
+      return keys([{ text: `/${filter}▏`, color: "accent" }, { text: "  " }, ...hintParts([["enter", "keep"], ["esc", "clear"]])]);
     case "help":
-      return hintParts([["j k", "scroll"], ["other key", "close"], ["q", "quit"]]);
+      return keys(hintParts([["j k", "scroll"], ["other key", "close"], ["q", "quit"]]));
     case "config":
-      return hintParts(menuKeys(mode.menu));
-    case "chat":
-      return hintParts(setup === undefined ? [["enter", "ask"], ["tab", "back to the board"]] : setupKeys(setup));
+      return keys(hintParts(menuKeys(mode.menu)));
     case "question":
-      return [{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([["y", "yes"], ["other key", "no"]])];
+      return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([["y", "yes"], ["other key", "no"]])]);
     case "detail":
-      return hintParts([["j k", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]);
+      return keys(hintParts([["j k", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
     case "list":
-      if (filter !== "") return [{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])];
-      if (selected === "review") return hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]);
-      if (selected === "hand") return hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]);
-      return hintParts([["enter", "open"], ["/", "filter"], ["d", `${landed ? "hide" : "show"} landed`], ["?", "all keys"], ["q", "quit"]]);
+      // A kept filter does not shrink, so the list never shows filtered with no sign of the filter.
+      if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
+      if (selected === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["enter", "open"], ["/", "filter"], ["d", `${landed ? "hide" : "show"} landed`], ["?", "all keys"], ["q", "quit"]]), true);
   }
+}
+
+/**
+ * The last lines of the board, `size` wide: a faint rule with the notice set in at the left, or the keys at the right. Keys that shrink
+ * and do not fit shrink to `? all keys  q quit`. Another text that does not fit, such as a long notice, wraps whole onto the lines above
+ * a bare rule, each key on one line with its action.
+ */
+export function bottomLines(bottom: Bottom, size: number): Line[] {
+  const edge = (text: string): Part => ({ text, color: "line" });
+  const padded = (parts: Part[]): Part[] => (parts.length === 0 ? [] : [{ text: " " }, ...parts, { text: " " }]);
+  const rule = (left: Part[], right: Part[]): Line => {
+    const head = [{ text: " " }, edge("──"), ...padded(left)];
+    const end = [...padded(right), edge("──"), { text: " " }];
+    return line([...head, edge("─".repeat(Math.max(0, size - widthOf(head) - widthOf(end)))), ...end], size);
+  };
+  const text = "notice" in bottom ? bottom.notice : bottom.keys;
+  // The rule keeps "──" and one cell of margin at each end.
+  if (widthOf(padded(text)) + 6 <= size) return ["notice" in bottom ? rule(text, []) : rule([], text)];
+  if ("keys" in bottom && bottom.shrinks) return [rule([], short)];
+  return [...wrapParts(text, size - 2).map((parts) => line([{ text: " " }, ...parts], size)), rule([], [])];
 }

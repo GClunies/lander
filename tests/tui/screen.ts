@@ -27,7 +27,7 @@ async function identityOf(home: string): Promise<string> {
 const builds = new Map<string, Promise<string>>();
 
 /** The files of the repo that the build and the type check read. */
-const sources = ["src", "scripts", "skills", "bun.lock", "package.json", "tsconfig.json"];
+const sources = ["src", "scripts", "skills", "GLOSSARY.md", "docs", "bun.lock", "package.json", "tsconfig.json"];
 
 /** A copy of the sources of the repo in a new folder, with the packages of the repo, so a test can change a source file and build another binary. */
 export async function copyOfSources(): Promise<string> {

@@ -1,6 +1,4 @@
 import type { Database } from "bun:sqlite";
-import type { Kind, Part } from "./config/kind.ts";
-import { kinds } from "./config/kinds.ts";
 import type { Config } from "./config/load.ts";
 import { readPayloadRows, type RungName } from "./rows.ts";
 import { type Climb, isFinal, stage } from "./stage.ts";
@@ -14,13 +12,6 @@ export type ClimbSettings = { pullRequest: { github_repo: string; number: number
 
 /** A payload whose merge commit waits for its next rung, with the settings of that rung. */
 export type Climbing = ClimbSettings & { payload_id: number; next: Climb };
-
-/** The kind of the part with the name. The loader parsed each strategy with the kind of its name, so the kind exists. */
-export function kindOf<P extends Part>(part: P, name: string): Extract<Kind, { part: P }> {
-  const kind = kinds.find((k): k is Extract<Kind, { part: P }> => k.part === part && k.name === name);
-  if (kind === undefined) throw new Error(`Lander has no ${part} kind with the name ${name}.`);
-  return kind;
-}
 
 /** Writes a `repo` row for each Repo, and one `rung` row for each rung of its `.lander.toml`. A Repo with `rungs = []` has no rung row. */
 export function recordRungs(db: Database, repos: readonly Pick<Repo, "name" | "rungs">[]): void {

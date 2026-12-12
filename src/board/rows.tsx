@@ -21,7 +21,7 @@ export function Row(props: { line: Line; band?: Token }) {
   );
 }
 
-/** The config menu as a popup over the list: from the line `top`, under the header, and at most `height` lines high, above the chat box. */
+/** The config menu as a popup over the list: from the line `top`, under the header, and at most `height` lines high, above the rule. */
 export function MenuPopup(props: { menu: Menu; top: number; height: number }) {
   const size = useTerminalDimensions();
   const width = () => Math.min(size().width - 4, 100);

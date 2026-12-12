@@ -14,14 +14,14 @@
 - `PROD-REVIEW-QUEUE-012` With `enabled = false`, telemetry reads no PR for the queue, and the board shows no queue line.
 - `PROD-REVIEW-QUEUE-013` `t` on the line goes to the tab of the review mission, and resumes a lost review mission first.
 - `PROD-REVIEW-QUEUE-014` The review mission of the PR on the line gets the notification of a stop and the resume of a lost mission as each mission does, and the notification names the PR.
-- `PROD-REVIEW-QUEUE-015` `/review <PR>` in the chat box and `lander review <PR>` in the shell start a review by hand: a review mission for the PR in a new session in a new Rex tab, at once.
-- `PROD-REVIEW-QUEUE-016` `<PR>` is a URL of a PR, `owner/name#number`, or a number, and in the chat box a number names a PR of the GitHub repository of the selected line.
+- `PROD-REVIEW-QUEUE-015` `lander review <PR>` starts a review by hand: a review mission for the PR in a new session in a new Rex tab, at once.
+- `PROD-REVIEW-QUEUE-016` `<PR>` is a URL of a PR or `owner/name#number`, and Lander refuses each other text, a number too, with `<text> is not a PR. Give a URL of a PR, or owner/name#12.`.
 - `PROD-REVIEW-QUEUE-017` A review by hand does not wait for the queue, it closes no tab, and it changes neither the review mission of the queue nor the PR on the queue line.
 - `PROD-REVIEW-QUEUE-018` More than one review by hand can run at the same time, each in its own tab.
 - `PROD-REVIEW-QUEUE-019` Lander starts a review by hand only for an open PR of a GitHub repository of a Repo of the config, because the review mission runs in the folder of that Repo.
 - `PROD-REVIEW-QUEUE-020` A refused review shows one line with the reason: the text is not a PR, GitHub has no such PR, the PR is closed or merged, or no Repo of the config has its GitHub repository.
 - `PROD-REVIEW-QUEUE-021` No filter of the queue applies to a review by hand, so the user can review a PR that the user opened, a PR of a mission, a PR that asks for no review, a PR that matches no rule, and a PR that the user reviewed before, also with `enabled = false`.
-- `PROD-REVIEW-QUEUE-022` `/review` for a PR whose review mission runs, by hand or on the queue line, starts no second mission, and it goes to the tab of that mission and resumes a lost mission first.
+- `PROD-REVIEW-QUEUE-022` `lander review` for a PR whose review mission runs, by hand or on the queue line, starts no second mission, and it goes to the tab of that mission and resumes a lost mission first.
 - `PROD-REVIEW-QUEUE-028` Two starts of a review of one PR at the same time start one mission in one tab, and the second says that the first start runs, and a start that fails lets the user try again.
 - `PROD-REVIEW-QUEUE-023` The board shows each review by hand that runs as its own line under the queue line, with the PR, its author, and the status of its mission.
 - `PROD-REVIEW-QUEUE-024` On the line of a review by hand, `t` goes to its tab and resumes a lost mission first, `y` gives the yes to post the review, and `s` ends the review, closes its tab, and removes the line.

@@ -41,13 +41,6 @@ test("the program of a command is its first word after the variable assignments"
   expect(existsSync(mac.ran)).toBe(false);
 });
 
-test("a mission does not check the chat command", async () => {
-  using mac = fakeMac();
-  mac.telemetry();
-  mac.write(userConfigFile(mac.home), '[chat]\ncommand = "codex -s read-only"\n');
-  expect(await faults(mac)).toEqual([]);
-});
-
 test("gh must be on the PATH and signed in to github.com", async () => {
   using mac = fakeMac();
   mac.telemetry();

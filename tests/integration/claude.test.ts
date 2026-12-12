@@ -12,8 +12,6 @@ import { scratchFolder } from "../scratch.ts";
 
 /** The command of a mission, as a user writes it in the config. The small model keeps the cost of the suite low. */
 const command = "claude --model haiku" as Command;
-/** A read-only chat command, as the user writes it: only the tools that read are on. */
-const chatCommand = "claude --model haiku --tools Read,Grep,Glob" as Command;
 
 /** The repo that the user trusts. The suite makes it on its first run. */
 async function trustedRepo(): Promise<string> {
@@ -46,6 +44,6 @@ async function exit({ block }: Tab): Promise<void> {
 
 testContract(
   "claude",
-  async () => ({ adapter: registration.adapter, folder: await worktree(), command, chatCommand, exit }),
-  async () => ({ adapter: registration.adapter, folder: await newRepo(), command, chatCommand, exit }),
+  async () => ({ adapter: registration.adapter, folder: await worktree(), command, exit }),
+  async () => ({ adapter: registration.adapter, folder: await newRepo(), command, exit }),
 );

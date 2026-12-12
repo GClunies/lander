@@ -1,6 +1,6 @@
 # Config menu
 
-- `PROD-CONFIG-MENU-001` `,` on the board opens the config menu as a popup over the board, and `esc` closes it.
+- `PROD-CONFIG-MENU-001` `,` on the board opens the config menu as a popup over the board, from under the header down to the line above the rule, and `esc` closes it.
 - `PROD-CONFIG-MENU-002` The menu shows each key of `~/.config/lander/config.toml` with its value in the file, or with its default and the word `default`.
 - `PROD-CONFIG-MENU-003` `j` and down move the selection down, `k` and up move it up, and `enter` changes the selected key.
 - `PROD-CONFIG-MENU-004` A key with a fixed set of values shows a list of its values with `●` at the current value, and each other key shows a text input with its value.

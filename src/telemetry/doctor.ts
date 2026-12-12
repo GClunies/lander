@@ -116,7 +116,7 @@ const skillKeys = ["plan_skill", "work_skill", "qa_skill", "review_skill", "writ
  * not see, and a folder that the harness reads gives it the skill, so neither has a finding. A folder that the harness reads only through a
  * folder of its own gives a note, because Lander does not read that folder. Else each folder of the skill gives a fault with its repair.
  */
-export function skillFindings(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Findings {
+function skillFindings(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Findings {
   const places = shared.filter(({ name }) => name === skill).map((place) => ({ place, reach: reachOf(setupFor(harness), place) }));
   if (places.some(({ reach }) => reach.kind === "reads")) return { faults: [], notes: [] };
   const notes = places.flatMap(({ place, reach }) =>
@@ -160,9 +160,8 @@ export async function doctorFindings(env = userEnvironment()): Promise<Findings>
   } catch (error) {
     return { faults: [await configFault(error), ...(await faultsOf([], [], env))], notes: [] };
   }
-  const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
   const skills = await skillFindingsOf(config, env);
-  return { faults: [...(await faultsOf(commands, config.repos, env)), ...skills.faults], notes: skills.notes };
+  return { faults: [...(await faultsOf([missionCommand(config)], config.repos, env)), ...skills.faults], notes: skills.notes };
 }
 
 /**
