@@ -7,8 +7,6 @@ import { scratchFolder } from "../scratch.ts";
 // The contract suite against the installed flywheel. Run `bun run test:flywheel` in a Rex tab: the tab of each mission opens in the session of that tab.
 
 const command = "flywheel" as Command;
-/** A read-only chat command, as the user writes it: the tools that write are off. */
-const chatCommand = "flywheel --disable-tool write --disable-tool edit --disable-tool bash --disable-tool code" as Command;
 
 async function scratchRepo(): Promise<AbsolutePath> {
   const folder = scratchFolder("lander-flywheel-");
@@ -23,4 +21,4 @@ async function exit({ block }: Tab): Promise<void> {
 }
 
 // Flywheel makes the chat of the tab when it starts, and it asks nothing before, so the suite has no folder where Flywheel asks first.
-testContract("flywheel", async () => ({ adapter: registration.adapter, folder: await scratchRepo(), command, chatCommand, exit }), undefined);
+testContract("flywheel", async () => ({ adapter: registration.adapter, folder: await scratchRepo(), command, exit }), undefined);

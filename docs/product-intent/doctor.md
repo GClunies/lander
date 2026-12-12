@@ -1,6 +1,6 @@
 # Doctor
 
-- `PROD-DOCTOR-001` `lander doctor` checks that the program of the mission harness command and of the chat command is on the `PATH`, that `gh` is signed in to github.com, that the Rex server runs, that telemetry runs, that the `.lander.toml` of each Repo of `config.toml` exists and loads, and that the mission harness reads the shared skill folder of each skill of its table.
+- `PROD-DOCTOR-001` `lander doctor` checks that the program of the mission harness command is on the `PATH`, that `gh` is signed in to github.com, that the Rex server runs, that telemetry runs, that the `.lander.toml` of each Repo of `config.toml` exists and loads, and that the mission harness reads the shared skill folder of each skill of its table.
 - `PROD-DOCTOR-002` `lander doctor` checks the sign-in of Linear only when a Repo uses Linear.
 - `PROD-DOCTOR-003` Each fault is one line that names the fault and the command that repairs it, for example `gh auth login`.
 - `PROD-DOCTOR-004` `lander doctor` exits with 0 when it finds no fault, and with 1 when it finds one.

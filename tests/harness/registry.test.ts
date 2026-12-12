@@ -3,7 +3,7 @@ import { registry } from "../../src/harness/registry.ts";
 import type { HarnessSetup } from "../../src/harness/setup.ts";
 import { fakeHarness } from "./fake.ts";
 
-const setup: HarnessSetup = { mission: [], chat: [], skills: { home: { reads: true }, repo: { reads: true } } };
+const setup: HarnessSetup = { skills: { home: { reads: true }, repo: { reads: true } } };
 
 test("the registry gives the registration of each harness name", () => {
   const flywheel = { harness: "flywheel", adapter: fakeHarness(), setup } as const;

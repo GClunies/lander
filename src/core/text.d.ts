@@ -1,4 +1,5 @@
-// Bun imports these files as text, with { type: "text" }: the schema, and the writing skill of Lander.
+// Bun imports these files as text, with { type: "text" }: the schema, the writing skill of Lander, and the glossary and the
+// configuration reference of `lander guide`.
 declare module "*.sql" {
   const sql: string;
   export default sql;

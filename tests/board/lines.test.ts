@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { boxLines, chatLines } from "../../src/board/chat.ts";
-import { headerLines, hintParts, itemText, type Line, line } from "../../src/board/lines.ts";
+import { bottomLines, bottomOf } from "../../src/board/keys.ts";
+import { headerLines, itemText, type Line, type MissionNow } from "../../src/board/lines.ts";
 import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
 import { issueLines, keyLines } from "../../src/board/panes.ts";
 import { itemsOf } from "../../src/board/tree.ts";
@@ -34,7 +34,7 @@ const rows = (size: number) => {
   return text(items.map((item) => itemLine(item, new Map(), columns, now, size, false)));
 };
 
-test("a row leaves out the reason that only repeats its stage, and the preview and the chat keep each reason", () => {
+test("a row leaves out the reason that only repeats its stage, and the preview and the status text keep each reason", () => {
   expect(rows(120)).toEqual([
     "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/4 landed",
@@ -163,32 +163,33 @@ test("a narrow board narrows the status of a plan mission to its glyph and word 
   expect(projects(60)).toEqual(["     Bill…  ━━━━━━━━━━  0/1 landed", "     Move…  ━━━━━━━━━━  0/1 landed · planning  ◆ needs you"]);
 });
 
-test("a chat box with room for only its input line lists no command", () => {
-  expect(text(chatLines(undefined, "/", true, true, 40, 1))).toEqual(["› /▏"]);
+test("the status text of a line names the status of its mission and the ID of its tab, or no status yet", () => {
+  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", landed: true });
+  if (selected === undefined) throw new Error("The list has no Issue line.");
+  const line = (mission: MissionNow) => itemText(selected, new Map([[7, mission]]));
+  expect(line({ tab: "block-7", contact: needsYou.get(7) })).toEndWith(" · mission ◆ needs you · permission · tab block-7");
+  expect(line({ tab: "block-7", contact: undefined })).toEndWith(" · mission no status yet · tab block-7");
 });
 
-test("a question that wraps in the chat box keeps each key with its action", () => {
-  const keys = [{ text: "Lander starts the review of acme/data#123 and posts it in your name." }, { text: "  " }, ...hintParts([["y", "yes"], ["other key", "no"]])];
-  const box = boxLines({ title: "Chat", tag: "flywheel · ask only", rows: 6, body: (room) => Array.from({ length: room }, () => line([{ text: "› " }], 74)), status: [], keys, focused: false }, 80);
-  expect(text(box).slice(-3)).toEqual([
-    " │ Lander starts the review of acme/data#123 and posts it in your name.       │",
-    " │ y yes  other key no                                                        │",
-    " ╰────────────────────────────────────────────────────────────────────────────╯",
-  ]);
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", landed: false, selected: "issue" } as const;
+
+test("the last line is a rule with the keys at the right, and keys that do not fit shrink to the help and the quit", () => {
+  expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ─────────── enter open  / filter  d show landed  ? all keys  q quit ──"]);
+  expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 
-test("the chat box keeps its title before its tag, and wraps a notice that does not fit in its bottom border onto its last lines", () => {
-  const notice = "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.";
-  const box = boxLines(
-    { title: "Setup · 2 of 9 · Repos", tag: "flywheel · ask only", rows: 6, body: (room) => Array.from({ length: room }, () => line([{ text: "› " }], 34)), status: [{ text: "○ idle" }], keys: [{ text: notice, color: "bad" }], focused: false },
-    40,
-  );
-  expect(text(box)).toEqual([
-    " ╭ Setup · 2 of 9 · Repos ─ flywhee… ─╮",
-    " │ ›                                  │",
-    " │ Lander gives the yes only while    │",
-    " │ the review mission works or is     │",
-    " │ idle. Press t to go to its tab.    │",
-    " ╰ ○ idle ────────────────────────────╯",
-  ]);
+test("a kept filter never shrinks away, so keys too wide for the rule wrap above it with the filter", () => {
+  expect(text(bottomLines(bottomOf({ ...list, filter: "data" }), 50))).toEqual([" ──────── /data  esc clear  ? all keys  q quit ──"]);
+  expect(text(bottomLines(bottomOf({ ...list, filter: "data" }), 40))).toEqual([" /data  esc clear  ? all keys  q quit", ` ${"─".repeat(38)}`]);
+});
+
+test("a notice takes the place of the keys at the left of the rule, and a notice too wide for the rule wraps above it", () => {
+  const notice = { text: "The selected line waits for no yes to merge.", color: "muted" } as const;
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no yes to merge. ──────────"]);
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no yes to", " merge.", ` ${"─".repeat(38)}`]);
+});
+
+test("a question keeps its keys while a notice shows, and wraps each key whole with its action", () => {
+  const question = { kind: "question", under: { kind: "list" }, text: "Start one mission for 3 Issues of Billing in data?", yes: () => undefined } as const;
+  expect(text(bottomLines(bottomOf({ ...list, mode: question, notice: { text: "ignored" } }), 50))).toEqual([" Start one mission for 3 Issues of Billing in", " data?  y yes  other key no", ` ${"─".repeat(48)}`]);
 });

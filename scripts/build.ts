@@ -15,10 +15,10 @@ const kinds = [
   `export const kinds = [${kindModules.map((_, index) => `kind${index}`).join(", ")}];`,
 ].join("\n");
 
-// The build of the binary is a hash of each file that the binary comes from: its sources, the skills that it holds as text, its
-// lockfile, its package file, and this script. So two binaries of the same code have the same build. A pattern that finds no file
+// The build of the binary is a hash of each file that the binary comes from: its sources, the skills and the docs that it holds as
+// text, its lockfile, its package file, and this script. So two binaries of the same code have the same build. A pattern that finds no file
 // stops the build, because the build would then miss each change of that file.
-const files = ["src/**", "skills/**", "bun.lock", "package.json", "scripts/build.ts"].flatMap((pattern) => {
+const files = ["src/**", "skills/**", "GLOSSARY.md", "docs/configuration.md", "bun.lock", "package.json", "scripts/build.ts"].flatMap((pattern) => {
   const found = [...new Bun.Glob(pattern).scanSync({ cwd: root })];
   if (found.length === 0) throw new Error(`The build found no file for the pattern ${pattern} in ${root}.`);
   return found;

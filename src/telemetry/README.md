@@ -16,7 +16,7 @@ The folder `process` holds the process of telemetry:
 
 `lander telemetry status` and `lander telemetry stop` in `src/cli/telemetry.ts` get the process ID from the socket. `status` also gives the build of the process, and the build of the binary when the two are not the same. `stop` sends SIGTERM, prints each step that the stop waits for, and waits until the connection closes.
 
-Each minute, telemetry reads `config.toml` again when its text changed, with `followConfig`, so a Repo that the setup adds gets polled with no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it sets the `status` of each rung where a merge commit got live on its Issue, and it closes the Issue of each landed payload that GitHub or Linear did not close.
+Each minute, telemetry reads `config.toml` and the `.lander.toml` of each Repo again when one of their texts changed, with `followConfig`, so a Repo or a rung that the agent of the user adds needs no restart. Then it reads the Issues of each Repo of the config, then each PR of the `pull_request` table, and then the rungs of each merged payload. Then it sets the `status` of each rung where a merge commit got live on its Issue, and it closes the Issue of each landed payload that GitHub or Linear did not close.
 
 ## Issues
 
@@ -66,7 +66,7 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 
 `review/poll.ts` reads the open PRs of each GitHub repository of the config with the GraphQL API: the title, the author, the user and the teams that each PR asks for a review, the time of the latest submitted review of the signed-in user, and the changed paths. The row of a PR that the signed-in user opened has `mine`. A PR that closed loses its row. With `enabled = false`, it reads only each repository with a review by hand that runs. `src/core/review-queue.ts` gives the order of the queue and the reviews by hand that run from the rows and the rules of the config.
 
-`review/by-hand.ts` holds `/review` of the chat box and `lander review`. It refuses a text that is not a PR, and a PR of a GitHub repository that no Repo names. For a PR whose review mission runs, it gives that mission, so the board goes to its tab. Else it reads the PR with GraphQL, refuses a PR that GitHub does not have and a closed or merged PR, writes the `review_candidate` row of the PR, and starts a review by hand.
+`review/by-hand.ts` holds `lander review`. It refuses a text that is not a PR, and a PR of a GitHub repository that no Repo names. For a PR whose review mission runs, it gives that mission, so the board goes to its tab. Else it reads the PR with GraphQL, refuses a PR that GitHub does not have and a closed or merged PR, writes the `review_candidate` row of the PR, and starts a review by hand.
 
 `review/mission.ts` starts a review mission for one PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the harness, and the first prompt. A review of the queue then closes the tab of the review of the queue before it, so each review starts with a fresh context. A review by hand closes no tab. Each start claims its PR with a `review_claim` row before the tab opens, and removes the claim when the `mission` row is written or the start fails. So a second start of the PR during the first one fails with the reason, and starts no second mission. With the gate `post_review = "ask"`, the mission posts nothing before the yes of the user, and `giveYes` delivers that yes as a fact. The review mission of the PR on the line and each review by hand that runs get the notification of a stop and the resume of a lost mission as each mission does.
 
@@ -74,7 +74,7 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 
 `lander doctor` runs the checks of `doctor.ts`. It prints one line for each fault, with the command that repairs it. It exits with 0 when it finds no fault, and with 1 when it finds one. It checks these things:
 
-- The program of the command of the mission harness and of the chat is on the `PATH`. Lander does not run the program.
+- The program of the command of the mission harness is on the `PATH`. Lander does not run the program.
 - `gh auth status --no-refresh` says that gh is signed in to github.com.
 - `linear auth token` gives an API key, if a Repo names a Linear team. Telemetry reads Linear with the same command. The command only reads the key, and the doctor does not print it.
 - `rex --autostart=false server status` says that the Rex server runs.
@@ -84,10 +84,6 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - The mission harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. A harness that reads a shared folder only through a folder of its own gives one note for that folder, with a command that shows the folder and the repair command. Lander reads no folder of a harness. A note does not change the exit code.
 
 `missionFaults` runs the same checks, except the checks of the skills and of the statuses, for the harness and the Repo of one mission. A mission starts only when it finds no fault.
-
-## Setup
-
-`setup.ts` holds the sources of the setup on the board: the skills of the shared skill folders, the GitHub repositories of the git remotes of a folder, the labels of GitHub repositories with the token of gh, the Linear teams with the sign-in of the linear CLI, and the checks of `lander doctor`. No source calls a harness.
 
 ## Recordings
 

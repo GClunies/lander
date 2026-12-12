@@ -2,7 +2,7 @@ import type { HarnessName } from "../core/config/user-file.ts";
 import type { HarnessAdapter } from "./contract.ts";
 import type { HarnessSetup } from "./setup.ts";
 
-/** An adapter, the name of its harness, and what the setup knows of the harness. Each adapter module exports its own registration. */
+/** An adapter, the name of its harness, and what Lander knows of the setup of the harness. Each adapter module exports its own registration. */
 type Registration = { readonly harness: HarnessName; readonly adapter: HarnessAdapter; readonly setup: HarnessSetup };
 
 /** Gives the registration of a harness name. */

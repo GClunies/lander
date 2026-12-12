@@ -1,6 +1,8 @@
 /** The forms of each command of the `lander` binary. */
 const forms = {
   board: ["lander"],
+  status: ["lander status"],
+  guide: ["lander guide", "lander guide config"],
   doctor: ["lander doctor"],
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
   mission: ["lander mission start <issue>", 'lander mission start --repo <repo> "<text>"', "lander mission start --project <project>", "lander mission plan <issue or project>"],

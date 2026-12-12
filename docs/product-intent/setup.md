@@ -1,27 +1,16 @@
 # Setup
 
-- `PROD-SETUP-001` `/lander-setup` in the chat box starts the guided setup, and Lander runs the setup by itself, so it sends nothing to the chat harness.
-- `PROD-SETUP-002` The setup asks one question at a time in the chat box, and each question shows its place, for example `3 of 24`.
-- `PROD-SETUP-003` The questions come in the order of `skills/lander-setup/SKILL.md`, and each question shows the help of its key from that file.
-- `PROD-SETUP-004` The questions cover the mission harness and its command, the chat harness and its command, the five skills of the mission harness, each Repo, the four gates, the notifications, the auto missions, and the review queue.
-- `PROD-SETUP-005` A list question selects the current value first, `j` and `k` move the selection, and `enter` selects the option.
-- `PROD-SETUP-006` The options of a key with fixed values come from the typed definition of the key, so a new value of the key shows as an option with no change to the setup.
-- `PROD-SETUP-007` The GitHub repositories of a Repo are a list from the git remotes of its folder, and the Linear teams are a list from the Linear sign-in of the user.
-- `PROD-SETUP-008` The setup asks for the Linear teams of a Repo only when the user says that the Repo uses Linear.
-- `PROD-SETUP-009` The options of `auto_start_label` are `no label`, then the labels of the GitHub repositories of the Repos, and the setup asks for `max_auto_missions` only when the label has a value.
-- `PROD-SETUP-010` `max_auto_missions` and `chat.height_percent` are lists of steps in the range of the key, and the quiet time is two lists of times with `no quiet time` first.
-- `PROD-SETUP-011` The command of a harness is one question for the program or "a command of my own", then one question for each option that the adapter declares: the model, the permission mode, and the effort level.
-- `PROD-SETUP-012` Each list of an option has "the default of the harness" first, which adds no flag, and the setup adds no flag that the user did not select.
-- `PROD-SETUP-013` "A command of my own" opens a text input for a command with other flags or with variables, and Lander runs the stored command as written.
-- `PROD-SETUP-014` A skill question lists `no skill`, then the skills of `~/.agents/skills` and of `.agents/skills` of each Repo.
-- `PROD-SETUP-015` When the mission harness does not read the shared folder of the selected skill, the setup shows the fault and the command that repairs it, and when the harness reads that folder only through a folder of its own, the setup shows a note with a command that shows that folder and the repair command, and Lander runs neither command.
-- `PROD-SETUP-016` Only the folder of a Repo, the rules of the review queue, and "a command of my own" take text, and each one shows its current value.
-- `PROD-SETUP-017` `enter` on an empty text input keeps the current value, and `tab` completes the path in the folder question.
-- `PROD-SETUP-018` The setup checks a typed text with the check of the config loader, shows the result under the input, and `enter` takes only a text that passes.
-- `PROD-SETUP-019` A folder with no `.lander.toml` fails the check, and the setup names the file, because the setup does not change `.lander.toml`.
-- `PROD-SETUP-020` `←` goes back to the question before with its answer, and `esc` stops the setup and writes nothing.
-- `PROD-SETUP-021` After the last question, the setup shows each change as `key: old value -> new value` and asks for a yes.
-- `PROD-SETUP-022` With `y`, Lander writes `config.toml` one time, with its comments and the order of its keys, and with no yes Lander writes nothing.
-- `PROD-SETUP-023` After the write, the board and telemetry use the new values with no restart, and the setup shows each fault of the checks of `lander doctor` with its repair command, and each note apart from the faults.
-- `PROD-SETUP-024` When `config.toml` does not exist as the board opens, the chat box shows one line that names `/lander-setup`.
-- `PROD-SETUP-025` The setup never reads or changes the configuration of a harness, and it calls no operation of the harness contract.
+- `PROD-SETUP-001` The agent of the user runs the guided setup with `skills/lander-setup/SKILL.md`, and the board has no setup screen.
+- `PROD-SETUP-002` The setup asks one question at a time, with its recommended answer first, from what the agent sees on the machine, for example the harnesses on the `PATH`, the Git remotes of a folder, and the skills of `~/.agents/skills`.
+- `PROD-SETUP-003` The setup runs in three stages, and each stage ends with a working config and offers the next stage.
+- `PROD-SETUP-004` Stage 1 asks only what a new user needs to start: the mission harness and its command, one Repo and its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none.
+- `PROD-SETUP-023` After each change, the board and telemetry use the new values with no restart, and the agent runs `lander doctor` and fixes each fault with the user before it goes on.
+- `PROD-SETUP-024` When `config.toml` does not exist, the empty list of the board shows `No Repos yet.` and on the next line `New here? Ask your agent to set up Lander.`.
+- `PROD-SETUP-026` Stage 2 helps the user turn on the automations of GitHub Projects or of Linear that let the team see work move, which live in the tracker and not in `config.toml`.
+- `PROD-SETUP-027` Stage 3 tunes the rungs, the QA, the skills, the gates, the notifications, the auto missions, and the review queue, and the user can skip each part.
+- `PROD-SETUP-028` The user can stop after any stage, and each stage says how to come back to the next one: ask the agent to tune Lander.
+- `PROD-SETUP-029` One function gives the next setup step from `config.toml` and the `.lander.toml` of each Repo, in the order of the stages: the first Repo, a QA skill for a rung with no QA method, and the rules of a review queue that is on and has none, and a choice that the config states as final, such as `rungs = []` for a Repo with no deploy target or no label of auto missions, is no step.
+- `PROD-SETUP-030` `lander guide` and the help screen of the board show the next setup step as `Next: <step>. <ask>`, where the ask of the first Repo is `Ask your agent to set up Lander.` and the ask of each other step is `Ask your agent to tune Lander.`.
+- `PROD-SETUP-031` A step goes away when the config has it, so Lander stores no step, and no flag dismisses it.
+- `PROD-SETUP-032` When the user comes back after stage 1, the agent asks whether the automations of stage 2 are on, and starts at stage 2 or at stage 3 by the answer, because the config cannot show stage 2, and in stage 3 it offers the part of the next setup step first.
+- `PROD-SETUP-033` The setup keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that the user chose, so a key at its default stays out.

@@ -3,15 +3,14 @@ import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { lastReviewMission } from "../../src/core/review-queue.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
-import { scene, withSession, noSources, noTelemetry } from "../telemetry/scene.ts";
+import { scene, withSession, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
 /** The board of a scene whose Repo names acme/data, with two open PRs that ask the user for a review, drawn in this process with the fake harness. */
 async function board(toml = "") {
-  const world = await scene(toml);
-  const repos = world.control.config.repos.map((repo) => ({ ...repo, github: ["acme/data"] }));
-  const control = { ...world.control, config: { ...world.control.config, repos } };
+  const world = await scene(toml, undefined, ["acme/data"]);
+  const { control } = world;
   for (const [number, title, opened_at] of [[12, "Fix the totals", 100], [13, "Add the export", 200]] as const) {
     world.db
       .query("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths) VALUES ('acme/data', ?, ?, 'mona', ?, ?, 0, 1, NULL, '[]', '[]')")
@@ -20,7 +19,7 @@ async function board(toml = "") {
   const closed: RexBlockId[] = [];
   const tabs = { focus: async () => undefined, close: async (block: RexBlockId) => void closed.push(block) };
   const { configFile } = world;
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={configFile} control={control} {...tabs} />, { width, height: 9, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={control} {...tabs} />, { width, height: 9, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -39,19 +38,20 @@ async function board(toml = "") {
 
 /** The selected line of the review queue. */
 const line = (text: string, author = "mona", contact = "") => ` › ◇ Review queue ${text}  ${author}${contact}`;
-/** The bottom border of the chat box, the last line of the board: the chat status at the left, and the key hints or a notice at the right. */
-const bottom = (keys: string, status = "○ idle") => ` ╰ ${status} ${"─".repeat(width - 9 - status.length - keys.length)} ${keys} ─╯`;
+/** The rule on the last line of the board, with the key hints at the right, and with a notice at the left. */
+const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
+const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
 test("the board shows the count of the review queue and its PR, reviews it on shift+enter, gives the yes on y, and loads the next PR only after a finish or a skip", async () => {
   const { db, setup, fake, closed, waitFor, review } = await board();
   const first = await waitFor((lines) => lines[3]?.includes("Review queue") === true);
   expect(first[3]).toBe(line("2  acme/data#12  Fix the totals"));
-  expect(first[8]).toBe(bottom("⇧enter review  t tab  y post  s skip  ? all keys  q quit"));
+  expect(first[8]).toBe(keys("⇧enter review  t tab  y post  s skip  ? all keys  q quit"));
 
   setup.mockInput.pressEnter({ shift: true });
   const idle = await waitFor((lines) => lines[3]?.endsWith("idle") === true);
   expect(idle[3]).toBe(line("2  acme/data#12  Fix the totals", "mona", "  ○ idle"));
-  expect(idle[8]).toBe(bottom("Mission 1 reviews acme/data#12."));
+  expect(idle[8]).toBe(notice("Mission 1 reviews acme/data#12."));
   const reviewOf12 = review();
 
   // An older PR that asks for a review comes first in the order, but the PR under review stays first until the user finishes or skips it.
@@ -60,7 +60,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect((await waitFor((lines) => lines[3]?.startsWith(" › ◇ Review queue 3") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ○ idle"));
 
   setup.mockInput.pressKey("y");
-  expect((await waitFor((lines) => lines[8]?.includes("posts") === true))[8]).toBe(bottom("The review mission posts the review of acme/data#12."));
+  expect((await waitFor((lines) => lines[8]?.includes("posts") === true))[8]).toBe(notice("The review mission posts the review of acme/data#12."));
   expect(fake.prompts(reviewOf12.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
 
   // The review is on GitHub: telemetry sees that GitHub no longer asks the user, and that the user has a review of the PR.
@@ -71,7 +71,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   setup.mockInput.pressKey("s");
   const skipped = await waitFor((lines) => lines[3]?.includes("#13") === true);
   expect(skipped[3]).toBe(line("2  acme/data#13  Add the export"));
-  expect(skipped[8]).toBe(bottom("Skipped acme/data#11. It goes to the end of the review queue."));
+  expect(skipped[8]).toBe(notice("Skipped acme/data#11. It goes to the end of the review queue."));
 
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[3]?.endsWith("idle") === true);

@@ -3,7 +3,8 @@ import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
 import type { IssueRow, SignalRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
-import { kindOf, type RungSettings } from "../core/rungs.ts";
+import { kindOf } from "../core/config/kind-of.ts";
+import type { RungSettings } from "../core/rungs.ts";
 import { waitInterval } from "./rungs.ts";
 
 /** What a new mission works on: one Issue, one request with no Issue, or the open Issues of a Project that no mission has. Each Issue is one payload. */

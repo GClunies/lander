@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ConfigError } from "../src/core/config/field.ts";
-import { changeSetting, changeSettings, readSettings, type Setting } from "../src/core/config/settings.ts";
+import { changeSetting, readSettings, type Setting } from "../src/core/config/settings.ts";
 import { scratchFolder } from "./scratch.ts";
 
 /** A folder with `config.toml`, and a Repo with a `.lander.toml` in `<root>/repo`. */
@@ -25,8 +25,8 @@ async function change(file: string, key: string, text: string): Promise<Setting[
 }
 
 const commented = `# My settings
-[chat]
-height_percent = 40 # a taller chat
+[mission]
+max_auto_missions = 4 # a few auto missions
 
 [harness.flywheel]
 plan_skill = "grilling"
@@ -43,10 +43,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
     { key: "mission.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
     { key: "mission.auto_resume", text: "true", isDefault: true, options: ["true", "false"] },
     { key: "mission.auto_start_label", text: "", isDefault: true, options: [] },
-    { key: "mission.max_auto_missions", text: "", isDefault: true, options: [] },
-    { key: "chat.harness", text: "", isDefault: true, options: ["flywheel", "claude", "openai", ""] },
-    { key: "chat.command", text: "", isDefault: true, options: [] },
-    { key: "chat.height_percent", text: "40", isDefault: false, options: [] },
+    { key: "mission.max_auto_missions", text: "4", isDefault: false, options: [] },
     ...harness("flywheel", "flywheel"),
     ...harness("claude", "claude"),
     ...harness("openai", "codex"),
@@ -83,9 +80,9 @@ test("the menu shows each gate table of config.toml after the fixed keys, and a 
 
 test("a change keeps the comments and the order of the file", async () => {
   const { file, text } = await folder(commented);
-  await change(file, "chat.height_percent", "55");
+  await change(file, "mission.max_auto_missions", "5");
   await change(file, "harness.flywheel.plan_skill", "pstack:poteto-mode");
-  expect(await text()).toBe(commented.replace("40", "55").replace('"grilling"', '"pstack:poteto-mode"'));
+  expect(await text()).toBe(commented.replace("= 4", "= 5").replace('"grilling"', '"pstack:poteto-mode"'));
 });
 
 test("a key that takes a string gets the text, and another key gets the TOML value of the text", async () => {
@@ -104,28 +101,24 @@ test("a key that takes a string gets the text, and another key gets the TOML val
 
 test("an empty text removes the key, so the key gets its default", async () => {
   const { file, text } = await folder(commented);
-  const settings = await change(file, "chat.height_percent", "");
-  expect(await text()).toBe(commented.replace("height_percent = 40 # a taller chat\n", ""));
-  expect(find(settings, "chat.height_percent")).toMatchObject({ text: "30", isDefault: true });
+  const settings = await change(file, "notifications.channel", "none");
+  expect(find(settings, "notifications.channel")).toMatchObject({ text: "none", isDefault: false });
+  expect(find(await change(file, "notifications.channel", ""), "notifications.channel")).toMatchObject({ text: "macos", isDefault: true });
+  expect(await text()).toBe(`${commented}\n[notifications]\n`);
 });
 
 test("the empty option of a key that can have no value removes the key", async () => {
-  const { file, text } = await folder('[chat]\nharness = "claude"\n');
-  expect(find(await change(file, "chat.harness", ""), "chat.harness")).toMatchObject({ text: "", isDefault: true });
-  expect(await text()).toBe("[chat]\n");
+  const { file, text } = await folder('[gates."crexi/*"]\nmerge = "ask"\n');
+  expect(find(await change(file, 'gates."crexi/*".merge', ""), 'gates."crexi/*".merge')).toMatchObject({ text: "", isDefault: true });
+  expect(await text()).toBe('[gates."crexi/*"]\n');
 });
 
 test("a bad value throws the error of the loader and writes nothing", async () => {
   const { root, file, text } = await folder(commented);
   const bad = [
-    { key: "chat.height_percent", value: "120", message: "<root>/config.toml: chat.height_percent must be an integer from 10 to 90." },
-    { key: "chat.height_percent", value: "tall", message: "<root>/config.toml: chat.height_percent must be an integer from 10 to 90." },
+    { key: "mission.max_auto_missions", value: "120", message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100." },
+    { key: "mission.max_auto_missions", value: "tall", message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100." },
     { key: "review_queue.enabled", value: "yes", message: "<root>/config.toml: review_queue.enabled must be true or false." },
-    {
-      key: "mission.auto_start_label",
-      value: "lander",
-      message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
-    },
     {
       key: "review_queue.rules",
       value: '[{ title = "(" }]',
@@ -151,40 +144,15 @@ test("a change makes config.toml when it does not exist", async () => {
   expect(await text()).toBe('[mission]\nharness = "openai"\n');
 });
 
-test("the setup writes each change one time, after the check of the loader, and the file keeps its comments and its order", async () => {
-  const { file, text } = await folder(commented);
-  const settings = await changeSettings(file, new Map([["chat.height_percent", "60"], ["mission.harness", "claude"], ["harness.flywheel.plan_skill", ""]]));
-  expect(await text()).toBe(`# My settings
-[chat]
-height_percent = 60 # a taller chat
-
-[harness.flywheel]
-
-[mission]
-harness = "claude"
-`);
-  expect(find(settings, "mission.harness").text).toBe("claude");
-});
-
-test("a bad text among the changes of the setup writes nothing", async () => {
-  const { file, text } = await folder(commented);
-  const refused = await changeSettings(file, new Map([["mission.harness", "claude"], ["mission.auto_start_label", "lander"]])).catch((error: unknown) => error);
-  expect(refused).toBeInstanceOf(ConfigError);
-  expect((refused as ConfigError).message).toBe(`${file}: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.`);
-  expect(await text()).toBe(commented);
-});
-
 test("a new table of a table goes at the end of the file as a section, with no empty header and below the comments", async () => {
   const { file, text } = await folder(commented);
-  await changeSettings(file, new Map([["harness.claude.command", "claude --model fable"], ["mission.harness", "claude"]]));
+  await change(file, "harness.claude.command", "claude --model fable");
   expect(await text()).toBe(`${commented}
-[mission]
-harness = "claude"
-
 [harness.claude]
 command = "claude --model fable"
 `);
   const empty = await folder("");
-  await changeSettings(empty.file, new Map([["harness.claude.command", "claude --model fable"], ["harness.claude.work_skill", "grilling"]]));
+  await change(empty.file, "harness.claude.command", "claude --model fable");
+  await change(empty.file, "harness.claude.work_skill", "grilling");
   expect(await empty.text()).toBe('[harness.claude]\ncommand = "claude --model fable"\nwork_skill = "grilling"\n');
 });

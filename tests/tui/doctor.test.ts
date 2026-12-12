@@ -57,13 +57,13 @@ test("lander doctor checks the sign-in of Linear for a Repo with a Linear team, 
 test("lander doctor gives one line for each fault with the command that repairs it, and exits with 1", async () => {
   using mac = fakeMac();
   const other = join(mac.root, "other");
-  mac.write(userConfigFile(mac.home), `[chat]\ncommand = "codex -s read-only"\n\n[[repos]]\npath = "${mac.repo}"\n\n[[repos]]\npath = "${other}"\n`);
+  mac.write(userConfigFile(mac.home), `[harness.flywheel]\ncommand = "codex -s read-only"\n\n[[repos]]\npath = "${mac.repo}"\n\n[[repos]]\npath = "${other}"\n`);
   mac.program("gh", scripts.fails);
   mac.program("rex", scripts.fails);
   expect(await doctor(mac)).toEqual({
     code: 1,
     lines: [
-      `The program "codex" of chat.command is not on the PATH. Repair: $EDITOR '${userConfigFile(mac.home)}'`,
+      `The program "codex" of harness.flywheel.command is not on the PATH. Repair: $EDITOR '${userConfigFile(mac.home)}'`,
       "gh is not signed in to github.com. Repair: gh auth login",
       "Rex does not run. Repair: rex server start",
       "Telemetry does not run. Repair: lander",
@@ -89,11 +89,11 @@ test("a Tracker whose sign-in fails is one fault, and lander doctor reads none o
 test("a bad config.toml is one fault, and the checks that need no config run too", async () => {
   using mac = fakeMac();
   const config = userConfigFile(mac.home);
-  mac.write(config, "[chat]\nheight_percent = 120\n");
+  mac.write(config, "[chat]\nheight_percent = 40\n");
   expect(await doctor(mac)).toEqual({
     code: 1,
     lines: [
-      `${config}: chat.height_percent must be an integer from 10 to 90. Repair: $EDITOR '${config}'`,
+      `${config}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos". Repair: $EDITOR '${config}'`,
       "Telemetry does not run. Repair: lander",
     ],
   });

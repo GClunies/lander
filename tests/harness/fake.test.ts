@@ -14,7 +14,7 @@ const command = "fake" as Command;
 
 async function subject() {
   const fake = fakeHarness();
-  return { fake, adapter: fake, folder: await scratchRepo(), command, chatCommand: command, exit: fake.exit };
+  return { fake, adapter: fake, folder: await scratchRepo(), command, exit: fake.exit };
 }
 
 testContract("fake", subject, async () => {

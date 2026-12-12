@@ -50,7 +50,6 @@ test("reads each key of the config.toml example in docs/configuration.md", async
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect<unknown>(await config).toEqual({
     mission: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_missions: 3 },
-    chat: { harness: "claude", command: "claude --model haiku --permission-mode plan", height_percent: 40 },
     harness: {
       flywheel: {
         command: "flywheel",
@@ -83,7 +82,6 @@ test("starts with the defaults when config.toml does not exist", async () => {
   const root = scratchFolder("lander-config-");
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
     mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
-    chat: { harness: "flywheel", command: "flywheel", height_percent: 30 },
     harness: defaultHarnesses,
     notifications: { channel: "macos", quiet_time: undefined },
     gates: defaultGates,
@@ -92,22 +90,10 @@ test("starts with the defaults when config.toml does not exist", async () => {
   });
 });
 
-test("the chat harness is the mission harness when config.toml names no chat harness", async () => {
-  const config = await load({ config: '[mission]\nharness = "openai"\n' }).then((loaded) => loaded.config);
-  expect(config.chat.harness).toBe("openai");
-});
-
 test("the loader keeps each command as the user wrote it", async () => {
   const written = 'env TERM=xterm  claude --model fable "--append-system-prompt=a  b" ';
-  const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n[chat]\ncommand = 'codex  -s read-only'\n` }).then((loaded) => loaded.config);
+  const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n` }).then((loaded) => loaded.config);
   expect<string>(config.harness.claude.command).toBe(written);
-  expect<string>(config.chat.command).toBe("codex  -s read-only");
-});
-
-test("with no chat command, the chat uses the program of its harness, not the command of the harness table", async () => {
-  const config = await load({ config: '[mission]\nharness = "openai"\n[harness.openai]\ncommand = "codex --model gpt-6"\n' }).then((loaded) => loaded.config);
-  expect<string>(config.harness.openai.command).toBe("codex --model gpt-6");
-  expect<unknown>(config.chat).toEqual({ harness: "openai", command: "codex", height_percent: 30 });
 });
 
 test("max_auto_missions can have a value with no auto_start_label, and then no mission starts by itself", async () => {
@@ -224,8 +210,8 @@ const devToml = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "d
 
 test.each([
   {
-    config: "[chat]\nheight_percent = 120\n",
-    message: "<root>/config.toml: chat.height_percent must be an integer from 10 to 90.",
+    config: '[chat]\nharness = "claude"\n',
+    message: '<root>/config.toml: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".',
   },
   {
     config: '[mission]\nharness = "codex"\n',
@@ -243,10 +229,6 @@ test.each([
   {
     config: '[harness.claude]\ncommand = " "\n',
     message: '<root>/config.toml: harness.claude.command must be a command that starts the harness, for example "claude --model fable".',
-  },
-  {
-    config: "[chat]\ncommand = 5\n",
-    message: '<root>/config.toml: chat.command must be a command that starts the harness, for example "claude --model fable".',
   },
   {
     config: '[review_queue]\nenabled = "yes"\n',
@@ -295,7 +277,7 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "chat", "harness", "notifications", "gates", "review_queue", "repos".',
+    message: '<root>/config.toml: colour must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".',
   },
   {
     config: '[mission]\nauto_start_label = "lander"\n',
@@ -339,7 +321,7 @@ test.each([
     message: '<root>/config.toml: gates."Crexi/*" must be a key that no other table of [gates] has, because Lander matches the names of Repos in any case.',
   },
   {
-    config: "[chat]\nheight_percent = = 30\n",
+    config: "[mission]\nauto_resume = = true\n",
     message: '<root>/config.toml: line 2 must be valid TOML, but the TOML parser says "Unexpected =".',
   },
   {
@@ -421,7 +403,7 @@ test("docs/configuration.md shows each key and each kind with an example", () =>
   expect(kinds.length).toBe(11);
 });
 
-test("a process that follows config.toml gets a new Repo with no restart, and keeps the config before a text that fails the check", async () => {
+test("a process that follows the config gets a new Repo and a new rung with no restart, and keeps the config before a text that fails the check", async () => {
   const root = scratchFolder("lander-follow-");
   const file = join(root, "config.toml");
   for (const name of ["data", "web"]) await Bun.write(join(root, name, ".lander.toml"), "rungs = []\n");
@@ -436,8 +418,15 @@ test("a process that follows config.toml gets a new Repo with no restart, and ke
   const added = await configNow();
   expect(added.repos.map(({ name }) => name)).toEqual(["data", "web"]);
 
-  await Bun.write(file, "[chat]\nheight_percent = 120\n");
-  expect(await configNow()).toBe(added);
-  expect(await configNow()).toBe(added);
-  expect(refused).toEqual([`${file}: chat.height_percent must be an integer from 10 to 90.`]);
+  // Only the .lander.toml of a Repo changes.
+  await Bun.write(join(root, "web", ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n');
+  const rung = await configNow();
+  expect(rung.repos.map(({ rungs }) => rungs.map(({ name }) => name))).toEqual([[], ["dev"]]);
+
+  await Bun.write(join(root, "web", ".lander.toml"), "");
+  expect(await configNow()).toBe(rung);
+  await Bun.write(file, '[mission]\nharness = "codex"\n');
+  expect(await configNow()).toBe(rung);
+  expect(await configNow()).toBe(rung);
+  expect(refused).toEqual([`${join(root, "web", ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.`, `${file}: mission.harness must be one of "flywheel", "claude", "openai".`]);
 });

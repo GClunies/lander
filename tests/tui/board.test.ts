@@ -75,17 +75,9 @@ const list = [
   "           #9  Board: the repo view                    ◐ working      no PR yet",
   "          #11  Telemetry for Issues                    ○ planned                                59m",
 ];
-/** The bottom border of the chat box, the last line of the screen, with the chat status at the left and the key hints at the right. */
-const bottom = (hints: string) => ` ╰ ○ idle ${"─".repeat(cols - 15 - hints.length)} ${hints} ─╯`;
+/** The rule on the last line of the screen, with the key hints set into it at the right. */
+const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 const listBottom = bottom("enter open  / filter  d show landed  ? all keys  q quit");
-// The chat box above its bottom border: the top border, then its lines. The home folder has no config.toml, so the first line names the setup,
-// and the input line comes last.
-const inside = (text: string) => ` │ ${text.padEnd(cols - 6)} │`;
-const chatBox = [
-  ` ╭ Chat ${"─".repeat(cols - 32)} flywheel · ask only ─╮`,
-  inside("No config.toml yet. Type /lander-setup in the chat box to configure Lander."),
-  inside("› Ask about the planned work…"),
-];
 
 test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
@@ -94,19 +86,15 @@ test(
     await using screen = await openScreen(home, { cols, rows, wrapper: ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"] });
     const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
-    // The preview of the selected Repo line sits directly above the chat box. A Repo has no URL, so its last line is blank.
+    // The preview of the selected Repo line sits right above the rule. A Repo has no URL, so its last line is blank.
     const preview = ["   data", "   5 Issues · 1 landed", ""];
-    expect(frame.slice(list.length, rows - 1)).toEqual([
-      ...Array.from({ length: rows - 1 - list.length - preview.length - chatBox.length }, () => ""),
-      ...preview,
-      ...chatBox,
-    ]);
+    expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - preview.length }, () => ""), ...preview]);
     expect(frame[rows - 1]).toBe(listBottom);
 
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
     expect(moved.slice(3, 5)).toEqual([`   data  5 Issues  ${"─".repeat(80)}`, " ›   Billing     ━━━━━━━━━━  1/4 landed"]);
-    expect(moved.slice(rows - 1 - chatBox.length - 3, rows - 1 - chatBox.length)).toEqual(["   Billing", "   data · 1/4 landed", "   https://linear.app/acme/project/billing"]);
+    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 landed", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
 );
@@ -213,13 +201,9 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    const chatKeys = help.findIndex((line) => line.startsWith("   tab "));
-    expect(help.slice(chatKeys, chatKeys + 4)).toEqual([
-      "   tab     move the focus to the chat box, and back to the board",
-      "   c       hide or show the chat box",
-      "   +       raise the largest height of the chat box",
-      "   -       lower the largest height of the chat box",
-    ]);
+    expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
+    // The home folder has no config.toml, so the next setup step is to add the first Repo, pinned above the rule.
+    expect(help.slice(rows - 2)).toEqual([" Next: add your first Repo. Ask your agent to set up Lander.", bottom("j k scroll  other key close  q quit")]);
     screen.press("x");
     await screen.waitFor((l) => l[15]?.includes("#11") === true);
 
@@ -236,8 +220,7 @@ test(
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home);
     await screen.waitFor((l) => l[14]?.includes("#9") === true);
-    // The help hides the chat box, so its hints sit alone at the right of the last line.
-    const hints = "j k scroll  other key close  q quit".padStart(79);
+    const hints = bottom("j k scroll  other key close  q quit", 80);
 
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
@@ -245,15 +228,14 @@ test(
     expect(first.slice(17, 19)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
-    // The ninth j shows the last key.
-    screen.press("j".repeat(9));
-    const last = trimmed(await screen.waitFor((l) => l[22]?.startsWith("   w ") === true));
-    expect(last[3]).toBe("   d       show or hide the landed Issues");
-    expect(last[22]).toBe("   w       show the last texts that the mission of the selected line wrote");
-    expect(last[23]).toBe(hints);
+    // The sixth j shows the last key, on the line above the next setup step.
+    screen.press("j".repeat(6));
+    const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   w ") === true));
+    expect(last[3]).toBe("   esc     close the detail pane, or clear the filter");
+    expect(last.slice(21)).toEqual(["   w       show the last texts that the mission of the selected line wrote", " Next: add your first Repo. Ask your agent to set up Lander.", hints]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[22]?.trim() === "yes"))[3]).toBe("           it");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
 
     screen.press("x");
     await screen.waitFor((l) => l[14]?.includes("#9") === true);
@@ -265,9 +247,9 @@ test(
   "when the list fills its room, a blank line keeps the selected last line apart from its preview",
   async () => {
     const home = await seededHome(Date.now());
-    await using screen = await openScreen(home);
+    await using screen = await openScreen(home, { cols: 80, rows: 20 });
     await screen.waitFor((l) => l[14]?.includes("#9") === true);
-    // #9 is the eleventh line of the list and the last that shows in a terminal of 24 rows.
+    // #9 is the eleventh line of the list and the last that shows in a terminal of 20 rows.
     screen.press("j".repeat(10));
     const frame = trimmed(await screen.waitFor((l) => l[14]?.startsWith(" ›") === true));
     expect(frame.slice(14, 18)).toEqual([" ›         #9  Board: the repo view                          ◐ working", "", "   #9  Board: the repo view", "   lander · Lander · ◐ working · no PR yet"]);
@@ -281,14 +263,14 @@ test(
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[15]?.includes("#11") === true);
-    // The last line of the pane is above the chat box, and the first line is under the two lines of the header and its blank line.
-    const last = rows - 2 - chatBox.length;
+    // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
+    const last = rows - 2;
     screen.press("jjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" DATA-9") === true))[last]).toBe("  Step 9.");
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" DATA-9") === true))[last]).toBe("  Step 12.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 10.") === true))[3]).toBe(" data · No Project");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(" data · No Project");
   },
   { timeout: 20_000 },
 );

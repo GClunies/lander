@@ -1,18 +1,9 @@
-import { z } from "zod";
 import type { HarnessName } from "../../core/config/user-file.ts";
-import { quote, runCommand } from "../command.ts";
+import { quote } from "../command.ts";
 import type { HarnessAdapter, RexBlockId, SessionId, Status } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
 import { openTab, rex } from "../rex.ts";
-import type { CommandOption, HarnessSetup } from "../setup.ts";
-
-/** The JSON that `claude -p --output-format json` prints for an answer. Claude exits with an error code for each other result. */
-const answer = z.object({ type: z.literal("result"), subtype: z.literal("success"), result: z.string() });
-
-/** The answer in the output of `claude -p --output-format json`. The JSON is the last line, after the output of the startup files of the shell. */
-export function answerOf(output: string): string {
-  return answer.parse(JSON.parse(output.trim().split("\n").at(-1) ?? "")).result;
-}
+import type { HarnessSetup } from "../setup.ts";
 
 /** Types text into the tab, as the user types it. */
 async function type(block: RexBlockId, data: string): Promise<void> {
@@ -49,16 +40,8 @@ const adapter: HarnessAdapter = {
     await type(block, "\r");
   },
   status: ({ block }) => programStatuses(block),
-  ask: async (launch, question, signal) => answerOf(await runCommand(launch, ["-p", "--no-session-persistence", "--output-format", "json", question], signal)),
   probes: () => ({ subagents: true, worktrees: "per_subagent" }),
 };
-
-// The flags and their values come from `claude --help` of Claude Code 2.1.332. The same flags work with `-p` for the chat.
-const options: readonly CommandOption[] = [
-  { kind: "model", flag: "--model", values: ["fable", "opus", "sonnet", "haiku"] },
-  { kind: "permission mode", flag: "--permission-mode", values: ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"] },
-  { kind: "effort", flag: "--effort", values: ["low", "medium", "high", "xhigh", "max"] },
-];
 
 /**
  * Claude reads the skills of its own folders, and no shared skill folder. It reads `~/.agents/skills` only when its folder of the skills of
@@ -66,8 +49,6 @@ const options: readonly CommandOption[] = [
  * installed claude confirms this: tests/integration/skills.test.ts.
  */
 const setup: HarnessSetup = {
-  mission: options,
-  chat: options,
   skills: {
     home: {
       reads: "through",

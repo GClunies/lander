@@ -30,10 +30,10 @@ const handNumbers = (control: Control) => readReviewQueue(control.db, control.co
 const firstLines = (starts: { prompt: string }[]) => starts.map(({ prompt }) => prompt.split("\n")[0]);
 const refusal = (run: Promise<unknown>) => run.then(() => "started", (error: Error) => error.message);
 
-test("a review by hand takes a URL of a PR, owner/name#number, or a number of the GitHub repository of the selected line, and each one runs in its own new tab", async () => {
+test("a review by hand takes a URL of a PR or owner/name#number, and each one runs in its own new tab", async () => {
   const { control, starts } = await world();
-  const first = await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894", undefined);
-  const second = await reviewByHand(control, "#3317", here);
+  const first = await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894");
+  const second = await reviewByHand(control, "tc39/proposal-temporal#3317");
   if (first.kind !== "started" || second.kind !== "started") throw new Error("A review did not start.");
   expect([first.name, second.name]).toEqual(["tc39/proposal-temporal#2894", "tc39/proposal-temporal#3317"]);
   expect(first.launched.tab.block).not.toBe(second.launched.tab.block);
@@ -48,16 +48,14 @@ test("each refused review gives one line with the reason, and starts nothing", a
   const closed = JSON.parse(JSON.stringify(temporal[merged]));
   closed.data.repository.pullRequest.state = "CLOSED";
   const { control, starts } = await world("", "GClunies", { ...temporal, 'POST /graphql {"owner":"tc39","name":"proposal-temporal","number":3334}': closed });
-  expect(await refusal(reviewByHand(control, "the export PR", here))).toBe("the export PR is not a PR. Give a URL of a PR, owner/name#12, or a number.");
-  expect(await refusal(reviewByHand(control, "2894", undefined))).toBe("A number names a PR of the selected line of the board. Give a URL of a PR, or owner/name#2894.");
-  expect(await refusal(reviewByHand(control, "2894", []))).toBe("The Repo of the selected line names no GitHub repository. Give a URL of a PR, or owner/name#2894.");
-  expect(await refusal(reviewByHand(control, "2894", ["acme/a", "acme/b"]))).toBe("The Repo of the selected line names 2 GitHub repositories. Give owner/name#2894.");
-  expect(await refusal(reviewByHand(control, "https://github.com/acme/web/pull/3", here))).toBe(
+  expect(await refusal(reviewByHand(control, "the export PR"))).toBe("the export PR is not a PR. Give a URL of a PR, or owner/name#12.");
+  expect(await refusal(reviewByHand(control, "2894"))).toBe("2894 is not a PR. Give a URL of a PR, or owner/name#12.");
+  expect(await refusal(reviewByHand(control, "https://github.com/acme/web/pull/3"))).toBe(
     "No Repo of config.toml has the GitHub repository acme/web. The review mission of a PR runs in the folder of its Repo.",
   );
-  expect(await refusal(reviewByHand(control, "99999", here))).toBe("GitHub has no PR tc39/proposal-temporal#99999.");
-  expect(await refusal(reviewByHand(control, "3333", here))).toBe("tc39/proposal-temporal#3333 is merged. Lander reviews only an open PR.");
-  expect(await refusal(reviewByHand(control, "3334", here))).toBe("tc39/proposal-temporal#3334 is closed. Lander reviews only an open PR.");
+  expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#99999"))).toBe("GitHub has no PR tc39/proposal-temporal#99999.");
+  expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#3333"))).toBe("tc39/proposal-temporal#3333 is merged. Lander reviews only an open PR.");
+  expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#3334"))).toBe("tc39/proposal-temporal#3334 is closed. Lander reviews only an open PR.");
   expect(starts).toEqual([]);
   expect(control.db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
 });
@@ -68,9 +66,9 @@ test("a PR whose review mission runs gets no second one: a review by hand, and t
   const [onTheLine] = readReviewQueue(control.db, control.config.review_queue, control.config.repos).pullRequests;
   if (onTheLine === undefined) throw new Error("The queue is empty.");
   const queued = await reviewLaunched(startReview(control, onTheLine, { kind: "queue", close: async () => undefined }));
-  const byHand = await reviewByHand(control, "2894", here);
-  expect(await reviewByHand(control, `${onTheLine.number}`, here)).toMatchObject({ kind: "running", name: "tc39/proposal-temporal#3344", row: { id: queued.id } });
-  expect(await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894", undefined)).toMatchObject({
+  const byHand = await reviewByHand(control, "tc39/proposal-temporal#2894");
+  expect(await reviewByHand(control, `tc39/proposal-temporal#${onTheLine.number}`)).toMatchObject({ kind: "running", name: "tc39/proposal-temporal#3344", row: { id: queued.id } });
+  expect(await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894")).toMatchObject({
     kind: "running",
     row: { id: byHand.kind === "started" ? byHand.launched.id : 0 },
   });
@@ -84,8 +82,8 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
     INSERT INTO payload (id, mission_id, request) VALUES (1, 99, 'fix it');
     INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('tc39/proposal-temporal', 3317, 'change', 1, 0, '', 0, 'open');
   `);
-  expect(await reviewByHand(control, "2894", here)).toMatchObject({ kind: "started" });
-  expect(await reviewByHand(control, "3317", here)).toMatchObject({ kind: "started" });
+  expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "started" });
+  expect(await reviewByHand(control, "tc39/proposal-temporal#3317")).toMatchObject({ kind: "started" });
   const { byHand } = readReviewQueue(control.db, control.config.review_queue, control.config.repos);
   expect(byHand.map(({ pr }) => ({ number: pr.number, mine: pr.mine, of_mission: pr.of_mission }))).toEqual([
     { number: 2894, mine: true, of_mission: false },
@@ -95,8 +93,8 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
 
 test("for a PR whose review mission runs, goToMission focuses the tab of that mission, and resumes the mission in a new tab first when it is lost", async () => {
   const { control, fake } = await world();
-  await reviewByHand(control, "2894", here);
-  const running = await reviewByHand(control, "2894", here);
+  await reviewByHand(control, "tc39/proposal-temporal#2894");
+  const running = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
   const focused: string[] = [];
   const focus = async (block: string) => void focused.push(block);
@@ -109,23 +107,23 @@ test("for a PR whose review mission runs, goToMission focuses the tab of that mi
   expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);
 });
 
-test("two /review of one PR with no wait start one mission in one tab, and the second says that the start runs", async () => {
+test("two reviews by hand of one PR with no wait start one mission in one tab, and the second says that the start runs", async () => {
   const { control, starts } = await world();
-  const [first, second] = await Promise.allSettled([reviewByHand(control, "2894", here), reviewByHand(control, "2894", here)]);
+  const [first, second] = await Promise.allSettled([reviewByHand(control, "tc39/proposal-temporal#2894"), reviewByHand(control, "tc39/proposal-temporal#2894")]);
   expect(first).toMatchObject({ status: "fulfilled", value: { kind: "started", name: "tc39/proposal-temporal#2894" } });
   expect(second).toMatchObject({ status: "rejected", reason: new Error("A review of tc39/proposal-temporal#2894 starts already. Its tab opens when that start ends.") });
   expect(starts).toHaveLength(1);
   expect(control.db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 1 });
   expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
-  expect(await reviewByHand(control, "2894", here)).toMatchObject({ kind: "running", row: { id: first.status === "fulfilled" && first.value.kind === "started" ? first.value.launched.id : 0 } });
+  expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "running", row: { id: first.status === "fulfilled" && first.value.kind === "started" ? first.value.launched.id : 0 } });
 });
 
 test("a start that fails releases its claim, so the user can try again", async () => {
   const { control, starts } = await world();
   const faults = [{ fault: "Rex does not run.", repair: "rex server start" }];
   const failing = { ...control, faultsOf: async () => faults };
-  expect(await refusal(reviewByHand(failing, "2894", here))).toBe("The mission did not start. Rex does not run. Repair: rex server start");
+  expect(await refusal(reviewByHand(failing, "tc39/proposal-temporal#2894"))).toBe("The mission did not start. Rex does not run. Repair: rex server start");
   expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
-  expect(await reviewByHand(control, "2894", here)).toMatchObject({ kind: "started" });
+  expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "started" });
   expect(starts).toHaveLength(1);
 });
