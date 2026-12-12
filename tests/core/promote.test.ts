@@ -41,7 +41,7 @@ async function passedBefore(rung: "staging" | "prod", toml = "") {
   recordRungs(world.db, world.control.config.repos);
   for (const name of rung === "staging" ? ["dev"] : ["dev", "staging"]) {
     world.db.run("INSERT INTO deployment (rung_id, commit_sha) SELECT id, ? FROM rung WHERE name = ?", [merge, name]);
-    world.db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) SELECT 1, id, ?, 'pass' FROM rung WHERE name = ?", [merge, name]);
+    world.db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) SELECT 1, id, ?, 'pass', 0 FROM rung WHERE name = ?", [merge, name]);
   }
   const telemetry = superviseMissions(world.control, () => undefined, undefined);
   const facts = () => world.fake.prompts(mission.session).slice(1);

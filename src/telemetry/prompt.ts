@@ -4,6 +4,7 @@ import type { HarnessName } from "../core/config/user-file.ts";
 import type { IssueRow, SignalRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf, type RungSettings } from "../core/rungs.ts";
+import { waitInterval } from "./rungs.ts";
 
 /** What a new mission works on: one Issue, one request with no Issue, or the open Issues of a Project that no mission has. Each Issue is one payload. */
 export type Assignment =
@@ -50,13 +51,14 @@ function promotionLines(rungs: readonly RungSettings[]): string[] {
 }
 
 /**
- * What done means for QA on each rung, and the QA that the team prefers there, from the `.lander.toml` of the Repo and the QA skill of the
- * harness. The harness chooses how to run the QA. A Repo with no rungs gives no line.
+ * The fact of a wait for a rung, what done means for QA on each rung, and the QA that the team prefers there, from the `.lander.toml` of
+ * the Repo and the QA skill of the harness. The harness chooses how to run the QA. A Repo with no rungs gives no line.
  */
 function qaLines(rungs: readonly RungSettings[], qaSkill: string | undefined): string[] {
   if (rungs.length === 0) return [];
   return [
     "",
+    `While the merge commit waits for a rung, Lander tells you every ${waitInterval / 60_000} minutes that it is not live there yet, so check why, and tell the user only when something looks wrong.`,
     "When the merge commit is live on a rung, Lander tells you. Then check the live change there. QA passes when the change meets each acceptance criterion of its Issue on the rung, with no failure and no warning. You choose how to run the QA. For QA, the team prefers:",
     ...rungs.map(({ name, qa }) => `- ${name}: ${kindOf("qa", qa.kind).preference(qa, qaSkill) ?? "no method, so choose how to check the change"}.`),
     'Lander needs one QA report for the live commit on each rung, with its evidence: each command that the QA ran, and its output. Run `lander qa report <the URL of the Issue> <rung> pass|fail`, and give the evidence on stdin, one JSON object on each line, for example: {"command": "curl -fsS https://dev.example.com/health", "output": "ok"}. Lander refuses a report with no evidence, and a report for a rung where the merge commit is not live or has a report already.',

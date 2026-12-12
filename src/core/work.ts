@@ -82,7 +82,7 @@ export function readWork(db: Database, config: Config): Work {
   const issues = db
     .query<Omit<IssueWork, "stage" | "plan_id">, []>(
       `SELECT id, repo_id, project_id, key, title, body, url,
-        (SELECT max(observed_at) FROM signal WHERE signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")})) AS changed_at,
+        (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT mission_id FROM payload WHERE payload.issue_id = issue.id) AS mission_id
       FROM issue`,
     )
@@ -97,7 +97,7 @@ export function readWork(db: Database, config: Config): Work {
     requests: db
       .query<Omit<RequestWork, "stage">, []>(
         `SELECT payload.id, mission.repo_id, payload.request, payload.mission_id,
-          (SELECT max(observed_at) FROM signal WHERE signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.payload_id = payload.id)) AS changed_at
+          (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.payload_id = payload.id)) AS changed_at
         FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.request IS NOT NULL ORDER BY payload.id`,
       )
       .all()
@@ -122,7 +122,7 @@ export function readMissionTexts(db: Database, missionId: number, limit = 20): M
     .all(missionId, limit);
 }
 
-/** The PRs and the signals of one Issue, newest first. */
+/** The PRs and the signals of one Issue, newest first. Of the facts of the wait of a PR for one rung, only the newest one shows. */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   return {
     pullRequests: db
@@ -132,7 +132,9 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
       .all(issueId),
     signals: db
       .query<IssueDetail["signals"][number], [number]>(
-        `SELECT observed_at, fact, url FROM signal WHERE issue_id = ?1 OR pull_request_id IN (${pullRequestsOf("?1")}) ORDER BY observed_at DESC, id DESC`,
+        `SELECT observed_at, fact, url FROM signal WHERE (issue_id = ?1 OR pull_request_id IN (${pullRequestsOf("?1")}))
+          AND (wait_rung_id IS NULL OR id = (SELECT max(id) FROM signal AS wait WHERE wait.pull_request_id = signal.pull_request_id AND wait.wait_rung_id = signal.wait_rung_id))
+        ORDER BY observed_at DESC, id DESC`,
       )
       .all(issueId),
   };

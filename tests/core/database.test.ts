@@ -64,7 +64,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 13 });
   second.close();
 });
 
@@ -75,7 +75,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 13 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(tables(db).map((t) => t.name)).toContain("workflow_run");
   db.close();
@@ -92,7 +92,7 @@ test("a database of version 2 keeps its rows, its missions started manual, and i
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 13 });
   expect(db.query("SELECT id, harness, start FROM mission").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -144,7 +144,7 @@ test("a database of version 8 keeps its missions and the rows that name them, an
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 13 });
   expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM mission").all()).toEqual([
     { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -188,6 +188,31 @@ test("a database of version 11 keeps its deliveries, and each one is finished, b
   const db = openDatabase(path);
   expect(db.query("SELECT signal_id, mission_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, mission_id: 1, finished: 1 }]);
   expect(() => db.run("UPDATE delivery SET finished = 2")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
+  db.close();
+});
+
+test("a database of version 12 keeps its QA reports and their evidence, and each report from before the migration has the time of the migration", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 12;\n") + "PRAGMA user_version = 12;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev');
+    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'flywheel');
+    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo');
+    INSERT INTO qa_run (id, payload_id, rung_id, commit_sha, result) VALUES (1, 1, 1, 'm1', 'pass');
+    INSERT INTO evidence (qa_run_id, command, output) VALUES (1, 'make qa', 'ok');
+  `);
+  first.close();
+  const before = Date.now();
+  const db = openDatabase(path);
+  const [report] = db.query<{ id: number; result: string; reported_at: number }, []>("SELECT id, result, reported_at FROM qa_run").all();
+  expect(report).toMatchObject({ id: 1, result: "pass" });
+  expect(Math.abs((report?.reported_at ?? 0) - before)).toBeLessThan(2_000);
+  expect(db.query("SELECT qa_run.commit_sha, evidence.command FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id").all()).toEqual([{ commit_sha: "m1", command: "make qa" }]);
+  expect(() => db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm2', 'pass')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_NOTNULL" }));
+  expect(() => db.run("INSERT INTO evidence (qa_run_id, command, output) VALUES (99, 'make qa', 'ok')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
   db.close();
 });
 

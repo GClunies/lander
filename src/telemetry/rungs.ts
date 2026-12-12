@@ -3,16 +3,20 @@ import type { Facts } from "../core/config/kind.ts";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath } from "../core/config/user-file.ts";
 import { type Climbing, kindOf, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId } from "../core/rungs.ts";
+import { yesAt } from "../core/promote.ts";
 import { recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
-import { readPull, writeIfFollowed } from "./pull-request.ts";
+import { pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
 
 /** The most time that a `command` strategy runs. A command that runs longer does not hold. */
 const commandTime = 60_000;
+
+/** The time between two facts that a merge commit is still not live on the rung that it waits for. */
+export const waitInterval = 30 * 60_000;
 
 const short = (sha: string) => sha.slice(0, 7);
 
@@ -159,13 +163,60 @@ function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
 }
 
 /**
+ * The time when the merge commit started to wait for its next rung: the QA pass on the rung before it, or the merge for the first rung,
+ * which is the time when telemetry saw the merge. QA passes on the rungs in order, so the newest QA pass of the commit is on the rung before.
+ * A promotion that waits for the yes of the user waits from the later of that time and the yes, and gives undefined before the yes.
+ * The merged PR must have its row, so telemetry wrote the signal of its merge, which goes only with the row.
+ */
+function waitStart(db: Database, config: Config, climb: Climbing): number | undefined {
+  const yes = yesAt(db, config, climb);
+  if (yes === null) return undefined;
+  const { payload_id, next, pullRequest } = climb;
+  const row = db
+    .query<{ since: number }, { payload_id: number; commit: string; merged: string }>(
+      `SELECT coalesce((SELECT max(reported_at) FROM qa_run WHERE payload_id = $payload_id AND commit_sha = $commit AND result = 'pass'), observed_at) AS since
+      FROM signal WHERE source_id = $merged`,
+    )
+    .get({ payload_id, commit: next.commit, merged: pullSourceId(pullRequest.github_repo, pullRequest.number, "merged", next.commit) });
+  if (row === null) throw new Error(`The merged PR ${pullRequest.number} has no signal of its merge.`);
+  return yes === undefined ? row.since : Math.max(row.since, yes);
+}
+
+/**
+ * Writes the fact that the merge commit is still not live on its next rung, one time for each full interval of the wait. It reads the
+ * start of the wait in the transaction of the write, because the cleanup of a failed start can remove the PR while telemetry reads GitHub.
+ */
+function recordWait(poll: Poll, config: Config, climb: Climbing): void {
+  const { next, pullRequest } = climb;
+  const now = poll.now();
+  writeIfFollowed(poll.db, next.pull_request_id, () => {
+    const start = waitStart(poll.db, config, climb);
+    if (start === undefined) return;
+    const intervals = Math.floor((now - start) / waitInterval);
+    if (intervals < 1) return;
+    recordSignal(poll.db, {
+      source_id: `wait:${next.rung.id}:${next.commit}:${intervals}`,
+      observed_at: now,
+      pull_request_id: next.pull_request_id,
+      issue_id: null,
+      fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is still not live on ${next.rung.name} after ${(intervals * waitInterval) / 60_000} minutes`,
+      url: pullRequest.url,
+    }, next.rung.id);
+  });
+}
+
+/**
  * Follows each merged payload up the rungs of its Repo. It writes the rungs of each Repo of the config, finds the open promotion PRs
  * and the payloads that they carry, and writes a `deployment` row when each live strategy of the next rung holds for the merge commit.
- * A GitHubError gives a warning, and the poll goes on. RateLimited stops the poll.
+ * Else, after each `waitInterval` of the wait, the mission gets the fact that the commit is still not live there. A GitHubError gives a
+ * warning, and the poll goes on. RateLimited stops the poll.
  */
 export async function pollRungs(db: Database, github: GitHub, config: Config, warn: (message: string) => void, now: () => number): Promise<void> {
   const poll: Poll = { db, github, warn, now };
   recordRungs(db, config.repos);
   await pollPromotions(poll, config);
-  for (const climb of readClimbs(db, config)) if (await attempt(poll, () => isLive(climb, github))) recordDeployment(poll, climb);
+  for (const climb of readClimbs(db, config)) {
+    if (await attempt(poll, () => isLive(climb, github))) recordDeployment(poll, climb);
+    else recordWait(poll, config, climb);
+  }
 }

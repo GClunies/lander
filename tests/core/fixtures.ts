@@ -180,6 +180,6 @@ export function seed(db: Database, rows: PayloadRows & { commitRuns: CommitRun[]
   });
   for (const d of rows.deployments) db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (?, ?)", [d.rung_id, d.commit_sha]);
   for (const q of rows.qaRuns) {
-    db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, ?, ?, ?)", [q.rung_id, q.commit_sha, q.result]);
+    db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, ?, ?, ?, 0)", [q.rung_id, q.commit_sha, q.result]);
   }
 }

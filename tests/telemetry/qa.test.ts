@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { recordQaReport } from "../../src/core/qa.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
@@ -38,6 +39,16 @@ async function until(done: () => boolean): Promise<void> {
   }
 }
 
+/** The signal that telemetry writes when it sees the merge of the PR of acme/data. */
+function mergeSignal(db: Database, pullRequestId: number, number: number, commit: string): void {
+  db.run("INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES (?, 1500, ?, ?, ?)", [
+    `pull_request:acme/data#${number}:merged:${commit}`,
+    pullRequestId,
+    `PR ${number} merged as ${commit.slice(0, 7)}`,
+    `https://github.com/acme/data/pull/${number}`,
+  ]);
+}
+
 /** An Issue of acme/data as the GraphQL API of GitHub gives it, with the numbers of the PRs that close it. */
 function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
   return {
@@ -68,6 +79,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, ?, 1500, 'merged', ?)",
     [id, sha("1"), merge],
   );
+  mergeSignal(scenery.db, 1, 12, merge);
   const world = {
     branches: { develop: [sha("0")], staging: [sha("0")], main: [sha("0")] } as Record<string, string[]>,
     issue: { state: "OPEN" as "OPEN" | "CLOSED", pulls: [12] },
@@ -115,6 +127,7 @@ test("the first prompt states what done means for QA, the QA that the team prefe
   const { starts, telemetry } = await climbing();
   expect(starts[0]?.prompt).toContain(
     [
+      "While the merge commit waits for a rung, Lander tells you every 30 minutes that it is not live there yet, so check why, and tell the user only when something looks wrong.",
       "When the merge commit is live on a rung, Lander tells you. Then check the live change there. QA passes when the change meets each acceptance criterion of its Issue on the rung, with no failure and no warning. You choose how to run the QA. For QA, the team prefers:",
       "- dev: the skill `qa`.",
       "- staging: the command `./scripts/qa.sh`.",
@@ -148,7 +161,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: rung(1, "dev"), reason: "live on dev, waiting for the QA report" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
 
-  expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence })).toEqual({ key: "#14", commit: merge });
+  expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence }, 3_000)).toEqual({ key: "#14", commit: merge });
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"));
@@ -156,7 +169,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   world.branches.staging?.push(merge);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: rung(2, "staging"), reason: "live on staging, waiting for the QA report" });
-  recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] });
+  recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] }, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), reason: "QA passed on staging, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
@@ -165,7 +178,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   await poll();
   expect(stageOf()).toMatchObject({ kind: "qa", rung: "prod" });
   expect(closed).toEqual([]);
-  recordQaReport(db, { reference: "#14", rung: "prod", result: "pass", evidence });
+  recordQaReport(db, { reference: "#14", rung: "prod", result: "pass", evidence }, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
   expect(db.query("SELECT rung.name, qa_run.commit_sha, qa_run.result, count(evidence.id) AS evidence FROM qa_run JOIN rung ON rung.id = qa_run.rung_id JOIN evidence ON evidence.qa_run_id = qa_run.id GROUP BY qa_run.id ORDER BY qa_run.id").all()).toEqual([
@@ -189,10 +202,10 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   world.issue.state = "CLOSED";
   world.branches.develop?.push(merge);
   await poll();
-  recordQaReport(db, { reference: "#14", rung: "dev", result: "pass", evidence });
+  recordQaReport(db, { reference: "#14", rung: "dev", result: "pass", evidence }, 3_000);
   world.branches.staging?.push(merge);
   await poll();
-  recordQaReport(db, { reference: "#14", rung: "staging", result: "fail", evidence: [{ command: "./scripts/qa.sh", output: "1 check failed: the export has no rows" }] });
+  recordQaReport(db, { reference: "#14", rung: "staging", result: "fail", evidence: [{ command: "./scripts/qa.sh", output: "1 check failed: the export has no rows" }] }, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-failed", rung: "staging", reason: "QA failed on staging, waiting for a fix PR" });
   expect(db.query("SELECT state FROM issue").get()).toEqual({ state: "closed" });
@@ -210,6 +223,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   // PR 13 merges as a new commit, and the new commit is live on dev: the climb starts again at the first rung.
   const fix = sha("b");
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = ? WHERE number = 13", [fix]);
+  mergeSignal(db, 2, 13, fix);
   await poll();
   expect(stageOf()).toEqual({ kind: "merged", next: { pull_request_id: 2, commit: fix, rung: { id: 1, name: "dev" } }, reason: "waiting for dev" });
   world.branches.develop?.push(fix);
@@ -218,7 +232,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   for (const [rung, branch] of [["dev", undefined], ["staging", "staging"], ["prod", "main"]] as const) {
     if (branch !== undefined) world.branches[branch]?.push(fix);
     await poll();
-    recordQaReport(db, { reference: "#14", rung, result: "pass", evidence });
+    recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, 3_000);
   }
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
 
@@ -231,7 +245,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
 
 test("Lander refuses a report for a commit that is not live on the rung, for another rung, a second report, and a report for an Issue with no mission", async () => {
   const { db, world, merge, poll, stageOf, telemetry, control } = await climbing();
-  const report = (rung: "dev" | "staging") => () => recordQaReport(db, { reference: "#14", rung, result: "pass", evidence });
+  const report = (rung: "dev" | "staging") => () => recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, 3_000);
   await poll();
   expect(report("dev")).toThrow("Lander takes a QA report for dev only while the merge commit of #14 is live there and has no report. #14 is now: waiting for dev.");
   world.branches.develop?.push(merge);
@@ -243,7 +257,7 @@ test("Lander refuses a report for a commit that is not live on the rung, for ano
   expect(db.query("SELECT count(*) AS n FROM qa_run").get()).toEqual({ n: 1 });
 
   control.db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'No mission', '', 'https://github.com/acme/data/issues/15', 'open')");
-  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence })).toThrow("No mission has the Issue #15, so no merge commit of it is live on dev.");
-  expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence })).toThrow("No Issue has the key or the URL #99.");
+  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, 3_000)).toThrow("No mission has the Issue #15, so no merge commit of it is live on dev.");
+  expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence }, 3_000)).toThrow("No Issue has the key or the URL #99.");
   telemetry.stop();
 });

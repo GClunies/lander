@@ -25,7 +25,7 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
       inEmptyDatabase(db, () => {
         seed(db, rows);
         const before = stage(readPayloadRows(db, 1));
-        const report = () => recordQaReport(db, { reference: "#1", rung, result, evidence: [{ command: "make qa", output: "ok" }] });
+        const report = () => recordQaReport(db, { reference: "#1", rung, result, evidence: [{ command: "make qa", output: "ok" }] }, 7_000);
         if (before.kind !== "qa" || before.rung !== rung) {
           expect(report).toThrow(`Lander takes a QA report for ${rung} only while the merge commit of #1 is live there and has no report.`);
           expect(stage(readPayloadRows(db, 1))).toEqual(before);
@@ -33,8 +33,8 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
         }
         taken++;
         expect(report()).toEqual({ key: "#1", commit: before.climb.commit });
-        expect(db.query("SELECT command, output FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id WHERE qa_run.rung_id = ? AND qa_run.commit_sha = ?").all(before.climb.rung.id, before.climb.commit)).toEqual([
-          { command: "make qa", output: "ok" },
+        expect(db.query("SELECT command, output, reported_at FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id WHERE qa_run.rung_id = ? AND qa_run.commit_sha = ?").all(before.climb.rung.id, before.climb.commit)).toEqual([
+          { command: "make qa", output: "ok", reported_at: 7_000 },
         ]);
         const after = stage(readPayloadRows(db, 1));
         const { climb } = before;

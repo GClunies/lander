@@ -38,7 +38,7 @@ export async function qaReport(db: Database, args: string[]): Promise<number> {
   }
   try {
     const evidence = parseEvidence(await Bun.stdin.text());
-    const { key, commit } = recordQaReport(db, { reference, rung, result, evidence });
+    const { key, commit } = recordQaReport(db, { reference, rung, result, evidence }, Date.now());
     const commands = evidence.length === 1 ? "1 command" : `${evidence.length} commands`;
     console.log(`QA ${result === "pass" ? "passed" : "failed"} on ${rung} for the merge commit ${commit.slice(0, 7)} of ${key}, with the evidence of ${commands}.`);
     return 0;

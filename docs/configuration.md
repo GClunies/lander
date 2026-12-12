@@ -274,6 +274,8 @@ A strategy is a table with a `kind` key and the keys of that kind.
 
 Lander does no promotion itself. The first prompt of each mission states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the mission when a commit can go to a rung, and the mission does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each payload whose merge commit it carries.
 
+While a merge commit waits for a rung, telemetry tells the mission every 30 minutes that the commit is not live there yet. The wait starts at the merge for the first rung, and at the QA pass on the rung before it for each other rung. A promotion that waits for the yes of the user waits from the yes, when the yes comes later. The mission checks why, for example with `gh run list`, and tells the user only when something looks wrong. No key sets the 30 minutes.
+
 ### QA
 
 Lander requires the result of QA, not a method. The first prompt states the QA that the team prefers on each rung, from its `qa` part. The harness chooses how to run the QA. QA passes when the live change meets each acceptance criterion of its Issue on the rung, with no failure and no warning.

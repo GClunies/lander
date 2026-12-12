@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { forgetMission } from "../../src/core/mission.ts";
+import { sayPromoteYes } from "../../src/core/promote.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
@@ -142,18 +143,88 @@ async function crexiData() {
   );
   const warnings: string[] = [];
   const telemetry = superviseMissions(scenery.control, (message) => warnings.push(message), undefined);
+  /** The time of the next poll. */
+  const clock = { now: 2_000 };
   /** One poll of telemetry: the PRs, then the rungs, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
-    await pollPullRequests(scenery.db, github.github, (message) => warnings.push(message), () => 2_000);
-    await pollRungs(scenery.db, github.github, scenery.control.config, (message) => warnings.push(message), () => 2_000);
+    await pollPullRequests(scenery.db, github.github, (message) => warnings.push(message), () => clock.now);
+    await pollRungs(scenery.db, github.github, scenery.control.config, (message) => warnings.push(message), () => clock.now);
     telemetry.reconcile();
     await Bun.sleep(30);
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues.find((issue) => issue.key === "#14")?.stage;
   /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
   const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
-  return { ...scenery, world, github, id, mission, merge, warnings, telemetry, poll, stageOf, facts };
+  return { ...scenery, world, github, id, mission, merge, warnings, telemetry, clock, poll, stageOf, facts };
 }
+
+test("a merge commit that waits for a rung gets the fact that it is still not live after each 30 minutes, from the merge for dev and from the approval of the promotion PR for prod, and the facts change no age and show one line in the detail", async () => {
+  const { db, world, merge, clock, poll, stageOf, facts, warnings, telemetry, control } = await crexiData();
+  const minutes = (n: number) => n * 60_000;
+  const waits = () => db.query<{ source_id: string }, []>("SELECT source_id FROM signal WHERE source_id LIKE 'wait:%' ORDER BY id").all().map(({ source_id }) => source_id);
+  const stillNot = (rung: string, after: number) => `the merge commit aaaaaaa of PR 12 is still not live on ${rung} after ${after} minutes`;
+  const notLive = (rung: string, after: number) => `${stillNot(rung, after)}: https://github.com/acme/data/pull/12`;
+  const age = () => readWork(db, control.config).issues.find((issue) => issue.key === "#14")?.changed_at;
+  const waitLines = () => readIssueDetail(db, 1).signals.map(({ fact }) => fact).filter((fact) => fact.includes("is still not live"));
+
+  // Telemetry sees the merge of PR 12 at 07:00, and the wait for dev starts then.
+  const merged = Date.parse("2026-12-10T07:00:00Z");
+  clock.now = merged;
+  await poll();
+  clock.now = merged + minutes(30) - 1;
+  await poll();
+  expect(waits()).toEqual([]);
+  clock.now = merged + minutes(30);
+  await poll();
+  clock.now = merged + minutes(45);
+  await poll();
+  await until(() => facts().includes(notLive("dev", 30)));
+  expect(waits()).toEqual([`wait:1:${merge}:1`]);
+  clock.now = merged + minutes(60);
+  await poll();
+  await until(() => facts().includes(notLive("dev", 60)));
+  expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`]);
+  // The age of #14 counts from the merge, and the detail shows only the newest fact of the wait for dev.
+  expect(age()).toBe(merged);
+  expect(waitLines()).toEqual([stillNot("dev", 60)]);
+
+  // The deploy workflow of develop passed, so the commit is live on dev, and the facts of the wait for dev stop.
+  world.deploys.develop?.unshift(merge);
+  clock.now = merged + minutes(95);
+  await poll();
+  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  clock.now = merged + minutes(125);
+  await poll();
+  expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`]);
+
+  // QA passed on dev at 09:10, and the mission opened the promotion PR 13. Its approval is the yes of the user, so the wait for prod has not started.
+  const passed = merged + minutes(130);
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, ?, 'pass', ?)", [merge, passed]);
+  world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T09:10:00Z" });
+  world.promotions.push(13);
+  clock.now = passed + minutes(40);
+  await poll();
+  expect(stageOf()).toMatchObject({ kind: "qa-passed", reason: "waiting for an approval of promotion PR 13" });
+  expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`]);
+
+  // alice approved PR 13 at 10:00, and the wait for prod starts then.
+  const approved = Date.parse("2026-12-10T10:00:00Z");
+  world.reviews.set(13, [{ login: "alice", state: "APPROVED" }]);
+  clock.now = approved;
+  await poll();
+  clock.now = approved + minutes(30) - 1;
+  await poll();
+  expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`]);
+  clock.now = approved + minutes(30);
+  await poll();
+  await until(() => facts().includes(notLive("prod", 30)));
+  expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`, `wait:2:${merge}:1`]);
+  expect(facts().filter((fact) => fact.includes("is still not live"))).toEqual([notLive("dev", 30), notLive("dev", 60), notLive("prod", 30)]);
+  expect(age()).toBe(approved);
+  expect(waitLines()).toEqual([stillNot("prod", 30), stillNot("dev", 60)]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+});
 
 test("the Crexi data repo: a merge to develop is live on dev after the deploy workflow passes, a promotion PR to main opens, and its merge is live on prod", async () => {
   const { db, world, merge, poll, stageOf, facts, starts, warnings, telemetry } = await crexiData();
@@ -183,7 +254,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   expect(facts().some((fact) => fact.includes("can go to dev"))).toBe(false);
 
   // QA passed on dev, and the gate promote_prod asks: the approval of the promotion PR is the yes, so the mission can open the PR at once.
-  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, ?, 'pass')", [merge]);
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, ?, 'pass', 2_000)", [merge]);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), reason: "QA passed on dev, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
@@ -238,7 +309,7 @@ test("a merge commit of a second payload joins the open promotion PR, a hotfix o
   const { db, world, merge, poll, control, fake, telemetry } = await crexiData();
   world.deploys.develop?.unshift(merge);
   await poll();
-  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, ?, 'pass')", [merge]);
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, ?, 'pass', 2_000)", [merge]);
   world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T11:00:00Z" });
   world.promotions.push(13);
   world.checks.set(merge, [{ name: "test", state: "success" }]);
@@ -278,7 +349,7 @@ test("a merge commit of a second payload joins the open promotion PR, a hotfix o
   // The merge commit of #15 is live on dev and waits for its QA report, so the new head of PR 13 gets no mergeable fact yet.
   expect(db.query("SELECT count(*) AS n FROM deployment WHERE commit_sha = ?").get(merge2)).toEqual({ n: 1 });
 
-  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (2, 1, ?, 'pass')", [merge2]);
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (2, 1, ?, 'pass', 2_000)", [merge2]);
   await poll();
   expect(db.query("SELECT number, role FROM pull_request WHERE role = 'promotion'").all()).toEqual([{ number: 13, role: "promotion" }]);
   expect(db.query("SELECT pull_request_id, payload_id FROM promotion_payload ORDER BY payload_id").all()).toEqual([
@@ -290,7 +361,7 @@ test("a merge commit of a second payload joins the open promotion PR, a hotfix o
   telemetry.stop();
 });
 
-/** A Repo with the rungs of the `.lander.toml`, the mission of #14, and its PR 12, which merged as the commit `merge`. */
+/** A Repo with the rungs of the `.lander.toml`, the mission of #14, and its PR 12, which merged as the commit `merge` at 1_500. */
 async function mergedPayload(landerToml: string) {
   const scenery = await scene("", landerToml);
   const { id } = await startMission(scenery.control, { kind: "issue", reference: "#14" }, "manual");
@@ -299,6 +370,9 @@ async function mergedPayload(landerToml: string) {
     "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, ?, 1500, 'merged', ?)",
     [id, sha("1"), merge],
   );
+  scenery.db.run("INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES (?, 1500, 1, 'PR 12 merged as aaaaaaa', 'https://github.com/acme/data/pull/12')", [
+    `pull_request:acme/data#12:merged:${merge}`,
+  ]);
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
   return { ...scenery, id, merge, stageOf };
 }
@@ -344,6 +418,38 @@ test("the command kind holds when the command exits with 0 in the folder of the 
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" } }, reason: "live on dev, waiting for the QA report" });
   expect(warnings).toEqual([]);
 }, 20_000);
+
+test('with promote_prod = "ask" and the kind command, the wait for prod starts at the yes on the board, so no fact of the wait goes out before it', async () => {
+  const { db, repo: folder, control, merge, stageOf } = await mergedPayload('[[rungs]]\nname = "prod"\nlive = [{ kind = "command", command = "./is-live.sh" }]\npromote = { kind = "command", command = "./promote.sh" }\n');
+  await Bun.write(`${folder}/is-live.sh`, "#!/bin/sh\nexit 1\n");
+  await Bun.$`chmod +x ${folder}/is-live.sh`;
+  const { github, warnings } = fakeGitHub(() => undefined);
+  const poll = (now: number) => pollRungs(db, github, control.config, (message) => warnings.push(message), () => now);
+  const waits = () => db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all();
+  const minutes = (n: number) => n * 60_000;
+  // Two hours after the merge, the promotion still waits for the yes, so the mission gets no fact of the wait.
+  const yes = 1_500 + minutes(120);
+  await poll(yes);
+  const waiting = stageOf();
+  expect(waiting).toMatchObject({ kind: "merged", reason: "press y to allow the promotion to prod" });
+  expect(waits()).toEqual([]);
+  expect(waiting === undefined ? undefined : sayPromoteYes(db, control.config, waiting, yes)).toBe("prod");
+  await poll(yes + minutes(30) - 1);
+  expect(waits()).toEqual([]);
+  await poll(yes + minutes(30));
+  expect(waits()).toEqual([{ source_id: `wait:1:${merge}:1`, fact: "the merge commit aaaaaaa of PR 12 is still not live on prod after 30 minutes" }]);
+  expect(warnings).toEqual([]);
+}, 20_000);
+
+test("a live check that GitHub refuses gives a warning, and telemetry still writes the fact that the merge commit is not live after 30 minutes", async () => {
+  const { db, control, merge } = await mergedPayload('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
+  const { github, warnings } = fakeGitHub(() => undefined);
+  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 1_500 + 30 * 60_000);
+  expect(warnings).toEqual([`GET ${repo}/deployments?environment=dev&per_page=10: GitHub answered 404.`]);
+  expect(db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all()).toEqual([
+    { source_id: `wait:1:${merge}:1`, fact: "the merge commit aaaaaaa of PR 12 is still not live on dev after 30 minutes" },
+  ]);
+});
 
 test("a merge commit whose payload the cleanup of a failed start removes while telemetry checks the rung gets no deployment, and the poll goes on", async () => {
   const { db, control, id, merge } = await mergedPayload('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');

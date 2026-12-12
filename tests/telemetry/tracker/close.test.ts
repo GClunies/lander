@@ -20,7 +20,7 @@ function landed() {
       (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1'),
       (2, 'acme/data', 13, 'change', 2, 0, 'h2', 0, 'merged', 'm2');
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (1, 'm2');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass'), (2, 1, 'm2', 'pass');
+    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
   `);
   return db;
 }

@@ -12,9 +12,9 @@ export type QaReport = { reference: string; rung: RungName; result: "pass" | "fa
 /**
  * Writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each command. Lander takes the
  * report only while the stage of the payload is QA on that rung: a `deployment` row puts the merge commit there, and the commit has no
- * QA report there yet. Each other report throws the reason. It gives the key of the Issue and the commit.
+ * QA report there yet. Each other report throws the reason. `reportedAt` is the time of the report. It gives the key of the Issue and the commit.
  */
-export function recordQaReport(db: Database, { reference, rung, result, evidence }: QaReport): { key: string; commit: string } {
+export function recordQaReport(db: Database, { reference, rung, result, evidence }: QaReport, reportedAt: number): { key: string; commit: string } {
   const issue = findIssue(db, reference);
   const payload = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE issue_id = ?").get(issue.id);
   if (payload === null) throw new Error(`No mission has the Issue ${issue.key}, so no merge commit of it is live on ${rung}.`);
@@ -25,8 +25,8 @@ export function recordQaReport(db: Database, { reference, rung, result, evidence
   const { climb } = now;
   db.transaction(() => {
     const { lastInsertRowid } = db
-      .query<never, [number, number, string, QaReport["result"]]>("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (?, ?, ?, ?)")
-      .run(payload.id, climb.rung.id, climb.commit, result);
+      .query<never, [number, number, string, QaReport["result"], number]>("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (?, ?, ?, ?, ?)")
+      .run(payload.id, climb.rung.id, climb.commit, result, reportedAt);
     const insert = db.query<never, [number, string, string]>("INSERT INTO evidence (qa_run_id, command, output) VALUES (?, ?, ?)");
     for (const { command, output } of evidence) insert.run(Number(lastInsertRowid), command, output);
   }).immediate();

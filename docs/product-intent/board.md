@@ -3,7 +3,7 @@
 - `PROD-BOARD-001` The board shows each Repo, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`.
 - `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5 Issues`, and a blank line comes before each Repo that has a line above it.
 - `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are landed, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 landed`.
-- `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its mission, and the age, which is the time since the newest signal of the Issue or of its PRs.
+- `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its mission, and the age, which is the time since the newest signal of a change of the Issue or of its PRs, so a fact that a merge commit is still not live on a rung does not reset the age, and the age of a deploy that does not happen keeps growing.
 - `PROD-BOARD-005` An Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`, which only the preview and the detail pane show because it repeats the stage, as does the reason of the stage `no QA rungs`.
 - `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb, with CI that has a failed check counted apart as `CI failed`, and leaves out the last counts that do not fit in the width.
 - `PROD-BOARD-007` The board reads its rows only from SQLite, and it draws them again after each commit of another process, with no restart.
@@ -11,7 +11,7 @@
 - `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
 - `PROD-BOARD-010` `j` and down move the selection down, and `k` and up move it up, over each Repo line, Project line, and Issue row.
 - `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane.
-- `PROD-BOARD-012` The detail pane of an Issue shows a block of its stage, its whole reason, the status of its mission, its PRs, and its age, then its signals with the newest first, and its body.
+- `PROD-BOARD-012` The detail pane of an Issue shows a block of its stage, its whole reason, the status of its mission, its PRs, and its age, then its signals with the newest first, where each wait of a merge commit for a rung shows only its newest fact that the commit is still not live, and its body.
 - `PROD-BOARD-013` The detail pane of a Project shows each of its Issues with the stage and the Issues that block it.
 - `PROD-BOARD-014` In the detail pane, `j` and `k` scroll the pane.
 - `PROD-BOARD-015` Left and `h` close the group of the selected line, and right and `l` open the selected group, for this run only.
