@@ -1,0 +1,103 @@
+README.md
+  s_46b9538e813b72::t_f6638d1c3a7914 180-181
+src/core/config/user-file.ts
+  s_46b9538e813b72::t_47e109c687a5fe 185
+tests/board/setup/questions.test.ts
+  s_46b9538e813b72::t_f0b1adaa68f9e3 3-9,188-189,192,201,227-228
+tests/board/setup/sources.test.ts
+  s_46b9538e813b72::t_8453c924c2c528 3-5
+tests/tui/telemetry.test.ts
+  s_46b9538e813b72::t_14a94204f8df87 29-35,98-99,149-155,334-336,347-349,372-374,392,395-397
+docs/product-intent/board.md
+  s_46b9538e813b72::t_9d40f94c81492b 4-8,14,26-30
+docs/product-intent/chat.md
+  s_46b9538e813b72::t_4364e4a42c8fd2 4-5
+docs/product-intent/mission.md
+  s_46b9538e813b72::t_d53179e02bac55 10
+docs/product-intent/plan.md
+  s_46b9538e813b72::t_43c2a6248b9d15 3
+src/board/README.md
+  s_46b9538e813b72::t_548bac72b1b226 3,5
+src/board/board.tsx
+  s_46b9538e813b72::t_25aad5796fa2ea 19-23,25-27,30,55-59,122-124,143,153,168,185,188,194,201,207,212,233,257,264,269,362-363,367,418,420-421,423,431-441,443-468,471,476-477
+src/board/chat.ts
+  s_46b9538e813b72::t_60ce4dbafe51b6 7,24-26,142-147,159,161-162,164,168-169,171,174-225
+src/board/keys.ts
+  s_46b9538e813b72::t_c72cc88b755298 2-6,11-22,35-61
+src/board/lines.ts
+  s_46b9538e813b72::t_2e899deb2a16c0 2,5-6,8-13,16-30,33-38,40-41,43-49,52,57,68-72,90-127,134,155-157,160-164,167-177,180-182,184-187,189-191,194-197,200-202,205-212,217-242,245-256,260-261,263-271,274-276
+src/board/list.ts
+  s_46b9538e813b72::t_46efdc0a47e3da 1-207
+src/board/menu.ts
+  s_46b9538e813b72::t_5f478754935493 2,45-49,57-58,63,65,68-69,74,81,83
+src/board/panes.ts
+  s_46b9538e813b72::t_28f3882f937c3f 1-85
+src/board/rows.tsx
+  s_46b9538e813b72::t_300a43246ac499 2-3,5,7-8,10-19,24-25,28,32,38,40,43,46
+src/board/setup/flow.ts
+  s_46b9538e813b72::t_a61e5d0d70b5dc 6-7,137-139,141-143,146-147,152,157-158,162,167-169,176,178-179,190,194-195,198-203,205
+src/board/theme.ts
+  s_46b9538e813b72::t_3c87cb444d13c9 1-17
+src/board/tree.ts
+  s_46b9538e813b72::t_89f5ead0400f7a 3,13,38-42,54,60-71,90-91,94,105
+src/core/stage.ts
+  s_46b9538e813b72::t_286bced797ac4a 18-22,39,62,137,139
+src/core/work.ts
+  s_46b9538e813b72::t_e9edbfd3ef88da 68,72
+tests/board/lines.test.ts
+  s_46b9538e813b72::t_1eeff524123e51 1-194
+tests/core/stage.test.ts
+  s_46b9538e813b72::t_67715b8c1b40c0 48,52,57,78,90,100,115,393-394
+tests/core/work.test.ts
+  s_46b9538e813b72::t_a75ae09b6e9b5d 47,60
+tests/telemetry/auto.test.ts
+  s_46b9538e813b72::t_51e3eb98fde3a3 52-53,63,88
+tests/telemetry/mission.test.ts
+  s_46b9538e813b72::t_23677562dafd72 244
+tests/telemetry/stage.test.ts
+  s_46b9538e813b72::t_be4df64c118a52 26,44
+tests/tui/board-chat.test.tsx
+  s_46b9538e813b72::t_f19ffdea3d9753 8,12-21,27,65,86-88,91,94-95,107-109,112-113,123-137,139-140,143-144,146-147,150-152,154,157,159-160,163-164,170,186-187,198-219
+tests/tui/board-merge.test.tsx
+  s_46b9538e813b72::t_0ba63468a91f64 32-35,38-39,41-43,47,50-52,54-57,60,98-101,104,106-108,112
+tests/tui/board-mission.test.tsx
+  s_46b9538e813b72::t_894ac17633146a 16-18,27,46,51-58,60,63-64,72-73,77,100,103,107-114,131,145,154-156,160-161,168,170-175,206,209-213,225-226,232,237-238,244,246
+tests/tui/board-plan.test.tsx
+  s_46b9538e813b72::t_6ec408ceb82259 26-27,37,40-42,48-57,59-61,74-80
+tests/tui/board-project.test.tsx
+  s_46b9538e813b72::t_26fac66e0c104a 8-15,35,38,42,48-59,68,71
+tests/tui/board-review-hand.test.tsx
+  s_46b9538e813b72::t_47f9e790040525 64-71,75,77,83-84,88-89,93,96-99,114,118,125,130-132,140,144,147-148,154,160
+tests/tui/board-review.test.tsx
+  s_46b9538e813b72::t_acd7d9be1d9921 23,40-43,47-49,52-54,60,63,69,72-74,77,85-93
+tests/tui/board.test.ts
+  s_46b9538e813b72::t_dfca2afb83b22b 61-76,78-83,85-87,95,97-104,107-109,119,122-125,127-132,135,138,140-150,152,155-156,163,165-172,174,178-179,181,184-189,191,193,195-196,200-214,216,218-221,224,234,238-240,243-246,248-253,256,259-273,283-284,287,289,291,301,309-312,323,326,328-329
+tests/tui/cli.test.ts
+  s_46b9538e813b72::t_e1c00ac1f6f608 231,342-343
+tests/tui/config/board-setup.test.tsx
+  s_46b9538e813b72::t_e901131e59e803 12-21,76,91,98,111,115,123,130,145-146,153-154,156,163-165,171,175,178,180-181
+tests/tui/config/config-menu.test.ts
+  s_46b9538e813b72::t_b080593606e78e 9-14,46-49,63-64,68-70,72,76,87,101-105,108-110,115,121-122,126-127,129,133,135-136,139-140,162-164
+tests/tui/config/setup.test.ts
+  s_46b9538e813b72::t_c232fb07df29e3 8-23,40,42,88-93,96,98-101,105-109,121,126-140,150,153-157,161,179,181-183,193-194,200-204,206,208-210,213-214,216-219,234-235,262
+tests/tui/empty-board.test.ts
+  s_46b9538e813b72::t_fa7eb96727a02f 10,12-23
+tests/tui/tracker.test.ts
+  s_46b9538e813b72::t_ad10badc08c4ab 10-11,28-38,44-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "53b5426b84b7ccf4b9c72e5d1102d0ddb6a86aa1",
+  "prompts": {},
+  "sessions": {
+    "s_46b9538e813b72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd0147ab-bb94-4a74-a584-151a682a6a2b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
