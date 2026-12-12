@@ -1,14 +1,17 @@
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
 import { folderName, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
-import type { Command, HarnessName, RepoEntry, SkillName } from "../core/config/user-file.ts";
+import type { Command, HarnessName, RepoEntry, SkillName, TrackerName } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
 import { reachOf } from "../harness/setup.ts";
+import { connectGitHub, GitHubError, ghToken, RateLimited } from "./github.ts";
 import { telemetryRuns } from "./process/socket.ts";
-import { linearTokenCommand } from "./tracker/linear.ts";
+import { connectLinear, LinearRequestError, linearToken, linearTokenCommand } from "./tracker/linear.ts";
+import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
 export type Fault = { readonly fault: string; readonly repair: string };
@@ -32,7 +35,7 @@ type HarnessCommand = { readonly key: string; readonly command: Command };
 type ProgramCheck = { readonly run: readonly [program: string, ...args: string[]]; readonly fault: string; readonly repair: string };
 
 /** The sign-in of a Tracker, and whether the Repos of a check use the Tracker. */
-type SignIn = ProgramCheck & { readonly usedBy: (repos: readonly RepoEntry[]) => boolean };
+type SignIn = ProgramCheck & { readonly tracker: TrackerName; readonly usedBy: (repos: readonly RepoEntry[]) => boolean };
 
 /**
  * The sign-in of each Tracker of the Repos. Telemetry reads GitHub with the sign-in of gh, and `--no-refresh` keeps gh
@@ -44,12 +47,14 @@ const signIns: readonly SignIn[] = [
     run: ["gh", "auth", "status", "--active", "--hostname", "github.com", "--no-refresh"],
     fault: "gh is not signed in to github.com.",
     repair: "gh auth login",
+    tracker: "github",
     usedBy: () => true,
   },
   {
     run: linearTokenCommand,
     fault: "linear is not signed in to Linear.",
     repair: "linear auth login",
+    tracker: "linear",
     usedBy: (repos) => repos.some(({ linear }) => linear.length > 0),
   },
 ];
@@ -96,16 +101,25 @@ async function configFault(error: unknown): Promise<Fault> {
   return { fault, repair: editCommand(error.file) };
 }
 
-/** The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, and telemetry. */
-async function faultsOf(commands: readonly HarnessCommand[], repos: readonly RepoEntry[], env: Environment): Promise<Fault[]> {
+/** The fault of the sign-in of each Tracker that the Repos use and that is not signed in. */
+async function signInFaults(repos: readonly RepoEntry[], env: Environment): Promise<ReadonlyMap<TrackerName, Fault>> {
+  const found = await Promise.all(signIns.filter(({ usedBy }) => usedBy(repos)).map(async (check) => ({ tracker: check.tracker, fault: await programFault(check, env) })));
+  return new Map(found.flatMap(({ tracker, fault }) => (fault === undefined ? [] : [[tracker, fault] as const])));
+}
+
+/**
+ * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, and telemetry. A caller that also
+ * reads the faults of the sign-ins gives them.
+ */
+async function faultsOf(commands: readonly HarnessCommand[], repos: readonly RepoEntry[], env: Environment, signedOut = signInFaults(repos, env)): Promise<Fault[]> {
   const found = await Promise.all([
     ...commands.map((command) => harnessFault(command, env)),
-    ...signIns.filter(({ usedBy }) => usedBy(repos)).map((check) => programFault(check, env)),
+    signedOut.then((faults) => [...faults.values()]),
     programFault(rexServer, env),
     telemetryFault(env),
     ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
   ]);
-  return found.filter((fault) => fault !== undefined);
+  return found.flat().filter((fault) => fault !== undefined);
 }
 
 /** The skill keys of the table of each harness. */
@@ -137,6 +151,56 @@ async function skillFindingsOf({ mission, harness, repos }: UserConfig, env: Env
   return { faults: found.flatMap(({ faults }) => faults), notes: [...notes.values()] };
 }
 
+/**
+ * The command that repairs a read of the statuses of each Tracker that fails: the sign-in, with the scope `project` of GitHub, which reads
+ * and sets the Status field of a GitHub Project.
+ */
+const statusRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
+
+/** The `status` of each rung of the Repo, with its key, or none when the `.lander.toml` does not load, which is a fault of its own. */
+async function rungStatuses(entry: RepoEntry): Promise<{ status: string; key: string }[]> {
+  try {
+    const { rungs } = await loadRepo(entry);
+    return rungs.flatMap(({ status }, index) => (status === undefined ? [] : [{ status, key: `rungs[${index}].status` }]));
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    return [];
+  }
+}
+
+/**
+ * The faults of the `status` of each rung of the Repo: each status that no place of the statuses of a source of the Repo has, and each
+ * place with a status of a rung that does not have the status that Lander sets there when a payload lands. A Tracker that is not signed
+ * in has a fault of its own, so the check reads none of its sources.
+ */
+async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: ReadonlyMap<TrackerName, Fault>): Promise<Fault[]> {
+  const statuses = await rungStatuses(entry);
+  if (statuses.length === 0) return [];
+  const file = join(entry.path, ".lander.toml");
+  const trackers = (["github", "linear"] as const).filter((tracker) => !signedOut.has(tracker));
+  const sources = trackers.flatMap((tracker) => entry[tracker].map((source) => ({ tracker, source })));
+  const found = await Promise.all(
+    sources.map(async ({ tracker, source }): Promise<Fault[]> => {
+      try {
+        const { name, places } = await reads[tracker](source);
+        const missing = statuses
+          .filter(({ status }) => !places.some((place) => place.statuses.includes(status)))
+          .map(({ status, key }) => ({ fault: `Lander finds no status "${status}" in ${name}, which ${key} of ${file} names.`, repair: editCommand(file) }));
+        const noLanded = places.flatMap(({ place, statuses: names, landed }) =>
+          landed === undefined || names.includes(landed.status) || !statuses.some(({ status }) => names.includes(status))
+            ? []
+            : [{ fault: `${place} has no status "${landed.status}", which Lander sets when a payload whose Issue got the status of a rung lands.`, repair: landed.repair }],
+        );
+        return [...missing, ...noLanded];
+      } catch (error) {
+        if (!(error instanceof GitHubError || error instanceof LinearRequestError || error instanceof RateLimited)) throw error;
+        return [{ fault: `Lander could not read the statuses of ${source}. ${error.message}`, repair: statusRepairs[tracker] }];
+      }
+    }),
+  );
+  return found.flat();
+}
+
 /** The keys of the config that give the harness of a mission and its command. */
 type MissionHarness = Pick<UserConfig, "mission" | "harness">;
 
@@ -150,10 +214,10 @@ export function missionFaults(config: MissionHarness, repo: RepoEntry, env = use
 }
 
 /**
- * The findings of each harness command, each Repo, and each skill of the mission harness of `config.toml`. A bad `config.toml` is one
- * fault, and the checks that need no config run too.
+ * The findings of each harness command, each Repo with the `status` of each of its rungs, and each skill of the mission harness of
+ * `config.toml`. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers.
  */
-export async function doctorFindings(env = userEnvironment()): Promise<Findings> {
+export async function doctorFindings(env = userEnvironment(), reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now))): Promise<Findings> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
@@ -161,8 +225,13 @@ export async function doctorFindings(env = userEnvironment()): Promise<Findings>
     return { faults: [await configFault(error), ...(await faultsOf([], [], env))], notes: [] };
   }
   const commands = [missionCommand(config), { key: "chat.command", command: config.chat.command }];
-  const skills = await skillFindingsOf(config, env);
-  return { faults: [...(await faultsOf(commands, config.repos, env)), ...skills.faults], notes: skills.notes };
+  const signedOut = signInFaults(config.repos, env);
+  const [faults, statuses, skills] = await Promise.all([
+    faultsOf(commands, config.repos, env, signedOut),
+    Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut))),
+    skillFindingsOf(config, env),
+  ]);
+  return { faults: [...faults, ...statuses.flat(), ...skills.faults], notes: skills.notes };
 }
 
 /**
