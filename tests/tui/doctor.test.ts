@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
@@ -70,6 +70,20 @@ test("lander doctor gives one line for each fault with the command that repairs 
       `${other}/.lander.toml does not exist. Repair: $EDITOR '${other}/.lander.toml'`,
     ],
   });
+}, { timeout: 30_000 });
+
+test("a Tracker whose sign-in fails is one fault, and lander doctor reads none of its statuses", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`);
+  mac.write(join(mac.repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\nstatus = "In QA"\n');
+  mac.program("gh", scripts.fails);
+  mac.program("linear", scripts.fails);
+  const signedOut = ["gh is not signed in to github.com. Repair: gh auth login", "linear is not signed in to Linear. Repair: linear auth login"];
+  expect(await doctor(mac)).toEqual({ code: 1, lines: signedOut });
+  rmSync(join(mac.bin, "gh"));
+  rmSync(join(mac.bin, "linear"));
+  expect(await doctor(mac)).toEqual({ code: 1, lines: signedOut });
 }, { timeout: 30_000 });
 
 test("a bad config.toml is one fault, and the checks that need no config run too", async () => {

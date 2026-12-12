@@ -5,7 +5,10 @@ import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { doctorFindings, missionFaults } from "../../src/telemetry/doctor.ts";
+import { connectStatusReads } from "../../src/telemetry/tracker/statuses.ts";
+import { fakeGitHub } from "./fake-github.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
+import { fakeLinear } from "./tracker/fake-linear.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
@@ -176,4 +179,61 @@ test("lander doctor names each skill of the mission harness that is only in a sh
     ],
   });
   expect(existsSync(mac.ran)).toBe(false);
+});
+
+/**
+ * The Projects linked to the public GitHub repository GClunies/lander, with the options of their Status field, as GitHub gave them on
+ * 2026-12-12, and an open Project with no option "Done" and a closed Project that the test adds.
+ */
+const landerProjects = {
+  data: {
+    repository: {
+      projectsV2: {
+        nodes: [
+          {
+            title: "Lander",
+            closed: false,
+            url: "https://github.com/users/GClunies/projects/2",
+            field: {
+              id: "PVTSSF_lAHOAbpLvs4BvSHmzhtS7Bs",
+              options: [
+                { id: "f75ad846", name: "Todo" },
+                { id: "47fc9ee4", name: "In Progress" },
+                { id: "98236657", name: "Done" },
+              ],
+            },
+          },
+          { title: "QA board", closed: false, url: "https://github.com/users/GClunies/projects/9", field: { id: "PVTSSF_qa", options: [{ id: "q1", name: "In QA" }] } },
+          { title: "Old plan", closed: true, url: "https://github.com/users/GClunies/projects/1", field: { id: "PVTSSF_old", options: [{ id: "a1", name: "Released" }, { id: "a2", name: "Done" }] } },
+        ],
+      },
+    },
+  },
+};
+
+test("lander doctor names each status of a rung that no open GitHub Project and no Linear team of the Repo has, and each open GitHub Project with a status of a rung and no status Done, and a mission start does not check the statuses", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.program("linear", scripts.linearSignedIn);
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\nlinear = ["DATA", "OPS"]\n`);
+  const file = join(mac.repo, ".lander.toml");
+  const rung = (name: string, status: string) => `[[rungs]]\nname = "${name}"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\n${status}\n`;
+  mac.write(file, [rung("dev", 'status = "In Progress"'), rung("staging", 'status = "In QA"'), rung("prod", 'status = "Released"')].join("\n"));
+  const github = fakeGitHub((request) => (request === 'POST /graphql {"owner":"GClunies","name":"lander"}' ? landerProjects : undefined));
+  const linear = fakeLinear((request) =>
+    request === 'POST /graphql {"team":"DATA"}' ? { data: { workflowStates: { nodes: [{ name: "Todo" }, { name: "In Progress" }, { name: "In QA" }, { name: "Done" }] } } } : undefined,
+  );
+  try {
+    const { faults: found } = await doctorFindings(mac.env, connectStatusReads(github.github, linear.linear));
+    expect(found).toEqual([
+      { fault: `Lander finds no status "Released" in the open GitHub Projects of GClunies/lander, which rungs[2].status of ${file} names.`, repair: `$EDITOR '${file}'` },
+      { fault: `The GitHub Project "QA board" of GClunies/lander has no status "Done", which Lander sets when a payload whose Issue got the status of a rung lands.`, repair: "open 'https://github.com/users/GClunies/projects/9'" },
+      { fault: `Lander finds no status "Released" in the Linear team DATA, which rungs[2].status of ${file} names.`, repair: `$EDITOR '${file}'` },
+      { fault: expect.stringMatching(/^Lander could not read the statuses of OPS\. Linear \{"team":"OPS"\}: /), repair: "linear auth login" },
+    ]);
+  } finally {
+    linear.stop();
+  }
+  const config = await loadUserConfig(userConfigFile(mac.home));
+  expect(await Promise.all(config.repos.map((repo) => missionFaults(config, repo, mac.env)))).toEqual([[]]);
 });

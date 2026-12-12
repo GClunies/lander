@@ -82,6 +82,45 @@ You can also change one key of `config.toml` on the board. Press `,` to open the
 
 `docs/configuration.md` gives each key of the two files.
 
+## Statuses in Linear and GitHub Projects
+
+The automations of Linear and of GitHub Projects move an Issue through the phases up to the merge. After the merge, only Lander knows when the merge commit is live on a rung. Give a rung a `status` in `.lander.toml`, and Lander sets that status on the Issue when the merge commit is live on the rung:
+
+```toml
+[[rungs]]
+name = "staging"
+live = [{ kind = "branch", branch = "staging" }]
+promote = { kind = "none" }
+status = "In QA (staging)"
+```
+
+- For a Linear Issue, the status is the workflow state of its team with the same name.
+- For a GitHub Issue, the status is the option of the Status field with the same name, in each open Project of the Issue that has the option. An Issue in no open Project gets no status.
+- The name must be the same, also in upper case and lower case. `lander doctor` reports each `status` that the Linear team of the Repo does not have, or that no open GitHub Project linked to the repository has.
+- Lander sets the status one time for each merge commit and rung. If a person moves the card after that, the card stays there. After a QA failure, the merge commit of the fix PR climbs again, and Lander sets each status again.
+- Lander reads an Issue only as open or closed. A status that Lander or a person sets never moves a payload.
+- A rung with no `status` writes nothing to the Issue. Lander closes the Issue when the payload is landed.
+- When the payload of a GitHub Issue is landed, and a rung of its Repo has a `status`, Lander sets the status "Done" on the Issue one time, also when the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
+
+To set the Status field of a GitHub Project, the sign-in of `gh` needs the scope `project`:
+
+```sh
+gh auth refresh --hostname github.com --scopes project
+```
+
+Turn on these automations of Linear, in Team settings > Issues > Rules > Pull request and commit automations of each team ([Linear docs](https://linear.app/docs/github-integration)):
+
+- The rules for a PR that is drafted, opened, has a review requested, and is ready for merge, for example to "In Progress" and "In Review".
+- The rule for a merged PR. Set it to a state such as "Merged" or "In QA", not "Done". Lander closes the Issue when the payload is landed, and Linear moves the Issue to "Done" at the merge by default.
+- The branch-specific rules, if the PRs of a Repo merge to a branch such as `develop` that is not the default branch.
+
+Turn on these built-in workflows of a GitHub Project, in the Workflows menu of the Project ([GitHub docs](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations)):
+
+- "Item added to project", for example to "Todo".
+- "Pull request linked to issue", "Code changes requested", and "Code review approved", for example to "In Progress" and "In Review".
+- "Item closed", to "Done". GitHub closes an Issue when its PR merges to the default branch, so the card shows "Done" from the merge until the merge commit is live on a rung with a `status`. Lander sets the `status` of each rung on the closed Issue, and it sets "Done" when the payload is landed.
+- "Sync with issue status", if you use the statuses of GitHub Issues. With this sync, a `status` of a rung with the same name as a status of an Issue changes the status of the Issue, for example "Done" closes the Issue. Give each rung a name of its own as its `status`, for example "In QA (staging)".
+
 ## Start Lander
 
 `lander` is the one command that starts Lander. Run it in a Rex tab:
@@ -137,6 +176,7 @@ lander doctor
 - Each Repo has a `.lander.toml` that loads.
 - `linear` is signed in, if a Repo uses Linear.
 - The mission harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
+- The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
 

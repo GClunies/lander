@@ -9,9 +9,9 @@ import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
 import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
 import { superviseMissions } from "../supervise.ts";
-import { closeLanded, connectClosers } from "../tracker/close.ts";
 import { pollIssues } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
+import { connectWriters, writeTrackers } from "../tracker/write.ts";
 import { logOf, trimLog } from "./background.ts";
 import { claim } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
@@ -25,7 +25,8 @@ const stopLimit = 30_000;
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
  * first the Issues of each Repo of the config with their PRs, then the PRs of the branch of each payload with no Issue, then the facts
- * of each PR, and then the rungs of each merged payload. Then it closes the Issue of each landed payload that its Tracker did not close.
+ * of each PR, and then the rungs of each merged payload. Then it sets the `status` of each rung where a merge commit got live on its Issue,
+ * and closes the Issue of each landed payload that its Tracker did not close.
  * It delivers each new signal to its mission, and it reads the missions again after each poll and after each commit of another
  * process, for example a mission start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
@@ -42,7 +43,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   }
   const { github } = start;
   const linear = connectLinear(linearToken, Date.now);
-  const closers = connectClosers(github, linear);
+  const writers = connectWriters(github, linear);
   const warn = (message: string) => console.warn(`warning: ${message}`);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
@@ -73,7 +74,7 @@ export async function runTelemetry(start: Control): Promise<void> {
       await pollPullRequests(db, github, warn, Date.now);
       await pollReviewQueue(db, github, config.review_queue, config.repos, warn);
       await pollRungs(db, github, config, warn, Date.now);
-      await closeLanded(db, closers, warn, Date.now);
+      await writeTrackers(db, writers, config, warn, Date.now);
       missions.reconcile();
       await Bun.sleep(interval);
     } catch (error) {

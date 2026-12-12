@@ -38,9 +38,13 @@ const graphqlBody = z.union([z.object({ errors: z.array(z.object({ type: z.strin
 
 /** The token of the gh CLI, so that telemetry uses the sign-in of the user. */
 export async function ghToken(): Promise<string> {
-  const run = Bun.spawnSync(["gh", "auth", "token"]);
-  if (run.exitCode !== 0) throw new GitHubError("gh auth token", "telemetry uses the sign-in of the gh CLI. Run gh auth login.");
-  return run.stdout.toString().trim();
+  try {
+    const run = Bun.spawnSync(["gh", "auth", "token"]);
+    if (run.exitCode === 0) return run.stdout.toString().trim();
+  } catch {
+    // Bun throws when the gh CLI is not on the PATH. The error below tells the user what to do.
+  }
+  throw new GitHubError("gh auth token", "telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.");
 }
 
 /** The owner and the name of a GitHub repository "owner/name". The config checks the form of each name. */
