@@ -14,7 +14,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_payload` row links it to each payload whose merge commit is in the commits of the PR.
 - A change PR and a fix PR belong to a payload. Telemetry writes a PR as a fix PR when its payload has a merged PR already, for example after a QA failure.
-- A `qa_run` row is the QA report of a mission for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the payload is QA on that rung, with one `evidence` row for each command that the QA ran.
+- A `qa_run` row is the QA report of a mission for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the payload is QA on that rung, with one `evidence` row for each command that the QA ran. `qa_run.reported_at` is the time of the report. A QA pass starts the wait of the merge commit for the next rung, so telemetry counts the wait from this time. Migration 13 rebuilds the `qa_run` table for this column, because SQLite cannot add a column with no default and no null. Each report from before migration 13 has the time of the migration.
+- While a merge commit waits for a rung, telemetry writes a signal with the source ID `wait:<rung ID>:<commit>:<n>` after each 30 minutes of the wait, where `n` counts the intervals. The wait for the first rung starts at the `observed_at` of the signal of the merge. The wait for each other rung starts at the `reported_at` of the QA pass on the rung before it. A promotion that waits for the yes of the user waits from the later of that time and the yes: the `said_at` of its `promote_yes` row, or the `submitted_at` of the first approval of a promotion PR to the rung that carries the payload. No column stores the wait: the rows give it.
+- `signal.wait_rung_id` is the rung of the wait for a signal of a wait, and null for a signal of a change. The age on the board counts only the signals of a change, and the detail pane shows only the newest signal of each wait of a PR for a rung. Each signal from before migration 13 is a change.
 - A signal with the source ID `closed:<tracker>:<ID of the Issue>` records that Lander closed the Issue of a landed payload, so Lander closes each Issue one time.
 - A signal with the source ID `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>` records that Lander set the `status` of the rung on the Issue, so Lander sets each status one time for a merge commit and a rung. A signal with the source ID `landed_status:<tracker>:<ID of the Issue>` records that Lander set the status "Done" on a GitHub Issue whose payload is landed.
 - `mission.start` records how a mission started: `manual` with a key or with `lander mission start`, or `auto` with the label of `auto_start_label`. Each mission from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
@@ -148,15 +150,6 @@ erDiagram
     TEXT commit_sha "each live strategy of the rung holds for this commit"
   }
   rung ||--o{ deployment : "rung_id"
-  qa_run {
-    INTEGER id PK
-    INTEGER payload_id FK
-    INTEGER rung_id FK
-    TEXT commit_sha "the commit that is live on the rung, unique with payload_id and rung_id"
-    TEXT result "pass or fail"
-  }
-  payload ||--o{ qa_run : "payload_id"
-  rung ||--o{ qa_run : "rung_id"
   evidence {
     INTEGER id PK
     INTEGER qa_run_id FK
@@ -172,9 +165,11 @@ erDiagram
     INTEGER issue_id FK
     TEXT fact "the sentence that the mission gets"
     TEXT url
+    INTEGER wait_rung_id FK "the rung that the merge commit waits for, for a fact of the wait, or null for a change"
   }
   pull_request |o--o{ signal : "pull_request_id"
   issue |o--o{ signal : "issue_id"
+  rung |o--o{ signal : "wait_rung_id"
   delivery {
     INTEGER signal_id PK, FK
     INTEGER mission_id PK, FK "the mission that gets the signal"
@@ -266,6 +261,16 @@ erDiagram
     INTEGER number PK
     INTEGER pid "the process whose start of a review mission of the PR runs"
   }
+  qa_run {
+    INTEGER id PK
+    INTEGER payload_id FK
+    INTEGER rung_id FK
+    TEXT commit_sha "the commit that is live on the rung, unique with payload_id and rung_id"
+    TEXT result "pass or fail"
+    INTEGER reported_at "the time of the QA report"
+  }
+  payload ||--o{ qa_run : "payload_id"
+  rung ||--o{ qa_run : "rung_id"
 ```
 
 ## Stages

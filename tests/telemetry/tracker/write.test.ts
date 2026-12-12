@@ -27,7 +27,7 @@ async function writing(status = "") {
       (3, 'acme/data', 16, 'change', 3, 0, 'h3', 0, 'merged', 'm3'),
       (4, 'acme/data', 17, 'change', 4, 0, 'h4', 0, 'merged', 'm4');
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (1, 'm2'), (1, 'm3'), (1, 'm4');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass'), (2, 1, 'm2', 'pass');
+    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
   `);
   const writes: string[] = [];
   const warnings: string[] = [];
@@ -106,7 +106,7 @@ test("when a payload lands, Lander sets the status Done one time on each GitHub 
   const { db, writes, write, facts } = await writing("In QA (dev)");
   db.run("DELETE FROM qa_run");
   await write();
-  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass'), (2, 1, 'm2', 'pass'), (3, 1, 'm3', 'pass'), (4, 1, 'm4', 'pass')");
+  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0), (3, 1, 'm3', 'pass', 0), (4, 1, 'm4', 'pass', 0)");
   await write();
   await write();
   expect(writes.slice(4)).toEqual(["github close i14", "github status i14 Done", "linear close lin-7", "github status i15 Done", "linear close lin-8"]);

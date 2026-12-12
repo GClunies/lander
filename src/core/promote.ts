@@ -4,7 +4,7 @@ import type { Config } from "./config/load.ts";
 import { recordMergeableFact } from "./merge.ts";
 import { readPromotionRows, type RungName } from "./rows.ts";
 import { kindOf } from "./config/kind-of.ts";
-import { type ClimbSettings, readClimbs, settingsOf } from "./rungs.ts";
+import { type Climbing, type ClimbSettings, readClimbs, settingsOf } from "./rungs.ts";
 import { recordSignal } from "./signal.ts";
 import { beforeTheMerge, type Climb, isApproved, type Stage } from "./stage.ts";
 
@@ -21,9 +21,29 @@ function yesOf(config: Config, { repo, rung }: ClimbSettings, next: Climb): Yes 
   return kind.pullRequests === undefined ? "board" : "approval";
 }
 
-/** Whether the user said yes on the board to the promotion of the merge commit to its rung. */
-function saidYes(db: Database, next: Climb): boolean {
-  return db.query<{ said_at: number }, [number, string]>("SELECT said_at FROM promote_yes WHERE rung_id = ? AND commit_sha = ?").get(next.rung.id, next.commit) !== null;
+/** The time when the user said yes on the board to the promotion of the merge commit to its rung, or null before the yes. */
+function saidAt(db: Database, next: Climb): number | null {
+  return db.query<{ said_at: number }, [number, string]>("SELECT said_at FROM promote_yes WHERE rung_id = ? AND commit_sha = ?").get(next.rung.id, next.commit)?.said_at ?? null;
+}
+
+/**
+ * The time of the yes that the promotion of the merge commit to its next rung waits for: the yes on the board, or the first approval of
+ * a promotion PR to the rung that carries the payload. It gives null before the yes, and undefined when the promotion waits for no yes.
+ */
+export function yesAt(db: Database, config: Config, climb: Climbing): number | null | undefined {
+  const yes = yesOf(config, climb, climb.next);
+  if (yes === "none") return undefined;
+  if (yes === "board") return saidAt(db, climb.next);
+  return (
+    db
+      .query<{ at: number | null }, [number, number]>(
+        `SELECT min(review.submitted_at) AS at FROM review
+          JOIN pull_request AS promotion ON promotion.id = review.pull_request_id
+          JOIN promotion_payload ON promotion_payload.pull_request_id = promotion.id
+        WHERE promotion_payload.payload_id = ? AND promotion.rung_id = ? AND review.state = 'approved'`,
+      )
+      .get(climb.payload_id, climb.next.rung.id)?.at ?? null
+  );
 }
 
 /** The promotion PRs to the rung of the climb that are open and carry the payload of the merged PR, oldest first. */
@@ -51,7 +71,7 @@ export function withPromoteGate(db: Database, config: Config, result: Stage): St
   if (result.kind !== "merged" && result.kind !== "qa-passed") return result;
   const settings = settingsOf(db, config, result.next);
   const yes = settings === undefined ? "none" : yesOf(config, settings, result.next);
-  if (yes === "board" && !saidYes(db, result.next)) return { ...result, reason: `press y to allow the promotion to ${result.next.rung.name}` };
+  if (yes === "board" && saidAt(db, result.next) === null) return { ...result, reason: `press y to allow the promotion to ${result.next.rung.name}` };
   const waiting = yes === "approval" ? openPromotions(db, result.next).find(({ id }) => !approved(db, id)) : undefined;
   return waiting === undefined ? result : { ...result, reason: `waiting for an approval of promotion PR ${waiting.number}` };
 }
@@ -63,7 +83,7 @@ export function withPromoteGate(db: Database, config: Config, result: Stage): St
 export function sayPromoteYes(db: Database, config: Config, result: Stage, now: number): RungName | undefined {
   if (result.kind !== "merged" && result.kind !== "qa-passed") return undefined;
   const settings = settingsOf(db, config, result.next);
-  if (settings === undefined || yesOf(config, settings, result.next) !== "board" || saidYes(db, result.next)) return undefined;
+  if (settings === undefined || yesOf(config, settings, result.next) !== "board" || saidAt(db, result.next) !== null) return undefined;
   db.query<never, [number, string, number]>("INSERT INTO promote_yes (rung_id, commit_sha, said_at) VALUES (?, ?, ?)").run(result.next.rung.id, result.next.commit, now);
   return result.next.rung.name;
 }
@@ -81,7 +101,7 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
   for (const climb of climbs) {
     const { next, rung, pullRequest } = climb;
     if (kindOf("promote", rung.promote.kind).preference(rung.promote) === undefined) continue;
-    if (yesOf(config, climb, next) === "board" && !saidYes(db, next)) continue;
+    if (yesOf(config, climb, next) === "board" && saidAt(db, next) === null) continue;
     recordSignal(db, {
       source_id: `promote:${next.rung.id}:${next.commit}`,
       observed_at: now(),

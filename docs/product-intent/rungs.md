@@ -23,3 +23,4 @@
 - `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged payload as `no QA rungs`.
 - `PROD-RUNGS-022` The detail pane of an Issue lists each promotion PR that carries its payload, with the signals of that PR.
 - `PROD-RUNGS-023` A rung can have a `status`, the name of a status of the Tracker, and a rung with no `status` writes nothing to the Issue.
+- `PROD-RUNGS-024` While a merge commit waits for a rung, telemetry delivers the fact `the merge commit <commit> of PR <number> is still not live on <rung> after <N> minutes` after each 30 minutes of the wait, which starts at the merge for the first rung and at the QA pass on the rung before it for each other rung, or at the yes of the user when it comes later for a promotion that waits for the yes on the board or for the approval of a promotion PR, so no such fact goes out before the yes, and the first prompt tells the mission to check why and to tell the user only when something looks wrong.

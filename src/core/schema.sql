@@ -313,3 +313,23 @@ PRAGMA user_version = 11;
 ALTER TABLE delivery ADD COLUMN finished INTEGER NOT NULL DEFAULT 1 CHECK (finished IN (0, 1));
 
 PRAGMA user_version = 12;
+
+CREATE TABLE qa_run_new (
+  id INTEGER PRIMARY KEY,
+  payload_id INTEGER NOT NULL REFERENCES payload (id),
+  rung_id INTEGER NOT NULL REFERENCES rung (id),
+  commit_sha TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('pass', 'fail')),
+  reported_at INTEGER NOT NULL,
+  UNIQUE (payload_id, rung_id, commit_sha)
+) STRICT;
+
+INSERT INTO qa_run_new (id, payload_id, rung_id, commit_sha, result, reported_at) SELECT id, payload_id, rung_id, commit_sha, result, unixepoch() * 1000 FROM qa_run;
+
+DROP TABLE qa_run;
+
+ALTER TABLE qa_run_new RENAME TO qa_run;
+
+ALTER TABLE signal ADD COLUMN wait_rung_id INTEGER REFERENCES rung (id);
+
+PRAGMA user_version = 13;

@@ -97,6 +97,11 @@ function pullState(number: number, pull: z.output<typeof shapes.pull>): { state:
   return { state: "open", merge_sha: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
 }
 
+/** The source ID of the signal of a state of a PR: with the merge commit for a merged PR, and with the head commit for another PR. */
+export function pullSourceId(githubRepo: string, number: number, state: "open" | "closed" | "merged", commit: string): string {
+  return `pull_request:${githubRepo}#${number}:${state}:${commit}`;
+}
+
 /** The state of a PR in GitHub, with the commit time of its head, and the change that this state is. */
 export async function readPull(github: GitHub, githubRepo: string, number: number) {
   const pull = await github.get(`/repos/${githubRepo}/pulls/${number}`, shapes.pull);
@@ -105,7 +110,7 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
   return {
     opened_at: Date.parse(pull.created_at),
     row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha },
-    change: { source_id: `pull_request:${githubRepo}#${number}:${state}:${merge_sha ?? pull.head.sha}`, fact, url: pull.html_url },
+    change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url },
   };
 }
 

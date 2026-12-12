@@ -98,6 +98,35 @@ test("an Issue with no signal has no time of change", () => {
   expect(readWork(db, config).issues.map((issue) => issue.changed_at)).toEqual([null, null]);
 });
 
+test("a fact of a wait for a rung changes no age, and the detail of the Issue shows only the newest fact of each wait", () => {
+  const db = seeded();
+  const url13 = "https://github.com/GClunies/lander/pull/13";
+  const url14 = "https://github.com/GClunies/lander/pull/14";
+  db.exec(`
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev'), (2, 1, 'prod');
+    INSERT INTO mission (id, repo_id, harness) VALUES (2, 1, 'fake');
+    INSERT INTO payload (id, mission_id, request) VALUES (2, 2, 'Bump the version');
+    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+      (3, 'GClunies/lander', 14, 'change', 2, 30, 'h3', 30, 'merged', 'm3');
+    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES
+      ('s5', 400, 3, NULL, 'PR 14 merged as m3', '${url14}', NULL),
+      ('w1', 1000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 30 minutes', '${url13}', 1),
+      ('w2', 2000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 60 minutes', '${url13}', 1),
+      ('w3', 3000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on prod after 30 minutes', '${url13}', 2),
+      ('w4', 4000, 3, NULL, 'the merge commit m3 of PR 14 is still not live on dev after 30 minutes', '${url14}', 1);
+  `);
+  const work = readWork(db, config);
+  expect(work.issues.find((issue) => issue.id === 1)?.changed_at).toBe(300);
+  expect(work.requests.map((request) => request.changed_at)).toEqual([400]);
+  expect(readIssueDetail(db, 1).signals).toEqual([
+    { observed_at: 3000, fact: "the merge commit h2 of PR 13 is still not live on prod after 30 minutes", url: url13 },
+    { observed_at: 2000, fact: "the merge commit h2 of PR 13 is still not live on dev after 60 minutes", url: url13 },
+    { observed_at: 300, fact: "check `test` started on PR 13", url: url13 },
+    { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
+    { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
+  ]);
+});
+
 test("the detail of an Issue has its PRs and its signals, newest first, and no signal of another Issue", () => {
   expect(readIssueDetail(seeded(), 1)).toEqual({
     pullRequests: [

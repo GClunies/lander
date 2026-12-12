@@ -40,7 +40,7 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (3, 'h3', 'test', 'failed'), (5, 'h5', 'test', 'passed');
     INSERT INTO review (source_id, pull_request_id, author, author_kind, state, submitted_at) VALUES ('r1', 5, 'alice', 'person', 'approved', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (2, 'm1'), (1, 'm2');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result) VALUES (1, 1, 'm1', 'pass'), (1, 2, 'm1', 'pass');
+    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (1, 2, 'm1', 'pass', 0);
   `);
   const signal = db.query("INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES (?, ?, ?, ?, ?, ?)");
   signal.run("s1", now - 2 * 24 * 60 * minute, 1, null, "PR 101 merged", "https://github.com/acme/data/pull/101");
