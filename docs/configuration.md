@@ -252,6 +252,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.live` | `live = [{ kind = "branch", branch = "main" }]` | None. The key is necessary. | One or more `live` strategies. The commit is live on the rung when all of them hold. |
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
+| `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of a payload is live on the rung, Lander sets the status on its Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
 | `merge`, `promote_prod`, `start_project`, `post_review` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
 
 ### Strategies
