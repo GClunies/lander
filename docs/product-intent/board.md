@@ -1,17 +1,17 @@
 # Board
 
 - `PROD-BOARD-001` The board shows each Repo, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`.
-- `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5`.
-- `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are landed, for example `Billing · 3/10 landed`.
-- `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage with its reason, and the age, which is the time since the newest signal of the Issue or of its PRs.
-- `PROD-BOARD-005` An Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`.
-- `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb.
+- `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5 Issues`, and a blank line comes before each Repo that has a line above it.
+- `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are landed, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 landed`.
+- `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its mission, and the age, which is the time since the newest signal of the Issue or of its PRs.
+- `PROD-BOARD-005` An Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`, which only the preview and the detail pane show because it repeats the stage, as does the reason of the stage `no QA rungs`.
+- `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb, with CI that has a failed check counted apart as `CI failed`, and leaves out the last counts that do not fit in the width.
 - `PROD-BOARD-007` The board reads its rows only from SQLite, and it draws them again after each commit of another process, with no restart.
 - `PROD-BOARD-008` The board makes no network call to draw its rows, so the first frame and the first key do not wait for the network, and only the setup reads GitHub and Linear for the options of its questions.
 - `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
 - `PROD-BOARD-010` `j` and down move the selection down, and `k` and up move it up, over each Repo line, Project line, and Issue row.
 - `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane.
-- `PROD-BOARD-012` The detail pane of an Issue shows its stage with the reason, its PRs, its signals with the newest first, and its body.
+- `PROD-BOARD-012` The detail pane of an Issue shows a block of its stage, its whole reason, the status of its mission, its PRs, and its age, then its signals with the newest first, and its body.
 - `PROD-BOARD-013` The detail pane of a Project shows each of its Issues with the stage and the Issues that block it.
 - `PROD-BOARD-014` In the detail pane, `j` and `k` scroll the pane.
 - `PROD-BOARD-015` Left and `h` close the group of the selected line, and right and `l` open the selected group, for this run only.
@@ -23,3 +23,8 @@
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.
 - `PROD-BOARD-022` After `q`, SIGTERM, or SIGHUP, which the board gets when its Rex tab closes, the board exits in 2 seconds or less, also while it watches a mission, and it leaves no process of a watch.
 - `PROD-BOARD-023` No key of the board waits for a status of a harness, so `t` goes to the tab of a mission at once, also when its harness gives no status yet.
+- `PROD-BOARD-024` The first line of the header shows the status of telemetry and the time since the last read of the database.
+- `PROD-BOARD-025` Each stage and each status of a mission shows a glyph and a word, so that no state shows by its color alone: CI with a failed check reads `◑ CI failed`, CI that waits reads `◑ CI`, and a line that wraps keeps each glyph on one line with its word.
+- `PROD-BOARD-026` The selected line shows a marker, a band, and a bold title, and a preview above the chat box shows it in full on three lines, with the status of its mission and the whole reason of its stage, and a long text wraps onto more lines.
+- `PROD-BOARD-027` On a narrow board the rows leave out the reason first, and the preview still shows it.
+- `PROD-BOARD-028` The keys of the board show in the bottom border of the chat box, or on the last line while the chat box is hidden, and a notice takes their place until the next key, while keys or a notice too wide for the border wrap onto the last lines inside the chat box, each key on one line with its action.

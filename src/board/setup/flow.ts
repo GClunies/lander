@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Setting } from "../../core/config/settings.ts";
 import type { Findings } from "../../telemetry/doctor.ts";
-import { broken, type Line, line, textLine } from "../lines.ts";
+import { broken, type Hint, type Line, line, type Part } from "../lines.ts";
+import type { Token } from "../theme.ts";
 import { type Draft, type Fact, type Facts, factKey, type Need, type Question, walk } from "./questions.ts";
 
 /** The text input of a question: the place in the list, the typed text, and the result of the check of the typed text, which the board runs. */
@@ -133,47 +134,49 @@ export async function completeFolder(text: string): Promise<string> {
   return `${text.slice(0, text.length - start.length)}${shared}${names.length === 1 ? "/" : ""}`;
 }
 
-/** The footer of the board while the setup has the keys. */
-export function setupFooter(setup: Setup): string {
-  if (setup.result?.kind === "written") return "any key close";
+/** The keys of the setup while it has the keys, for the bottom border of the chat box. */
+export function setupKeys(setup: Setup): Hint[] {
+  if (setup.result?.kind === "written") return [["any key", "close"]];
   const question = questionOf(setup);
-  if (question === undefined) return "y write config.toml · ← back · esc stop, and write nothing";
-  if (question.ask.kind === "list") return "j k move · enter select · ← back · esc stop";
-  return `enter ${setup.input.text === "" ? "keep" : "save"}${question.ask.folder ? " · tab complete" : ""} · ← back · esc stop`;
+  if (question === undefined) return [["y", "write config.toml"], ["←", "back"], ["esc", "stop, and write nothing"]];
+  if (question.ask.kind === "list") return [["j k", "move"], ["enter", "select"], ["←", "back"], ["esc", "stop"]];
+  return [["enter", setup.input.text === "" ? "keep" : "save"], ...(question.ask.folder ? [["tab", "complete"] as const] : []), ["←", "back"], ["esc", "stop"]];
 }
 
-function rows(texts: readonly string[], size: number, color?: "dim" | "good" | "bad"): Line[] {
-  return texts.flatMap((text) => broken(text, size)).map((text) => textLine(text, size, color));
+function rows(texts: readonly string[], size: number, color?: Token): Line[] {
+  return texts.flatMap((text) => broken(text, size)).map((text) => line([{ text, ...(color === undefined ? {} : { color }) }], size));
 }
 
 /** The lines of the question: its help, its options or its input, and its notes. The list scrolls to keep the cursor in the room. */
 function questionLines(setup: Setup, question: Question, size: number, room: number): Line[] {
-  const help = rows([question.help], size, "dim");
+  const help = rows([question.help], size, "muted");
   const loading = question.needs === undefined ? [] : ["Lander reads the options…"];
   if (question.ask.kind === "text") {
     const { input } = setup;
     const check = input.check === undefined || input.text === "" ? [] : input.check.fault === undefined ? rows(["✓ The check of the loader passes."], size, "good") : rows([input.check.fault], size, "bad");
-    const kept = input.text === "" ? rows([question.current === "" ? "Type a value." : `enter keeps ${question.current}`], size, "dim") : [];
-    return [...help, textLine(`› ${input.text}▏`, size), ...kept, ...check].slice(0, room);
+    const kept = input.text === "" ? rows([question.current === "" ? "Type a value." : `enter keeps ${question.current}`], size, "muted") : [];
+    return [...help, line([{ text: "› ", color: "accent" }, { text: `${input.text}▏` }], size), ...kept, ...check].slice(0, room);
   }
   const { options } = question.ask;
   const chosen = options[setup.input.cursor]?.text ?? "";
-  const notes = rows([...loading, ...question.notes(chosen)], size, "dim");
+  const notes = rows([...loading, ...question.notes(chosen)], size, "muted");
   const space = Math.max(1, room - help.length - notes.length);
   const top = Math.max(0, Math.min(setup.input.cursor - space + 1, options.length - space));
   const listed = options.slice(top, top + space).map((option, at) => {
     const selected = top + at === setup.input.cursor;
-    return line([{ text: `${selected ? "▸" : " "} ${option.text === question.current ? "●" : " "} ${option.label}` }], size, selected);
+    const marker: Part = selected ? { text: "› ", color: "accent", bold: true } : { text: "  " };
+    const current: Part = option.text === question.current ? { text: "● ", color: "accent" } : { text: "  " };
+    return line([marker, current, { text: option.label, bold: selected }], size);
   });
   return [...help, ...listed, ...notes].slice(0, room);
 }
 
 /** The lines of the findings of `lander doctor`: each fault with its repair, then each note apart from the faults. */
 function doctorLines(findings: Findings | undefined, size: number): Line[] {
-  if (findings === undefined) return rows(["lander doctor runs its checks…"], size, "dim");
+  if (findings === undefined) return rows(["lander doctor runs its checks…"], size, "muted");
   const { faults, notes } = findings;
-  const faultLines = faults.length === 0 ? rows(["lander doctor finds no fault."], size, "dim") : rows(faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`), size, "bad");
-  return [...faultLines, ...rows(notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check} Repair: ${repair}`), size, "dim")];
+  const faultLines = faults.length === 0 ? rows(["lander doctor finds no fault."], size, "muted") : rows(faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`), size, "bad");
+  return [...faultLines, ...rows(notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check} Repair: ${repair}`), size, "muted")];
 }
 
 /** The lines of the changes, the error of the write, or the result of the write with the findings of `lander doctor`. */
@@ -184,18 +187,20 @@ function endLines(setup: Setup, file: string, size: number): Line[] {
   }
   const changes = changesOf(setup);
   const error = setup.result?.kind === "refused" ? rows([setup.result.error], size, "bad") : [];
-  if (changes.length === 0) return [...rows(["No change. y writes nothing."], size, "dim"), ...error];
+  if (changes.length === 0) return [...rows(["No change. y writes nothing."], size, "muted"), ...error];
   return [...rows(changes.map(({ key, old, next }) => `${key}: ${old} -> ${next}`), size), ...error];
 }
 
-/** The lines of the chat box while the setup runs, `height` lines high: a rule with the place of the question, and the question, or the changes. */
-export function setupLines(setup: Setup, file: string, size: number, height: number): Line[] {
+/** The title of the chat box while the setup runs: the place of the question, or the changes. */
+export function setupTitle(setup: Setup): string {
   const { questions } = walked(setup);
   const question = questions[setup.at];
-  const place = setup.result?.kind === "written" ? "done" : question === undefined ? "the changes" : `${setup.at + 1} of ${questions.length} · ${question.title}`;
-  const title = `── Setup · ${place} `;
-  const room = Math.max(0, height - 1);
+  return `Setup · ${setup.result?.kind === "written" ? "done" : question === undefined ? "the changes" : `${setup.at + 1} of ${questions.length} · ${question.title}`}`;
+}
+
+/** The lines inside the chat box while the setup runs, `room` lines high: the question, or the changes. */
+export function setupLines(setup: Setup, file: string, size: number, room: number): Line[] {
+  const question = questionOf(setup);
   const body = question === undefined || setup.result?.kind === "written" ? endLines(setup, file, size).slice(0, room) : questionLines(setup, question, size, room);
-  const empty = Array.from({ length: room - body.length }, () => textLine("", size));
-  return [textLine(`${title}${"─".repeat(Math.max(0, size - Bun.stringWidth(title)))}`, size, "dim"), ...body, ...empty];
+  return [...body, ...Array.from({ length: room - body.length }, () => line([], size))];
 }

@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import setupSkill from "../../skills/lander-setup/SKILL.md" with { type: "text" };
-import { pressSetup, questionOf, type Setup, setupLines, startSetup, withCheck, withFact } from "../../src/board/setup/flow.ts";
-import { itemsOf, walk } from "../../src/board/setup/questions.ts";
-import { readDraft } from "../../src/core/config/settings.ts";
-import type { SharedSkill } from "../../src/core/config/skills.ts";
-import type { AbsolutePath, SkillName } from "../../src/core/config/user-file.ts";
-import { scratchFolder } from "../scratch.ts";
+import setupSkill from "../../../skills/lander-setup/SKILL.md" with { type: "text" };
+import { pressSetup, questionOf, type Setup, setupLines, setupTitle, startSetup, withCheck, withFact } from "../../../src/board/setup/flow.ts";
+import { itemsOf, walk } from "../../../src/board/setup/questions.ts";
+import { readDraft } from "../../../src/core/config/settings.ts";
+import type { SharedSkill } from "../../../src/core/config/skills.ts";
+import type { AbsolutePath, SkillName } from "../../../src/core/config/user-file.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 /** A home folder with a config.toml of the test and a Repo with a .lander.toml, and the draft of the setup on that config.toml. */
 async function draftOf(toml: string) {
@@ -185,11 +185,11 @@ test("j and k move, enter selects, left goes back to the question before, and es
   const { draft } = await draftOf("");
   const start = withFact(startSetup(draft), { kind: "skills" }, { kind: "ready", value: [] });
   expect(questionOf(start)?.title).toBe("mission.harness");
-  const lines = (setup: Setup) => setupLines(setup, "/home/config.toml", 60, 8).map((line) => line.parts.map(({ text }) => text).join("").trimEnd());
+  const lines = (setup: Setup) => setupLines(setup, "/home/config.toml", 60, 7).map((line) => line.parts.map(({ text }) => text).join("").trimEnd());
+  expect(setupTitle(start)).toBe("Setup · 1 of 24 · mission.harness");
   expect(lines(start)).toEqual([
-    `── Setup · 1 of 24 · mission.harness ${"─".repeat(23)}`,
     "The harness that runs each mission in its Rex tab.",
-    "▸ ● flywheel",
+    "› ● flywheel",
     "    claude",
     "    openai",
     "",
@@ -198,7 +198,7 @@ test("j and k move, enter selects, left goes back to the question before, and es
   ]);
   const claude = press(start, "j", "return");
   expect(questionOf(claude)?.title).toBe("harness.claude.command");
-  expect(lines(claude)[0]).toStartWith("── Setup · 2 of 28 · harness.claude.command");
+  expect(setupTitle(claude)).toBe("Setup · 2 of 28 · harness.claude.command");
   const back = press(claude, "left");
   expect(questionOf(back)?.title).toBe("mission.harness");
   expect(back.input.cursor).toBe(1);
@@ -224,8 +224,8 @@ test("after the last question the setup shows each change and asks for a yes, an
   const answers = new Map([["mission.harness", "openai"], ["chat.height_percent", "60"], ["gates.merge", "ask"]]);
   const { questions } = walk(draft, skills([]), answers);
   const end: Setup = { ...startSetup(draft), facts: skills([]), answers, at: questions.length };
-  expect(setupLines(end, "/home/config.toml", 80, 6).map((line) => line.parts.map(({ text }) => text).join("").trimEnd())).toEqual([
-    `── Setup · the changes ${"─".repeat(57)}`,
+  expect(setupTitle(end)).toBe("Setup · the changes");
+  expect(setupLines(end, "/home/config.toml", 80, 5).map((line) => line.parts.map(({ text }) => text).join("").trimEnd())).toEqual([
     "mission.harness: flywheel (default) -> openai",
     "chat.height_percent: 40 -> 60",
     "gates.merge: auto (default) -> ask",

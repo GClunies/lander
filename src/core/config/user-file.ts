@@ -182,7 +182,7 @@ const quietTime: Field<{ from: number; to: number }> = {
   },
 };
 
-/** The range of `chat.height_percent`. The keys of the board make the chat box taller and shorter in the same range. */
+/** The range of `chat.height_percent`. The keys of the board raise and lower the largest height of the chat box in the same range. */
 export const chatPercents = { min: 10, max: 90 } as const;
 
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */

@@ -4,7 +4,7 @@ import type { MissionRow } from "../core/mission.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import { type Contact, type Control, repoNamed } from "../telemetry/mission.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
-import { itemText, type Line, textLine, wrap } from "./lines.ts";
+import { itemText, type Line, line, type Part, spread, widthOf, wrap, wrapParts } from "./lines.ts";
 import { type Item, itemsOf } from "./tree.ts";
 
 /** The answer to a text of the chat: it loads with a line that tells what runs, the harness or a command gave it, or they failed. */
@@ -21,9 +21,9 @@ export function resized(percent: number, direction: 1 | -1): number {
   return Math.max(chatPercents.min, Math.min(chatPercents.max, percent + step * direction));
 }
 
-/** The lines of the chat box: `percent` percent of the board height, with at least the rule, one line of the answer, and the input line. */
-export function chatRows(percent: number, height: number): number {
-  return Math.max(3, Math.min(height - 3, Math.round((percent * height) / 100)));
+/** The most lines that the chat box takes: `percent` percent of the board height, at most `room`, and at least its two borders and the input line. */
+export function chatRows(percent: number, height: number, room: number): number {
+  return Math.max(3, Math.min(room, Math.round((percent * height) / 100)));
 }
 
 /** The question for the `ask` operation: what the user wants, each line of the board with its stage, and the question of the user. */
@@ -139,6 +139,12 @@ export function chatSender(board: () => Board, exchange: { get: () => Exchange |
   };
 }
 
+/** The status of the chat at the left of the bottom border: what runs while an answer loads, and else idle. */
+export function chatStatus(exchange: Exchange | undefined): Part[] {
+  if (exchange?.answer.kind === "loading") return [{ text: "◌", color: "accent" }, { text: ` ${exchange.answer.text}`, color: "muted" }];
+  return [{ text: "○", color: "faint" }, { text: " idle", color: "muted" }];
+}
+
 /** The end of the text, cut at its start with "…" to the width. */
 function tail(text: string, size: number): string {
   if (Bun.stringWidth(text) <= size) return text;
@@ -150,25 +156,71 @@ function tail(text: string, size: number): string {
   return `…${kept}`;
 }
 
+/** The last question and its answer. While the answer loads, the status in the bottom border tells what runs. */
 function exchangeLines({ question, answer }: Exchange, size: number): Line[] {
-  const asked = wrap(question, size - 2).map((text, at) => textLine(`${at === 0 ? "›" : " "} ${text}`, size));
-  if (answer.kind === "loading") return [...asked, textLine(`  ${answer.text}`, size, "dim")];
+  const asked = wrap(question, size - 2).map((text, at) => line([{ text: at === 0 ? "› " : "  ", color: "muted" }, { text, color: "muted" }], size));
+  if (answer.kind === "loading") return asked;
   const said = answer.kind === "answer" ? answer.text : answer.error;
-  return [...asked, ...wrap(said, size - 2).map((text) => textLine(`  ${text}`, size, answer.kind === "failed" ? "bad" : undefined))];
+  return [...asked, ...wrap(said, size - 2).map((text) => line([{ text: `  ${text}`, ...(answer.kind === "failed" ? { color: "bad" as const } : {}) }], size))];
 }
 
 /**
- * The lines of the chat box, `height` lines high: a rule with its name, the last question and the start of its answer, and the input line.
- * A draft that starts with "/" lists the commands whose names start with it, above the input. With no `config.toml`, an empty chat box names the setup.
+ * The lines inside the chat box, at most `room` lines: the last question and the start of its answer, then the input line. A draft that
+ * starts with "/" lists the commands whose names start with it, above the input. With no `config.toml`, the first line names the setup.
  */
-export function chatLines(exchange: Exchange | undefined, draft: string, focused: boolean, configured: boolean, size: number, height: number): Line[] {
-  const room = Math.max(0, height - 2);
+export function chatLines(exchange: Exchange | undefined, draft: string, focused: boolean, configured: boolean, size: number, room: number): Line[] {
   const commands = focused && draft.startsWith("/") ? chatCommands.filter(({ name }) => name.startsWith(draft.trim())) : [];
   const width = Math.max(...chatCommands.map(({ name }) => name.length));
-  const listed = commands.map(({ name, does }) => textLine(`  ${name.padEnd(width)}  ${does}`, size, "dim")).slice(-room);
-  const first = exchange === undefined && !configured ? [textLine("  No config.toml yet. Type /lander-setup in the chat box to configure Lander.", size)] : [];
-  const said = [...first, ...(exchange === undefined ? [] : exchangeLines(exchange, size))].slice(0, room - listed.length);
-  const input = focused ? textLine(`› ${tail(draft, size - 3)}▏`, size) : textLine(draft === "" ? "  tab ask about the planned work" : `  ${draft}`, size, "dim");
-  const empty = Array.from({ length: room - said.length - listed.length }, () => textLine("", size));
-  return [textLine(`── Chat ${"─".repeat(Math.max(0, size - 8))}`, size, "dim"), ...said, ...empty, ...listed, input];
+  const listed = commands.map(({ name, does }) => line([{ text: name.padEnd(width), color: "accent" }, { text: `  ${does}`, color: "muted" }], size)).slice(Math.max(0, commands.length - (room - 1)));
+  const first = exchange === undefined && !configured ? wrap("No config.toml yet. Type /lander-setup in the chat box to configure Lander.", size).map((text) => line([{ text }], size)) : [];
+  const said = [...first, ...(exchange === undefined ? [] : exchangeLines(exchange, size))].slice(0, Math.max(0, room - 1 - listed.length));
+  const input = focused
+    ? line([{ text: "› ", color: "accent" }, { text: `${tail(draft, size - 3)}▏` }], size)
+    : line([{ text: "› ", color: "faint" }, draft === "" ? { text: "Ask about the planned work…", color: "faint" } : { text: draft, color: "muted" }], size);
+  return [...said, ...listed, input];
+}
+
+/** The parts, cut with "…" to the width when they are wider. */
+function cut(parts: Part[], size: number): Part[] {
+  return widthOf(parts) <= size ? parts : line(parts, Math.max(0, size)).parts;
+}
+
+/**
+ * The chat box, `rows` lines high at most: the title and the tag in the top border, the inner lines of `body` for the room that it
+ * gives, and the status and the keys in the bottom border. A notice that wraps takes the room of the body, which keeps at least one line.
+ */
+type Box = { title: string; tag: string; rows: number; body: (room: number) => Line[]; status: Part[]; keys: Part[]; focused: boolean };
+
+/**
+ * The lines of the chat box, `size` wide, with one cell of margin at each side. A focused box has the brighter border. The top border
+ * cuts the tag before the title. When the status and the keys do not both fit in the bottom border, the status leaves it, and keys that
+ * still do not fit, such as a long notice, wrap whole onto the last lines inside the box.
+ */
+export function boxLines({ title, tag, rows, body, status, keys, focused }: Box, size: number): Line[] {
+  const edge = (text: string): Part => ({ text, color: focused ? "lineFocus" : "line" });
+  const padded = (parts: Part[]): Part[] => (parts.length === 0 ? [] : [{ text: " " }, ...parts, { text: " " }]);
+  const ruled = (open: string, left: Part[], right: Part[], close: string): Line => {
+    const head = [{ text: " " }, edge(open), ...padded(left)];
+    const end = [...padded(right), edge(`─${close}`), { text: " " }];
+    return line([...head, edge("─".repeat(Math.max(0, size - widthOf(head) - widthOf(end)))), ...end], size);
+  };
+  const inner = (parts: Part[]): Line => line([{ text: " " }, edge("│"), { text: " " }, ...line(parts, size - 6).parts, { text: " " }, edge("│"), { text: " " }], size);
+  // A border keeps at least one "─" between its texts: it needs 8 cells besides one text, and 10 besides two.
+  const titled = cut([{ text: title, color: focused ? "text" : "muted" }], size - 8);
+  const tagRoom = size - 10 - widthOf(titled);
+  const tagged = tagRoom > 1 ? cut([{ text: tag, color: "muted" }], tagRoom) : [];
+  const bordered = widthOf(keys) + 8 <= size;
+  const above = bordered ? [] : wrapParts(keys, size - 6);
+  const left = widthOf(status) + (bordered ? widthOf(keys) + 10 : 8) <= size ? status : [];
+  return [
+    ruled("╭", titled, tagged, "╮"),
+    ...body(Math.max(1, rows - 2 - above.length)).map(({ parts }) => inner(parts)),
+    ...above.map(inner),
+    ruled("╰", left, bordered ? keys : [], "╯"),
+  ];
+}
+
+/** The line of the keys at the bottom of the board while the chat box does not show, with the keys at the right. */
+export function keysLine(keys: Part[], size: number): Line {
+  return spread([], cut(keys, size - 2), size);
 }

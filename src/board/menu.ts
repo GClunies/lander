@@ -1,5 +1,5 @@
 import type { Setting } from "../core/config/settings.ts";
-import { broken, type Line, line, type Part, textLine } from "./lines.ts";
+import { broken, type Hint, type Line, line, type Part } from "./lines.ts";
 
 /** A change of the selected key: the list of its values with the selected one, or the text that the user types. */
 type Change = { kind: "list"; option: number } | { kind: "text"; text: string };
@@ -42,11 +42,11 @@ export function menuTitle(menu: Menu): string {
   return menu.change === undefined || setting === undefined ? " Config " : ` Config › ${setting.key} `;
 }
 
-/** The keys of the menu, for the footer of the board. */
-export function menuFooter(menu: Menu): string {
-  if (menu.change?.kind === "text") return "enter save · esc back";
-  if (menu.change?.kind === "list") return "j k move · enter save · esc back";
-  return "j k move · enter change · esc close";
+/** The keys of the menu, for the bottom line of the board. */
+export function menuKeys(menu: Menu): Hint[] {
+  if (menu.change?.kind === "text") return [["enter", "save"], ["esc", "back"]];
+  if (menu.change?.kind === "list") return [["j k", "move"], ["enter", "save"], ["esc", "back"]];
+  return [["j k", "move"], ["enter", "change"], ["esc", "close"]];
 }
 
 function valueText(text: string): string {
@@ -54,33 +54,33 @@ function valueText(text: string): string {
 }
 
 function valuePart(setting: Setting): Part {
-  if (setting.text === "") return { text: "default", color: "dim" };
-  return setting.isDefault ? { text: `${setting.text} · default`, color: "dim" } : { text: setting.text };
+  if (setting.text === "") return { text: "default", color: "muted" };
+  return setting.isDefault ? { text: `${setting.text} · default`, color: "muted" } : { text: setting.text };
 }
 
 /** The lines of the list of keys, of the list of values, or of the text input, and the line that is selected. */
 function rowsOf(menu: Menu, setting: Setting, size: number): { rows: Line[]; selected: number } {
-  const marker = (selected: boolean) => (selected ? "▸ " : "  ");
+  const marker = (selected: boolean): Part => (selected ? { text: "› ", color: "accent", bold: true } : { text: "  " });
   const { change } = menu;
-  if (change?.kind === "text") return { rows: [textLine(`${change.text}▏`, size)], selected: 0 };
+  if (change?.kind === "text") return { rows: [line([{ text: `${change.text}▏` }], size)], selected: 0 };
   if (change?.kind === "list") {
     const rows = setting.options.map((option, at) => {
-      const text = `${marker(at === change.option)}${option === setting.text ? "● " : "  "}${valueText(option)}`;
-      return line([{ text }], size, at === change.option);
+      const current: Part = option === setting.text ? { text: "● ", color: "accent" } : { text: "  " };
+      return line([marker(at === change.option), current, { text: valueText(option), bold: at === change.option }], size, at === change.option);
     });
     return { rows, selected: change.option };
   }
   const width = Math.max(...menu.settings.map(({ key }) => key.length));
-  const rows = menu.settings.map((s, at) => line([{ text: `${marker(at === menu.index)}${s.key.padEnd(width)}  ` }, valuePart(s)], size, at === menu.index));
+  const rows = menu.settings.map((s, at) => line([marker(at === menu.index), { text: `${s.key.padEnd(width)}  `, bold: at === menu.index }, valuePart(s)], size, at === menu.index));
   return { rows, selected: menu.index };
 }
 
 /** The lines of the menu, `size` cells wide and at most `height` lines high: the rows, the correct form of the selected key, and the error of the loader. */
 export function menuLines(menu: Menu, size: number, height: number): Line[] {
   const setting = menu.settings[menu.index];
-  const error = menu.error === "" ? [] : broken(menu.error, size).map((text) => textLine(text, size, "bad"));
+  const error = menu.error === "" ? [] : broken(menu.error, size).map((text) => line([{ text, color: "bad" }], size));
   if (setting === undefined) return error;
-  const notes = [textLine("", size), ...broken(setting.field.form, size).map((text) => textLine(text, size, "dim")), ...error];
+  const notes = [line([], size), ...broken(setting.field.form, size).map((text) => line([{ text, color: "muted" }], size)), ...error];
   const { rows, selected } = rowsOf(menu, setting, size);
   const room = Math.max(1, height - notes.length);
   const top = Math.floor(selected / room) * room;

@@ -58,28 +58,33 @@ const rows = 30;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 const list = [
-  "Lander  8 Issues · 2 planned · 1 working · 1 CI · 1 mergeable · 1 QA · 1 landed · 1 no QA rungs",
-  "▸ data 5",
-  "    Billing · 1/4 landed",
-  "      DATA-2  Retry the export job                QA · live on dev, waiting for the QA report",
-  "      DATA-3  Show the invoice total              CI · check `test` failed                        5m",
-  "      DATA-4  Email the invoice                   planned · blocked by DATA-3",
-  "    No Project · 0/1 landed",
-  "      DATA-9  Fix the typo in the footer          mergeable · approved by alice                   3h",
-  "  lander 3",
-  "    Lander · 0/3 landed",
-  "      #7      Telemetry for GitHub PRs            no QA rungs · merged, and the Repo has no QA…",
-  "      #9      Board: the repo view                working · no PR yet",
-  "      #11     Telemetry for Issues                planned · no mission yet                       59m",
+  " ◆ Lander                                                                ● telemetry live  read now",
+  " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed",
+  "",
+  ` › data  5 Issues  ${"─".repeat(80)}`,
+  "     Billing     ━━━━━━━━━━  1/4 landed",
+  "       DATA-2  Retry the export job                    ◆ QA           live on dev, waiting fo…",
+  "       DATA-3  Show the invoice total                  ◑ CI failed    check `test` failed        5m",
+  "       DATA-4  Email the invoice                       ○ planned      blocked by DATA-3",
+  "     No Project  ━━━━━━━━━━  0/1 landed",
+  "       DATA-9  Fix the typo in the footer              ● mergeable    approved by alice          3h",
+  "",
+  `   lander  3 Issues  ${"─".repeat(78)}`,
+  "     Lander      ━━━━━━━━━━  0/3 landed",
+  "           #7  Telemetry for GitHub PRs                ✓ no QA rungs",
+  "           #9  Board: the repo view                    ◐ working      no PR yet",
+  "          #11  Telemetry for Issues                    ○ planned                                59m",
 ];
-const listFooter = "enter open · / filter · d show landed · ? all keys · q quit";
-// The chat box takes 30 percent of the 30 lines: its rule, 7 lines for the answer, and the input line. The home folder has no config.toml, so the
-// first line of the answer names the setup.
+/** The bottom border of the chat box, the last line of the screen, with the chat status at the left and the key hints at the right. */
+const bottom = (hints: string) => ` ╰ ○ idle ${"─".repeat(cols - 15 - hints.length)} ${hints} ─╯`;
+const listBottom = bottom("enter open  / filter  d show landed  ? all keys  q quit");
+// The chat box above its bottom border: the top border, then its lines. The home folder has no config.toml, so the first line names the setup,
+// and the input line comes last.
+const inside = (text: string) => ` │ ${text.padEnd(cols - 6)} │`;
 const chatBox = [
-  `── Chat ${"─".repeat(cols - 8)}`,
-  "  No config.toml yet. Type /lander-setup in the chat box to configure Lander.",
-  ...Array.from({ length: 6 }, () => ""),
-  "  tab ask about the planned work",
+  ` ╭ Chat ${"─".repeat(cols - 32)} flywheel · ask only ─╮`,
+  inside("No config.toml yet. Type /lander-setup in the chat box to configure Lander."),
+  inside("› Ask about the planned work…"),
 ];
 
 test(
@@ -87,14 +92,21 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows, wrapper: ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"] });
-    const frame = trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true));
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
-    expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - chatBox.length }, () => ""), ...chatBox]);
-    expect(frame[rows - 1]).toBe(listFooter);
+    // The preview of the selected Repo line sits directly above the chat box. A Repo has no URL, so its last line is blank.
+    const preview = ["   data", "   5 Issues · 1 landed", ""];
+    expect(frame.slice(list.length, rows - 1)).toEqual([
+      ...Array.from({ length: rows - 1 - list.length - preview.length - chatBox.length }, () => ""),
+      ...preview,
+      ...chatBox,
+    ]);
+    expect(frame[rows - 1]).toBe(listBottom);
 
     screen.press("j");
-    const moved = trimmed(await screen.waitFor((l) => l[2]?.startsWith("▸") === true));
-    expect(moved.slice(1, 3)).toEqual(["  data 5", "▸   Billing · 1/4 landed"]);
+    const moved = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
+    expect(moved.slice(3, 5)).toEqual([`   data  5 Issues  ${"─".repeat(80)}`, " ›   Billing     ━━━━━━━━━━  1/4 landed"]);
+    expect(moved.slice(rows - 1 - chatBox.length - 3, rows - 1 - chatBox.length)).toEqual(["   Billing", "   data · 1/4 landed", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
 );
@@ -104,101 +116,112 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[15]?.includes("#11") === true);
 
     screen.press("j\r");
-    const project = trimmed(await screen.waitFor((l) => l[9]?.includes("blocked by DATA-3") === true));
-    expect(project.slice(1, 11)).toEqual([
-      "Billing · 1/4 landed",
-      "https://linear.app/acme/project/billing",
+    const project = trimmed(await screen.waitFor((l) => l[11]?.includes("blocked by DATA-3") === true));
+    expect(project.slice(3, 13)).toEqual([
+      " Billing  1/4 landed",
+      " https://linear.app/acme/project/billing",
       "",
-      "Issues",
-      "  DATA-1  Rate limit the login    landed",
-      "  DATA-2  Retry the export job    QA",
-      "  DATA-3  Show the invoice total  CI",
-      "  DATA-4  Email the invoice       planned",
-      "          blocked by DATA-3",
+      " Issues",
+      "   DATA-1  Rate limit the login    ✓ landed",
+      "   DATA-2  Retry the export job    ◆ QA",
+      "   DATA-3  Show the invoice total  ◑ CI failed",
+      "   DATA-4  Email the invoice       ○ planned",
+      "           blocked by DATA-3",
       "",
     ]);
-    expect(project[rows - 1]).toBe("j k scroll · esc close · ? all keys · q quit");
+    expect(project[rows - 1]).toBe(bottom("j k scroll  esc close  ? all keys  q quit"));
 
     screen.press("\x1b");
-    await screen.waitFor((l) => l[2]?.startsWith("▸   Billing") === true && l[rows - 1]?.startsWith("enter open") === true);
+    await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => l[12]?.includes("cents") === true));
-    expect(issue.slice(1, 14)).toEqual([
-      "DATA-3  Show the invoice total",
-      "data · Billing · https://linear.app/acme/issue/DATA-3",
-      "CI · check `test` failed",
+    const issue = trimmed(await screen.waitFor((l) => l[19]?.includes("cents") === true));
+    expect(issue.slice(3, 21)).toEqual([
+      " DATA-3  Show the invoice total",
+      " data · Billing",
+      " https://linear.app/acme/issue/DATA-3",
       "",
-      "PRs",
-      "  PR 103 open  https://github.com/acme/data/pull/103",
-      "Signals",
+      " stage    ◑ CI failed",
+      " reason   check `test` failed",
+      " mission  mission 1",
+      " PRs      PR 103 open  https://github.com/acme/data/pull/103",
+      " age      5m",
+      "",
+      " Signals",
       "   5m  check `test` failed on PR 103",
       "   2h  PR 103 opened",
-      "Body",
+      "",
+      " Body",
       "  The invoice page shows the total of each line.",
       "  It rounds each total to cents.",
       "",
     ]);
 
     screen.press("\x1b");
-    await screen.waitFor((l) => l[4]?.startsWith("▸     DATA-3") === true);
+    await screen.waitFor((l) => l[6]?.startsWith(" ›     DATA-3") === true);
     screen.press("h");
-    const closed = trimmed(await screen.waitFor((l) => l[2]?.trimEnd().endsWith("…") === true));
-    expect(closed.slice(1, 5)).toEqual(["  data 5", "▸   Billing · 1/4 landed …", "    No Project · 0/1 landed", ...list.slice(7, 8)]);
+    const closed = trimmed(await screen.waitFor((l) => l[4]?.trimEnd().endsWith("…") === true));
+    // With the rows of Billing closed, the columns fit the rows that stay.
+    expect(closed.slice(3, 7)).toEqual([
+      `   data  5 Issues  ${"─".repeat(80)}`,
+      " ›   Billing     ━━━━━━━━━━  1/4 landed …",
+      "     No Project  ━━━━━━━━━━  0/1 landed",
+      "       DATA-9  Fix the typo in the footer                     ● mergeable    approved by alice   3h",
+    ]);
     screen.press("l");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.includes("DATA-2") === true)).slice(2, 6)).toEqual(["▸   Billing · 1/4 landed", ...list.slice(3, 6)]);
+    expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 landed", ...list.slice(5, 8)]);
 
     screen.press("d");
     const landed = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide landed") === true));
-    expect(landed[3]).toBe("      DATA-1  Rate limit the login                landed · QA passed on prod                      2d");
-    expect(landed[4]).toBe(list[3]);
+    expect(landed[5]).toBe("       DATA-1  Rate limit the login                    ✓ landed       QA passed on prod          2d");
+    expect(landed[6]).toBe(list[5]);
     screen.press("d");
-    await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listFooter && l[3]?.includes("DATA-2") === true);
+    await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listBottom && l[5]?.includes("DATA-2") === true);
 
     screen.press("/invoice");
-    const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.startsWith("/invoice▏") === true && l[5]?.trim() === ""));
-    expect(filtered.slice(1, 5)).toEqual([
-      "  data 5",
-      "▸   Billing · 1/4 landed",
-      "      DATA-3  Show the invoice total                                CI · check `test` failed      5m",
-      "      DATA-4  Email the invoice                                     planned · blocked by DATA-3",
+    const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[7]?.trim() === ""));
+    expect(filtered.slice(3, 7)).toEqual([
+      `   data  5 Issues  ${"─".repeat(80)}`,
+      " ›   Billing  ━━━━━━━━━━  1/4 landed",
+      "       DATA-3  Show the invoice total                         ◑ CI failed  check `test` failed   5m",
+      "       DATA-4  Email the invoice                              ○ planned    blocked by DATA-3",
     ]);
-    expect(filtered[rows - 1]).toBe("/invoice▏  enter keep · esc clear");
+    expect(filtered[rows - 1]).toBe(bottom("/invoice▏  enter keep  esc clear"));
     screen.press("\r");
-    expect(trimmed(await screen.waitFor((l) => l[rows - 1]?.startsWith("/invoice ") === true))[rows - 1]).toBe("/invoice  esc clear · ? all keys · q quit");
+    expect(trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice ") === true))[rows - 1]).toBe(bottom("/invoice  esc clear  ? all keys  q quit"));
     screen.press("\x1b");
-    expect(trimmed(await screen.waitFor((l) => l[12]?.includes("#11") === true)).slice(1, list.length)).toEqual(
-      list.slice(1).map((line) => line.replace("▸ data", "  data").replace("    Billing", "▸   Billing")),
+    expect(trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true)).slice(3, list.length)).toEqual(
+      list.slice(3).map((line) => line.replace(" › data", "   data").replace("     Billing", " ›   Billing")),
     );
 
     screen.press("?");
-    const help = trimmed(await screen.waitFor((l) => l[1] === "Keys".padEnd(cols)));
-    expect(help.slice(1, 14)).toEqual([
-      "Keys",
-      "  j ↓    move down, or scroll the detail pane or the help down",
-      "  k ↑    move up, or scroll the detail pane or the help up",
-      "  h ←    close the group of the selected line",
-      "  l →    open the selected group",
-      "  enter  open the selected Project or Issue in the detail pane",
-      "  esc    close the detail pane, or clear the filter",
-      "  /      filter the Issues by ID and title. enter keeps the filter, esc clears it",
-      "  d      show or hide the landed Issues",
-      "  R      read the database again",
-      "  ,      open the config menu, to change the settings of config.toml",
-      "  ?      show all keys",
-      "  q      quit",
+    const help = trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === " Keys"));
+    expect(help.slice(3, 16)).toEqual([
+      " Keys",
+      "   j ↓     move down, or scroll the detail pane or the help down",
+      "   k ↑     move up, or scroll the detail pane or the help up",
+      "   h ←     close the group of the selected line",
+      "   l →     open the selected group",
+      "   enter   open the selected Project or Issue in the detail pane",
+      "   esc     close the detail pane, or clear the filter",
+      "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
+      "   d       show or hide the landed Issues",
+      "   R       read the database again",
+      "   ,       open the config menu, to change the settings of config.toml",
+      "   ?       show all keys",
+      "   q       quit",
     ]);
-    const chatKeys = help.findIndex((line) => line.startsWith("  tab "));
+    const chatKeys = help.findIndex((line) => line.startsWith("   tab "));
     expect(help.slice(chatKeys, chatKeys + 4)).toEqual([
-      "  tab    move the focus to the chat box, and back to the board",
-      "  c      hide or show the chat box",
-      "  +      make the chat box taller",
-      "  -      make the chat box shorter",
+      "   tab     move the focus to the chat box, and back to the board",
+      "   c       hide or show the chat box",
+      "   +       raise the largest height of the chat box",
+      "   -       lower the largest height of the chat box",
     ]);
     screen.press("x");
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[15]?.includes("#11") === true);
 
     screen.press("q");
     expect(await screen.board.exited).toBe(0);
@@ -208,29 +231,46 @@ test(
 );
 
 test(
-  "in a terminal of 24 rows, the help keeps its footer, j and k scroll it, and another key closes it",
+  "in a terminal of 24 rows, the help keeps its key hints on the last line, j and k scroll it, and another key closes it",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home);
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
-    const footer = "j k scroll · other key close · q quit";
+    await screen.waitFor((l) => l[14]?.includes("#9") === true);
+    // The help hides the chat box, so its hints sit alone at the right of the last line.
+    const hints = "j k scroll  other key close  q quit".padStart(79);
 
     screen.press("?");
-    const first = trimmed(await screen.waitFor((l) => l[1]?.startsWith("Keys") === true));
-    expect(first[22]).toBe("  -      make the chat box shorter");
-    expect(first[23]).toBe(footer);
+    const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
+    // An action wider than the screen wraps under its column.
+    expect(first.slice(17, 19)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first[23]).toBe(hints);
 
-    screen.press("jjj");
-    const last = trimmed(await screen.waitFor((l) => l[22]?.startsWith("  w ") === true));
-    expect(last[1]).toBe("  k ↑    move up, or scroll the detail pane or the help up");
-    expect(last[22]).toBe("  w      show the last texts that the mission of the selected line wrote");
-    expect(last[23]).toBe(footer);
+    // The ninth j shows the last key.
+    screen.press("j".repeat(9));
+    const last = trimmed(await screen.waitFor((l) => l[22]?.startsWith("   w ") === true));
+    expect(last[3]).toBe("   d       show or hide the landed Issues");
+    expect(last[22]).toBe("   w       show the last texts that the mission of the selected line wrote");
+    expect(last[23]).toBe(hints);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[22]?.startsWith("  m ") === true))[1]).toBe("  j ↓    move down, or scroll the detail pane or the help down");
+    expect(trimmed(await screen.waitFor((l) => l[22]?.trim() === "yes"))[3]).toBe("           it");
 
     screen.press("x");
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[14]?.includes("#9") === true);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "when the list fills its room, a blank line keeps the selected last line apart from its preview",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = await openScreen(home);
+    await screen.waitFor((l) => l[14]?.includes("#9") === true);
+    // #9 is the eleventh line of the list and the last that shows in a terminal of 24 rows.
+    screen.press("j".repeat(10));
+    const frame = trimmed(await screen.waitFor((l) => l[14]?.startsWith(" ›") === true));
+    expect(frame.slice(14, 18)).toEqual([" ›         #9  Board: the repo view                          ◐ working", "", "   #9  Board: the repo view", "   lander · Lander · ◐ working · no PR yet"]);
   },
   { timeout: 20_000 },
 );
@@ -240,17 +280,15 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
-    // The last line of the pane is above the chat box.
+    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    // The last line of the pane is above the chat box, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2 - chatBox.length;
     screen.press("jjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[1]?.startsWith("DATA-9") === true))[last]).toBe("  Step 10.");
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" DATA-9") === true))[last]).toBe("  Step 9.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[1]).toBe("mergeable · approved by alice");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[1]).toBe(
-      "data · No Project · https://linear.app/acme/issue/DATA-9",
-    );
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 10.") === true))[3]).toBe(" data · No Project");
   },
   { timeout: 20_000 },
 );
@@ -260,7 +298,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[12]?.includes("#11") === true);
+    await screen.waitFor((l) => l[15]?.includes("#11") === true);
 
     const db = openUserDatabase(home);
     db.run("UPDATE check_run SET state = 'passed' WHERE pull_request_id = 3");
@@ -268,10 +306,10 @@ test(
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[13]?.includes("#15") === true && l[4]?.includes("mergeable") === true));
-    expect(frame[0]).toBe("Lander  9 Issues · 3 planned · 1 working · 2 mergeable · 1 QA · 1 landed · 1 no QA rungs");
-    expect(frame[4]).toBe("      DATA-3  Show the invoice total              mergeable · waiting for a review                5m");
-    expect(frame[13]).toBe("      #15     Board chat input                    planned · blocked by #9");
+    const frame = trimmed(await screen.waitFor((l) => l[16]?.includes("#15") === true && l[6]?.includes("mergeable") === true));
+    expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
+    expect(frame[6]).toBe("       DATA-3  Show the invoice total                  ● mergeable    waiting for a review       5m");
+    expect(frame[16]).toBe("          #15  Board chat input                        ○ planned      blocked by #9");
   },
   { timeout: 20_000 },
 );
@@ -282,13 +320,13 @@ test(
     const now = Date.now();
     const home = await seededHome(now, now - 60 * minute + 5000);
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[12]?.trimEnd().endsWith("59m") === true);
+    await screen.waitFor((l) => l[15]?.trimEnd().endsWith("59m") === true);
     // The signal of #11 is 1h old 5 seconds after the seed.
     await Bun.sleep(now + 5500 - Date.now());
-    expect(screen.lines()[12]?.trimEnd()).toEndWith("59m");
+    expect(screen.lines()[15]?.trimEnd()).toEndWith("59m");
     screen.press("R");
-    expect(trimmed(await screen.waitFor((l) => l[12]?.trimEnd().endsWith(" 1h") === true))[12]).toBe(
-      "      #11     Telemetry for Issues                planned · no mission yet                        1h",
+    expect(trimmed(await screen.waitFor((l) => l[15]?.trimEnd().endsWith(" 1h") === true))[15]).toBe(
+      "          #11  Telemetry for Issues                    ○ planned                                 1h",
     );
   },
   { timeout: 20_000 },

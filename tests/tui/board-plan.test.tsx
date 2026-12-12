@@ -23,8 +23,8 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     focused.push(block);
   };
   const control = { ...world.control, db };
-  // 13 lines leave 7 lines for the list above the chat box.
-  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 13, kittyKeyboard: true });
+  // 16 lines leave 7 lines for the list between the header and the preview above the chat box.
+  const setup = await testRender(() => <Board sources={noSources} telemetry={noTelemetry} configFile={world.configFile} control={control} focus={focus} close={focus} />, { width, height: 16, kittyKeyboard: true });
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();
@@ -34,27 +34,31 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     throw new Error(`The board did not match:\n${setup.captureCharFrame()}`);
   };
 
-  await waitFor((lines) => lines[5]?.includes("#14") === true);
+  await waitFor((lines) => lines[7]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("p");
-  const project = await waitFor((lines) => lines[2]?.includes("idle") === true);
-  expect(project[2]).toBe("▸   Billing · 0/1 landed · planning  ○ idle");
-  expect(project[12]).toBe("Plan mission 1 runs for Billing.");
+  const project = await waitFor((lines) => lines[4]?.includes("idle") === true);
+  expect(project[4]).toBe(" ›   Billing     ━━━━━━━━━━  0/1 landed · planning  ○ idle");
+  expect(project[15]).toEndWith(" Plan mission 1 runs for Billing. ─╯");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("p");
-  const issue = await waitFor((lines) => lines[5]?.includes("idle") === true);
-  expect(issue.slice(0, 6)).toEqual([
-    "Lander  2 Issues · 2 planned",
-    "  data 2",
-    "    Billing · 0/1 landed · planning  ○ idle",
-    "      #15  Invoices                                            planned · no mission yet",
-    "    No Project · 0/1 landed",
-    "▸     #14  Mission for one payload                             planned · planning        ○ idle",
+  const issue = await waitFor((lines) => lines[7]?.includes("idle") === true);
+  expect(issue.slice(0, 8)).toEqual([
+    " ◆ Lander                                                              ◌ telemetry starts  read now",
+    " 2 Issues  ○ 2 planned",
+    "",
+    "   data  2 Issues  ────────────────────────────────────────────────────────────────────────────────",
+    "     Billing     ━━━━━━━━━━  0/1 landed · planning  ○ idle",
+    "       #15  Invoices                                               ○ planned",
+    "     No Project  ━━━━━━━━━━  0/1 landed",
+    " ›     #14  Mission for one payload                                ○ planned  planning  ○ idle",
   ]);
-  expect(issue[12]).toBe("Plan mission 2 runs for #14.");
+  // The preview of the selected line shows the whole reason of its stage.
+  expect(issue[11]).toBe("   data · No Project · ○ planned · ○ idle · planning");
+  expect(issue[15]).toEndWith(" Plan mission 2 runs for #14. ─╯");
 
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
@@ -67,12 +71,13 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   );
   telemetry.close();
   const next = await waitFor((lines) => lines.some((line) => line.includes("#16")));
-  expect(next.slice(0, 5)).toEqual([
-    "Lander  3 Issues · 3 planned",
-    "  data 3",
-    "    Billing · 0/2 landed · planning  ○ idle",
-    "      #15  Invoices                                            planned · no mission yet",
-    "      #16  Refunds                                             planned · no mission yet",
+  expect(next.slice(1, 7)).toEqual([
+    " 3 Issues  ○ 3 planned",
+    "",
+    "   data  3 Issues  ────────────────────────────────────────────────────────────────────────────────",
+    "     Billing     ━━━━━━━━━━  0/2 landed · planning  ○ idle",
+    "       #15  Invoices                                               ○ planned",
+    "       #16  Refunds                                                ○ planned",
   ]);
   setup.renderer.destroy();
   db.close();

@@ -1,42 +1,60 @@
 import type { Stage } from "../core/stage.ts";
-import type { IssueDetail, IssueWork, MissionText, RequestWork, Work } from "../core/work.ts";
+import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/mission.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import { byKey, type Item, missionIdOf } from "./tree.ts";
+import type { Token } from "./theme.ts";
+import { type Item, missionIdOf, requestRow } from "./tree.ts";
 
-/** The color of a part of a line. A part with no color has the color of the terminal. */
-export type Color = "dim" | "good" | "bad";
-export type Part = { text: string; color?: Color };
-/** One line of the screen, as wide as the screen. `band` marks the selected line. */
+/**
+ * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
+ * or a key hint that starts with its space stays on the line of the glyph or the key before it.
+ */
+export type Part = { text: string; color?: Token; bold?: boolean; whole?: boolean };
+/** One line of the screen, as wide as the screen. `band` marks the selected line and the lines of the preview. */
 export type Line = { parts: Part[]; band: boolean };
 
-const stageWords: Record<Stage["kind"], string> = {
-  planned: "planned",
-  working: "working",
-  ci: "CI",
-  "in-review": "in review",
-  mergeable: "mergeable",
-  merged: "merged",
-  qa: "QA",
-  "qa-failed": "QA failed",
-  "qa-passed": "QA passed",
-  landed: "landed",
-  "no-qa-rungs": "no QA rungs",
+/** The look of a stage or of the status of a mission: a glyph and a word, so that no state shows by its color alone. */
+type Mark = { glyph: string; word: string; color: Token };
+
+const stageMarks: Record<Stage["kind"], Mark> = {
+  planned: { glyph: "○", word: "planned", color: "faint" },
+  working: { glyph: "◐", word: "working", color: "text" },
+  ci: { glyph: "◑", word: "CI", color: "text" },
+  "in-review": { glyph: "◑", word: "in review", color: "text" },
+  mergeable: { glyph: "●", word: "mergeable", color: "accent" },
+  merged: { glyph: "◆", word: "merged", color: "muted" },
+  qa: { glyph: "◆", word: "QA", color: "text" },
+  "qa-failed": { glyph: "✕", word: "QA failed", color: "bad" },
+  "qa-passed": { glyph: "◆", word: "QA passed", color: "good" },
+  landed: { glyph: "✓", word: "landed", color: "good" },
+  "no-qa-rungs": { glyph: "✓", word: "no QA rungs", color: "muted" },
 };
 
-const stageColors: Partial<Record<Stage["kind"], Color>> = { planned: "dim", "qa-failed": "bad", landed: "good" };
+const contactMarks: Record<Contact["kind"], Mark & { label: Token }> = {
+  working: { glyph: "●", word: "working", color: "good", label: "muted" },
+  idle: { glyph: "○", word: "idle", color: "faint", label: "faint" },
+  needs_user: { glyph: "◆", word: "needs you", color: "warn", label: "warn" },
+  lost: { glyph: "✕", word: "lost contact", color: "bad", label: "bad" },
+};
 
-const contactColors: Record<Contact["kind"], Color> = { working: "good", idle: "dim", needs_user: "bad", lost: "bad" };
+/** CI with a failed check has its own word, so that it does not show by its color alone. */
+const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
 
-const ageWidth = 3;
+/** The look of the stage: the mark of its kind, and for CI, whether a check failed. */
+function markOf(stage: Stage): Mark {
+  return stage.kind === "ci" && stage.failed ? failedCi : stageMarks[stage.kind];
+}
+
+/** The marks in the order of the climb, as the header counts them. */
+const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => (kind === "ci" ? [stageMarks.ci, failedCi] : [stageMarks[kind]]));
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text.replace(/\p{Cc}+/gu, " ");
 }
 
 /** The text, cut with "…" or filled with spaces to the width. */
-function fit(text: string, size: number): string {
+export function fit(text: string, size: number): string {
   if (size <= 0) return "";
   if (Bun.stringWidth(text) <= size) return text + " ".repeat(size - Bun.stringWidth(text));
   let cut = "";
@@ -45,6 +63,11 @@ function fit(text: string, size: number): string {
     cut += char;
   }
   return `${cut}…${" ".repeat(Math.max(0, size - 1 - Bun.stringWidth(cut)))}`;
+}
+
+/** The width of the parts on the screen. */
+export function widthOf(parts: Part[]): number {
+  return parts.reduce((sum, part) => sum + Bun.stringWidth(part.text), 0);
 }
 
 /** The lines of the text, broken at spaces to the width. */
@@ -64,27 +87,57 @@ export function wrap(text: string, size: number): string[] {
   });
 }
 
+/**
+ * The lines of the parts, broken at spaces to the width, each part with its color. A line breaks at no space of a `whole` part. A line
+ * starts with no space, and a word wider than the line stays whole for `line` to cut.
+ */
+export function wrapParts(parts: Part[], size: number): Part[][] {
+  // Each word is the pieces between two spaces where a line can break, with the spaces before it. Right after a piece, `gap` is
+  // undefined, and the next piece joins that word.
+  const words: { gap: string; pieces: Part[] }[] = [];
+  let gap: string | undefined = "";
+  for (const part of parts) {
+    for (const text of part.whole ? [part.text] : (part.text.match(/ +|[^ ]+/g) ?? [])) {
+      const space = !part.whole && text.startsWith(" ");
+      if (space) gap = (gap ?? "") + text;
+      else if (gap === undefined) words.at(-1)?.pieces.push({ ...part, text });
+      else words.push({ gap, pieces: [{ ...part, text }] });
+      if (!space) gap = undefined;
+    }
+  }
+  let current: Part[] = [];
+  const lines = [current];
+  let width = 0;
+  const add = (part: Part) => {
+    const last = current[current.length - 1];
+    if (last !== undefined && last.color === part.color && last.bold === part.bold) current[current.length - 1] = { ...last, text: last.text + part.text };
+    else current.push(part);
+    width += Bun.stringWidth(part.text);
+  };
+  for (const { gap: before, pieces } of words) {
+    if (width > 0 && width + before.length + widthOf(pieces) > size) {
+      current = [];
+      lines.push(current);
+      width = 0;
+    } else if (width > 0 && before !== "") add({ text: before });
+    for (const piece of pieces) add(piece);
+  }
+  return lines;
+}
+
 /** The lines of the text, broken at spaces, and inside a word that is wider than the line. */
 export function broken(text: string, size: number): string[] {
   return wrap(text, size).flatMap((part) => part.match(new RegExp(`.{1,${Math.max(1, size)}}`, "gu")) ?? [""]);
 }
 
 /** The age of a time, for example "now", "5m", "3h", or "2d". */
-function ago(time: number | null, now: number): string {
+export function ago(time: number | null, now: number): string {
   if (time === null) return "";
   const minutes = Math.floor((now - time) / 60_000);
   if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
   return `${Math.floor(minutes / (24 * 60))}d`;
-}
-
-function stageText(stage: Stage): string {
-  return `${stageWords[stage.kind]} · ${plain(stage.reason)}`;
-}
-
-function colored(text: string, color: Color | undefined): Part {
-  return color === undefined ? { text } : { text, color };
 }
 
 /** A line as wide as the screen: each part that does not fit is cut, and spaces fill the rest. OpenTUI draws an empty text one cell wide, so the line has no empty part. */
@@ -99,9 +152,82 @@ export function line(parts: Part[], size: number, band = false): Line {
   return { parts: left === 0 ? fitted : [...fitted, { text: " ".repeat(left) }], band };
 }
 
-/** A line of the help or of the footer. */
-export function textLine(text: string, size: number, color?: Color): Line {
-  return line([colored(text, color)], size);
+/** A line of one text, one cell in from the left edge. */
+export function textLine(text: string, size: number, color?: Token, bold?: boolean): Line {
+  return line([{ text: " " }, { text, ...(color === undefined ? {} : { color }), ...(bold ? { bold } : {}) }], size);
+}
+
+/** A line with the left parts at the left and the right parts at the right, each one cell in from its edge. Right parts that do not fit leave the line. */
+export function spread(left: Part[], right: Part[], size: number): Line {
+  const room = size - 2 - widthOf(left);
+  const shown = widthOf(right) <= room ? right : [];
+  return line([{ text: " " }, ...left, { text: " ".repeat(Math.max(0, room - widthOf(shown))) }, ...shown], size);
+}
+
+/** A key and what it does, for example `["enter", "open"]`. */
+export type Hint = readonly [key: string, does: string];
+
+/** The parts of the keys: each key in the accent color, with what it does muted, two cells apart. A key and what it does stay on one line. */
+export function hintParts(hints: readonly Hint[]): Part[] {
+  return hints.flatMap(([key, does], at): Part[] => [...(at === 0 ? [] : [{ text: "  " }]), { text: key, color: "accent", whole: true }, { text: ` ${does}`, color: "muted", whole: true }]);
+}
+
+/** The glyph and the word of a stage, for example "◑ CI failed" in the color `bad`. A planned stage has a muted word. */
+export function stageParts(stage: Stage, word: Token | "own" = "own"): [Part, Part] {
+  return markParts(markOf(stage), word);
+}
+
+function markParts({ glyph, word: text, color }: Mark, word: Token | "own"): [Part, Part] {
+  return [{ text: glyph, color }, { text: ` ${text}`, color: word === "own" ? (color === "faint" ? "muted" : color) : word, whole: true }];
+}
+
+/** The word of a stage, for example "in review" or "CI failed". */
+export function stageWord(stage: Stage): string {
+  return markOf(stage).word;
+}
+
+/** Whether the reason of the stage adds to its word: the reason of a planned payload that waits only for a mission, and of a merge in a Repo with no QA rungs, repeats the stage. */
+export function addsToStage(stage: Stage): boolean {
+  return !(stage.kind === "no-qa-rungs" || (stage.kind === "planned" && stage.waits === "mission"));
+}
+
+/** The glyph and the word of the status of a mission, with no reason, for example "◆ needs you". */
+export function contactWord(contact: Contact): string {
+  const { glyph, word } = contactMarks[contact.kind];
+  return `${glyph} ${word}`;
+}
+
+/** The status of a mission as text, for example "◆ needs you · permission". */
+export function contactText(contact: Contact): string {
+  return `${contactWord(contact)}${contact.kind === "needs_user" ? ` · ${contact.reason}` : ""}`;
+}
+
+/** The glyph and the words of the status of a mission, each in its color. A status wider than `size` leaves out its reason. */
+export function contactParts(contact: Contact, size = Number.POSITIVE_INFINITY): Part[] {
+  const { glyph, color, label } = contactMarks[contact.kind];
+  const text = Bun.stringWidth(contactText(contact)) <= size ? contactText(contact) : contactWord(contact);
+  return [{ text: glyph, color }, { text: text.slice(glyph.length), color: label, whole: true }];
+}
+
+export function contactOf(item: Item, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
+  const id = missionIdOf(item);
+  return id === null ? undefined : contacts.get(id);
+}
+
+/** The status of telemetry at the right of the header: a glyph and a short text. */
+function telemetryParts(state: TelemetryState): Part[] {
+  switch (state.kind) {
+    case "waiting":
+      return [{ text: "◌", color: "faint" }, { text: " telemetry starts", color: "muted" }];
+    case "runs":
+      return [{ text: "●", color: "good" }, { text: " telemetry live", color: "muted" }];
+    case "restarting":
+      return [{ text: "◌", color: "muted" }, { text: " telemetry restarts", color: "muted" }];
+    case "other-build":
+      return [{ text: "✕ telemetry of another build", color: "bad" }];
+    case "failed":
+      return [{ text: "✕ telemetry stopped", color: "bad" }];
+  }
 }
 
 /**
@@ -109,125 +235,45 @@ export function textLine(text: string, size: number, color?: Color): Line {
  * build, or when telemetry of another build runs, with the command that restarts it. The path of the log starts with "~" in the home folder.
  */
 function telemetryLines(state: TelemetryState, home: string, size: number): Line[] {
-  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", size, "dim")];
+  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", size, "muted")];
   if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", size, "bad")];
   if (state.kind !== "failed") return [];
   const log = state.log.startsWith(`${home}/`) ? `~${state.log.slice(home.length)}` : state.log;
   return [textLine(`Telemetry does not run: ${state.reason}. Log: ${log}`, size, "bad")];
 }
 
-/** The header: the name of the board and the count of the Issues in each stage, and under it the line of telemetry when it has one. */
-export function headerLines(work: Work, telemetry: TelemetryState, home: string, size: number): Line[] {
-  const counts = Object.entries(stageWords).flatMap(([kind, word]) => {
-    const count = work.issues.filter((issue) => issue.stage.kind === kind).length;
-    return count === 0 ? [] : [`${count} ${word}`];
-  });
-  const issues = `${work.issues.length} ${work.issues.length === 1 ? "Issue" : "Issues"}`;
-  return [line([{ text: "Lander  " }, { text: [issues, ...counts].join(" · "), color: "dim" }], size), ...telemetryLines(telemetry, home, size)];
-}
-
-type Columns = { key: number; stage: number; contact: number };
-
-/** The work of a line of an Issue or of a payload with no Issue. A payload with no Issue has no ID, and its request is its title. */
-type Row = { key: string; title: string; stage: Stage; changed_at: number | null };
-
-function requestRow(request: RequestWork): Row {
-  return { ...request, key: "", title: request.request };
-}
-
-function rowsOf(item: Item): Row[] {
-  if (item.kind === "issue") return [item.issue];
-  return item.kind === "request" ? [requestRow(item.request)] : [];
-}
-
-/** The contact of a mission, for example "◆ needs you · permission". */
-function contactText(contact: Contact): string {
-  switch (contact.kind) {
-    case "working":
-      return "● working";
-    case "idle":
-      return "○ idle";
-    case "needs_user":
-      return `◆ needs you · ${contact.reason}`;
-    case "lost":
-      return "✕ lost contact";
+/** The parts of the count of the Issues with each look of a stage, in the order of the climb, as many as fit in the width. */
+function chips(work: Work, size: number): Part[] {
+  const parts: Part[] = [{ text: `${work.issues.length} ${work.issues.length === 1 ? "Issue" : "Issues"}`, color: "muted" }];
+  for (const mark of climbMarks) {
+    const count = work.issues.filter((issue) => markOf(issue.stage) === mark).length;
+    if (count === 0) continue;
+    const [glyph, word] = markParts(mark, "muted");
+    const chip: Part[] = [{ text: "  " }, glyph, { text: ` ${count}${word.text}`, color: "muted" }];
+    if (widthOf(parts) + widthOf(chip) > size) break;
+    parts.push(...chip);
   }
-}
-
-function contactOf(item: Item, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
-  const id = missionIdOf(item);
-  return id === null ? undefined : contacts.get(id);
-}
-
-/** The width of the ID column, the stage column, and the contact column, from the lines of the list. A list with no contact has no contact column. */
-export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
-  const rows = items.flatMap(rowsOf);
-  const known = items.flatMap((item) => (rowsOf(item).length === 0 ? [] : (contactOf(item, contacts) ?? [])));
-  return {
-    key: Math.max(0, ...rows.map((row) => Bun.stringWidth(plain(row.key)))),
-    stage: Math.min(Math.floor(size * 0.45), Math.max(0, ...rows.map((row) => Bun.stringWidth(stageText(row.stage))))),
-    contact: Math.max(0, ...known.map((contact) => Bun.stringWidth(contactText(contact)))),
-  };
-}
-
-function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean): Line {
-  const marker = selected ? "▸ " : "  ";
-  const contactWidth = columns.contact === 0 ? 0 : 2 + columns.contact;
-  const title = size - Bun.stringWidth(marker) - 4 - columns.key - 2 - 2 - columns.stage - contactWidth - 2 - ageWidth;
-  const contactParts = columns.contact === 0 ? [] : [{ text: "  " }, colored(fit(contact === undefined ? "" : contactText(contact), columns.contact), contact && contactColors[contact.kind])];
-  return line(
-    [
-      { text: `${marker}    ${fit(plain(row.key), columns.key)}  ${fit(plain(row.title), Math.max(1, title))}  ` },
-      colored(fit(stageText(row.stage), columns.stage), stageColors[row.stage.kind]),
-      ...contactParts,
-      { text: `  ${ago(row.changed_at, now).padStart(ageWidth)}`, color: "dim" },
-    ],
-    size,
-    selected,
-  );
+  return parts;
 }
 
 /**
- * The line of the review queue, with the count of its PRs, or of a review by hand: then the PR with the author, and the contact of the
- * review mission of that PR.
+ * The header: the name of the board with the status of telemetry and the time of the last read, then the count of the Issues in each
+ * stage, then the line of telemetry when it has one, and a blank line.
  */
-function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
-  const head = `${selected ? "▸ " : "  "}${item.kind === "review" ? "Review queue " : "Review"}`;
-  const count = item.kind === "review" ? String(item.count) : "";
-  const pr = `  ${plain(item.pr.github_repo)}#${item.pr.number}  `;
-  const author = `  ${plain(item.pr.author)}`;
-  const status = contact === undefined ? "" : `  ${contactText(contact)}`;
-  const title = size - [head, count, pr, author, status].reduce((sum, text) => sum + Bun.stringWidth(text), 0);
-  return line(
-    [{ text: head }, { text: count, color: "dim" }, { text: pr + fit(plain(item.pr.title), Math.max(1, title)) }, { text: author, color: "dim" }, colored(status, contact && contactColors[contact.kind])],
-    size,
-    selected,
-  );
+export function headerLines(work: Work, telemetry: TelemetryState, home: string, read: { at: number; now: number }, size: number): Line[] {
+  const age = ago(read.at, read.now);
+  const right = [...telemetryParts(telemetry), { text: age === "now" ? "  read now" : `  read ${age} ago`, color: "faint" as const }];
+  return [
+    spread([{ text: "◆ Lander", color: "accent", bold: true }], right, size),
+    line([{ text: " " }, ...chips(work, size - 2)], size),
+    ...telemetryLines(telemetry, home, size),
+    line([], size),
+  ];
 }
 
-export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, columns: Columns, now: number, size: number, selected: boolean): Line {
-  const marker = selected ? "▸ " : "  ";
-  switch (item.kind) {
-    case "review":
-    case "hand":
-      return reviewLine(item, contactOf(item, contacts), size, selected);
-    case "repo":
-      return line([{ text: `${marker}${plain(item.repo)} ` }, { text: String(item.count), color: "dim" }, { text: item.open ? "" : " …" }], size, selected);
-    case "project": {
-      const contact = contactOf(item, contacts);
-      const status = contact === undefined ? [] : [{ text: "  " }, colored(contactText(contact), contactColors[contact.kind])];
-      const plan = item.plan === null ? [] : [{ text: " · planning" }, ...status];
-      return line(
-        [{ text: `${marker}  ${plain(item.title)} · ` }, { text: `${item.landed}/${item.total} landed`, color: "dim" }, ...plan, { text: item.open ? "" : " …" }],
-        size,
-        selected,
-      );
-    }
-    case "issue":
-      return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected);
-    case "request":
-      return rowLine(requestRow(item.request), contactOf(item, contacts), columns, now, size, selected);
-  }
+/** The stage of a line with its reason, as the chat gives it, for example "planned · no mission yet". */
+function stageText(stage: Stage): string {
+  return `${stageWord(stage)} · ${plain(stage.reason)}`;
 }
 
 /** The whole text of a line of the list, with no cut and no marker, for the chat, for example "    #14 Mission for one payload · planned · no mission yet". */
@@ -242,57 +288,4 @@ export function itemText(item: Item, contacts: ReadonlyMap<number, Contact>): st
   if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.landed}/${item.total} landed`, ...(item.plan === null ? [] : ["planning"]), ...mission].join(" · ");
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
   return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...mission].join(" · ");
-}
-
-/** The detail pane of an Issue: its title, its stage with the reason, its PRs, its signals, and its body. */
-export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, now: number, size: number): Line[] {
-  const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
-  const project = work.projects.find((p) => p.id === issue.project_id)?.title ?? "No Project";
-  const none = [textLine("  none", size, "dim")];
-  const pullRequests = detail.pullRequests.map((p) => line([{ text: `  PR ${p.number} ${p.state}  ` }, { text: p.url, color: "dim" }], size));
-  const signals = detail.signals.map((s) => line([{ text: `  ${ago(s.observed_at, now).padStart(ageWidth)}  `, color: "dim" }, { text: plain(s.fact) }], size));
-  return [
-    textLine(`${plain(issue.key)}  ${plain(issue.title)}`, size),
-    textLine(`${plain(repo)} · ${plain(project)} · ${plain(issue.url)}`, size, "dim"),
-    textLine(stageText(issue.stage), size, stageColors[issue.stage.kind]),
-    textLine("", size),
-    textLine("PRs", size, "dim"),
-    ...(pullRequests.length === 0 ? none : pullRequests),
-    textLine("Signals", size, "dim"),
-    ...(signals.length === 0 ? none : signals),
-    textLine("Body", size, "dim"),
-    ...wrap(issue.body, size - 2).map((text) => textLine(`  ${text}`, size)),
-  ];
-}
-
-/** The last texts that a mission posted, newest first: where each text is, its age, and its body. */
-export function textsLines(missionId: number, texts: MissionText[], now: number, size: number): Line[] {
-  const shown = texts.flatMap((text) => [
-    line([{ text: `  ${ago(text.posted_at, now).padStart(ageWidth)}  `, color: "dim" }, { text: plain(text.place) }], size),
-    ...wrap(text.body, size - 6).map((body) => textLine(`       ${body}`, size)),
-  ]);
-  return [textLine(`Texts of mission ${missionId}, newest first`, size), textLine("", size), ...(shown.length === 0 ? [textLine("  none", size, "dim")] : shown)];
-}
-
-/** The detail pane of a Project: each of its Issues, with its stage and the Issues that block it. */
-export function projectLines(projectId: number, work: Work, size: number): Line[] {
-  const project = work.projects.find((p) => p.id === projectId);
-  const issues = work.issues.filter((issue) => issue.project_id === projectId).toSorted(byKey);
-  const keys = new Map(work.issues.map((issue) => [issue.id, plain(issue.key)]));
-  const key = Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key))));
-  const title = Math.min(Math.floor(size / 2), Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.title)))));
-  const landed = issues.filter((issue) => issue.stage.kind === "landed").length;
-  return [
-    line([{ text: `${plain(project?.title ?? "")} · ` }, { text: `${landed}/${issues.length} landed`, color: "dim" }], size),
-    textLine(plain(project?.url ?? ""), size, "dim"),
-    textLine("", size),
-    textLine("Issues", size, "dim"),
-    ...issues.flatMap((issue) => {
-      const blockers = work.blockedBy.filter((link) => link.issue_id === issue.id).map((link) => keys.get(link.blocker_id) ?? "");
-      return [
-        line([{ text: `  ${fit(plain(issue.key), key)}  ${fit(plain(issue.title), title)}  ` }, colored(stageWords[issue.stage.kind], stageColors[issue.stage.kind])], size),
-        ...(blockers.length === 0 ? [] : [textLine(`  ${" ".repeat(key)}  blocked by ${blockers.toSorted().join(", ")}`, size, "dim")]),
-      ];
-    }),
-  ];
 }

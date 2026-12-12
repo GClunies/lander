@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
-import { githubRepositoryOf, setupSources } from "../../src/telemetry/setup.ts";
-import { scratchFolder } from "../scratch.ts";
+import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
+import { githubRepositoryOf, setupSources } from "../../../src/telemetry/setup.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 test("the GitHub repository of each form of the URL of a git remote", () => {
   expect(githubRepositoryOf("git@github.com:acme/data.git")).toBe("acme/data");

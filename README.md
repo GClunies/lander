@@ -177,8 +177,8 @@ The board has these keys. Press `?` on the board to see the same list.
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
 | `tab` | Move the focus to the chat box, and back to the board. In the chat box, type `/lander-setup` to start the setup, or `/review <PR>` to start the review of a PR in a new tab. |
 | `c` | Hide or show the chat box. |
-| `+` | Make the chat box taller. |
-| `-` | Make the chat box shorter. |
+| `+` | Raise the largest height of the chat box, up to which it grows with its content. |
+| `-` | Lower the largest height of the chat box. |
 | `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
 | `w` | Show the last texts that the mission of the selected line wrote. |
 
