@@ -1,0 +1,56 @@
+README.md
+  h_54e5c83907823d 69-107,151
+docs/architecture-intent/doctor.md
+  h_54e5c83907823d 8
+docs/architecture-intent/qa.md
+  h_54e5c83907823d 6-7
+docs/architecture-intent/tracker.md
+  h_54e5c83907823d 8-10
+docs/configuration.md
+  h_54e5c83907823d 255
+docs/data-model.md
+  h_54e5c83907823d 19
+docs/product-intent/doctor.md
+  h_54e5c83907823d 10,14-16
+docs/product-intent/rungs.md
+  h_54e5c83907823d 25
+docs/product-intent/tracker.md
+  h_54e5c83907823d 5-9
+src/core/config/repo-file.ts
+  h_54e5c83907823d 2,30
+src/telemetry/README.md
+  h_54e5c83907823d 19,25,33-34,83,86
+src/telemetry/doctor.ts
+  h_54e5c83907823d 2,6,11,13-14,38,50,57,104-114,117,122,154-203,217-218,220,228-234
+src/telemetry/github.ts
+  h_54e5c83907823d 41-47
+src/telemetry/process/run.ts
+  h_54e5c83907823d 14,28-29,46,77
+src/telemetry/tracker/statuses.ts
+  h_54e5c83907823d 1-66
+src/telemetry/tracker/write.ts
+  h_54e5c83907823d 3,6,8,11,13-14,16-27,30-37,39,43-44,48-53,55-69,71-83,88-130,133-136,138-141,143-156
+tests/config.test.ts
+  h_54e5c83907823d 145,155,387-390
+tests/telemetry/client.test.ts
+  h_54e5c83907823d 2,5,72-78
+tests/telemetry/doctor.test.ts
+  h_54e5c83907823d 8-9,11,190-246
+tests/telemetry/qa.test.ts
+  h_54e5c83907823d 7,12-15,20,27,103-116,120,127,156-157,166-169,187-188,198-205,210-211,249-253
+tests/telemetry/tracker/write.test.ts
+  h_54e5c83907823d 3,5,8-13,17,20-23,26-29,32-44,48,50-53,55-56,59-61,66-67,71,74-119,122-149,152,156-193,196-198,204-205,208-215
+tests/tui/doctor.test.ts
+  h_54e5c83907823d 2,75-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c54a21d4791c0b3b4568f7d6e6df108e6e9d8314",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
