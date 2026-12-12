@@ -228,7 +228,7 @@ const ends: End[] = ["q", "SIGTERM", "SIGHUP"];
 /** Opens the board in a new home folder with the temp folder, checks that the temp folder holds no file while the board runs, and ends the board. */
 async function runBoard(temp: string, end: End) {
   await using screen = await openScreen(scratchFolder("lander-home-"), { temp });
-  await screen.waitFor((lines) => lines[1]?.includes("No Repos yet.") === true);
+  await screen.waitFor((lines) => lines[3]?.includes("No Repos yet.") === true);
   expect(filesIn(temp)).toEqual([]);
   if (end === "q") screen.press("q");
   else screen.board.kill(end);
@@ -339,7 +339,8 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
     const world = missionHome(harness);
     await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
     try {
-      await screen.waitFor((lines) => lines[3]?.includes("○ idle") === true);
+      // The row of #14 shows the status of its mission.
+      await screen.waitFor((lines) => lines[5]?.includes("○ idle") === true);
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
       expect(await world.left()).toEqual([]);

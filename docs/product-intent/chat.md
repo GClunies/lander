@@ -1,8 +1,8 @@
 # Chat
 
 - `PROD-CHAT-001` The bottom of the board has one chat box, and `tab` moves the focus to the chat box and back to the board.
-- `PROD-CHAT-002` When the board opens, the chat box is `chat.height_percent` percent of the board height, with at least three lines.
-- `PROD-CHAT-003` `+` and `-` make the chat box taller and shorter by 10 percent of the board height, from 10 to 90 percent, for this run only.
+- `PROD-CHAT-002` The chat box is three lines high while it holds only its input line, and it grows with its content up to `chat.height_percent` percent of the board height, and leaves the header and at least one line of the list.
+- `PROD-CHAT-003` `+` and `-` raise and lower the largest height of the chat box by 10 percent of the board height, from 10 to 90 percent, for this run only.
 - `PROD-CHAT-004` `c` hides the chat box and shows it again for this run only, and `tab` also shows a hidden chat box.
 - `PROD-CHAT-005` In the chat box, `enter` sends each text that is not a command of the chat to the `ask` operation of the harness of `chat.harness`, with the command of `chat.command`.
 - `PROD-CHAT-006` The question has each Repo, Project, Issue, and payload of the board as context, each with its stage, the reason, and the status of its mission.

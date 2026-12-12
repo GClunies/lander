@@ -7,7 +7,7 @@
 - `PROD-MISSION-005` Lander sends no stage prompt, states no method and no rule about when a mission uses subagents, and opens no Rex tab for a probe.
 - `PROD-MISSION-006` A start for an Issue that has a mission, for an Issue that is not in the database, or for a Repo that is not in `config.toml` fails with the reason and opens no tab.
 - `PROD-MISSION-007` The name of a Repo is the last part of its path in `config.toml`, for example `data` for `~/repos/data`.
-- `PROD-MISSION-008` `shift+enter` on the board starts a mission for the selected Issue when it has no mission, and the footer shows the result of the start until the next key.
+- `PROD-MISSION-008` `shift+enter` on the board starts a mission for the selected Issue when it has no mission, and the board shows the result of the start in place of its keys until the next key.
 - `PROD-MISSION-009` The line of an Issue or of a request whose mission runs shows the status of the mission from the harness contract: `working`, `idle`, `needs you` with the reason of the harness, or `lost contact` when the tab is gone or the program of the tab exited.
 - `PROD-MISSION-010` A trust dialog or a permission prompt of the harness shows as `needs you`, and Lander does not answer it.
 - `PROD-MISSION-011` `t` moves the focus of Rex to the tab of the mission of the selected line.

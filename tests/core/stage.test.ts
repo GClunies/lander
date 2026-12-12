@@ -45,16 +45,16 @@ const toDev = { pull_request_id: 1, commit: "m1", rung: dev };
 const toProd = { pull_request_id: 1, commit: "m1", rung: prod };
 
 const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
-  ["an Issue that no mission has", { blockers: [] }, { kind: "planned", reason: "no mission yet" }],
+  ["an Issue that no mission has", { blockers: [] }, { kind: "planned", waits: "mission", reason: "no mission yet" }],
   [
     "an Issue that no mission has, with an open blocker",
     { blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [] }] },
-    { kind: "planned", reason: "blocked by #2" },
+    { kind: "planned", waits: "blockers", reason: "blocked by #2" },
   ],
   [
     "an open blocker with no merged PR",
     { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [open] }] },
-    { kind: "planned", reason: "blocked by #2" },
+    { kind: "planned", waits: "blockers", reason: "blocked by #2" },
   ],
   ["no PR", none, { kind: "working", reason: "no PR yet" }],
   [
@@ -75,7 +75,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   [
     "a running check on the head commit",
     { ...none, pullRequests: [open], checkRuns: [{ pull_request_id: 1, commit_sha: "h1", name: "test", state: "running" }] },
-    { kind: "ci", reason: "waiting for CI: check `test` is running" },
+    { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
   ],
   [
     "a failed check and a running check",
@@ -87,7 +87,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
         { pull_request_id: 1, commit_sha: "h1", name: "lint", state: "failed" },
       ],
     },
-    { kind: "ci", reason: "check `lint` failed" },
+    { kind: "ci", failed: true, reason: "check `lint` failed" },
   ],
   [
     "a failed check on an earlier commit only",
@@ -97,7 +97,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   [
     "a required check with no run on the head commit",
     { ...none, pullRequests: [open], requiredChecks: [{ pull_request_id: 1, name: "test" }], checkRuns: [passed("lint")] },
-    { kind: "ci", reason: "waiting for CI: check `test` has not started" },
+    { kind: "ci", failed: false, reason: "waiting for CI: check `test` has not started" },
   ],
   [
     "a passed required check and a failed check that GitHub does not require",
@@ -112,7 +112,7 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
   [
     "no required check, and a workflow run of the head commit that is queued",
     { ...none, pullRequests: [open], checkRuns: [passed("lint")], workflowRuns: [{ pull_request_id: 1, workflow: ".github/workflows/ci.yml", state: "queued" }] },
-    { kind: "ci", reason: "waiting for CI: workflow `.github/workflows/ci.yml` is queued" },
+    { kind: "ci", failed: false, reason: "waiting for CI: workflow `.github/workflows/ci.yml` is queued" },
   ],
   ["a thread of a bot with no answer", { ...none, pullRequests: [open], ...botThread() }, { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" }],
   ["a thread of a bot that the mission replied to", { ...none, pullRequests: [open], ...botThread(21) }, mergeable("waiting for a review")],
@@ -390,7 +390,7 @@ describe("readIssueRows", () => {
       "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', '1', '#1', '', '', '', 'open'), (2, 1, 'github', '2', '#2', '', '', '', 'open')",
     );
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
-    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", reason: "blocked by #2" });
-    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", reason: "no mission yet" });
+    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", waits: "blockers", reason: "blocked by #2" });
+    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", waits: "mission", reason: "no mission yet" });
   });
 });

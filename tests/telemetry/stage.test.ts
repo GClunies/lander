@@ -23,6 +23,7 @@ test("the stage of a recorded PR goes from open, to a failed required check, to 
       view: { "pulls/4014": open(first), [`commits/${first}/check-runs?per_page=100`]: { check_runs: [] }, "pulls/4014/reviews?per_page=100": [] },
       stage: {
         kind: "ci",
+        failed: false,
         reason: [
           "Validate PR title",
           "Verify Web App CI",
@@ -40,7 +41,7 @@ test("the stage of a recorded PR goes from open, to a failed required check, to 
     {
       at: "15:11:14, three checks of the first commit failed, and GitHub requires one of them",
       view: { "pulls/4014": open(first), "pulls/4014/reviews?per_page=100": [] },
-      stage: { kind: "ci", reason: "check `Verify Web App CI` failed" },
+      stage: { kind: "ci", failed: true, reason: "check `Verify Web App CI` failed" },
     },
     {
       at: "15:42:00, each check of the fourth commit passed, and Greptile commented",

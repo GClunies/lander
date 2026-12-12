@@ -26,7 +26,13 @@ const changeOneSource = (folder: string) => appendFileSync(join(folder, "src", "
 const dataOf = (folder: string) => join(folder, ".local", "share", "lander");
 const logOf = (folder: string) => join(dataOf(folder), "telemetry.log");
 const started = "Telemetry runs. It polls GitHub and Linear every 60 seconds.";
-const emptyBoard = (lines: string[]) => lines[1]?.includes("No Repos yet.") === true;
+/** True when the board shows no Repo, and its header has no line of telemetry. */
+const emptyBoard = (lines: string[]) => lines[3]?.includes("No Repos yet.") === true;
+/** The first line of the header on a screen of 80 columns, with the status of telemetry at its right, with no spaces at its end. */
+const headerOf = (status: string) => {
+  const right = `${status}  read now`;
+  return ` ◆ Lander${" ".repeat(79 - " ◆ Lander".length - right.length)}${right}`;
+};
 
 /** The process ID of each `lander telemetry` process of the built binary. */
 function telemetryProcesses(): number[] {
@@ -89,8 +95,8 @@ test(
     expect(ours()).toEqual([]);
 
     await using first = await openScreen(folder, { telemetry: "board" });
-    const frame = await first.waitFor(emptyBoard);
-    expect(frame.slice(0, 2).map((line) => line.trimEnd())).toEqual(["Lander  0 Issues", "  No Repos yet."]);
+    const frame = await first.waitFor((lines) => emptyBoard(lines) && lines[0]?.includes("● telemetry live") === true);
+    expect(frame.slice(0, 4).map((line) => line.trimEnd())).toEqual([headerOf("● telemetry live"), " 0 Issues", "", "   No Repos yet."]);
     const pid = await until(() => pidOf(folder), "telemetry runs");
     expect(ours()).toEqual([pid]);
     expect(Bun.spawnSync(["ps", "-o", "tty=", "-p", String(pid)]).stdout.toString().trim()).toBe("??");
@@ -140,11 +146,13 @@ test("when telemetry cannot start, the board shows the reason and the log, and i
   const folder = home();
   mkdirSync(join(dataOf(folder), "telemetry.sock"), { recursive: true });
   await using screen = await openScreen(folder, { telemetry: "board" });
-  const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry does not run") === true);
-  expect(frame.slice(0, 3).map((line) => line.trimEnd())).toEqual([
-    "Lander  0 Issues",
-    "Telemetry does not run: exit code 1. Log: ~/.local/share/lander/telemetry.log",
-    "  No Repos yet.",
+  const frame = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry does not run") === true);
+  expect(frame.slice(0, 5).map((line) => line.trimEnd())).toEqual([
+    headerOf("✕ telemetry stopped"),
+    " 0 Issues",
+    " Telemetry does not run: exit code 1. Log: ~/.local/share/lander/telemetry.log",
+    "",
+    "   No Repos yet.",
   ]);
   expect(readFileSync(logOf(folder), "utf8")).toContain("telemetry.sock");
 }, { timeout: 30_000 });
@@ -323,8 +331,9 @@ test("a board beside telemetry of another build stops it cleanly, ends with tele
 
     const variables = Object.entries(world.variables).map(([name, value]) => `${name}=${value}`);
     await using screen = await openScreen(world.folder, { telemetry: "board", wrapper: ["env", ...variables] });
-    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
-    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build stops. Then telemetry of this build starts.");
+    const frame = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry of another build") === true);
+    expect(frame[0]?.trimEnd()).toBe(headerOf("◌ telemetry restarts"));
+    expect(frame[2]?.trimEnd()).toBe(" Telemetry of another build stops. Then telemetry of this build starts.");
     // The other build waits for the delivery that runs.
     expect(other.telemetry.exitCode).toBeNull();
 
@@ -335,8 +344,9 @@ test("a board beside telemetry of another build stops it cleanly, ends with tele
       return stdout.startsWith("Telemetry runs with") ? stdout : undefined;
     }, "telemetry of this build runs");
     expect(status).toBe(`Telemetry runs with the process ID ${pidOf(world.folder)} and the build ${ours}. Its log is ${logOf(world.folder)}.\n`);
-    const after = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry") === false);
-    expect(after[1]?.trimEnd()).toBe("▸ data 1");
+    // Between the restart and the run, the header can show that telemetry starts, so the wait is for the status of the run.
+    const after = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry") === false && lines[0]?.trimEnd() === headerOf("● telemetry live"));
+    expect(after[3]?.trimEnd()).toBe(` › data  1 Issue  ${"─".repeat(61)}`);
     // The new telemetry reads the delivery row, so it gives the fact no second time.
     await Bun.sleep(1000);
     expect(world.deliveries()).toEqual(delivered);
@@ -359,8 +369,9 @@ test("when the board cannot stop telemetry of another build, the header keeps th
   try {
     await older.stdout.getReader().read();
     await using screen = await openScreen(folder, { telemetry: "board" });
-    const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry of another build") === true);
-    expect(frame[1]?.trimEnd()).toBe("Telemetry of another build runs. To restart it, run: lander telemetry stop");
+    const frame = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry of another build") === true);
+    expect(frame[0]?.trimEnd()).toBe(headerOf("✕ telemetry of another build"));
+    expect(frame[2]?.trimEnd()).toBe(" Telemetry of another build runs. To restart it, run: lander telemetry stop");
     expect(older.exitCode).toBeNull();
   } finally {
     older.kill();
@@ -378,11 +389,12 @@ test("when telemetry stops, the board starts it again one time, and then shows t
     const pid = pidOf(folder);
     return pid !== first ? pid : undefined;
   }, "the board starts telemetry again");
-  expect(screen.lines()[1]?.trimEnd()).toBe("  No Repos yet.");
+  expect(screen.lines()[3]?.trimEnd()).toBe("   No Repos yet.");
 
   process.kill(second, "SIGTERM");
-  const frame = await screen.waitFor((lines) => lines[1]?.startsWith("Telemetry does not run") === true);
-  expect(frame[1]?.trimEnd()).toBe("Telemetry does not run: it stopped. Log: ~/.local/share/lander/telemetry.log");
+  const frame = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry does not run") === true);
+  expect(frame[0]?.trimEnd()).toBe(headerOf("✕ telemetry stopped"));
+  expect(frame[2]?.trimEnd()).toBe(" Telemetry does not run: it stopped. Log: ~/.local/share/lander/telemetry.log");
   await Bun.sleep(1000);
   expect(pidOf(folder)).toBeUndefined();
 }, { timeout: 30_000 });

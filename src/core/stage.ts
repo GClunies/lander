@@ -15,7 +15,11 @@ import {
 export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
-  | { kind: "planned" | "working" | "ci" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
+  | { kind: "working" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
+  /** No mission executes the payload yet. It waits for a mission, for its open blockers, for its plan mission, or for an auto slot. */
+  | { kind: "planned"; waits: "mission" | "blockers" | "plan" | "slot"; reason: string }
+  /** CI of the newest PR has not passed: a check failed, or a check waits. */
+  | { kind: "ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
   | { kind: "mergeable"; pull_request_id: number; reason: string }
   /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
@@ -32,7 +36,7 @@ export function isFinal({ kind }: Stage): boolean {
 
 /** The newest change PR or fix PR decides where the payload is, so a new fix PR starts the climb again. An Issue that no mission has is planned. */
 export function stage(rows: PayloadRows | UnstartedRows): Stage {
-  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", reason: "no mission yet" };
+  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "mission", reason: "no mission yet" };
   const pullRequest = rows.pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
   if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
   switch (pullRequest.state) {
@@ -55,7 +59,7 @@ function blocked({ blockers }: UnstartedRows): Stage | undefined {
     .filter(({ issue, pullRequests }) => issue.state === "open" && !pullRequests.some((p) => p.state === "merged"))
     .map(({ issue }) => issue)
     .toSorted((a, b) => a.id - b.id);
-  return open.length === 0 ? undefined : { kind: "planned", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
+  return open.length === 0 ? undefined : { kind: "planned", waits: "blockers", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
 }
 
 /** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */
@@ -130,9 +134,9 @@ function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
 export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): Stage {
   const ci = ciOf(rows, pullRequest);
   const failed = ci.filter((c) => c.state === "failed").map((c) => `${c.label} failed`);
-  if (failed.length > 0) return { kind: "ci", reason: failed.toSorted().join(", ") };
+  if (failed.length > 0) return { kind: "ci", failed: true, reason: failed.toSorted().join(", ") };
   const waiting = ci.flatMap(({ label, state }) => (state === "passed" || state === "failed" ? [] : [`${label} ${waitingWords[state]}`]));
-  if (waiting.length > 0) return { kind: "ci", reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
+  if (waiting.length > 0) return { kind: "ci", failed: false, reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
   const authors = unanswered(rows, pullRequest);
   if (authors.length > 0) return { kind: "in-review", reason: `waiting for an answer to ${authors.join(", ")}` };
   return { kind: "mergeable", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };

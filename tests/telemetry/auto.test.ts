@@ -49,8 +49,8 @@ test("three labeled Issues with max_auto_missions = 2 start two auto missions, a
     { key: "#21", start: "auto" },
     { key: "#22", start: "auto" },
   ]);
-  expect(stageOf("#23")).toEqual({ kind: "planned", reason: "waiting for an auto slot (2/2)" });
-  expect(stageOf("#24")).toEqual({ kind: "planned", reason: "blocked by #14" });
+  expect(stageOf("#23")).toEqual({ kind: "planned", waits: "slot", reason: "waiting for an auto slot (2/2)" });
+  expect(stageOf("#24")).toEqual({ kind: "planned", waits: "blockers", reason: "blocked by #14" });
 
   await startMission(control, { kind: "issue", reference: "#14" }, "manual");
   telemetry.reconcile();
@@ -60,7 +60,7 @@ test("three labeled Issues with max_auto_missions = 2 start two auto missions, a
     { key: "#21", start: "auto" },
     { key: "#22", start: "auto" },
   ]);
-  expect(stageOf("#23")).toEqual({ kind: "planned", reason: "waiting for an auto slot (2/2)" });
+  expect(stageOf("#23")).toEqual({ kind: "planned", waits: "slot", reason: "waiting for an auto slot (2/2)" });
 
   // The PR of #21 merges in a Repo with no QA rungs, so the payload is in a final stage, and its auto mission ends.
   db.run(
@@ -85,7 +85,7 @@ test("with no auto_start_label, no mission starts by itself", async () => {
   telemetry.reconcile();
   await Bun.sleep(50);
   expect(starts).toEqual([]);
-  expect(readWork(db, control.config).issues.find((issue) => issue.key === "#21")?.stage).toEqual({ kind: "planned", reason: "no mission yet" });
+  expect(readWork(db, control.config).issues.find((issue) => issue.key === "#21")?.stage).toEqual({ kind: "planned", waits: "mission", reason: "no mission yet" });
   telemetry.stop();
 });
 

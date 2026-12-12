@@ -65,11 +65,11 @@ function gated(db: Database, config: Config, result: Stage): Stage {
 function waitingForSlots(db: Database, mission: Config["mission"]): Map<number, Stage> {
   if (mission.auto_start_label === undefined) return new Map();
   const { ready, running } = autoQueue(db, mission.auto_start_label);
-  const waiting: Stage = { kind: "planned", reason: `waiting for an auto slot (${running}/${mission.max_auto_missions})` };
+  const waiting: Stage = { kind: "planned", waits: "slot", reason: `waiting for an auto slot (${running}/${mission.max_auto_missions})` };
   return new Map(ready.slice(Math.max(0, mission.max_auto_missions - running)).map(({ id }) => [id, waiting]));
 }
 
-const planning: Stage = { kind: "planned", reason: "planning" };
+const planning: Stage = { kind: "planned", waits: "plan", reason: "planning" };
 
 /**
  * The planned work. An Issue that a plan mission plans shows the reason `planning`, an Issue that waits for an auto slot shows that

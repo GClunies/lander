@@ -16,29 +16,21 @@ import { type Contact, type Control, goToMission, missionOf, permits, type Prepa
 import { giveYes, startReview } from "../telemetry/review/mission.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import type { SetupSources } from "../telemetry/setup.ts";
-import { chatCommands, chatLines, chatRows, chatSender, type Exchange, resized } from "./chat.ts";
-import { type Color, columnsOf, headerLines, issueLines, itemLine, type Line, projectLines, textLine, textsLines } from "./lines.ts";
-import { type Menu, menuFooter, pressMenu } from "./menu.ts";
+import { boxLines, chatCommands, chatLines, chatRows, chatSender, chatStatus, type Exchange, keysLine, resized } from "./chat.ts";
+import { headerLines, type Line, line, textLine } from "./lines.ts";
+import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
+import { type Menu, pressMenu } from "./menu.ts";
+import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { MenuPopup, Row } from "./rows.tsx";
-import { edited, type Key, nameOf } from "./keys.ts";
-import { type Setup, setupFooter, setupLines } from "./setup/flow.ts";
+import { edited, type Key, keysOf, type Mode, nameOf, type Notice } from "./keys.ts";
+import { type Setup, setupLines, setupTitle } from "./setup/flow.ts";
+import { theme } from "./theme.ts";
 import { setupRunner } from "./setup/run.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { groupOf, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
+import { groupOf, issueMissionId, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
-/** The detail pane shows an Issue, a Project, or the last texts of a mission. */
-type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help, the config menu, the chat, and a question go back to the pane under them. `y` answers yes to the question. */
-type Mode =
-  | Pane
-  | { kind: "help"; under: Pane; offset: number }
-  | { kind: "config"; under: Pane; menu: Menu }
-  | { kind: "chat"; under: Pane }
-  | { kind: "question"; under: Pane; text: string; yes: () => void };
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
-/** A line of text for the footer, until the next key, for example the result of a mission start. */
-type Notice = { text: string; color?: Color };
 /** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, the sources of the setup, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; sources: SetupSources; telemetry: TelemetryWatch };
 
@@ -60,7 +52,11 @@ export function Board(props: BoardProps) {
   const reload = () => setData(read());
   onCleanup(watchDatabase(db, reload));
   const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
-  const header = () => headerLines(data().work, telemetry(), props.control.home, size().width);
+  // The header tells how long ago the board read the database, so the time moves on with no read.
+  const [clock, setClock] = createSignal(Date.now());
+  const tick = setInterval(() => setClock(Date.now()), 15_000);
+  onCleanup(() => clearInterval(tick));
+  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
 
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
@@ -105,12 +101,6 @@ export function Board(props: BoardProps) {
     { get: setup, set: setSetup },
     (error) => setExchange({ question: chatCommands[0].name, answer: { kind: "failed", error } }),
   );
-  // The help lists each key in the room of the list and of the chat box. The setup takes at least 14 lines, so that a list has room.
-  const chatHeight = () => {
-    if (!chatShown() || mode().kind === "help") return 0;
-    const rows = chatRows(chatPercent(), size().height);
-    return setup() === undefined ? rows : Math.max(rows, Math.min(size().height - 3, 14));
-  };
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), landed: landed() };
@@ -121,11 +111,6 @@ export function Board(props: BoardProps) {
     const found = items().findIndex((item) => item.id === selectedId());
     return found >= 0 ? found : Math.max(0, Math.min(last, items().length - 1));
   }, 0);
-  const height = () => Math.max(1, size().height - 1 - header().length - chatHeight());
-  const top = createMemo<number>((last) => {
-    const shown = Math.min(Math.max(last, index() - height() + 1), index());
-    return Math.max(0, Math.min(shown, items().length - height()));
-  }, 0);
   const detail = createMemo((): Line[] => {
     const pane = mode();
     const shown = "under" in pane ? pane.under : pane;
@@ -134,7 +119,9 @@ export function Board(props: BoardProps) {
     if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
     if (shown.target.kind === "texts") return textsLines(shown.target.id, readMissionTexts(db, shown.target.id), now, size().width);
     const issue = work.issues.find((i) => i.id === shown.target.id);
-    return issue === undefined ? [] : issueLines(issue, work, readIssueDetail(db, issue.id), now, size().width);
+    if (issue === undefined) return [];
+    const missionId = issueMissionId(issue);
+    return issueLines(issue, work, readIssueDetail(db, issue.id), missionId === null ? undefined : contacts().get(missionId), now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -153,7 +140,7 @@ export function Board(props: BoardProps) {
       reload();
     });
   };
-  /** Shows a start in the footer when its tab opens, and watches its session. */
+  /** Shows a start in place of the keys when its tab opens, and watches its session. */
   const started = (text: (id: number) => string) => (launched: Launched) => {
     setNotice({ text: text(launched.id) });
     watchStart(launched);
@@ -163,7 +150,7 @@ export function Board(props: BoardProps) {
     if (item.mission !== undefined || starting().has(item.id)) return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting the review of ${name}…`, color: "dim" });
+    setNotice({ text: `Starting the review of ${name}…`, color: "muted" });
     startReview(control(), item.pr, { kind: "queue", close: props.close })
       .then((start) => (start.kind === "started" ? started((id) => `Mission ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
       .finally(() => {
@@ -178,7 +165,7 @@ export function Board(props: BoardProps) {
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     skipPullRequest(db, item.pr, Date.now());
     if (item.kind === "hand") props.close(missionOf(item.mission).block).catch(fail);
-    setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "dim" });
+    setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "muted" });
     reload();
   };
   /** Gives the yes of the user to the draft review, while the review mission works or is idle, so the mission posts it. */
@@ -195,34 +182,34 @@ export function Board(props: BoardProps) {
       fail,
     );
   };
-  /** Runs the start of the line `id`, and shows the result in the footer. `name` names the target. */
+  /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
-    setNotice({ text: `Starting a mission for ${name}…`, color: "dim" });
+    setNotice({ text: `Starting a mission for ${name}…`, color: "muted" });
     prepared
       .start()
       .then(started((id) => `Mission ${id} runs for ${name}.`), fail)
       .finally(() => startEnded(id));
   };
-  /** What a plan mission of the line plans, with its name for the footer: the Issue, or the Project in the Repo of its group. */
+  /** What a plan mission of the line plans, with its name for the notice: the Issue, or the Project in the Repo of its group. */
   const planOf = (item: Item | undefined): { target: PlanTarget; name: string } | undefined => {
     if (item?.kind === "issue") return { target: { reference: item.issue.url }, name: item.issue.key };
     if (item?.kind !== "project") return undefined;
     const project = data().work.projects.find((p) => p.id === item.projectId);
     return project === undefined ? undefined : { target: { reference: project.url, repo: item.repo }, name: project.title };
   };
-  /** Starts a plan mission for the selected Issue or Project. A start that fails gives its reason in the footer. */
+  /** Starts a plan mission for the selected Issue or Project. A start that fails gives its reason in place of the keys. */
   const plan = () => {
     const item = selected();
     const planned = planOf(item);
     if (item === undefined || planned === undefined || starting().has(item.id)) return;
     setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting a plan mission for ${planned.name}…`, color: "dim" });
+    setNotice({ text: `Starting a plan mission for ${planned.name}…`, color: "muted" });
     startPlan(control(), planned.target)
       .then(started((id) => `Plan mission ${id} runs for ${planned.name}.`), fail)
       .finally(() => startEnded(item.id));
   };
-  /** What `shift+enter` starts on the line, with its name for the footer: an Issue with no mission, or the Project in the Repo of its group. */
+  /** What `shift+enter` starts on the line, with its name for the notice: an Issue with no mission, or the Project in the Repo of its group. */
   const startOf = (item: Item): { name: string; target: Target } | undefined => {
     if (item.kind === "issue") return item.issue.mission_id === null ? { name: item.issue.key, target: { kind: "issue", reference: item.issue.url } } : undefined;
     if (item.kind !== "project") return undefined;
@@ -243,7 +230,7 @@ export function Board(props: BoardProps) {
   /** Moves the focus to the tab of the mission. The last contact of its watch tells if the mission is lost, so the key waits for no status. */
   const goTo = (row: MissionRow) => {
     const lost = contacts().get(row.id)?.kind === "lost";
-    if (lost) setNotice({ text: `Resuming mission ${row.id}…`, color: "dim" });
+    if (lost) setNotice({ text: `Resuming mission ${row.id}…`, color: "muted" });
     goToMission(control(), row, lost, props.focus)
       .then(() => {
         if (lost) setNotice(undefined);
@@ -267,19 +254,19 @@ export function Board(props: BoardProps) {
   const yes = () => {
     const payload = selectedPayload();
     const number = payload === undefined ? undefined : sayYes(db, control().config, payload.stage, Date.now());
-    setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "dim" } : { text: `You said yes to the merge of PR ${number}.` });
+    setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "muted" } : { text: `You said yes to the merge of PR ${number}.` });
     reload();
   };
   /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the mission. */
   const promote = () => {
     const payload = selectedPayload();
     const rung = payload === undefined ? undefined : sayPromoteYes(db, control().config, payload.stage, Date.now());
-    setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "dim" } : { text: `You said yes to the promotion to ${rung}.` });
+    setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "muted" } : { text: `You said yes to the promotion to ${rung}.` });
     reload();
   };
   const showTexts = () => {
     const missionId = selectedPayload()?.mission_id;
-    if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "dim" });
+    if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "muted" });
     else setMode({ kind: "detail", target: { kind: "texts", id: missionId }, offset: 0 });
   };
   const move = (delta: number) => {
@@ -372,12 +359,12 @@ export function Board(props: BoardProps) {
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["tab"], label: "tab", does: "move the focus to the chat box, and back to the board", list: focusChat, detail: focusChat },
     { keys: ["c"], label: "c", does: "hide or show the chat box", list: showChat, detail: showChat },
-    { keys: ["+"], label: "+", does: "make the chat box taller", list: taller, detail: taller },
-    { keys: ["-"], label: "-", does: "make the chat box shorter", list: shorter, detail: shorter },
+    { keys: ["+"], label: "+", does: "raise the largest height of the chat box", list: taller, detail: taller },
+    { keys: ["-"], label: "-", does: "lower the largest height of the chat box", list: shorter, detail: shorter },
     { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
   ];
-  const helpLines = (): Line[] => [textLine("Keys", size().width, "dim"), ...bindings.map((b) => textLine(`  ${b.label.padEnd(7)}${b.does}`, size().width))];
+  const helpLines = () => keyLines(bindings, size().width);
 
   const typeFilter = (key: Key) => {
     if (key.name === "return" || key.name === "escape") {
@@ -428,18 +415,12 @@ export function Board(props: BoardProps) {
     if (current.kind === "help") return helpLines().slice(current.offset, current.offset + height());
     const pane = "under" in current ? current.under : current;
     if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
-    if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "dim")];
+    if (items().length === 0) return [textLine(filter() === "" ? "  No Repos yet." : "  No Issue matches the filter.", width, "muted")];
     const columns = columnsOf(items(), contacts(), width);
-    return items()
+    const chosen = selected();
+    return rows()
       .slice(top(), top() + height())
-      .map((item, at) => itemLine(item, contacts(), columns, data().now, width, top() + at === index()));
-  };
-
-  /** The lines of the chat box: the setup while it runs, and else the chat. */
-  const chatBox = (): Line[] => {
-    const running = setup();
-    if (running !== undefined) return setupLines(running, props.configFile, size().width, chatHeight());
-    return chatLines(exchange(), draft(), mode().kind === "chat", configured(), size().width, chatHeight());
+      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), columns, data().now, width, item === chosen)));
   };
 
   const menu = () => {
@@ -447,45 +428,53 @@ export function Board(props: BoardProps) {
     return pane.kind === "config" ? pane.menu : undefined;
   };
 
-  const footer = (): string => {
-    const pane = mode();
-    const shown = notice();
+  /**
+   * The chat box with the keys in its bottom border: the setup while it runs, with at least 14 lines so that its list has room, and else
+   * the chat, as high as its lines up to `chat.height_percent` of the board. Each keeps the header and one line of the list. The help and
+   * a hidden chat box leave the line of the keys.
+   */
+  const keys = () => keysOf({ mode: mode(), notice: notice(), setup: setup(), filter: filter(), landed: landed(), selected: selected()?.kind });
+  const bottom = createMemo((): Line[] => {
+    const width = size().width;
+    if (!chatShown() || mode().kind === "help") return [keysLine(keys(), width)];
+    const room = size().height - header().length - 1;
+    const most = chatRows(chatPercent(), size().height, room);
     const running = setup();
-    if (shown !== undefined && pane.kind !== "filter" && pane.kind !== "config" && pane.kind !== "question") return shown.text;
-    switch (pane.kind) {
-      case "filter":
-        return `/${filter()}▏  enter keep · esc clear`;
-      case "help":
-        return "j k scroll · other key close · q quit";
-      case "config":
-        return menuFooter(pane.menu);
-      case "chat":
-        return running === undefined ? "enter ask · tab back to the board" : setupFooter(running);
-      case "question":
-        return `${pane.text}  y yes · other key no`;
-      case "detail":
-        return "j k scroll · esc close · ? all keys · q quit";
-      case "list":
-        if (filter() !== "") return `/${filter()}  esc clear · ? all keys · q quit`;
-        if (selected()?.kind === "review") return "⇧enter review · t tab · y post · s skip · ? all keys · q quit";
-        if (selected()?.kind === "hand") return "t tab · y post · s end · ? all keys · q quit";
-        return `enter open · / filter · d ${landed() ? "hide" : "show"} landed · ? all keys · q quit`;
-    }
-  };
+    const focused = mode().kind === "chat";
+    const box =
+      running === undefined
+        ? { title: "Chat", status: chatStatus(exchange()), rows: most, body: (inner: number) => chatLines(exchange(), draft(), focused, configured(), width - 6, inner) }
+        : { title: setupTitle(running), status: [], rows: Math.max(most, Math.min(room, 14)), body: (inner: number) => setupLines(running, props.configFile, width - 6, inner) };
+    return boxLines({ ...box, tag: `${control().config.chat.harness} · ask only`, keys: keys(), focused }, width);
+  });
+  /** The preview of the selected line above the chat box, while the list shows and keeps at least as many lines as the preview. */
+  const preview = createMemo((): Line[] => {
+    const pane = mode();
+    const shown = "under" in pane ? pane.under : pane;
+    const item = selected();
+    if (pane.kind === "help" || shown.kind === "detail" || item === undefined) return [];
+    const lines = previewLines(item, data().work, contacts(), size().width);
+    // A blank line keeps the preview apart from the selected line when the list fills its room.
+    return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
+  });
+
+  // The list scrolls over its lines with the blank lines between the Repos, so the selected line stays in its room.
+  const rows = createMemo(() => spaced(items()));
+  const at = () => rows().indexOf(items()[index()]);
+  const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
+  const top = createMemo<number>((last) => {
+    const shown = Math.min(Math.max(last, at() - height() + 1), at());
+    return Math.max(0, Math.min(shown, rows().length - height()));
+  }, 0);
 
   return (
-    <box flexDirection="column" width="100%" height="100%">
+    <box flexDirection="column" width="100%" height="100%" backgroundColor={theme.bg}>
       <Index each={header()}>{(line) => <Row line={line()} />}</Index>
       <box flexDirection="column" flexGrow={1}>
         <Index each={body()}>{(line) => <Row line={line()} />}</Index>
       </box>
-      <Show when={chatHeight() > 0}>
-        <box flexDirection="column" height={chatHeight()}>
-          <Index each={chatBox()}>{(line) => <Row line={line()} />}</Index>
-        </box>
-      </Show>
-      <Row line={textLine(footer(), size().width, notice() === undefined ? "dim" : notice()?.color)} />
-      <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} />}</Show>
+      <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
+      <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
     </box>
   );
 }

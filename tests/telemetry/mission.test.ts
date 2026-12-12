@@ -241,7 +241,7 @@ test("a Project of three Issues with one dependency: two payloads start at once,
   expect(stages()).toEqual({
     "#21": { kind: "working", reason: "no PR yet" },
     "#22": { kind: "working", reason: "no PR yet" },
-    "#23": { kind: "planned", reason: "blocked by #21" },
+    "#23": { kind: "planned", waits: "blockers", reason: "blocked by #21" },
   });
 
   // The mission opens PR 31 for #21, telemetry follows it, and GitHub merges it.

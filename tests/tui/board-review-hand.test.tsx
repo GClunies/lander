@@ -61,38 +61,42 @@ async function board(toml: string) {
   return { ...world, control, setup, waitFor, send, release, focused, closed, missions };
 }
 
-const rule = `── Chat ${"─".repeat(width - 8)}`;
-const queueLine = "▸ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmetically when count…  Goldloli";
-const queueIdle = "▸ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmetically wh…  Goldloli  ○ idle";
-const handIdle = "  Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how to handle…  ptomato  ○ idle";
+/** The top border of the chat box, a line inside it, and its bottom border with the chat status at the left and the key hints or a notice at the right. */
+const top = ` ╭ Chat ${"─".repeat(width - 32)} flywheel · ask only ─╮`;
+const inner = (text: string) => ` │ ${text.padEnd(width - 6)} │`;
+const bottom = (keys: string, status = "○ idle") => ` ╰ ${status} ${"─".repeat(width - 9 - status.length - keys.length)} ${keys} ─╯`;
+const repoLine = (marker: string) => ` ${marker} data  1 Issue  ${"─".repeat(81)}`;
+const queueLine = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmetically when c…  Goldloli";
+const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmeticall…  Goldloli  ○ idle";
+const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how to ha…  ptomato  ○ idle";
 
 test("/review starts a review by hand in a new tab next to the review of the queue, refuses a merged PR, and goes to the tab of a PR that has a mission", async () => {
   const { setup, fake, starts, waitFor, send, release, focused, closed, missions } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
-  expect((await waitFor((lines) => lines[1]?.includes("Review queue") === true))[1]).toBe(queueLine);
+  expect((await waitFor((lines) => lines[3]?.includes("Review queue") === true))[3]).toBe(queueLine);
   setup.mockInput.pressEnter({ shift: true });
-  expect((await waitFor((lines) => lines[1]?.endsWith("idle") === true))[1]).toBe(queueIdle);
+  expect((await waitFor((lines) => lines[3]?.endsWith("idle") === true))[3]).toBe(queueIdle);
   const [queued] = missions();
   if (queued === undefined) throw new Error("No review of the queue.");
 
   setup.mockInput.pressTab();
   await setup.mockInput.typeText("/");
-  const listed = await waitFor((lines) => lines[13]?.startsWith("  /review") === true);
-  expect(listed.slice(12, 15)).toEqual(["  /lander-setup  configure Lander with a guided set of questions", "  /review        start the review of a PR in a new tab: /review <PR>", "› /▏"]);
+  const listed = await waitFor((lines) => lines[13]?.startsWith(" │ /review") === true);
+  expect(listed.slice(11, 15)).toEqual([top, inner("/lander-setup  configure Lander with a guided set of questions"), inner("/review        start the review of a PR in a new tab: /review <PR>"), inner("› /▏")]);
   setup.mockInput.pressBackspace();
 
   await send("/review https://github.com/tc39/proposal-temporal/pull/2894");
-  const checking = await waitFor((lines) => lines.includes("  checking the PR on GitHub…"));
-  expect(checking.slice(9, 12)).toEqual([rule, "› /review https://github.com/tc39/proposal-temporal/pull/2894", "  checking the PR on GitHub…"]);
+  const checking = await waitFor((lines) => lines[15]?.includes("checking the PR on GitHub…") === true);
+  expect(checking.slice(12, 16)).toEqual([top, inner("› /review https://github.com/tc39/proposal-temporal/pull/2894"), inner("› ▏"), bottom("enter ask  tab back to the board", "◌ checking the PR on GitHub…")]);
   // The keys of the board do not wait for GitHub.
   setup.mockInput.pressTab();
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[2]?.startsWith("▸") === true))[2]).toBe("▸ data 1");
+  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[5]).toBe(repoLine("›"));
   setup.mockInput.pressKey("k");
   await release();
-  const started = await waitFor((lines) => lines[2]?.endsWith("idle") === true);
-  expect(started.slice(1, 4)).toEqual([queueIdle, handIdle, "  data 1"]);
-  expect(started.slice(9, 11)).toEqual([rule, "› /review https://github.com/tc39/proposal-temporal/pull/2894"]);
-  expect(started[11]).toBe("  Mission 2 reviews tc39/proposal-temporal#2894 in a new tab.");
+  const started = await waitFor((lines) => lines[4]?.endsWith("idle") === true);
+  expect(started.slice(3, 7)).toEqual([queueIdle, handIdle, "", repoLine(" ")]);
+  expect(started.slice(11, 13)).toEqual([top, inner("› /review https://github.com/tc39/proposal-temporal/pull/2894")]);
+  expect(started[13]).toBe(inner("  Mission 2 reviews tc39/proposal-temporal#2894 in a new tab."));
   // Both tabs run: the review of the queue and the review by hand, and no tab closed.
   const [, byHand] = missions();
   if (byHand === undefined) throw new Error("No review by hand.");
@@ -107,25 +111,25 @@ test("/review starts a review by hand in a new tab next to the review of the que
   await send("/review 3333");
   await release();
   const refused = await waitFor((lines) => lines.some((line) => line.includes("merged")));
-  expect(refused.slice(9, 12)).toEqual([rule, "› /review 3333", "  tc39/proposal-temporal#3333 is merged. Lander reviews only an open PR."]);
+  expect(refused.slice(11, 14)).toEqual([top, inner("› /review 3333"), inner("  tc39/proposal-temporal#3333 is merged. Lander reviews only an open PR.")]);
 
   await send("/review 3344");
   const running = await waitFor((lines) => lines.some((line) => line.includes("already")));
-  expect(running.slice(9, 12)).toEqual([rule, "› /review 3344", "  tc39/proposal-temporal#3344 has the review mission 1 already, so Lander goes to its tab."]);
+  expect(running.slice(11, 14)).toEqual([top, inner("› /review 3344"), inner("  tc39/proposal-temporal#3344 has the review mission 1 already, so Lander goes to its tab.")]);
   expect(focused).toEqual([queued.block]);
   expect(starts).toHaveLength(2);
 
   // On the line of the review by hand, y gives the yes, and s ends the review and closes its tab.
   setup.mockInput.pressTab();
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[15]?.startsWith("t tab") === true))[15]).toBe("t tab · y post · s end · ? all keys · q quit");
+  expect((await waitFor((lines) => lines[15]?.includes("t tab") === true))[15]).toBe(bottom("t tab  y post  s end  ? all keys  q quit"));
   setup.mockInput.pressKey("y");
   await waitFor((lines) => lines[15]?.includes("posts") === true);
   expect(fake.prompts(withSession(byHand).session).slice(1)).toEqual(["The user says yes to your draft review of tc39/proposal-temporal#2894. Post it on GitHub now."]);
   setup.mockInput.pressKey("s");
-  const ended = await waitFor((lines) => lines[15]?.startsWith("Ended") === true);
-  expect(ended[15]).toBe("Ended the review of tc39/proposal-temporal#2894.");
-  expect(ended.slice(1, 3)).toEqual([queueIdle.replace("▸", " "), "▸ data 1"]);
+  const ended = await waitFor((lines) => lines[15]?.includes("Ended") === true);
+  expect(ended[15]).toBe(bottom("Ended the review of tc39/proposal-temporal#2894."));
+  expect(ended.slice(3, 6)).toEqual([queueIdle.replace("›", " "), "", repoLine("›")]);
   expect(closed).toEqual([byHand.block]);
   expect(missions().map(({ id }) => id)).toEqual([queued.id]);
   setup.renderer.destroy();
@@ -133,27 +137,27 @@ test("/review starts a review by hand in a new tab next to the review of the que
 
 test("with enabled = false, /review on a Repo line starts reviews by hand of the GitHub repository of the Repo, each on its own line", async () => {
   const { setup, waitFor, send, release } = await board("[review_queue]\nenabled = false\n");
-  expect((await waitFor((lines) => lines[3]?.includes("#14") === true))[1]).toBe("▸ data 1");
+  expect((await waitFor((lines) => lines[5]?.includes("#14") === true))[3]).toBe(repoLine("›"));
   setup.mockInput.pressTab();
   await send("/review 2894");
   await release();
-  await waitFor((lines) => lines[1]?.includes("#2894") === true);
+  await waitFor((lines) => lines[3]?.includes("#2894") === true);
   await send("/review 3317");
   await release();
-  const both = await waitFor((lines) => lines[2]?.includes("#3317") === true);
-  expect(both.slice(1, 4).map((line) => line.slice(0, 37))).toEqual(["▸ Review  tc39/proposal-temporal#2894", "  Review  tc39/proposal-temporal#3317", "  data 1"]);
+  const both = await waitFor((lines) => lines[4]?.includes("#3317") === true);
+  expect(both.slice(3, 7).map((line) => line.slice(0, 40))).toEqual([" › ◇ Review  tc39/proposal-temporal#2894", "   ◇ Review  tc39/proposal-temporal#3317", "", repoLine(" ").slice(0, 40)]);
   setup.renderer.destroy();
 });
 
 test("two /review of one PR with no wait start one mission in one tab", async () => {
   const { setup, starts, waitFor, send, release, missions } = await board("[review_queue]\nenabled = false\n");
-  await waitFor((lines) => lines[3]?.includes("#14") === true);
+  await waitFor((lines) => lines[5]?.includes("#14") === true);
   setup.mockInput.pressTab();
   await send("/review 2894");
   await send("/review 2894");
   await release();
   await release();
-  const answered = await waitFor((lines) => lines.some((line) => /starts already|already, so Lander goes to its tab/.test(line)) && lines[1]?.endsWith("idle") === true);
+  const answered = await waitFor((lines) => lines.some((line) => /starts already|already, so Lander goes to its tab/.test(line)) && lines[3]?.endsWith("idle") === true);
   expect(answered.filter((line) => line.includes("Review  tc39/proposal-temporal#2894"))).toHaveLength(1);
   expect(starts).toHaveLength(1);
   expect(missions()).toHaveLength(1);
