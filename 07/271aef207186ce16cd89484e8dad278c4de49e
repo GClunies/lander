@@ -1,0 +1,52 @@
+README.md
+  h_54e5c83907823d 229
+docs/product-intent/board.md
+  h_54e5c83907823d 5,20
+docs/product-intent/cli.md
+  h_54e5c83907823d 8
+src/board/board.tsx
+  h_54e5c83907823d 92,96,326,405
+src/board/keys.ts
+  h_54e5c83907823d 34-35,46,65
+src/board/lines.ts
+  h_54e5c83907823d 295
+src/board/list.ts
+  h_54e5c83907823d 33-34,111-113,121,131,188,195
+src/board/panes.ts
+  h_54e5c83907823d 1,64,66
+src/board/tree.ts
+  h_54e5c83907823d 3,13-14,19-20,76-80,85,94-95,109
+src/cli/README.md
+  h_54e5c83907823d 7
+src/cli/status.ts
+  h_54e5c83907823d 35,45
+tests/board/lines.test.ts
+  h_54e5c83907823d 31,40,53-76,79,105,130,155,157,160,168,172,184,186-187,191,198,201
+tests/tui/board-mission.test.tsx
+  h_54e5c83907823d 57,112
+tests/tui/board-plan.test.tsx
+  h_54e5c83907823d 41,54,56,78
+tests/tui/board-project.test.tsx
+  h_54e5c83907823d 39,51,55
+tests/tui/board-review.test.tsx
+  h_54e5c83907823d 91
+tests/tui/board.test.ts
+  h_54e5c83907823d 65-70,73-75,79,86,89,95-96,102,106,111,156-158,161,164-181,189,197,212,222,236,255,265-266,269,279,297,305,307-308,319,322,324-325
+tests/tui/empty-board.test.ts
+  h_54e5c83907823d 19
+tests/tui/status.test.ts
+  h_54e5c83907823d 32,36
+tests/tui/tracker.test.ts
+  h_54e5c83907823d 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "07271aef207186ce16cd89484e8dad278c4de49e",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
