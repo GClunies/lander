@@ -31,8 +31,9 @@ export type IssueWork = {
 export type RequestWork = { id: number; repo_id: number; request: string; stage: Stage; changed_at: number | null; mission_id: number };
 
 /**
- * The planned work: each Repo, Project, and Issue, the stage of each Issue, each payload with no Issue, the blocked-by links, the
- * missions that run, and the plan missions that run.
+ * The planned work: each Repo and Project, each Issue that is open or has a payload, so that a closed Issue whose payload climbs its
+ * rungs stays, the stage of each Issue, each payload with no Issue, the blocked-by links between these Issues, the missions that
+ * run, and the plan missions that run.
  */
 export type Work = {
   repos: Repo[];
@@ -84,9 +85,10 @@ export function readWork(db: Database, config: Config): Work {
       `SELECT id, repo_id, project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT mission_id FROM payload WHERE payload.issue_id = issue.id) AS mission_id
-      FROM issue`,
+      FROM issue WHERE issue.state = 'open' OR EXISTS (SELECT 1 FROM payload WHERE payload.issue_id = issue.id)`,
     )
     .all();
+  const shown = new Set(issues.map((issue) => issue.id));
   return {
     repos: db.query<Repo, []>("SELECT id, name FROM repo").all(),
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
@@ -102,7 +104,10 @@ export function readWork(db: Database, config: Config): Work {
       )
       .all()
       .map((request) => ({ ...request, stage: gated(db, config, stage(readPayloadRows(db, request.id))) })),
-    blockedBy: db.query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by").all(),
+    blockedBy: db
+      .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
+      .all()
+      .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
     missions: readMissions(db, config),
     plans,
   };
