@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { chmodSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../../src/board/board.tsx";
 import { checkConfig } from "../../../src/core/config/load.ts";
@@ -49,9 +50,10 @@ test("the board follows config.toml on its tick: the hint goes and the next step
   await waitFor((lines) => lines.includes(hint));
   await step((line) => line === " Next: add your first Repo. Ask your agent to set up Lander.");
 
+  await Bun.write(join(repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n');
   await Bun.write(configFile, `[[repos]]\npath = "${repo}"\n`);
   tick();
-  await step((line) => line === " Next: add the rules of the review queue. Ask your agent to tune Lander.");
+  await step((line) => line === " Next: name a QA skill for the rungs of data. Ask your agent to tune Lander.");
   expect(await waitFor(() => true)).not.toContain(hint);
 
   await Bun.write(configFile, '[mission]\nharness = "codex"\n');
@@ -64,7 +66,7 @@ test("the board follows config.toml on its tick: the hint goes and the next step
   await Bun.sleep(100);
   expect((await waitFor(() => true)).at(-1)).toContain("q quit");
 
-  await Bun.write(configFile, `[review_queue]\nrules = [{ title = "^fix" }]\n\n[[repos]]\npath = "${repo}"\n`);
+  await Bun.write(configFile, `[harness.flywheel]\nqa_skill = "qa"\n\n[[repos]]\npath = "${repo}"\n`);
   chmodSync(configFile, 0o000);
   try {
     tick();

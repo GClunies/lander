@@ -14,7 +14,7 @@ The skill runs the setup in three stages, and each stage ends with a working con
 
 The agent asks one question at a time, with its recommended answer first. It keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that you choose. After each change, it runs `lander doctor`. You can stop after any stage. To go on later, ask your agent to tune Lander.
 
-`lander guide` and the help screen of the board show the next setup step, from `config.toml` and the `.lander.toml` of each Repo, until the config has it: the first Repo, a QA skill for a rung with no QA method, and the rules of a review queue that is on and has none. `rungs = []` and no `auto_start_label` are choices, so they are no step.
+`lander guide` and the help screen of the board show the next setup step, from `config.toml` and the `.lander.toml` of each Repo, until the config has it: the first Repo, and a QA skill for a rung with no QA method. `rungs = []`, no `auto_start_label`, and a review queue with no rules are choices, so they are no step.
 
 ### Shared skill folders
 
