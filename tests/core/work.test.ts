@@ -92,6 +92,19 @@ test("the work has each payload with no Issue, with its stage and its mission, a
   ]);
 });
 
+test("a closed Issue shows only while it has a payload, and a link to a closed Issue that does not show leaves the work", () => {
+  const db = seeded();
+  db.exec(`
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
+      (3, 1, 1, 'github', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed');
+    INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 3);
+    UPDATE issue SET state = 'closed' WHERE id = 1;
+  `);
+  const work = readWork(db, config);
+  expect(work.issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
+  expect(work.blockedBy).toEqual([{ issue_id: 2, blocker_id: 1 }]);
+});
+
 test("an Issue with no signal has no time of change", () => {
   const db = seeded();
   db.run("DELETE FROM signal");
