@@ -15,11 +15,12 @@ test(
   30_000,
 );
 
-// The command runs 61.25 seconds, so that the test finds its own process. The abort comes while the shell reads its startup file, and after the shell runs the command.
+// The command sleeps for a length that has the process ID of the test in it, so that the test finds only its own command, also while another copy of the test runs. The abort comes while the shell reads its startup file, and after the shell runs the command.
+const sleep = `sleep 61.${process.pid}`;
 const abort = `import { runCommand } from "${import.meta.dir}/../../src/harness/command.ts";
 for (const after of [200, 2500]) {
   const start = Date.now();
-  const end = await runCommand({ command: "sleep 61.25", folder: process.cwd() }, [], AbortSignal.timeout(after)).then(() => "answered", () => "stopped");
+  const end = await runCommand({ command: "${sleep}", folder: process.cwd() }, [], AbortSignal.timeout(after)).then(() => "answered", () => "stopped");
   console.log(end + (Date.now() - start < 30_000 ? " before the command could end" : " late"));
 }`;
 
@@ -31,7 +32,8 @@ test(
     await Bun.write(join(home, ".zshrc"), "sleep 1\n");
     const run = Bun.spawn(["bun", "-e", abort], { env: { ...Bun.env, HOME: home, SHELL: "/bin/zsh" }, stdout: "pipe" });
     expect((await run.stdout.text()).trim().split("\n")).toEqual(["stopped before the command could end", "stopped before the command could end"]);
-    expect(Bun.spawnSync(["pgrep", "-f", "sleep 61.25"]).stdout.toString()).toBe("");
+    // The pattern matches the whole command line, so the script of the bun process, which holds the same text, does not match.
+    expect(Bun.spawnSync(["pgrep", "-f", `^${sleep}$`]).stdout.toString()).toBe("");
   },
   60_000,
 );
