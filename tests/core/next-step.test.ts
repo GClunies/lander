@@ -16,26 +16,17 @@ async function stepOf(files: { config: string; repo: string } | undefined) {
   return nextStep(await loadConfig(join(root, "config.toml")));
 }
 
-const rules = '[review_queue]\nrules = [{ title = "^fix" }]\n';
-
 test.each([
   { name: "no config.toml", files: undefined, step: { text: "add your first Repo", ask: "Ask your agent to set up Lander." } },
-  { name: "a rung with no QA method", files: { config: rules, repo: devRung }, step: { text: "name a QA skill for the rungs of data", ask: "Ask your agent to tune Lander." } },
-  {
-    name: "a review queue with no rules",
-    files: { config: '[harness.flywheel]\nqa_skill = "qa"\n', repo: devRung },
-    step: { text: "add the rules of the review queue", ask: "Ask your agent to tune Lander." },
-  },
+  { name: "a rung with no QA method", files: { config: "", repo: devRung }, step: { text: "name a QA skill for the rungs of data", ask: "Ask your agent to tune Lander." } },
 ])("the next setup step of $name", async ({ files, step }) => {
   expect(await stepOf(files)).toEqual(step);
 });
 
-test("a config with each step has no next step, and a review queue that is off needs no rules", async () => {
-  const repo = `${devRung}qa = { kind = "skill", skill = "qa" }\n`;
-  expect(await stepOf({ config: rules, repo })).toBeUndefined();
-  expect(await stepOf({ config: "[review_queue]\nenabled = false\n", repo })).toBeUndefined();
+test("a config with each step has no next step", async () => {
+  expect(await stepOf({ config: "", repo: `${devRung}qa = { kind = "skill", skill = "qa" }\n` })).toBeUndefined();
 });
 
-test("rungs = [] and no label of auto missions are choices of the user, so they give no step", async () => {
-  expect(await stepOf({ config: rules, repo: "rungs = []\n" })).toBeUndefined();
+test("rungs = [], no label of auto missions, and a review queue that is on with no rules are choices of the user, so they give no step", async () => {
+  expect(await stepOf({ config: "[review_queue]\nenabled = true\nrules = []\n", repo: "rungs = []\n" })).toBeUndefined();
 });
