@@ -7,10 +7,11 @@ import type { Command, HarnessName, RepoEntry, SkillName, TrackerName } from "..
 import { userDatabaseFile } from "../core/database.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
+import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
-import { connectGitHub, GitHubError, ghToken, RateLimited } from "./github.ts";
+import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
 import { telemetryRuns } from "./process/socket.ts";
-import { connectLinear, LinearRequestError, linearToken, linearTokenCommand } from "./tracker/linear.ts";
+import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
@@ -31,27 +32,23 @@ type Environment = { readonly PATH: string; readonly home: string };
 /** The command of a harness that Lander runs, with its key in `config.toml`. */
 type HarnessCommand = { readonly key: string; readonly command: Command };
 
-/** A program that exits with 0 when Lander can use what the program checks. */
-type ProgramCheck = { readonly run: readonly [program: string, ...args: string[]]; readonly fault: string; readonly repair: string };
+/** A check that the owning module of a program runs with the PATH of Lander, and the fault when it does not pass. */
+type ProgramCheck = { readonly passes: (PATH: string) => Promise<boolean>; readonly fault: string; readonly repair: string };
 
 /** The sign-in of a Tracker, and whether the Repos of a check use the Tracker. */
 type SignIn = ProgramCheck & { readonly tracker: TrackerName; readonly usedBy: (repos: readonly RepoEntry[]) => boolean };
 
-/**
- * The sign-in of each Tracker of the Repos. Telemetry reads GitHub with the sign-in of gh, and `--no-refresh` keeps gh
- * from writing a new token. Telemetry reads Linear with the API key that `linearTokenCommand` prints, so the check runs
- * the same command, and the key goes nowhere.
- */
+/** The sign-in of each Tracker of the Repos, with the sign-in of gh and of linear that telemetry reads. */
 const signIns: readonly SignIn[] = [
   {
-    run: ["gh", "auth", "status", "--active", "--hostname", "github.com", "--no-refresh"],
+    passes: ghSignedIn,
     fault: "gh is not signed in to github.com.",
     repair: "gh auth login",
     tracker: "github",
     usedBy: () => true,
   },
   {
-    run: linearTokenCommand,
+    passes: linearSignedIn,
     fault: "linear is not signed in to Linear.",
     repair: "linear auth login",
     tracker: "linear",
@@ -59,8 +56,7 @@ const signIns: readonly SignIn[] = [
   },
 ];
 
-/** `--autostart=false` keeps rex from starting a server, so the check changes nothing. */
-const rexServer: ProgramCheck = { run: ["rex", "--autostart=false", "server", "status"], fault: "Rex does not run.", repair: "rex server start" };
+const rexServer: ProgramCheck = { passes: rexServerRuns, fault: "Rex does not run.", repair: "rex server start" };
 
 function userEnvironment(): Environment {
   return { PATH: Bun.env.PATH ?? "", home: homedir() };
@@ -83,10 +79,8 @@ function harnessFault({ key, command }: HarnessCommand, env: Environment): Fault
   return { fault: `The program "${program}" of ${key} is not on the PATH.`, repair: editCommand(userConfigFile(env.home)) };
 }
 
-async function programFault({ run: [program, ...args], fault, repair }: ProgramCheck, env: Environment): Promise<Fault | undefined> {
-  const path = Bun.which(program, { PATH: env.PATH });
-  const passes = path !== null && (await Bun.spawn([path, ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
-  return passes ? undefined : { fault, repair };
+async function programFault({ passes, fault, repair }: ProgramCheck, env: Environment): Promise<Fault | undefined> {
+  return (await passes(env.PATH)) ? undefined : { fault, repair };
 }
 
 async function telemetryFault(env: Environment): Promise<Fault | undefined> {

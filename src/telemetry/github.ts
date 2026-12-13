@@ -36,6 +36,13 @@ const api = "https://api.github.com";
 const minute = 60_000;
 const graphqlBody = z.union([z.object({ errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).min(1) }), z.object({ data: z.unknown() })]);
 
+/** Whether the gh that the PATH finds is signed in to github.com. `--no-refresh` keeps gh from writing a new token. */
+export async function ghSignedIn(PATH: string): Promise<boolean> {
+  const program = Bun.which("gh", { PATH });
+  const args = ["auth", "status", "--active", "--hostname", "github.com", "--no-refresh"];
+  return program !== null && (await Bun.spawn([program, ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
+}
+
 /** The token of the gh CLI, so that telemetry uses the sign-in of the user. */
 export async function ghToken(): Promise<string> {
   try {

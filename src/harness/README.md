@@ -7,7 +7,7 @@ The contract that each harness meets, and one folder for each adapter, for examp
 - `adapters.ts` lists the registration of each adapter, and gives the adapter and the setup data of a harness name.
 - `setup.ts` holds `HarnessSetup`, the setup data of each adapter, which `lander doctor` checks: how the harness reads each shared skill folder: by itself, only through a folder of its own, with a command that shows that folder and the repair command, or not at all, with the command that repairs each skill.
 - `command.ts` gives the line that the shell of a Rex tab runs for the command of a harness, and runs a command of the `.lander.toml` of a Repo in the interactive login shell of the user. An abort kills each process of the session of the shell, because an interactive shell ignores SIGTERM.
-- `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab.
+- `rex.ts` runs the `rex` CLI, opens the tab of a mission, tells when its program exits, and moves the focus to the tab. It also checks for `lander doctor` that the Rex server runs.
 - `program-status.ts` reads the status of a tab from its OSC 7501 records. `docs/architecture-intent/program-status.md` holds its rules.
 - `lines.ts` reads the output of a program line by line.
 - `stoppable.ts` makes a status stream that ends at once when its consumer stops it, also while it waits for the next status. An async generator takes a stop only at its next `yield`, so each adapter gives its statuses through `stoppable`.
