@@ -8,6 +8,12 @@ export async function rex(...args: string[]): Promise<{ code: number; output: st
   return { code, output, errors };
 }
 
+/** Whether the Rex server runs, with the rex that the PATH finds. `--autostart=false` keeps rex from starting a server, so the check changes nothing. */
+export async function rexServerRuns(PATH: string): Promise<boolean> {
+  const program = Bun.which("rex", { PATH });
+  return program !== null && (await Bun.spawn([program, "--autostart=false", "server", "status"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
+}
+
 /** Opens a Rex tab in the session of Lander. The tab starts the interactive login shell of the user in the folder, and Rex types the command line into it, as a user does, so the prompt hooks of the shell run first. */
 export async function openTab({ command, folder }: Launch, args: readonly string[]): Promise<RexBlockId> {
   const lander = Bun.env.REX_BLOCK;

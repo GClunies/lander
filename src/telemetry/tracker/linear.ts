@@ -19,7 +19,14 @@ const minute = 60_000;
 type Sdk = typeof import("@linear/sdk");
 
 /** The command that prints the API key of the linear CLI. It only reads the key: it writes no file and sends no request. */
-export const linearTokenCommand = ["linear", "auth", "token"] as const;
+const linearTokenCommand = ["linear", "auth", "token"] as const;
+
+/** Whether the linear that the PATH finds is signed in: it prints an API key with `linearTokenCommand`, as telemetry reads it, and the key goes nowhere. */
+export async function linearSignedIn(PATH: string): Promise<boolean> {
+  const [name, ...args] = linearTokenCommand;
+  const program = Bun.which(name, { PATH });
+  return program !== null && (await Bun.spawn([program, ...args], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
+}
 
 /** The API key of the linear CLI, so that telemetry uses the sign-in of the user. */
 export async function linearToken(): Promise<string> {
