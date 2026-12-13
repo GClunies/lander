@@ -1,3 +1,4 @@
+import { isFinal } from "../core/stage.ts";
 import type { IssueDetail, IssueWork, MissionText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/mission.ts";
 import { ago, contactParts, fit, type Line, line, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
@@ -60,9 +61,9 @@ export function projectLines(projectId: number, work: Work, size: number): Line[
   const keys = new Map(work.issues.map((issue) => [issue.id, plain(issue.key)]));
   const key = Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key))));
   const title = Math.min(Math.floor(size / 2), Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.title)))));
-  const landed = issues.filter((issue) => issue.stage.kind === "landed").length;
+  const done = issues.filter((issue) => isFinal(issue.stage)).length;
   return [
-    line([{ text: " " }, { text: plain(project?.title ?? ""), bold: true }, { text: `  ${landed}/${issues.length} landed`, color: "muted" }], size),
+    line([{ text: " " }, { text: plain(project?.title ?? ""), bold: true }, { text: `  ${done}/${issues.length} done`, color: "muted" }], size),
     textLine(plain(project?.url ?? ""), size, "faint"),
     blank(size),
     heading("Issues", size),

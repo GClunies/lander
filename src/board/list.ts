@@ -30,8 +30,8 @@ function shownReason(stage: Stage): string {
   return addsToStage(stage) ? plain(stage.reason) : "";
 }
 
-function landedText({ landed, total }: { landed: number; total: number }): string {
-  return `${landed}/${total} landed`;
+function doneText({ done, total }: { done: number; total: number }): string {
+  return `${done}/${total} done`;
 }
 
 /**
@@ -108,9 +108,9 @@ function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: C
   return line([...marker(selected), ...head, ...pr, { text: fit(plain(item.pr.title), Math.max(1, Math.min(title, Bun.stringWidth(plain(item.pr.title))))), bold: selected }, ...tail], size, selected);
 }
 
-/** The bar of a Project: one cell for each tenth of its Issues that landed. */
-function bar(landed: number, total: number): Part[] {
-  const filled = total === 0 ? 0 : Math.round((landed / total) * barWidth);
+/** The bar of a Project: one cell for each tenth of its Issues that are done. */
+function bar(done: number, total: number): Part[] {
+  const filled = total === 0 ? 0 : Math.round((done / total) * barWidth);
   return [{ text: "━".repeat(filled), color: "good" }, { text: "━".repeat(barWidth - filled), color: "line" }];
 }
 
@@ -118,7 +118,7 @@ function bar(landed: number, total: number): Part[] {
 function projectTail(item: Extract<Item, { kind: "project" }>, contact: Contact | undefined, width: number): Part[] {
   const status = contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact, width)];
   const plan = item.plan === null ? [] : [{ text: " · planning", color: "muted" as const }, ...status];
-  return [{ text: "  " }, { text: landedText(item), color: "muted" }, ...plan, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
+  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...plan, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
 }
 
 function projectLine(item: Extract<Item, { kind: "project" }>, contact: Contact | undefined, columns: Columns, size: number, selected: boolean): Line {
@@ -128,7 +128,7 @@ function projectLine(item: Extract<Item, { kind: "project" }>, contact: Contact 
       { text: "  " },
       { text: fit(plain(item.title), columns.project), ...(item.projectId === null ? { color: "muted" as const } : {}), bold: selected },
       { text: "  " },
-      ...bar(item.landed, item.total),
+      ...bar(item.done, item.total),
       ...projectTail(item, contact, columns.plan),
     ],
     size,
@@ -185,14 +185,14 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
     ];
   }
   if (item.kind === "repo") {
-    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${item.count} ${item.count === 1 ? "Issue" : "Issues"} · ${item.landed} landed`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${item.count} ${item.count === 1 ? "Issue" : "Issues"} · ${item.done} done`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "project") {
     const url = work.projects.find((project) => project.id === item.projectId)?.url ?? "";
     const plan: Part[] = item.plan === null ? [] : [{ text: " · planning", color: "muted" }, ...status];
     return [
       ...shown([{ text: plain(item.title), bold: true }]),
-      ...shown([{ text: `${plain(item.repo)} · ${landedText(item)}`, color: "muted" }, ...plan]),
+      ...shown([{ text: `${plain(item.repo)} · ${doneText(item)}`, color: "muted" }, ...plan]),
       ...shown([{ text: plain(url), color: "faint" }]),
     ];
   }

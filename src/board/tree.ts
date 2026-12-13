@@ -1,6 +1,6 @@
 import type { MissionRow } from "../core/mission.ts";
 import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
-import type { Stage } from "../core/stage.ts";
+import { isFinal, type Stage } from "../core/stage.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
@@ -10,14 +10,14 @@ import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; mission: MissionRow | undefined }
   | { kind: "hand"; id: string; pr: Candidate; mission: MissionRow }
-  | { kind: "repo"; id: string; count: number; landed: number; open: boolean }
-  | { kind: "project"; id: string; projectId: number | null; title: string; landed: number; total: number; plan: number | null; open: boolean }
+  | { kind: "repo"; id: string; count: number; done: number; open: boolean }
+  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; plan: number | null; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
   | { kind: "request"; id: string; request: RequestWork }
 );
 
-/** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups. */
-export type View = { closed: ReadonlySet<string>; filter: string; landed: boolean };
+/** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups, and `done` shows the done lines. */
+export type View = { closed: ReadonlySet<string>; filter: string; done: boolean };
 
 /**
  * The line of the review queue, with the count of its PRs and its first PR with the review mission of that PR, and under it the line of
@@ -73,12 +73,16 @@ export function byKey(a: IssueWork, b: IssueWork): number {
   return a.key.localeCompare(b.key, "en", { numeric: true });
 }
 
-/** The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The payloads with no Issue are last in `No Project`. A filter opens each group with a match. */
+/**
+ * The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The payloads with no Issue are last in
+ * `No Project`. A filter opens each group with a match. A line in a final stage is done, and it shows only with `done` or with a filter.
+ * The Repo and the Project count their done Issues.
+ */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
   const textOf = (row: IssueWork | RequestWork) => ("key" in row ? `${row.key} ${row.title}` : row.request);
   const matches = (row: IssueWork | RequestWork) => textOf(row).toLowerCase().includes(filter);
-  const shows = (row: IssueWork | RequestWork) => matches(row) && (view.landed || filter !== "" || row.stage.kind !== "landed");
+  const shows = (row: IssueWork | RequestWork) => matches(row) && (view.done || filter !== "" || !isFinal(row.stage));
   const isOpen = (id: string) => filter !== "" || !view.closed.has(id);
   return work.repos
     .toSorted((a, b) => a.name.localeCompare(b.name))
@@ -87,8 +91,8 @@ export function itemsOf(work: Work, view: View): Item[] {
       const requests = work.requests.filter((request) => request.repo_id === repo.id);
       if (filter !== "" && !issues.some(matches) && !requests.some(matches)) return [];
       const id = `repo:${repo.id}`;
-      const landed = (group: IssueWork[]) => group.filter((issue) => issue.stage.kind === "landed").length;
-      const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, landed: landed(issues), open: isOpen(id) };
+      const done = (group: IssueWork[]) => group.filter((issue) => isFinal(issue.stage)).length;
+      const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, done: done(issues), open: isOpen(id) };
       if (!line.open) return [line];
       const projectIds = [...new Set([...issues.map((issue) => issue.project_id), ...requests.map(() => null)])].toSorted(
         (a, b) => Number(a === null) - Number(b === null) || projectTitle(work, a).localeCompare(projectTitle(work, b)),
@@ -102,7 +106,7 @@ export function itemsOf(work: Work, view: View): Item[] {
           if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
           const plan = projectId === null ? null : (work.plans.find((row) => row.project_id === projectId && row.repo_id === repo.id)?.mission_id ?? null);
-          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), landed: landed(group), total: group.length, plan, open: isOpen(groupId) };
+          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, plan, open: isOpen(groupId) };
           if (!head.open) return [head];
           return [
             head,

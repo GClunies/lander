@@ -54,7 +54,7 @@ test("shift+enter starts a mission for the selected Issue, its line shows each s
     " 1 Issue  ◐ 1 working",
     "",
     "   data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
-    "     No Project  ━━━━━━━━━━  0/1 landed",
+    "     No Project  ━━━━━━━━━━  0/1 done",
     " ›     #14  Mission for one payload                               ◐ working  no PR yet  ○ idle",
   ]);
   expect(idle[8]).toBe(notice("Mission 1 runs for #14."));
@@ -109,7 +109,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
     " 1 Issue  ○ 1 planned",
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
-    "     No Project  ━━━━━━━━━━  0/1 landed",
+    "     No Project  ━━━━━━━━━━  0/1 done",
     "       #14  Mission for one payload                               ○ planned",
     "            Fix the typo in the README                            ◐ working  no PR yet  ○ idle",
   ]);

@@ -89,11 +89,11 @@ export function Board(props: BoardProps) {
   const [mode, setMode] = createSignal<Mode>({ kind: "list" });
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = createSignal("");
-  const [landed, setLanded] = createSignal(false);
+  const [done, setDone] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
 
   const items = createMemo(() => {
-    const view = { closed: closed(), filter: filter(), landed: landed() };
+    const view = { closed: closed(), filter: filter(), done: done() };
     return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
   });
   // A selected line that leaves the list gives the selection to the line at its place.
@@ -323,7 +323,7 @@ export function Board(props: BoardProps) {
     { keys: ["return"], label: "enter", does: "open the selected Project or Issue in the detail pane", list: openDetail },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
-    { keys: ["d"], label: "d", does: "show or hide the landed Issues", list: () => setLanded(!landed()) },
+    { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
@@ -402,7 +402,7 @@ export function Board(props: BoardProps) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), landed: landed(), selected: selected()?.kind }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), done: done(), selected: selected()?.kind }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {

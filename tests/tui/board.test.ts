@@ -62,54 +62,53 @@ const list = [
   " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed",
   "",
   ` › data  5 Issues  ${"─".repeat(80)}`,
-  "     Billing     ━━━━━━━━━━  1/4 landed",
-  "       DATA-2  Retry the export job                    ◆ QA           live on dev, waiting fo…",
-  "       DATA-3  Show the invoice total                  ◑ CI failed    check `test` failed        5m",
-  "       DATA-4  Email the invoice                       ○ planned      blocked by DATA-3",
-  "     No Project  ━━━━━━━━━━  0/1 landed",
-  "       DATA-9  Fix the typo in the footer              ● mergeable    approved by alice          3h",
+  "     Billing     ━━━━━━━━━━  1/4 done",
+  "       DATA-2  Retry the export job                     ◆ QA         live on dev, waiting for…",
+  "       DATA-3  Show the invoice total                   ◑ CI failed  check `test` failed         5m",
+  "       DATA-4  Email the invoice                        ○ planned    blocked by DATA-3",
+  "     No Project  ━━━━━━━━━━  0/1 done",
+  "       DATA-9  Fix the typo in the footer               ● mergeable  approved by alice           3h",
   "",
   `   lander  3 Issues  ${"─".repeat(78)}`,
-  "     Lander      ━━━━━━━━━━  0/3 landed",
-  "           #7  Telemetry for GitHub PRs                ✓ no QA rungs",
-  "           #9  Board: the repo view                    ◐ working      no PR yet",
-  "          #11  Telemetry for Issues                    ○ planned                                59m",
+  "     Lander      ━━━━━━━━━━  1/3 done",
+  "           #9  Board: the repo view                     ◐ working    no PR yet",
+  "          #11  Telemetry for Issues                     ○ planned                               59m",
 ];
 /** The rule on the last line of the screen, with the key hints set into it at the right. */
 const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
-const listBottom = bottom("enter open  / filter  d show landed  ? all keys  q quit");
+const listBottom = bottom("enter open  / filter  d show done  ? all keys  q quit");
 
 test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows, wrapper: ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"] });
-    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
+    const frame = trimmed(await screen.waitFor((l) => l[14]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
     // The preview of the selected Repo line sits right above the rule. A Repo has no URL, so its last line is blank.
-    const preview = ["   data", "   5 Issues · 1 landed", ""];
+    const preview = ["   data", "   5 Issues · 1 done", ""];
     expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - preview.length }, () => ""), ...preview]);
     expect(frame[rows - 1]).toBe(listBottom);
 
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
-    expect(moved.slice(3, 5)).toEqual([`   data  5 Issues  ${"─".repeat(80)}`, " ›   Billing     ━━━━━━━━━━  1/4 landed"]);
-    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 landed", "   https://linear.app/acme/project/billing"]);
+    expect(moved.slice(3, 5)).toEqual([`   data  5 Issues  ${"─".repeat(80)}`, " ›   Billing     ━━━━━━━━━━  1/4 done"]);
+    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 done", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
 );
 
 test(
-  "the keys open the detail pane, close and open a group, filter, show the landed rows, list all keys, and quit",
+  "the keys open the detail pane, close and open a group, filter, show the done rows, list all keys, and quit",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
     screen.press("j\r");
     const project = trimmed(await screen.waitFor((l) => l[11]?.includes("blocked by DATA-3") === true));
     expect(project.slice(3, 13)).toEqual([
-      " Billing  1/4 landed",
+      " Billing  1/4 done",
       " https://linear.app/acme/project/billing",
       "",
       " Issues",
@@ -154,17 +153,32 @@ test(
     // With the rows of Billing closed, the columns fit the rows that stay.
     expect(closed.slice(3, 7)).toEqual([
       `   data  5 Issues  ${"─".repeat(80)}`,
-      " ›   Billing     ━━━━━━━━━━  1/4 landed …",
-      "     No Project  ━━━━━━━━━━  0/1 landed",
-      "       DATA-9  Fix the typo in the footer                     ● mergeable    approved by alice   3h",
+      " ›   Billing     ━━━━━━━━━━  1/4 done …",
+      "     No Project  ━━━━━━━━━━  0/1 done",
+      "       DATA-9  Fix the typo in the footer                       ● mergeable  approved by alice   3h",
     ]);
     screen.press("l");
-    expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 landed", ...list.slice(5, 8)]);
+    expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 done", ...list.slice(5, 8)]);
 
     screen.press("d");
-    const landed = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide landed") === true));
-    expect(landed[5]).toBe("       DATA-1  Rate limit the login                    ✓ landed       QA passed on prod          2d");
-    expect(landed[6]).toBe(list[5]);
+    // d shows each done Issue: the landed DATA-1, and #7, which merged in a Repo with no QA rungs.
+    const done = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide done") === true));
+    expect(done.slice(3, 17)).toEqual([
+      `   data  5 Issues  ${"─".repeat(80)}`,
+      " ›   Billing     ━━━━━━━━━━  1/4 done",
+      "       DATA-1  Rate limit the login                    ✓ landed       QA passed on prod          2d",
+      "       DATA-2  Retry the export job                    ◆ QA           live on dev, waiting fo…",
+      "       DATA-3  Show the invoice total                  ◑ CI failed    check `test` failed        5m",
+      "       DATA-4  Email the invoice                       ○ planned      blocked by DATA-3",
+      "     No Project  ━━━━━━━━━━  0/1 done",
+      "       DATA-9  Fix the typo in the footer              ● mergeable    approved by alice          3h",
+      "",
+      `   lander  3 Issues  ${"─".repeat(78)}`,
+      "     Lander      ━━━━━━━━━━  1/3 done",
+      "           #7  Telemetry for GitHub PRs                ✓ no QA rungs",
+      "           #9  Board: the repo view                    ◐ working      no PR yet",
+      "          #11  Telemetry for Issues                    ○ planned                                59m",
+    ]);
     screen.press("d");
     await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listBottom && l[5]?.includes("DATA-2") === true);
 
@@ -172,7 +186,7 @@ test(
     const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[7]?.trim() === ""));
     expect(filtered.slice(3, 7)).toEqual([
       `   data  5 Issues  ${"─".repeat(80)}`,
-      " ›   Billing  ━━━━━━━━━━  1/4 landed",
+      " ›   Billing  ━━━━━━━━━━  1/4 done",
       "       DATA-3  Show the invoice total                         ◑ CI failed  check `test` failed   5m",
       "       DATA-4  Email the invoice                              ○ planned    blocked by DATA-3",
     ]);
@@ -180,7 +194,7 @@ test(
     screen.press("\r");
     expect(trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice ") === true))[rows - 1]).toBe(bottom("/invoice  esc clear  ? all keys  q quit"));
     screen.press("\x1b");
-    expect(trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true)).slice(3, list.length)).toEqual(
+    expect(trimmed(await screen.waitFor((l) => l[14]?.includes("#11") === true)).slice(3, list.length)).toEqual(
       list.slice(3).map((line) => line.replace(" › data", "   data").replace("     Billing", " ›   Billing")),
     );
 
@@ -195,7 +209,7 @@ test(
       "   enter   open the selected Project or Issue in the detail pane",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
-      "   d       show or hide the landed Issues",
+      "   d       show or hide the done Issues",
       "   R       read the database again",
       "   ,       open the config menu, to change the settings of config.toml",
       "   ?       show all keys",
@@ -205,7 +219,7 @@ test(
     // The home folder has no config.toml, so the next setup step is to add the first Repo, pinned above the rule.
     expect(help.slice(rows - 2)).toEqual([" Next: add your first Repo. Ask your agent to set up Lander.", bottom("j k scroll  other key close  q quit")]);
     screen.press("x");
-    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
     screen.press("q");
     expect(await screen.board.exited).toBe(0);
@@ -219,7 +233,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home);
-    await screen.waitFor((l) => l[14]?.includes("#9") === true);
+    await screen.waitFor((l) => l[13]?.includes("#9") === true);
     const hints = bottom("j k scroll  other key close  q quit", 80);
 
     screen.press("?");
@@ -238,7 +252,7 @@ test(
     expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
 
     screen.press("x");
-    await screen.waitFor((l) => l[14]?.includes("#9") === true);
+    await screen.waitFor((l) => l[13]?.includes("#9") === true);
   },
   { timeout: 20_000 },
 );
@@ -248,11 +262,11 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols: 80, rows: 20 });
-    await screen.waitFor((l) => l[14]?.includes("#9") === true);
-    // #9 is the eleventh line of the list and the last that shows in a terminal of 20 rows.
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
+    // #11 is the eleventh line of the list and the last that shows in a terminal of 20 rows.
     screen.press("j".repeat(10));
     const frame = trimmed(await screen.waitFor((l) => l[14]?.startsWith(" ›") === true));
-    expect(frame.slice(14, 18)).toEqual([" ›         #9  Board: the repo view                          ◐ working", "", "   #9  Board: the repo view", "   lander · Lander · ◐ working · no PR yet"]);
+    expect(frame.slice(14, 18)).toEqual([" ›        #11  Telemetry for Issues                            ○ planned    59m", "", "   #11  Telemetry for Issues", "   lander · Lander · ○ planned · no mission yet"]);
   },
   { timeout: 20_000 },
 );
@@ -262,7 +276,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjj\r");
@@ -280,7 +294,7 @@ test(
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
     const db = openUserDatabase(home);
     db.run("UPDATE check_run SET state = 'passed' WHERE pull_request_id = 3");
@@ -288,10 +302,10 @@ test(
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[16]?.includes("#15") === true && l[6]?.includes("mergeable") === true));
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[6]?.includes("mergeable") === true));
     expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
-    expect(frame[6]).toBe("       DATA-3  Show the invoice total                  ● mergeable    waiting for a review       5m");
-    expect(frame[16]).toBe("          #15  Board chat input                        ○ planned      blocked by #9");
+    expect(frame[6]).toBe("       DATA-3  Show the invoice total                   ● mergeable  waiting for a review        5m");
+    expect(frame[15]).toBe("          #15  Board chat input                         ○ planned    blocked by #9");
   },
   { timeout: 20_000 },
 );
@@ -302,13 +316,13 @@ test(
     const now = Date.now();
     const home = await seededHome(now, now - 60 * minute + 5000);
     await using screen = await openScreen(home, { cols, rows });
-    await screen.waitFor((l) => l[15]?.trimEnd().endsWith("59m") === true);
+    await screen.waitFor((l) => l[14]?.trimEnd().endsWith("59m") === true);
     // The signal of #11 is 1h old 5 seconds after the seed.
     await Bun.sleep(now + 5500 - Date.now());
-    expect(screen.lines()[15]?.trimEnd()).toEndWith("59m");
+    expect(screen.lines()[14]?.trimEnd()).toEndWith("59m");
     screen.press("R");
-    expect(trimmed(await screen.waitFor((l) => l[15]?.trimEnd().endsWith(" 1h") === true))[15]).toBe(
-      "          #11  Telemetry for Issues                    ○ planned                                 1h",
+    expect(trimmed(await screen.waitFor((l) => l[14]?.trimEnd().endsWith(" 1h") === true))[14]).toBe(
+      "          #11  Telemetry for Issues                     ○ planned                                1h",
     );
   },
   { timeout: 20_000 },

@@ -16,7 +16,7 @@ test(
       "   New here? Ask your agent to set up Lander.",
       ...Array.from({ length: 18 }, () => ""),
       // No line is selected, so no preview shows. The key hints are set into the rule on the last line.
-      ` ${"─".repeat(19)} enter open  / filter  d show landed  ? all keys  q quit ──`,
+      ` ${"─".repeat(21)} enter open  / filter  d show done  ? all keys  q quit ──`,
     ]);
 
     screen.press("q");

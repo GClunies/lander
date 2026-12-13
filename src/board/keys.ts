@@ -31,8 +31,8 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the filter, whether landed Issues show, and the kind of the selected line. */
-type View = { mode: Mode; notice: Notice | undefined; filter: string; landed: boolean; selected: Item["kind"] | undefined };
+/** What the keys of the board depend on: the mode, the notice, the filter, whether the done Issues show, and the kind of the selected line. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; done: boolean; selected: Item["kind"] | undefined };
 
 /**
  * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
@@ -43,7 +43,7 @@ type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly sh
 const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 
 /** The last line of the mode: the notice until the next key, and else the keys. The filter, the config menu, and a question keep their keys. */
-export function bottomOf({ mode, notice, filter, landed, selected }: View): Bottom {
+export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   switch (mode.kind) {
@@ -62,7 +62,7 @@ export function bottomOf({ mode, notice, filter, landed, selected }: View): Bott
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
       if (selected === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
-      return keys(hintParts([["enter", "open"], ["/", "filter"], ["d", `${landed ? "hide" : "show"} landed`], ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["enter", "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
   }
 }
 
