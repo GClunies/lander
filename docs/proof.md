@@ -615,6 +615,8 @@ $ sqlite3 ~/.local/share/lander/lander.db < q65.sql      # .parameter set :key '
 
 `q` stopped the board, and `ctrl+c` stopped telemetry after 37 minutes, with no warning. `rex kill <session>` closed the session, and its mission tab with it. Then `rex ls` showed no `lander-proof-3`, and no `lander` process ran. `config.toml`, `lander.db`, the Project, the Issues, and the branch `lander/lander-proof-mxiahl1c` with its worktree stay. Flywheel removed its worktrees for the three Issues and their local branches. `--delete-branch` removed the branches on GitHub.
 
+On 2026-12-12, after the run, the user had the proof work removed: Issues #63, #64, and #65, the Project https://github.com/users/GClunies/projects/3, the rows of mission 1 and of its three payloads in `lander.db`, and the branch `lander/lander-proof-mxiahl1c` with its worktree. So the links to the Issues and the Project above no longer open, and the queries above find no rows. PRs 68, 69, and 70 and their merge commits stay, and the outputs above are the record of the run.
+
 ### What is open
 
 The run proves the item: one Project of three Issues with one dependency ran in one mission tab with Flywheel. Each payload ended at `no QA rungs`, and the board showed each stage from signals only. These things failed or are not proved:
