@@ -2,7 +2,7 @@
 
 - `PROD-BOARD-001` The board shows each Repo, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`.
 - `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5 Issues`, and a blank line comes before each Repo that has a line above it.
-- `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are landed, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 landed`.
+- `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are done, that is landed or merged in a Repo with no QA rungs, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 done`.
 - `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its mission, and the age, which is the time since the newest signal of a change of the Issue or of its PRs, so a fact that a merge commit is still not live on a rung does not reset the age, and the age of a deploy that does not happen keeps growing.
 - `PROD-BOARD-005` An open Issue that no mission has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no mission yet`, which only the preview and the detail pane show because it repeats the stage, as does the reason of the stage `no QA rungs`.
 - `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb, with CI that has a failed check counted apart as `CI failed`, and leaves out the last counts that do not fit in the width.
@@ -17,7 +17,7 @@
 - `PROD-BOARD-015` Left and `h` close the group of the selected line, and right and `l` open the selected group, for this run only.
 - `PROD-BOARD-016` `/` opens the filter, which shows only the Issues whose ID or title holds the typed text in any case, with each group of a match open.
 - `PROD-BOARD-017` In the filter, `enter` keeps the filter and gives the keys back, and `esc` clears the filter.
-- `PROD-BOARD-018` The board hides the landed Issues, and `d` shows them or hides them again, for this run only.
+- `PROD-BOARD-018` The board hides each Issue and each payload with no Issue that is done, that is landed or merged in a Repo with no QA rungs, and `d` shows them or hides them again, for this run only.
 - `PROD-BOARD-019` `R` reads the database again, and the ages count from the time of the last read.
 - `PROD-BOARD-020` `?` lists each key of the board with its action, `j` and `k` scroll the list, each other key closes it, and the line above the rule shows the next setup step at any place of the scroll.
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.

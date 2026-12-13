@@ -292,7 +292,7 @@ export function itemText(item: Item, missions: ReadonlyMap<number, MissionNow>):
     return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...mission].join(" · ");
   }
   if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
-  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.landed}/${item.total} landed`, ...(item.plan === null ? [] : ["planning"]), ...mission].join(" · ");
+  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.done}/${item.total} done`, ...(item.plan === null ? [] : ["planning"]), ...mission].join(" · ");
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
   return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...mission].join(" · ");
 }

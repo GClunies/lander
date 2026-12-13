@@ -88,7 +88,7 @@ test("with enabled = false, the board shows no review queue", async () => {
     " 1 Issue  ○ 1 planned",
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
-    "     No Project  ━━━━━━━━━━  0/1 landed",
+    "     No Project  ━━━━━━━━━━  0/1 done",
     "       #14  Mission for one payload                                                  ○ planned",
   ]);
   setup.renderer.destroy();

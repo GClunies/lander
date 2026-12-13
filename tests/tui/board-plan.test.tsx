@@ -38,7 +38,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("p");
   const project = await waitFor((lines) => lines[4]?.includes("idle") === true);
-  expect(project[4]).toBe(" ›   Billing     ━━━━━━━━━━  0/1 landed · planning  ○ idle");
+  expect(project[4]).toBe(" ›   Billing     ━━━━━━━━━━  0/1 done · planning  ○ idle");
   expect(project[15]).toStartWith(" ── Plan mission 1 runs for Billing. ──");
 
   setup.mockInput.pressKey("j");
@@ -51,9 +51,9 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     " 2 Issues  ○ 2 planned",
     "",
     "   data  2 Issues  ────────────────────────────────────────────────────────────────────────────────",
-    "     Billing     ━━━━━━━━━━  0/1 landed · planning  ○ idle",
+    "     Billing     ━━━━━━━━━━  0/1 done · planning  ○ idle",
     "       #15  Invoices                                               ○ planned",
-    "     No Project  ━━━━━━━━━━  0/1 landed",
+    "     No Project  ━━━━━━━━━━  0/1 done",
     " ›     #14  Mission for one payload                                ○ planned  planning  ○ idle",
   ]);
   // The preview of the selected line shows the whole reason of its stage.
@@ -75,7 +75,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     " 3 Issues  ○ 3 planned",
     "",
     "   data  3 Issues  ────────────────────────────────────────────────────────────────────────────────",
-    "     Billing     ━━━━━━━━━━  0/2 landed · planning  ○ idle",
+    "     Billing     ━━━━━━━━━━  0/2 done · planning  ○ idle",
     "       #15  Invoices                                               ○ planned",
     "       #16  Refunds                                                ○ planned",
   ]);

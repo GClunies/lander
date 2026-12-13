@@ -5,7 +5,7 @@
 - `PROD-CLI-003` `lander review <PR>` starts a review by hand with a URL of a PR or `owner/name#number`, and it exits with 1 and prints the reason for a refused PR.
 - `PROD-CLI-004` `lander review <PR>` for a PR whose review mission runs goes to the tab of that mission at once, and when the tab is gone or its program exited, it resumes the mission in a new tab first.
 - `PROD-CLI-005` `lander --help` lists `lander status`, `lander guide`, and `lander guide config` with the other commands.
-- `PROD-CLI-006` `lander status` prints the board now from the database, so it works while no board runs: one line for each line of the review queue, each review by hand, and each Repo, Project, Issue, and payload, the landed ones too.
+- `PROD-CLI-006` `lander status` prints the board now from the database, so it works while no board runs: one line for each line of the review queue, each review by hand, and each Repo, Project, Issue, and payload, the done ones too.
 - `PROD-CLI-007` Each line of `lander status` is the text of the line of the board from one function, with its stage and its whole reason, and a line whose mission runs names the status of the mission and the ID of its Rex tab, for example `    #14 Export · working · no PR yet · mission ● working · tab <ID>`.
 - `PROD-CLI-008` `lander status` waits at most 2 seconds for the first status of each mission that runs, and a mission whose harness gives no status in that wait shows `mission no status yet`.
 - `PROD-CLI-009` With no line, `lander status` prints `No Repos yet.`, and it takes no argument.

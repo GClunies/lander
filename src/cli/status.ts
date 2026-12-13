@@ -32,7 +32,7 @@ async function contactsNow(control: Control, missions: readonly MissionRow[]): P
 
 /**
  * `lander status`: prints the board now, from the database, so it needs no board that runs. Each line of the review queue, Repo, Project,
- * Issue, and payload gives the text of `itemText`, with the landed Issues too, and a line whose mission runs names the status of the
+ * Issue, and payload gives the text of `itemText`, with the done Issues too, and a line whose mission runs names the status of the
  * mission and the ID of its Rex tab.
  */
 export async function printStatus(control: Control, args: readonly string[]): Promise<number> {
@@ -42,7 +42,7 @@ export async function printStatus(control: Control, args: readonly string[]): Pr
   }
   const { db, config } = control;
   const work = readWork(db, config);
-  const view = { closed: new Set<string>(), filter: "", landed: true };
+  const view = { closed: new Set<string>(), filter: "", done: true };
   const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), view), ...itemsOf(work, view)];
   const contacts = await contactsNow(control, work.missions);
   const missions = new Map(work.missions.map((row): [number, MissionNow] => [row.id, { tab: row.block, contact: contacts.get(row.id) }]));

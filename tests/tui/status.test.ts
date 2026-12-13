@@ -29,11 +29,11 @@ test("lander status prints each line of the board with its stage, and the status
     code: 0,
     out: [
       "data · 4 Issues",
-      "  Billing · 0/3 landed",
+      "  Billing · 0/3 done",
       "    #21 Invoice table · planned · no mission yet",
       "    #22 Invoice export · planned · no mission yet",
       "    #23 Invoice email · planned · blocked by #21",
-      "  No Project · 0/1 landed",
+      "  No Project · 0/1 done",
       `    #14 Mission for one payload · working · no PR yet · mission ● working · tab ${mission?.block}`,
     ].join("\n"),
     err: "",

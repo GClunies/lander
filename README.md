@@ -226,7 +226,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `enter` | Open the selected Project or Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID and title. `enter` keeps the filter, and `esc` clears it. |
-| `d` | Show or hide the landed Issues. |
+| `d` | Show or hide the done Issues: each Issue that is landed, or merged in a Repo with no QA rungs. |
 | `R` | Read the database again. |
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |

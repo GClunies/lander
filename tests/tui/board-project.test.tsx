@@ -36,7 +36,7 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   expect((await waitFor((lines) => lines[height - 1] === question))[height - 1]).toBe(question);
 
   setup.mockInput.pressKey("n");
-  await waitFor((lines) => lines[height - 1] === keys("enter open  / filter  d show landed  ? all keys  q quit"));
+  await waitFor((lines) => lines[height - 1] === keys("enter open  / filter  d show done  ? all keys  q quit"));
   expect(starts).toEqual([]);
 
   setup.mockInput.pressEnter({ shift: true });
@@ -48,11 +48,11 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
     " 4 Issues  ○ 2 planned  ◐ 2 working",
     "",
     "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────",
-    " ›   Billing     ━━━━━━━━━━  0/3 landed",
+    " ›   Billing     ━━━━━━━━━━  0/3 done",
     "       #21  Invoice table                                    ◐ working  no PR yet       ○ idle",
     "       #22  Invoice export                                   ◐ working  no PR yet       ○ idle",
     "       #23  Invoice email                                    ○ planned  blocked by #21  ○ idle",
-    "     No Project  ━━━━━━━━━━  0/1 landed",
+    "     No Project  ━━━━━━━━━━  0/1 done",
     "       #14  Mission for one payload                          ○ planned",
   ]);
   expect(starts).toHaveLength(1);

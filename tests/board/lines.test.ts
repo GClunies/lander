@@ -28,7 +28,7 @@ const work: Work = {
   missions: [],
   plans: [],
 };
-const items = itemsOf(work, { closed: new Set(), filter: "", landed: true });
+const items = itemsOf(work, { closed: new Set(), filter: "", done: true });
 const rows = (size: number) => {
   const columns = columnsOf(items, new Map(), size);
   return text(items.map((item) => itemLine(item, new Map(), columns, now, size, false)));
@@ -37,7 +37,7 @@ const rows = (size: number) => {
 test("a row leaves out the reason that only repeats its stage, and the preview and the status text keep each reason", () => {
   expect(rows(120)).toEqual([
     "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────────────────────────",
-    "     No Project  ━━━━━━━━━━  0/4 landed",
+    "     No Project  ━━━━━━━━━━  1/4 done",
     "       #1  Add invoice export                                        ○ planned                                      now",
     "       #2  Backfill invoice totals                                   ○ planned      blocked by #1                   now",
     "       #3  Round each line to cents                                  ✓ no QA rungs                                  now",
@@ -50,9 +50,33 @@ test("a row leaves out the reason that only repeats its stage, and the preview a
   expect(itemText(first, new Map())).toBe("    #1 Add invoice export · planned · no mission yet");
 });
 
+test("the list hides each Issue and payload with no Issue in a final stage until d, and the Repo and the Project count both final stages as done", () => {
+  const finished: Work = {
+    ...work,
+    projects: [{ id: 3, title: "Billing", url: "https://github.com/orgs/acme/projects/3" }],
+    issues: [
+      { ...issue(1, "Add invoice export", { kind: "landed", reason: "QA passed on prod" }), project_id: 3 },
+      { ...issue(2, "Backfill invoice totals", { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }), project_id: 3 },
+      { ...issue(3, "Show the currency", { kind: "working", reason: "no PR yet" }), project_id: 3 },
+    ],
+    requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: now, mission_id: 1 }],
+  };
+  const shown = (done: boolean) => itemsOf(finished, { closed: new Set(), filter: "", done }).map((item) => itemText(item, new Map()));
+  expect(shown(false)).toEqual(["data · 3 Issues", "  Billing · 2/3 done", "    #3 Show the currency · working · no PR yet"]);
+  expect(shown(true)).toEqual([
+    "data · 3 Issues",
+    "  Billing · 2/3 done",
+    "    #1 Add invoice export · landed · QA passed on prod",
+    "    #2 Backfill invoice totals · no QA rungs · merged, and the Repo has no QA rungs",
+    "    #3 Show the currency · working · no PR yet",
+    "  No Project · 0/0 done",
+    "    Bump the lockfile · no QA rungs · merged, and the Repo has no QA rungs",
+  ]);
+});
+
 test("a short reason that adds to its stage keeps the reason column on a wide board", () => {
   const short: Work = { ...work, issues: [issue(5, "Start the export mission", { kind: "working", reason: "no PR yet" })] };
-  const lines = itemsOf(short, { closed: new Set(), filter: "", landed: true });
+  const lines = itemsOf(short, { closed: new Set(), filter: "", done: true });
   const columns = columnsOf(lines, new Map(), 100);
   expect(text(lines.map((item) => itemLine(item, new Map(), columns, now, 100, false)))[2]).toContain("◐ working  no PR yet");
 });
@@ -78,7 +102,7 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
     ...work,
     issues: [issue(1, "Add invoice export", { kind: "ci", failed: false, reason: "waiting for check `test`" }), issue(2, "Backfill invoice totals", { kind: "ci", failed: true, reason: "check `test` failed" })],
   };
-  const lines = itemsOf(ci, { closed: new Set(), filter: "", landed: true });
+  const lines = itemsOf(ci, { closed: new Set(), filter: "", done: true });
   const columns = columnsOf(lines, new Map(), 100);
   const shown = lines.map((item) => itemLine(item, new Map(), columns, now, 100, false));
   expect(text(shown).slice(2)).toEqual([
@@ -103,7 +127,7 @@ const long: Work = {
 };
 
 test("the preview shows the status of the mission before the reason, and wraps a long reason onto the next lines with each mark whole", () => {
-  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", landed: true });
+  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
   if (selected === undefined) throw new Error("The list has no Issue line.");
   expect(text(previewLines(selected, long, needsYou, 80))).toEqual([
     "   #1  Add invoice export",
@@ -128,12 +152,12 @@ test("the detail pane wraps a long reason under its value, and the help wraps a 
 });
 
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the status before the title", () => {
-  const lines = itemsOf(long, { closed: new Set(), filter: "", landed: true });
+  const lines = itemsOf(long, { closed: new Set(), filter: "", done: true });
   const at = (size: number) => text(lines.map((item) => itemLine(item, needsYou, columnsOf(lines, needsYou, size), now, size, false)));
-  expect(at(80)[1]).toBe("     Move every invoice of the old billing system to …  ━━━━━━━━━━  0/1 landed");
+  expect(at(80)[1]).toBe("     Move every invoice of the old billing system to th…  ━━━━━━━━━━  0/1 done");
   expect(at(60)).toEqual([
     "   data  1 Issue  ─────────────────────────────────────────",
-    "     Move every invoice of the ol…  ━━━━━━━━━━  0/1 landed",
+    "     Move every invoice of the old …  ━━━━━━━━━━  0/1 done",
     "       #1  Add invoice expo…  ◑ CI failed  ◆ needs you  now",
   ]);
 });
@@ -141,11 +165,11 @@ test("a long Project title is cut so that the bar and the count fit, and a narro
 test("a long Project title is cut so that the status of its plan mission fits too", () => {
   const planning: Work = { ...long, plans: [{ mission_id: 8, repo_id: 1, issue_id: null, project_id: 3 }] };
   const contacts = new Map([...needsYou, [8, { kind: "needs_user", reason: "permission" } as const]]);
-  const lines = itemsOf(planning, { closed: new Set(), filter: "", landed: true });
+  const lines = itemsOf(planning, { closed: new Set(), filter: "", done: true });
   const [, project] = lines;
   if (project === undefined) throw new Error("The list has no Project line.");
   expect(text([itemLine(project, contacts, columnsOf(lines, contacts, 80), now, 80, false)])).toEqual([
-    "     Move every invoice of th…  ━━━━━━━━━━  0/1 landed · planning  ◆ needs you",
+    "     Move every invoice of the …  ━━━━━━━━━━  0/1 done · planning  ◆ needs you",
   ]);
 });
 
@@ -157,24 +181,24 @@ test("a narrow board narrows the status of a plan mission to its glyph and word 
     plans: [{ mission_id: 8, repo_id: 1, issue_id: null, project_id: 3 }],
   };
   const contacts = new Map([...needsYou, [8, { kind: "needs_user", reason: "permission" } as const]]);
-  const lines = itemsOf(planning, { closed: new Set(), filter: "", landed: true });
+  const lines = itemsOf(planning, { closed: new Set(), filter: "", done: true });
   const projects = (size: number) => text(lines.flatMap((item) => (item.kind === "project" ? [itemLine(item, contacts, columnsOf(lines, contacts, size), now, size, false)] : [])));
-  expect(projects(70)).toEqual(["     Billing          ━━━━━━━━━━  0/1 landed", "     Move every inv…  ━━━━━━━━━━  0/1 landed · planning  ◆ needs you"]);
-  expect(projects(60)).toEqual(["     Bill…  ━━━━━━━━━━  0/1 landed", "     Move…  ━━━━━━━━━━  0/1 landed · planning  ◆ needs you"]);
+  expect(projects(70)).toEqual(["     Billing            ━━━━━━━━━━  0/1 done", "     Move every invoi…  ━━━━━━━━━━  0/1 done · planning  ◆ needs you"]);
+  expect(projects(60)).toEqual(["     Billing  ━━━━━━━━━━  0/1 done", "     Move e…  ━━━━━━━━━━  0/1 done · planning  ◆ needs you"]);
 });
 
 test("the status text of a line names the status of its mission and the ID of its tab, or no status yet", () => {
-  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", landed: true });
+  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
   if (selected === undefined) throw new Error("The list has no Issue line.");
   const line = (mission: MissionNow) => itemText(selected, new Map([[7, mission]]));
   expect(line({ tab: "block-7", contact: needsYou.get(7) })).toEndWith(" · mission ◆ needs you · permission · tab block-7");
   expect(line({ tab: "block-7", contact: undefined })).toEndWith(" · mission no status yet · tab block-7");
 });
 
-const list = { mode: { kind: "list" }, notice: undefined, filter: "", landed: false, selected: "issue" } as const;
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: "issue" } as const;
 
 test("the last line is a rule with the keys at the right, and keys that do not fit shrink to the help and the quit", () => {
-  expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ─────────── enter open  / filter  d show landed  ? all keys  q quit ──"]);
+  expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ───────────── enter open  / filter  d show done  ? all keys  q quit ──"]);
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 

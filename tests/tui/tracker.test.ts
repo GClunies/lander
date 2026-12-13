@@ -30,7 +30,7 @@ test(
       " 17 Issues  ○ 17 planned",
       "",
       ` › lander  17 Issues  ${"─".repeat(77)}`,
-      "     Lander  ━━━━━━━━━━  0/17 landed",
+      "     Lander  ━━━━━━━━━━  0/17 done",
     ]);
     expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and depen…  ○ planned  blocked by #7                now");
     expect(rowOf(frame, "#14")).toBe("       #14  Mission for one payload: start, status, s…  ○ planned  blocked by #7, #9            now");
