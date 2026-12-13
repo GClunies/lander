@@ -1,0 +1,19 @@
+docs/architecture-intent/boundaries.md
+  s_57aa7c46c6fe05::t_ca8ed449d7752b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "64b3abde627528bbbcd3ec5b0a18268cf50ec042",
+  "prompts": {},
+  "sessions": {
+    "s_57aa7c46c6fe05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48bf24e4-73ba-4a1d-a864-a367358bc407",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
