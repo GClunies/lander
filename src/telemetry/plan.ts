@@ -54,12 +54,14 @@ function firstPrompt(planned: Planned): string {
 }
 
 /**
- * Starts a plan mission: one Rex tab in the main checkout of the Repo, with the harness of the config and its first prompt. Then it
- * writes one `mission` row and one `plan` row, and no payload. The plan skill of the harness goes to the contract when the config names
- * one. A fault of the checks of `lander doctor` for the Repo stops the start before it opens a tab.
+ * Starts a plan mission: one Rex tab in a new worktree of the Repo at its HEAD with no branch, with the harness of the config and its
+ * first prompt. Each Issue and each Project has a worktree of its own, so the harness shares no state with the other work of the user
+ * in the Repo. Then it writes one `mission` row and one `plan` row, and no payload. The plan skill of the harness goes to the contract
+ * when the config names one. A fault of the checks of `lander doctor` for the Repo stops the start before it opens a tab.
  */
 export async function startPlan(control: Control, target: PlanTarget): Promise<Launched> {
   const planned = plannedOf(control, target);
   const subject = planned.kind === "issue" ? ({ kind: "plan", issue_id: planned.id, project_id: null } as const) : ({ kind: "plan", issue_id: null, project_id: planned.id } as const);
-  return launch(control, repoNamed(control.config, planned.repo), { kind: "checkout" }, "manual", (settings) => ({ skill: settings.plan_skill, prompt: firstPrompt(planned), subject }));
+  const place = { kind: "detached", name: `plan-${planned.repo}-${planned.kind}-${planned.id}` } as const;
+  return launch(control, repoNamed(control.config, planned.repo), place, "manual", (settings) => ({ skill: settings.plan_skill, prompt: firstPrompt(planned), subject }));
 }

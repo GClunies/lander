@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { dataFolder } from "../../src/core/database.ts";
 import { readMissions } from "../../src/core/mission.ts";
 import { readWork } from "../../src/core/work.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
@@ -7,6 +9,13 @@ import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, settled, startMission } from "../telemetry/scene.ts";
 
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+
+/** Whether the folder is a worktree at the HEAD of the Repo with no branch. */
+async function detachedAtHead(folder: string, repo: string): Promise<boolean> {
+  const branch = (await Bun.$`git -C ${folder} branch --show-current`.text()).trim();
+  const head = async (path: string) => (await Bun.$`git -C ${path} rev-parse HEAD`.text()).trim();
+  return branch === "" && (await head(folder)) === (await head(repo));
+}
 
 /** The Project Billing, with the Issues #15 and #16 in the Repo data, and the Issue #30 in the Repo web, which is not in the config. */
 const billing = `
@@ -18,8 +27,8 @@ const billing = `
     (4, 2, 1, 'github', 'i30', '#30', 'Billing page', '', 'https://github.com/acme/web/issues/30', 'open');
 `;
 
-test("a plan start opens one tab in the main checkout of the Repo with the plan skill, and writes one mission row, one plan row, and no payload", async () => {
-  const { repo, db, fake, starts, control } = await scene('[harness.flywheel]\nplan_skill = "grilling"\n');
+test("a plan start opens one tab in a new worktree of the Repo at its HEAD with no branch, with the plan skill, and writes one mission row, one plan row, and no payload", async () => {
+  const { home, repo, db, fake, starts, control } = await scene('[harness.flywheel]\nplan_skill = "grilling"\n');
   const { id, mission } = await settled(startPlan(control, { reference: "#14" }));
 
   const prompt = [
@@ -36,23 +45,26 @@ test("a plan start opens one tab in the main checkout of the Repo with the plan 
     "",
     parallelRule,
   ].join("\n");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder: repo, prompt, skill: "grilling" }]);
+  const folder = join(dataFolder(home), "worktrees", "data", "plan-data-issue-1");
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "grilling" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
-  expect((await Bun.$`git -C ${repo} worktree list --porcelain`.text()).match(/^worktree /gm)).toHaveLength(1);
+  expect(await detachedAtHead(folder, repo)).toBe(true);
 
-  expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, started_at FROM mission").all()).toEqual([
-    { id, repo_id: 1, harness: "flywheel", start: "manual", session: mission.session, block: mission.block, folder: repo, started_at: 1_000 },
+  expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, branch, started_at FROM mission").all()).toEqual([
+    { id, repo_id: 1, harness: "flywheel", start: "manual", session: mission.session, block: mission.block, folder, branch: null, started_at: 1_000 },
   ]);
   expect(db.query("SELECT mission_id, issue_id, project_id FROM plan").all()).toEqual([{ mission_id: id, issue_id: 1, project_id: null }]);
   expect(db.query("SELECT id FROM payload").all()).toEqual([]);
 });
 
-test("the plan of a Project gives its Issues in the Repo and states the blocked-by links, with no skill when the config names none", async () => {
-  const { db, starts, control } = await scene();
+test("the plan of a Project gives its Issues in the Repo and states the blocked-by links in a worktree of its own, with no skill when the config names none", async () => {
+  const { home, repo, db, starts, control } = await scene();
   db.exec(billing);
   await startPlan(control, { reference: "Billing", repo: "data" });
-  expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
+  const folder = join(dataFolder(home), "worktrees", "data", "plan-data-project-1");
+  expect<unknown>(starts.map((start) => ({ folder: start.folder, prompt: start.prompt, skill: start.skill }))).toEqual([
     {
+      folder,
       prompt: [
         "Your mission plans the Project Billing of the Repo data:",
         "https://github.com/users/acme/projects/3",
@@ -70,6 +82,8 @@ test("the plan of a Project gives its Issues in the Repo and states the blocked-
       skill: undefined,
     },
   ]);
+  expect(await detachedAtHead(folder, repo)).toBe(true);
+  expect(db.query("SELECT folder, branch FROM mission").all()).toEqual([{ folder, branch: null }]);
   expect(db.query("SELECT mission_id, issue_id, project_id FROM plan").all()).toEqual([{ mission_id: 1, issue_id: null, project_id: 1 }]);
 });
 
