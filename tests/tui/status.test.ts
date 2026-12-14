@@ -18,7 +18,7 @@ async function statusOf(control: Control, args: string[] = []) {
   }
 }
 
-/** A harness that gives no status, as Flywheel gives none for a tab whose harness has no session yet. */
+/** A harness that gives no status, as a program gives none before it reports its first status. */
 const silent = (adapter: HarnessAdapter): HarnessAdapter => ({ ...adapter, status: (): AsyncIterable<Status> => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => undefined) }) }) });
 
 test("lander status prints each line of the board with its stage, and the status and the tab of each mission that runs", async () => {

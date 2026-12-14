@@ -184,8 +184,9 @@ const delivered = [{ signal_id: 1, mission_id: 1, finished: 1 }];
 
 /**
  * A home folder with the Repo `data`, and a Flywheel mission for #14 with one signal that the mission did not get. `variables` give a
- * PATH with a fake rex, whose tabs run until the process that asks exits, and the recorded Flywheel. Its ACP agent writes each prompt to
- * a file, and it holds its answer until `release`, so the delivery of the signal runs until then.
+ * PATH with a fake rex, whose tabs run until the process that asks exits and whose OSC 7501 root record of each tab is idle, and the
+ * recorded Flywheel. Its ACP agent writes each prompt to a file, and it holds its answer until `release`, so the delivery of the signal
+ * runs until then.
  */
 async function missionHome() {
   const folder = home();
@@ -196,7 +197,17 @@ async function missionHome() {
   writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\n`);
   const bin = join(folder, "bin");
   mkdirSync(bin);
-  const rex = ["#!/bin/sh", 'case "$1" in', `  api) echo '{"child":{"pid":1}}' ;;`, '  wait) while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;', "  *) exit 1 ;;", "esac", ""];
+  const rex = [
+    "#!/bin/sh",
+    'case "$1 $5" in',
+    `  "api com.superlogical.terminal.process") echo '{"child":{"pid":1}}' ;;`,
+    `  "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;`,
+    '  "wait "*) while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;',
+    `  "events "*) echo '{"connected":true}'; while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;`,
+    "  *) exit 1 ;;",
+    "esac",
+    "",
+  ];
   writeFileSync(join(bin, "rex"), rex.join("\n"));
   chmodSync(join(bin, "rex"), 0o755);
   mkdirSync(dataOf(folder), { recursive: true });

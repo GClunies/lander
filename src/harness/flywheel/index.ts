@@ -1,11 +1,11 @@
 import type { AbsolutePath, HarnessName } from "../../core/config/user-file.ts";
 import { quote } from "../command.ts";
-import type { HarnessAdapter, Mission, SessionId, Status, Tab } from "../contract.ts";
-import { isRunning, openTab, waitForExit } from "../rex.ts";
+import type { HarnessAdapter, RexBlockId, SessionId } from "../contract.ts";
+import { programStatuses } from "../program-status.ts";
+import { openTab, typeInto } from "../rex.ts";
 import type { HarnessSetup } from "../setup.ts";
-import { stoppable } from "../stoppable.ts";
 import { openChat } from "./acp.ts";
-import { chatsMade, statusNow, tookPrompt, turnFacts } from "./facts.ts";
+import { chatsMade, tookPrompt } from "./facts.ts";
 
 const pollMs = 500;
 const chatWaitMs = 60_000;
@@ -52,39 +52,22 @@ async function firstTurn(folder: AbsolutePath, since: number, prompt: string): P
   return chat;
 }
 
-async function* statuses(tab: Tab | Mission, stopped: Promise<void>): AsyncGenerator<Status> {
-  const { block, folder } = tab;
-  const exit = waitForExit(block);
-  // The statuses end when the program of the tab exits, or when their consumer stops them.
-  const end = Promise.race([exit.ended, stopped]);
-  try {
-    if (!(await isRunning(block))) return;
-    // Flywheel reports a status only for a chat, so a tab with no session yet has no status until its program exits.
-    if (!("session" in tab)) {
-      await end;
-      return;
-    }
-    const { session } = tab;
-    let ended = false;
-    end.then(() => (ended = true));
-    let facts = await turnFacts(folder, session);
-    let current = statusNow(facts);
-    let after = facts.at(-1)?.position;
-    yield current;
-    while (!ended) {
-      await Promise.race([Bun.sleep(pollMs), end]);
-      facts = await turnFacts(folder, session, after);
-      after = facts.at(-1)?.position ?? after;
-      for (const { status } of facts) if (status.kind !== current.kind) yield (current = status);
-    }
-  } finally {
-    exit.stop();
+/**
+ * Opens the chat in the TUI of the tab. The TUI has no flag that opens a chat by its ID, but its session picker (ctrl+s) shows only the
+ * chat whose ID is the whole search, and Enter opens it. The keys go after the TUI reports its first status, when it reads keys. Each key
+ * goes in a write of its own, because the TUI drops the ID that comes in the same write as ctrl+s.
+ */
+async function openInTab(block: RexBlockId, chat: SessionId, folder: AbsolutePath): Promise<void> {
+  for await (const _status of programStatuses(block)) {
+    for (const keys of ["\x13", chat, "\r"]) await typeInto(block, keys);
+    return;
   }
+  throw new Error(`Flywheel exited before it opened the chat ${chat} in ${folder}.`);
 }
 
 /**
- * The Flywheel adapter. The TUI runs in the tab, and the adapter reaches its chat by the chat ID.
- * Deliver uses ACP, because the TUI and an ACP client share one chat. Status reads the typed facts of `flywheel events search`.
+ * The Flywheel adapter. The TUI runs in the tab, reports its status with OSC 7501, and the adapter reaches its chat by the chat ID.
+ * Deliver uses ACP, because the TUI and an ACP client share one chat.
  */
 const adapter: HarnessAdapter = {
   async start({ command, folder, prompt, skill }) {
@@ -92,13 +75,14 @@ const adapter: HarnessAdapter = {
     const block = await openTab({ command, folder }, []);
     return { tab: { block, folder }, session: firstTurn(folder, since, skill === undefined ? prompt : `Run the ${skill} skill.\n\n${prompt}`) };
   },
-  // The TUI has no flag that opens a chat by its ID. The new tab opens the TUI in the folder, and the user picks the chat with ctrl+s. Deliver and status reach the chat by its ID.
   async resume(session, launch) {
     if ((await chatsMade(launch.folder, ["--session", session])).length === 0) throw new Error(`Flywheel has no chat ${session} in ${launch.folder}.`);
-    return { session, block: await openTab(launch, []), folder: launch.folder };
+    const block = await openTab(launch, []);
+    await openInTab(block, session, launch.folder);
+    return { session, block, folder: launch.folder };
   },
   deliver: ({ session, folder }, fact) => send(folder, session, fact),
-  status: (tab) => stoppable((stopped) => statuses(tab, stopped)),
+  status: ({ block }) => programStatuses(block),
   probes: () => ({ subagents: true, worktrees: "on_request" }),
 };
 

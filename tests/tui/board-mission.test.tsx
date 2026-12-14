@@ -176,7 +176,7 @@ test("a start whose tab closes before the harness has a session gives the reason
   setup.renderer.destroy();
 });
 
-/** The status of a harness that gives none, as Flywheel gives no status for a tab whose harness has no session yet. It ends when its consumer stops it. */
+/** The status of a harness that gives none, as a program gives none before it reports its first status. It ends when its consumer stops it. */
 const noStatus = (): AsyncIterable<Status> => ({
   [Symbol.asyncIterator]() {
     const stopped = Promise.withResolvers<IteratorResult<Status>>();
@@ -190,7 +190,7 @@ const noStatus = (): AsyncIterable<Status> => ({
   },
 });
 
-test("each key of a mission acts in 1 second or less while its harness gives no status, as Flywheel does for a tab with no session", async () => {
+test("each key of a mission acts in 1 second or less while its harness gives no status, as before the program of its tab reports one", async () => {
   const world = await scene("[review_queue]\nenabled = false\n", undefined, ["tc39/proposal-temporal"]);
   const silent: HarnessAdapter = { ...world.control.adapterFor("flywheel"), status: noStatus };
   const github = fakeGitHub(signedIn("GClunies", await recording("reviews-tc39-proposal-temporal"))).github;
