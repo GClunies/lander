@@ -1,0 +1,26 @@
+docs/architecture-intent/request.md
+  h_54e5c83907823d 3
+docs/data-model.md
+  h_54e5c83907823d 24-25
+docs/product-intent/plan.md
+  h_54e5c83907823d 5
+src/telemetry/README.md
+  h_54e5c83907823d 57,61
+src/telemetry/launch.ts
+  h_54e5c83907823d 14-15,40,87,105
+src/telemetry/plan.ts
+  h_54e5c83907823d 57-60,65-66
+tests/core/plan.test.ts
+  h_54e5c83907823d 2-3,13-19,30-31,48-49,51,53-54,60-61,64-65,67,85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cc8e524afe065f751529ba2e2f6b2e495fed696e",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
