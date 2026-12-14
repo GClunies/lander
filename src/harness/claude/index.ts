@@ -2,14 +2,8 @@ import type { HarnessName } from "../../core/config/user-file.ts";
 import { quote } from "../command.ts";
 import type { HarnessAdapter, RexBlockId, SessionId, Status } from "../contract.ts";
 import { programStatuses } from "../program-status.ts";
-import { openTab, rex } from "../rex.ts";
+import { openTab, typeInto } from "../rex.ts";
 import type { HarnessSetup } from "../setup.ts";
-
-/** Types text into the tab, as the user types it. */
-async function type(block: RexBlockId, data: string): Promise<void> {
-  const { code, errors } = await rex("api", "call", "-s", block, "com.superlogical.terminal.write", JSON.stringify({ block_id: block, args: { data } }));
-  if (code !== 0) throw new Error(`Rex typed no text into the tab ${block}: ${errors.trim()}`);
-}
 
 /** Waits until Claude in the tab reports a status that `ready` accepts. It fails when Claude exits first, and `before` tells what Claude did not do. */
 async function reported(block: RexBlockId, ready: (status: Status) => boolean, before: string): Promise<void> {
@@ -36,8 +30,8 @@ const adapter: HarnessAdapter = {
   },
   async deliver({ block }, fact) {
     // A bracketed paste keeps each line of the fact in one prompt. Enter in its own write sends the prompt.
-    await type(block, `\x1b[200~${fact}\x1b[201~`);
-    await type(block, "\r");
+    await typeInto(block, `\x1b[200~${fact}\x1b[201~`);
+    await typeInto(block, "\r");
   },
   status: ({ block }) => programStatuses(block),
   probes: () => ({ subagents: true, worktrees: "per_subagent" }),

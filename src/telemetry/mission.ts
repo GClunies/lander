@@ -217,8 +217,8 @@ export async function prepareMission(control: Control, target: Target, start: St
 
 /**
  * Moves the focus to the tab of the mission, and gives the tab. A lost mission resumes in a new tab first, with the history of its session.
- * The caller tells if the mission is lost, because a harness can give no status for a long time, for example Flywheel for a tab with no
- * session, so a wait for a status can last until the program of the tab exits.
+ * The caller tells if the mission is lost, because a harness can give no status for a long time, for example while the program of the tab
+ * has reported none, so a wait for a status can last until the program of the tab exits.
  */
 export async function goToMission(control: Control, row: MissionRow, lost: boolean, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
   const block = lost ? (await resumeMission(control, row)).block : missionOf(row).block;

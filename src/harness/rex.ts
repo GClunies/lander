@@ -27,6 +27,12 @@ export async function openTab({ command, folder }: Launch, args: readonly string
   return block as RexBlockId;
 }
 
+/** Types text into the tab, as the user types it. */
+export async function typeInto(block: RexBlockId, data: string): Promise<void> {
+  const { code, errors } = await rex("api", "call", "-s", block, "com.superlogical.terminal.write", JSON.stringify({ block_id: block, args: { data } }));
+  if (code !== 0) throw new Error(`Rex typed no text into the tab ${block}: ${errors.trim()}`);
+}
+
 /** Moves the focus of Rex to the tab. */
 export async function focusTab(block: RexBlockId): Promise<void> {
   const { code, errors } = await rex("block", "focus", "-s", block, block);
