@@ -206,4 +206,5 @@ export const userFile = table({
     rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
   }),
   repos: withDefault(repos, []),
+  theme: withDefault(choice(["lander", "system"]), "lander"),
 });

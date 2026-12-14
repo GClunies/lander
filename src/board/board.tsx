@@ -20,9 +20,9 @@ import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
-import { MenuPopup, Row } from "./rows.tsx";
+import { Colors, MenuPopup, Row } from "./rows.tsx";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice } from "./keys.ts";
-import { theme } from "./theme.ts";
+import { followTheme } from "./follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { groupOf, issueMissionId, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
 
@@ -73,6 +73,7 @@ export function Board(props: BoardProps) {
     readConfig().catch(fail);
   }, 15_000);
   onCleanup(() => clearInterval(tick));
+  const theme = followTheme(() => control().config.theme);
   const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
   // The contact of each mission that runs, from the status of its harness. A resume gives a mission a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
@@ -425,14 +426,16 @@ export function Board(props: BoardProps) {
   }, 0);
 
   return (
-    <box flexDirection="column" width="100%" height="100%" backgroundColor={theme.bg}>
-      <Index each={header()}>{(line) => <Row line={line()} />}</Index>
-      <box flexDirection="column" flexGrow={1}>
-        <Index each={body()}>{(line) => <Row line={line()} />}</Index>
+    <Colors.Provider value={theme}>
+      <box flexDirection="column" width="100%" height="100%" backgroundColor={theme().bg}>
+        <Index each={header()}>{(line) => <Row line={line()} />}</Index>
+        <box flexDirection="column" flexGrow={1}>
+          <Index each={body()}>{(line) => <Row line={line()} />}</Index>
+        </box>
+        <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
+        <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
       </box>
-      <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
-      <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
-    </box>
+    </Colors.Provider>
   );
 }
 

@@ -51,5 +51,6 @@ Go through these parts in order, and let the user skip any part. When the next s
 5. Notifications: `[notifications]`.
 6. Auto missions: `mission.auto_start_label` and `mission.max_auto_missions`.
 7. The review queue: `[review_queue]` and its rules.
+8. The theme of the board: `theme`, `"lander"` for the built-in colors or `"system"` for the colors of the terminal theme. Write it above the first table of the file.
 
 After the last part, run `lander doctor`. Tell the user that `lander guide` and the help screen of the board name the next setup step while the config does not have it, and that they can come back at any time: ask your agent to tune Lander.

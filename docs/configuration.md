@@ -10,7 +10,7 @@ The skill runs the setup in three stages, and each stage ends with a working con
 
 1. Start: `mission.harness` and its command, one Repo in `[[repos]]` with its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none. Then the agent runs `lander doctor`.
 2. The automations of GitHub Projects or of Linear that let the team see work move. They live in the tracker, not in `config.toml`.
-3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto missions, and the review queue.
+3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto missions, the review queue, and the theme of the board.
 
 The agent asks one question at a time, with its recommended answer first. It keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that you choose. After each change, it runs `lander doctor`. You can stop after any stage. To go on later, ask your agent to tune Lander.
 
@@ -49,6 +49,8 @@ If the file does not exist, Lander starts with the defaults. This example sets e
 
 ```toml
 # ~/.config/lander/config.toml
+theme = "system"
+
 [mission]
 harness = "flywheel"
 auto_resume = true
@@ -107,6 +109,7 @@ linear = ["DATA"]
 | `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. The name of the folder is the name of the Repo on the board, so each Repo has a different folder name. |
 | `repos.github` | `github = ["crexi/data"]` | `[]` | The GitHub repositories whose Issues belong to the Repo, each as `"owner/name"`. |
 | `repos.linear` | `linear = ["DATA"]` | `[]` | The Linear teams whose Issues belong to the Repo, each by its team key. |
+| `theme` | `theme = "system"` | `"lander"` | The colors of the board. `"lander"` is the built-in dark theme of Lander. `"system"` takes the colors of the terminal theme: the background and the text color of the terminal, and the other colors from its ANSI colors, each made readable with a contrast of at least 4.5:1. The board follows each change of the terminal theme with no restart. A terminal that does not report its colors gets the built-in theme. The key goes above the first table of the file. |
 
 Telemetry reads the Issues of each GitHub repository and each Linear team of a Repo. A GitHub repository or a Linear team belongs to one Repo. Telemetry uses the sign-in of the `gh` CLI for GitHub, and the sign-in of the `linear` CLI for Linear.
 

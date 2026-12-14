@@ -76,6 +76,7 @@ const secondPage = [
     row("review_queue.only_matching", "false · default"),
     row("review_queue.rules", "[] · default"),
     row("repos", '[{ path = "~/repo" }]'),
+    row("theme", "lander · default"),
   ].map((line, at) => `  │ ${at === 4 ? "›" : " "} ${line}`),
   "  │",
   '  │ one of "ask", "auto"',

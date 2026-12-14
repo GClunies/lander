@@ -32,3 +32,7 @@
 - `PROD-BOARD-030` A text too wide for the rule, such as a long notice, a question, or the filter that the user types or keeps, wraps whole onto the lines above a bare rule, each key on one line with its action.
 - `PROD-BOARD-031` With no line to show, the list shows `No Repos yet.`.
 - `PROD-BOARD-032` The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, so it uses a change of the agent, of the config menu, or of an editor with no restart, and a text that fails the check of the loader keeps the config before it and shows its error as a notice.
+- `PROD-BOARD-033` The key `theme` of `config.toml` chooses the colors of the board: `lander`, the default, gives the built-in dark theme, and `system` gives the colors of the terminal theme.
+- `PROD-BOARD-034` With the theme `system`, the board draws the background and the text color of the terminal as they are and takes its other colors from the ANSI colors of the terminal, and a terminal that reports no background or no text color gets the built-in theme.
+- `PROD-BOARD-035` With the theme `system`, each text color has a contrast of at least 4.5:1 on each background that text is drawn on, for any light or dark terminal theme.
+- `PROD-BOARD-036` With the theme `system`, the board follows each change of the terminal theme with no restart, at once for a switch between light and dark, and for a switch between two themes of the same kind, which the terminal does not tell, when the board asks the terminal for its colors again, every 2 seconds.
