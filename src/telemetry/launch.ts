@@ -11,8 +11,8 @@ import type { Control } from "./mission.ts";
 
 type Repo = Config["repos"][number];
 
-/** The folder of the tab of a mission: a new worktree on the branch `lander/<name>`, a new worktree at the HEAD with no branch, or the main checkout of the Repo. */
-export type Place = { readonly kind: "branch"; readonly name: string } | { readonly kind: "detached"; readonly name: string } | { readonly kind: "checkout" };
+/** The folder of the tab of a mission: a new worktree on the branch `lander/<name>`, or a new worktree at the HEAD with no branch. */
+export type Place = { readonly kind: "branch"; readonly name: string } | { readonly kind: "detached"; readonly name: string };
 
 /** The new branch of a worktree on a branch. */
 export function branchName(place: Extract<Place, { kind: "branch" }>): string {
@@ -37,7 +37,7 @@ async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
  * also when the board, `lander mission start`, and telemetry start missions at the same time. The kernel holds the lock, and it ends
  * when the add ends, also when the process stops. The lock file holds no data.
  */
-async function worktree(home: string, repo: Repo, place: Extract<Place, { name: string }>): Promise<AbsolutePath> {
+async function worktree(home: string, repo: Repo, place: Place): Promise<AbsolutePath> {
   const worktrees = join(dataFolder(home), "worktrees");
   const folder = join(worktrees, repo.name, place.name) as AbsolutePath;
   // A start that failed after this step left the worktree, so the next start of the same payload uses it again.
@@ -84,7 +84,7 @@ export async function endInterruptedStarts(db: Database, close: (block: RexBlock
 }
 
 /**
- * Starts a mission in the Repo: the checks of `lander doctor`, the folder, one Rex tab with the command of the harness of
+ * Starts a mission in the Repo: the checks of `lander doctor`, the worktree, one Rex tab with the command of the harness of
  * `mission.harness` and the first prompt, and then the `mission` row and the rows of its subject when the tab opens, before the harness
  * has a session. `brief` gives the skill, the prompt, and the subject for the settings and the `probes` of that harness. A fault of
  * the checks stops the start before it makes anything.
@@ -102,7 +102,7 @@ export async function launch(
   const adapter = control.adapterFor(harness);
   const settings = control.config.harness[harness];
   const { skill, prompt, subject } = brief(settings, adapter.probes());
-  const folder = place.kind === "checkout" ? repo.path : await worktree(control.home, repo, place);
+  const folder = await worktree(control.home, repo, place);
   const { tab, session } = await adapter.start({ command: settings.command, folder, prompt, ...(skill === undefined ? {} : { skill }) });
   const id = recordMission(control.db, { repo: repo.name, harness, start, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null }, subject);
   return { id, tab, session: sessionOf(control.db, id, session) };
