@@ -93,7 +93,7 @@ test("a bad config.toml is one fault, and the checks that need no config run too
   expect(await doctor(mac)).toEqual({
     code: 1,
     lines: [
-      `${config}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos". Repair: $EDITOR '${config}'`,
+      `${config}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme". Repair: $EDITOR '${config}'`,
       "Telemetry does not run. Repair: lander",
     ],
   });

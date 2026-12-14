@@ -84,15 +84,42 @@ async function stopTelemetry(home: string, binary: string): Promise<void> {
   telemetryOf(home, "stop", binary);
 }
 
+/** The colors that a terminal reports when a program asks, each as `#rrggbb`: its background, its text color, and its ANSI colors from 0. */
+export type TerminalTheme = { background: string; foreground: string; palette: string[] };
+
+/** A color as the terminal reports it, with 16 bits for each channel, as Rex does: `#232136` is `rgb:2323/2121/3636`. */
+const reported = (hex: string) => `rgb:${[1, 3, 5].map((at) => hex.slice(at, at + 2).repeat(2)).join("/")}`;
+
+/**
+ * Answers each query of the program for a color with the color of `theme()` at that time, as a terminal with color replies does. The
+ * headless terminal answers no such query itself.
+ */
+function answerColors(screen: Terminal, theme: () => TerminalTheme, answer: (reply: string) => void) {
+  const special = (code: number, color: (current: TerminalTheme) => string) =>
+    screen.parser.registerOscHandler(code, (data) => {
+      if (data === "?") answer(`\x1b]${code};${reported(color(theme()))}\x1b\\`);
+      return true;
+    });
+  special(10, (current) => current.foreground);
+  special(11, (current) => current.background);
+  screen.parser.registerOscHandler(4, (data) => {
+    const [index = "", query] = data.split(";");
+    const color = theme().palette[Number(index)];
+    if (query === "?" && color !== undefined) answer(`\x1b]4;${index};${reported(color)}\x1b\\`);
+    return true;
+  });
+}
+
 /**
  * How a screen opens. `wrapper` is a command that runs the binary, for example a sandbox. `telemetry` is "quiet" by default: a process
  * that polls nothing answers on the socket of telemetry before the board opens, so no process writes rows while the test reads the board.
- * With "board", the board starts its own telemetry, for a test of that start. `temp` is the temp folder of the board.
+ * With "board", the board starts its own telemetry, for a test of that start. `temp` is the temp folder of the board. With `theme`, the
+ * terminal answers each query for a color with the colors that `theme` gives at that time, and with no `theme` it answers none.
  */
-type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board"; temp?: string };
+type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board"; temp?: string; theme?: () => TerminalTheme };
 
 /** The binary in a headless terminal, with `home` as its home folder. The end of the screen stops its telemetry. */
-export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet", temp = process.env.TMPDIR }: ScreenOptions = {}) {
+export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet", temp = process.env.TMPDIR, theme }: ScreenOptions = {}) {
   const quiet = telemetry === "quiet" ? await quietTelemetry(home, binary) : undefined;
   const screen = new Terminal({ cols, rows, allowProposedApi: true });
   const read = () => Array.from({ length: rows }, (_, y) => screen.buffer.active.getLine(y)?.translateToString(true) ?? "");
@@ -108,12 +135,20 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
       }),
   });
   screen.onData((reply) => terminal.write(reply));
+  if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
   const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,
     lines,
     press: (keys: string) => terminal.write(keys),
+    /** The text color and the background of the cell in column `x` of line `y`, each as `#rrggbb`, or "default" for the color of the terminal. */
+    colorsAt(x: number, y: number) {
+      const cell = screen.buffer.active.getLine(y)?.getCell(x);
+      if (cell === undefined) throw new Error(`The screen has no cell at ${x}, ${y}.`);
+      const hex = (rgb: boolean, color: number) => (rgb ? `#${color.toString(16).padStart(6, "0")}` : "default");
+      return { fg: hex(cell.isFgRGB(), cell.getFgColor()), bg: hex(cell.isBgRGB(), cell.getBgColor()) };
+    },
     /** Waits until the last full frame matches, and gives its lines. */
     async waitFor(done: (lines: string[]) => boolean): Promise<string[]> {
       const deadline = Date.now() + 10_000;

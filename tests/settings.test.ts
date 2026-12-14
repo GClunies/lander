@@ -57,6 +57,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
     { key: "review_queue.only_matching", text: "false", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.rules", text: "[]", isDefault: true, options: [] },
     { key: "repos", text: "[]", isDefault: true, options: [] },
+    { key: "theme", text: "lander", isDefault: true, options: ["lander", "system"] },
   ]);
 });
 
@@ -136,6 +137,13 @@ test("a bad value throws the error of the loader and writes nothing", async () =
     expect(error instanceof ConfigError ? error.message.replaceAll(root, "<root>") : "").toBe(message);
   }
   expect(await text()).toBe(commented);
+});
+
+test("a key at the root of config.toml goes above the first table", async () => {
+  const { file, text } = await folder(commented);
+  const settings = await change(file, "theme", "system");
+  expect(find(settings, "theme")).toMatchObject({ text: "system", isDefault: false });
+  expect(await text()).toBe(`theme = "system"\n\n${commented}`);
 });
 
 test("a change makes config.toml when it does not exist", async () => {

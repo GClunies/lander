@@ -75,6 +75,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
       ],
     },
     repos: [{ name: "repo", path: join(root, "repo"), github: ["crexi/data"], linear: ["DATA"], rungs: [], ...noRepoGates }],
+    theme: "system",
   });
 });
 
@@ -87,6 +88,7 @@ test("starts with the defaults when config.toml does not exist", async () => {
     gates: defaultGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
+    theme: "lander",
   });
 });
 
@@ -211,7 +213,7 @@ const devToml = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "d
 test.each([
   {
     config: '[chat]\nharness = "claude"\n',
-    message: '<root>/config.toml: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".',
+    message: '<root>/config.toml: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
   },
   {
     config: '[mission]\nharness = "codex"\n',
@@ -277,7 +279,7 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".',
+    message: '<root>/config.toml: colour must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
   },
   {
     config: '[mission]\nauto_start_label = "lander"\n',

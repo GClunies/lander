@@ -23,7 +23,7 @@ function run(binary: string, homeFolder: string) {
 const oneRepo = '[[repos]]\npath = "<home>/repo"\n';
 
 test.each([
-  { config: "[chat]\nheight_percent = 40\n", error: 'chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos".' },
+  { config: "[chat]\nheight_percent = 40\n", error: 'chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".' },
   {
     config: '[mission]\nauto_start_label = "lander"\n',
     error: "mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
