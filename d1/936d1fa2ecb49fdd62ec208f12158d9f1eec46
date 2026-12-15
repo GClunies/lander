@@ -1,0 +1,20 @@
+src/board/board.tsx
+  s_d4e30d05172f96::t_15168157ee00d1 69-71
+  s_d4e30d05172f96::t_bce56b586bfbc0 72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d1936d1fa2ecb49fdd62ec208f12158d9f1eec46",
+  "prompts": {},
+  "sessions": {
+    "s_d4e30d05172f96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "8479968fae36",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
