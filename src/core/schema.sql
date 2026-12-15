@@ -333,3 +333,17 @@ ALTER TABLE qa_run_new RENAME TO qa_run;
 ALTER TABLE signal ADD COLUMN wait_rung_id INTEGER REFERENCES rung (id);
 
 PRAGMA user_version = 13;
+
+DELETE FROM payload WHERE mission_id IN (SELECT mission_id FROM plan);
+
+DELETE FROM comment WHERE mission_id IN (SELECT mission_id FROM plan);
+
+DELETE FROM delivery WHERE mission_id IN (SELECT mission_id FROM plan);
+
+DELETE FROM review_mission WHERE mission_id IN (SELECT mission_id FROM plan);
+
+DELETE FROM mission WHERE id IN (SELECT mission_id FROM plan);
+
+DROP TABLE plan;
+
+PRAGMA user_version = 14;

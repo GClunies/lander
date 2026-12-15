@@ -36,7 +36,7 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
   return error.message.replace(root, "<root>");
 }
 
-const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
+const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
 const defaultGates = { each: { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
 const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 const defaultHarnesses = {
@@ -53,7 +53,6 @@ test("reads each key of the config.toml example in docs/configuration.md", async
     harness: {
       flywheel: {
         command: "flywheel",
-        plan_skill: "grilling",
         work_skill: "pstack:poteto-mode",
         qa_skill: "qa",
         review_skill: "pr-review",
@@ -226,7 +225,7 @@ test.each([
   {
     config: '[harness.flywheel]\nwork_skil = "x"\n',
     message:
-      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "command", "plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill".',
+      '<root>/config.toml: harness.flywheel.work_skil must be one of the keys "command", "work_skill", "qa_skill", "review_skill", "writing_skill".',
   },
   {
     config: '[harness.claude]\ncommand = " "\n',

@@ -29,14 +29,14 @@ const commented = `# My settings
 max_auto_missions = 4 # a few auto missions
 
 [harness.flywheel]
-plan_skill = "grilling"
+work_skill = "grilling"
 `;
 
 test("the settings are the keys of config.toml in the order of the definition, with the value in the file or the default", async () => {
   const { file } = await folder(commented);
   const shown = (await readSettings(file)).map(({ key, text, isDefault, options }) => ({ key, text, isDefault, options }));
   const skill = (harness: string, name: string, text = "") => ({ key: `harness.${harness}.${name}_skill`, text, isDefault: text === "", options: [] });
-  const skills = (harness: string) => ["plan", "work", "qa", "review", "writing"].map((name) => skill(harness, name, harness === "flywheel" && name === "plan" ? "grilling" : ""));
+  const skills = (harness: string) => ["work", "qa", "review", "writing"].map((name) => skill(harness, name, harness === "flywheel" && name === "work" ? "grilling" : ""));
   const harness = (name: string, command: string) => [{ key: `harness.${name}.command`, text: command, isDefault: true, options: [] }, ...skills(name)];
   const gate = (name: string, text: string) => ({ key: `gates.${name}`, text, isDefault: true, options: ["ask", "auto"] });
   expect(shown).toEqual([
@@ -82,7 +82,7 @@ test("the menu shows each gate table of config.toml after the fixed keys, and a 
 test("a change keeps the comments and the order of the file", async () => {
   const { file, text } = await folder(commented);
   await change(file, "mission.max_auto_missions", "5");
-  await change(file, "harness.flywheel.plan_skill", "pstack:poteto-mode");
+  await change(file, "harness.flywheel.work_skill", "pstack:poteto-mode");
   expect(await text()).toBe(commented.replace("= 4", "= 5").replace('"grilling"', '"pstack:poteto-mode"'));
 });
 

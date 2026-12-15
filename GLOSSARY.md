@@ -5,7 +5,7 @@ Code and docs use each word with the one meaning below.
 | Word | Meaning |
 |---|---|
 | Lander | The product, and its TUI board. |
-| mission | One agent in one Rex tab. It plans or executes one payload or many, for example a full Project. |
+| mission | One agent in one Rex tab. It executes one payload or many, for example a full Project. |
 | payload | One unit of work in a mission: one Issue, or one task with no Issue. Each payload has its own PR and its own climb up the rungs. |
 | probe | A subagent of a mission. A probe has no Rex tab. |
 | telemetry | The background process that polls GitHub and Linear, stores signals, and delivers them to missions. |

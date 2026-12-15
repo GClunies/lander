@@ -7,7 +7,7 @@ import { openScreen } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const usage =
-  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>\n';
+  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n';
 
 const each = [
   "Usage: lander",
@@ -21,7 +21,6 @@ const each = [
   "       lander mission start <issue>",
   '       lander mission start --repo <repo> "<text>"',
   "       lander mission start --project <project>",
-  "       lander mission plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   "",
@@ -99,8 +98,7 @@ test.each([
   ["start", "--repo", "data", " "],
   ["start", "--project"],
   ["start", "--project", "Billing", "data"],
-  ["plan"],
-  ["plan", "#14", "#15"],
+  ["plan", "#14"],
 ])(
   "lander mission %p gives the usage and exits with 1",
   async (...args) => {
@@ -133,10 +131,6 @@ test("lander mission start --project asks for a yes that states the count of Iss
   });
   expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
   db.close();
-});
-
-test("lander mission plan fails with the reason for an Issue or a Project that is not in the database", async () => {
-  expect(await run("plan", "#99")).toEqual({ exitCode: 1, stdout: "", stderr: "No Issue has the key or the URL #99, and no Project has the URL or the title #99.\n" });
 });
 
 const merge = "a".repeat(40);

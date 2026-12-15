@@ -7,7 +7,7 @@ import { usageOf } from "./usage.ts";
 
 const about = `# Lander
 
-Lander plans and executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. A mission is one agent in its own Rex tab: it plans or executes one payload or many. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the mission of its payload. Only a signal moves a payload to its next stage, up the rungs of its Repo, until it is landed.
+Lander executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. A mission is one agent in its own Rex tab: it executes one payload or many. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the mission of its payload. Only a signal moves a payload to its next stage, up the rungs of its Repo, until it is landed.
 
 ## How to work with Lander
 

@@ -33,7 +33,7 @@ async function seededHome() {
 const row = (key: string, value: string) => `${key.padEnd(30)}  ${value}`;
 const harness = (name: string, command: string) => [
   row(`harness.${name}.command`, `${command} · default`),
-  ...["plan", "work", "qa", "review", "writing"].map((skill) => row(`harness.${name}.${skill}_skill`, "default")),
+  ...["work", "qa", "review", "writing"].map((skill) => row(`harness.${name}.${skill}_skill`, "default")),
 ];
 const border = (line: string) => (line.startsWith("  │") ? `${line.padEnd(97)}│` : line);
 const top = "  ╭─ Config ─────────────────────────────────────────────────────────────────────────────────────╮";
@@ -54,6 +54,9 @@ const menu = (values: { harness: string; missions: string; selected: number; for
       ...harness("flywheel", "flywheel"),
       ...harness("claude", "claude"),
       ...harness("openai", "codex"),
+      row("notifications.channel", "macos · default"),
+      row("notifications.quiet_time", "default"),
+      row("gates.merge", "auto · default"),
     ].map((line, at) => `  │ ${at === values.selected ? "›" : " "} ${line}`),
     "  │",
     `  │ ${values.form}`,
@@ -62,13 +65,10 @@ const menu = (values: { harness: string; missions: string; selected: number; for
 /** The lines of the popup on the screen, from the line under the header. */
 const popup = { from: 3, to: rows - 1 };
 
-/** The second page of the menu, with the selection on its fifth key. */
+/** The second page of the menu, with the selection on its second key. */
 const secondPage = [
   top,
   ...[
-    row("notifications.channel", "macos · default"),
-    row("notifications.quiet_time", "default"),
-    row("gates.merge", "auto · default"),
     row("gates.promote_prod", "ask · default"),
     row("gates.start_project", "ask · default"),
     row("gates.post_review", "ask · default"),
@@ -77,7 +77,7 @@ const secondPage = [
     row("review_queue.rules", "[] · default"),
     row("repos", '[{ path = "~/repo" }]'),
     row("theme", "lander · default"),
-  ].map((line, at) => `  │ ${at === 4 ? "›" : " "} ${line}`),
+  ].map((line, at) => `  │ ${at === 1 ? "›" : " "} ${line}`),
   "  │",
   '  │ one of "ask", "auto"',
   bottom,
@@ -128,8 +128,8 @@ test(
     const reopened = trimmed(await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true));
     expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", missions: "5", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
 
-    screen.press("j".repeat(26));
-    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("notifications.channel") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
+    screen.press("j".repeat(23));
+    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("gates.promote_prod") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
     expect(second.slice(popup.from, popup.from + secondPage.length)).toEqual(secondPage);
     expect(await files.lander()).toBe("rungs = []\n");
   },

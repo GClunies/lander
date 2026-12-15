@@ -188,7 +188,6 @@ export const userFile = table({
   harness: record(harnessName, (name) =>
     table({
       command: withDefault(command, defaultCommand[name]),
-      plan_skill: skill,
       work_skill: skill,
       qa_skill: skill,
       review_skill: skill,
