@@ -23,9 +23,8 @@ bun run test:tui
 
 Then do these steps:
 
-1. Run the `deslop` skill on your change.
-2. If the user can see the change on the board, drive the built binary in Rex. Put the pane output in the PR.
-3. Give the PR and each commit a title of the form `<type>(<scope>): <subject>`. CI checks the PR title.
+1. If the user can see the change on the board, drive the built binary in Rex. Put the pane output in the PR.
+2. Give the PR and each commit a title of the form `<type>(<scope>): <subject>`. CI checks the PR title.
 
 ## The checks
 
