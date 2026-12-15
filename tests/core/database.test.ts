@@ -287,3 +287,31 @@ test("the commit of a write of another process waits while this process reads, s
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   db.close();
 });
+
+test("two processes that open a database of an old version at the same time both open it, and each migration runs once", async () => {
+  const file = join(scratchFolder("lander-db-"), "lander.db");
+  const old = connectDatabase(file);
+  old.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 12;\n") + "PRAGMA user_version = 12;\n".length));
+  old.exec("BEGIN IMMEDIATE");
+  // Each process says when it asks for the write lock, so the lock ends only after each one has done all that it does before the lock.
+  const open = `
+    import { Database } from "bun:sqlite";
+    import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../src/core/database.ts"))};
+    const transaction = Database.prototype.transaction;
+    Database.prototype.transaction = function (fn) {
+      const run = transaction.call(this, fn);
+      return { immediate: () => (console.log("asks for the lock"), run.immediate()) };
+    };
+    openDatabase(${JSON.stringify(file)});
+  `;
+  const openers = [1, 2].map(() => Bun.spawn([process.execPath, "-e", open], { stdout: "pipe", stderr: "pipe" }));
+  await Promise.all(openers.map((opener) => opener.stdout.getReader().read()));
+  old.exec("COMMIT");
+  const results = await Promise.all(openers.map(async (opener) => ({ code: await opener.exited, stderr: await new Response(opener.stderr).text() })));
+  expect(results.map(({ code }) => code), results.map(({ stderr }) => stderr).join("\n")).toEqual([0, 0]);
+  const latest = openDatabase(":memory:");
+  expect(old.query("PRAGMA user_version").get()).toEqual(latest.query("PRAGMA user_version").get());
+  expect(old.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  latest.close();
+  old.close();
+});
