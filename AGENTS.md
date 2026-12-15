@@ -12,7 +12,6 @@ Lander is an agentic software factory, and this repo works like one. The user ga
 
 ## Before a change
 
-- Load the `pstack:poteto-mode` skill before you start an Issue.
 - Build an Issue only after each Issue that blocks it has merged.
 - Read `GLOSSARY.md`. Use each word of it with its one meaning.
 - Read the files of `docs/product-intent` and `docs/architecture-intent` that your change touches. A conflict with a rule is a bug. A behavior that no rule covers is a question for the user.
