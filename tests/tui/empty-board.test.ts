@@ -25,3 +25,27 @@ test(
   },
   { timeout: 20_000 },
 );
+
+test(
+  "the board draws its full frame again on focus and on the 15 s tick after its screen is cleared",
+  async () => {
+    const home = scratchFolder("lander-home-");
+    await using screen = await openScreen(home);
+    const full = await screen.waitFor((l) => l[3]?.includes("No Repos yet.") === true && l[23]?.includes("q quit") === true);
+    // The first line holds the time since the last read, which the tick moves on, so it only has to show the board again.
+    const whole = (lines: string[]) => lines[0]?.includes("◆ Lander") === true && lines.slice(1).join("\n") === full.slice(1).join("\n");
+    const blank = () => screen.lines().every((line) => line.trim() === "");
+
+    await screen.clear();
+    expect(blank()).toBe(true);
+    screen.press("\x1b[O");
+    screen.press("\x1b[I");
+    // Well before the first tick, so only the focus can draw the board again.
+    await screen.waitFor(whole, 2_000);
+
+    await screen.clear();
+    expect(blank()).toBe(true);
+    await screen.waitFor(whole, 20_000);
+  },
+  { timeout: 40_000 },
+);

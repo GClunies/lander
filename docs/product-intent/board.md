@@ -36,3 +36,4 @@
 - `PROD-BOARD-034` With the theme `system`, the board draws the background and the text color of the terminal as they are and takes its other colors from the ANSI colors of the terminal, and a terminal that reports no background or no text color gets the built-in theme.
 - `PROD-BOARD-035` With the theme `system`, each text color has a contrast of at least 4.5:1 on each background that text is drawn on, for any light or dark terminal theme.
 - `PROD-BOARD-036` With the theme `system`, the board follows each change of the terminal theme with no restart, at once for a switch between light and dark, and for a switch between two themes of the same kind, which the terminal does not tell, when the board asks the terminal for its colors again, every 2 seconds.
+- `PROD-BOARD-037` The board draws its full frame again every 15 seconds and when its pane gets the focus, so a pane that lost its content shows the full board again with no key or click.

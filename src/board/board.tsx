@@ -66,11 +66,22 @@ export function Board(props: BoardProps) {
     reload();
   };
   readConfig().catch(fail);
+  // The board cannot see the screen of its terminal, so it draws its full frame again on each tick and when its pane gets the focus.
+  // A resize that ends at the size it started from makes OpenTUI write each cell. The size comes from the terminal, so a real resize
+  // that waits keeps its size. A stdout with no size has no resize, and OpenTUI then uses the size of the renderer, as this does.
+  const repaint = () => {
+    const { columns = renderer.terminalWidth, rows = renderer.terminalHeight } = process.stdout;
+    renderer.requestResize(columns, rows + 1);
+    renderer.requestResize(columns, rows);
+  };
+  renderer.on("focus", repaint);
+  onCleanup(() => renderer.off("focus", repaint));
   // The header tells how long ago the board read the database, so the time moves on with no read. The same tick reads the config.
   const [clock, setClock] = createSignal(Date.now());
   const tick = setInterval(() => {
     setClock(Date.now());
     readConfig().catch(fail);
+    repaint();
   }, 15_000);
   onCleanup(() => clearInterval(tick));
   const theme = followTheme(() => control().config.theme);

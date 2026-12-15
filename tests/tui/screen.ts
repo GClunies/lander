@@ -149,9 +149,17 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
       const hex = (rgb: boolean, color: number) => (rgb ? `#${color.toString(16).padStart(6, "0")}` : "default");
       return { fg: hex(cell.isFgRGB(), cell.getFgColor()), bg: hex(cell.isBgRGB(), cell.getBgColor()) };
     },
-    /** Waits until the last full frame matches, and gives its lines. */
-    async waitFor(done: (lines: string[]) => boolean): Promise<string[]> {
-      const deadline = Date.now() + 10_000;
+    /** Clears the headless screen only, as a terminal that loses the content of its pane does. The board gets no byte. */
+    clear: () =>
+      new Promise<void>((cleared) =>
+        screen.write("\x1b[H\x1b[2J", () => {
+          frame = read();
+          cleared();
+        }),
+      ),
+    /** Waits up to `wait` milliseconds until the last full frame matches, and gives its lines. */
+    async waitFor(done: (lines: string[]) => boolean, wait = 10_000): Promise<string[]> {
+      const deadline = Date.now() + wait;
       while (!done(lines())) {
         if (Date.now() > deadline) throw new Error(`The screen did not match:\n${lines().join("\n")}`);
         await Bun.sleep(25);
