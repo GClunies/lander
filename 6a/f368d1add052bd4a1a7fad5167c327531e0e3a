@@ -1,0 +1,19 @@
+AGENTS.md
+  s_9707c0c9e382f6::t_25301ded517f99 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6af368d1add052bd4a1a7fad5167c327531e0e3a",
+  "prompts": {},
+  "sessions": {
+    "s_9707c0c9e382f6": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "a31363bec97c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
