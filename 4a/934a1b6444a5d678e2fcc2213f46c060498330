@@ -1,6 +1,8 @@
 src/board/board.tsx
   s_d4e30d05172f96::t_15168157ee00d1 69-71
   s_d4e30d05172f96::t_bce56b586bfbc0 72-74
+docs/product-intent/board.md
+  s_d4e30d05172f96::t_7dc14a346ab4e6 39
 ---
 {
   "schema_version": "authorship/3.0.0",
