@@ -4,14 +4,14 @@ import { isFinal, type Stage } from "../core/stage.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a Project group under its Repo with the plan mission that runs for it
- * there, an Issue, or a payload with no Issue. `repo` is the name of the Repo of the line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, a Repo, a Project group under its Repo, an Issue, or a payload with no
+ * Issue. `repo` is the name of the Repo of the line, or of the PR of a review line.
  */
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; mission: MissionRow | undefined }
   | { kind: "hand"; id: string; pr: Candidate; mission: MissionRow }
   | { kind: "repo"; id: string; count: number; done: number; open: boolean }
-  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; plan: number | null; open: boolean }
+  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
   | { kind: "request"; id: string; request: RequestWork }
 );
@@ -35,23 +35,17 @@ export function groupOf(issue: Pick<IssueWork, "repo_id" | "project_id">): strin
   return `project:${issue.repo_id}:${issue.project_id ?? "none"}`;
 }
 
-/** The mission whose status an Issue shows: the mission that executes it, or else its plan mission. */
-export function issueMissionId(issue: Pick<IssueWork, "mission_id" | "plan_id">): number | null {
-  return issue.mission_id ?? issue.plan_id;
-}
-
-/** The mission whose status the line shows: a review mission, the mission of the Issue or of the request, or the plan mission of the Issue or of the Project. */
+/** The mission whose status the line shows: a review mission, or the mission of the Issue or of the request. */
 export function missionIdOf(item: Item): number | null {
   switch (item.kind) {
     case "review":
     case "hand":
       return item.mission?.id ?? null;
     case "repo":
-      return null;
     case "project":
-      return item.plan;
+      return null;
     case "issue":
-      return issueMissionId(item.issue);
+      return item.issue.mission_id;
     case "request":
       return item.request.mission_id;
   }
@@ -105,8 +99,7 @@ export function itemsOf(work: Work, view: View): Item[] {
           const extra = projectId === null ? requests.filter(shows) : [];
           if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
-          const plan = projectId === null ? null : (work.plans.find((row) => row.project_id === projectId && row.repo_id === repo.id)?.mission_id ?? null);
-          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, plan, open: isOpen(groupId) };
+          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, open: isOpen(groupId) };
           if (!head.open) return [head];
           return [
             head,

@@ -1,6 +1,6 @@
 # Agent rules for Lander
 
-Lander is a terminal program that plans and executes software work with agents. These rules come from the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Read the Brief before you build an Issue. Its Decisions are binding.
+Lander is a terminal program that executes software work with agents. These rules come from the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Read the Brief before you build an Issue. Its Decisions are binding.
 
 ## Before a change
 

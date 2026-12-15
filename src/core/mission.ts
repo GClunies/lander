@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import type { AbsolutePath, HarnessName, TrackerName } from "./config/user-file.ts";
+import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { readReviewQueue } from "./review-queue.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { isBlocked, isFinal, stage } from "./stage.ts";
@@ -8,19 +8,15 @@ import { isBlocked, isFinal, stage } from "./stage.ts";
 /** How a mission started: `manual` with a key of the board or with `lander mission start`, or `auto` for an Issue with the label of `auto_start_label`. */
 export type Start = "manual" | "auto";
 
-/** An Issue that a mission can execute or plan, with the name of its Repo, its Tracker, and the mission that has it, if one has it. */
-export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: string; title: string; body: string; url: string; mission_id: number | null };
+/** An Issue that a mission can execute, with the name of its Repo, and the mission that has it, if one has it. */
+export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; mission_id: number | null };
 
 /**
- * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, it is the review mission of the
- * PR that the review queue shows, or it is a review by hand that runs. The block and the folder are the `Tab` of the harness contract, and the session is null until the
- * harness gives it. The label is the key and the title of the Issue of its payload, the request of a payload with no Issue, what a plan
- * mission plans, or the PR of a review.
+ * A mission that runs: it has a payload that is not in a final stage, it is the review mission of the PR that the review queue shows,
+ * or it is a review by hand that runs. The block and the folder are the `Tab` of the harness contract, and the session is null until the
+ * harness gives it. The label is the key and the title of the Issue of its payload, the request of a payload with no Issue, or the PR of a review.
  */
 export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string };
-
-/** A plan mission that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the mission. */
-export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
 /** A new mission in its Repo. The block and the folder are the `Tab` of the harness contract, and the branch is the branch that Lander made for the worktree, if it made one. */
 export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null };
@@ -28,69 +24,40 @@ export type NewTab = { repo: string; harness: HarnessName; start: Start; block: 
 /** A payload of a new mission: an Issue, or a request with no Issue. */
 export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
 
-/**
- * What a new mission works on: its payloads, the Issue or the Project in its Repo that it plans, or the PR of another person that it
- * reviews. A plan mission and a review mission have no payload, because they open no PR of their own.
- */
+/** What a new mission works on: its payloads, or the PR of another person that it reviews. A review mission has no payload, because it opens no PR of its own. */
 export type Subject =
   | { readonly kind: "payloads"; readonly payloads: readonly NewPayload[] }
-  | { readonly kind: "plan"; readonly issue_id: number; readonly project_id: null }
-  | { readonly kind: "plan"; readonly issue_id: null; readonly project_id: number }
   | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean };
 
-/** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
-export function findIssues(db: Database, reference: string): IssueRow[] {
-  return db
+/** The one Issue whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. No Issue, or two Issues with the key, throw the reason. */
+export function findIssue(db: Database, reference: string): IssueRow {
+  const [issue, ...others] = db
     .query<IssueRow, [string]>(
-      "SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
+      "SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url, payload.mission_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
     )
     .all(reference);
-}
-
-/** The one Issue whose key or URL is the reference. No Issue, or two Issues with the key, throw the reason. */
-export function findIssue(db: Database, reference: string): IssueRow {
-  const [issue, ...others] = findIssues(db, reference);
   if (issue === undefined) throw new Error(`No Issue has the key or the URL ${reference}.`);
   if (others.length > 0) throw new Error(`${others.length + 1} Issues have the key ${reference}. Give the URL of one: ${[issue, ...others].map((i) => i.url).join(", ")}.`);
   return issue;
 }
 
-/**
- * The plan missions that run, oldest first. A plan mission runs until a later mission executes the Issue that it plans, or an Issue of
- * the Project that it plans in its Repo. A later mission has a higher ID.
- */
-export function readPlans(db: Database): PlanRow[] {
-  return db
-    .query<PlanRow, []>(
-      `SELECT plan.mission_id, mission.repo_id, plan.issue_id, plan.project_id FROM plan JOIN mission ON mission.id = plan.mission_id
-      WHERE NOT EXISTS (
-        SELECT 1 FROM payload JOIN issue ON issue.id = payload.issue_id
-        WHERE payload.mission_id > plan.mission_id AND (issue.id = plan.issue_id OR (issue.project_id = plan.project_id AND issue.repo_id = mission.repo_id)))
-      ORDER BY plan.mission_id`,
-    )
-    .all();
-}
-
-/** The missions with a payload that is not in a final stage, and the plan missions that run. A mission from before migration 4 has no tab. */
+/** The missions with a payload that is not in a final stage. A mission from before migration 4 has no tab. */
 function missionsWithWork(db: Database): MissionRow[] {
   const payloads = db.query<{ id: number }, [number]>("SELECT id FROM payload WHERE mission_id = ?");
-  const plans = new Set(readPlans(db).map((plan) => plan.mission_id));
   return db
     .query<MissionRow, []>(
-      `SELECT id, harness, start, session, block, folder, coalesce(
-          (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1),
-          (SELECT 'Plan of ' || coalesce(issue.key || ' ' || issue.title, 'the Project ' || project.title) FROM plan LEFT JOIN issue ON issue.id = plan.issue_id LEFT JOIN project ON project.id = plan.project_id WHERE plan.mission_id = mission.id)
-        ) AS label
+      `SELECT id, harness, start, session, block, folder,
+          (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1) AS label
       FROM mission WHERE block IS NOT NULL ORDER BY id`,
     )
     .all()
-    .filter((mission) => plans.has(mission.id) || payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
+    .filter((mission) => payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));
 }
 
 /**
- * The missions that run, oldest first: each mission with a payload that is not in a final stage, each plan mission that runs, the
- * review mission of the PR that the review queue shows, and each review by hand that runs. A review of the queue closes the tab of the
- * review of the queue before it, so only one review of the queue runs.
+ * The missions that run, oldest first: each mission with a payload that is not in a final stage, the review mission of the PR that
+ * the review queue shows, and each review by hand that runs. A review of the queue closes the tab of the review of the queue before it,
+ * so only one review of the queue runs.
  */
 export function readMissions(db: Database, config: Pick<Config, "review_queue" | "repos">): MissionRow[] {
   const { mission, byHand } = readReviewQueue(db, config.review_queue, config.repos);
@@ -190,9 +157,6 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
         for (const { issue_id, request } of subject.payloads) insert.run(id, issue_id, request);
         break;
       }
-      case "plan":
-        db.query<never, [number, number | null, number | null]>("INSERT INTO plan (mission_id, issue_id, project_id) VALUES (?, ?, ?)").run(id, subject.issue_id, subject.project_id);
-        break;
       case "review":
         db.query<never, [number, string, number, number]>("INSERT INTO review_mission (mission_id, github_repo, number, by_hand) VALUES (?, ?, ?, ?)").run(
           id,

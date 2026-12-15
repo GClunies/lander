@@ -242,14 +242,14 @@ test(
     expect(first.slice(17, 19)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
-    // The sixth j shows the last key, on the line above the next setup step.
-    screen.press("j".repeat(6));
+    // The fifth j shows the last key, on the line above the next setup step.
+    screen.press("j".repeat(5));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   w ") === true));
-    expect(last[3]).toBe("   esc     close the detail pane, or clear the filter");
+    expect(last[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
     expect(last.slice(21)).toEqual(["   w       show the last texts that the mission of the selected line wrote", " Next: add your first Repo. Ask your agent to set up Lander.", hints]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   l →     open the selected group");
 
     screen.press("x");
     await screen.waitFor((l) => l[13]?.includes("#9") === true);

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
-import { autoQueue, type MissionRow, type PlanRow, readMissions, readPlans } from "./mission.ts";
+import { autoQueue, type MissionRow, readMissions } from "./mission.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readPayloadRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
@@ -23,8 +23,6 @@ export type IssueWork = {
   changed_at: number | null;
   /** The mission of the payload of the Issue, or null when no mission has the Issue. */
   mission_id: number | null;
-  /** The plan mission that runs for the Issue, or null. A mission that executes the Issue ends its plan, so only one of the two has a value. */
-  plan_id: number | null;
 };
 
 /** One payload with no Issue: its request, its stage, the time of the newest signal of its PRs, and its mission. */
@@ -32,8 +30,8 @@ export type RequestWork = { id: number; repo_id: number; request: string; stage:
 
 /**
  * The planned work: each Repo and Project, each Issue that is open or has a payload, so that a closed Issue whose payload climbs its
- * rungs stays, the stage of each Issue, each payload with no Issue, the blocked-by links between these Issues, the missions that
- * run, and the plan missions that run.
+ * rungs stays, the stage of each Issue, each payload with no Issue, the blocked-by links between these Issues, and the missions
+ * that run.
  */
 export type Work = {
   repos: Repo[];
@@ -42,7 +40,6 @@ export type Work = {
   requests: RequestWork[];
   blockedBy: { issue_id: number; blocker_id: number }[];
   missions: MissionRow[];
-  plans: PlanRow[];
 };
 
 /** The PRs of the payload of one Issue with the promotion PRs that carry it, and the signals of the Issue and of these PRs. */
@@ -70,18 +67,11 @@ function waitingForSlots(db: Database, mission: Config["mission"]): Map<number, 
   return new Map(ready.slice(Math.max(0, mission.max_auto_missions - running)).map(({ id }) => [id, waiting]));
 }
 
-const planning: Stage = { kind: "planned", waits: "plan", reason: "planning" };
-
-/**
- * The planned work. An Issue that a plan mission plans shows the reason `planning`, an Issue that waits for an auto slot shows that
- * reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user.
- */
+/** The planned work. An Issue that waits for an auto slot shows that reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user. */
 export function readWork(db: Database, config: Config): Work {
   const waiting = waitingForSlots(db, config.mission);
-  const plans = readPlans(db);
-  const planOf = new Map(plans.flatMap((plan) => (plan.issue_id === null ? [] : [[plan.issue_id, plan.mission_id]])));
   const issues = db
-    .query<Omit<IssueWork, "stage" | "plan_id">, []>(
+    .query<Omit<IssueWork, "stage">, []>(
       `SELECT id, repo_id, project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT mission_id FROM payload WHERE payload.issue_id = issue.id) AS mission_id
@@ -92,10 +82,7 @@ export function readWork(db: Database, config: Config): Work {
   return {
     repos: db.query<Repo, []>("SELECT id, name FROM repo").all(),
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => {
-      const plan_id = planOf.get(issue.id) ?? null;
-      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id)))) : planning };
-    }),
+    issues: issues.map((issue) => ({ ...issue, stage: waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id))) })),
     requests: db
       .query<Omit<RequestWork, "stage">, []>(
         `SELECT payload.id, mission.repo_id, payload.request, payload.mission_id,
@@ -109,7 +96,6 @@ export function readWork(db: Database, config: Config): Work {
       .all()
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
     missions: readMissions(db, config),
-    plans,
   };
 }
 

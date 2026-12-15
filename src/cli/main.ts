@@ -7,7 +7,6 @@ import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
 import { missionFaults, runDoctor } from "../telemetry/doctor.ts";
 import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToMission, missionOf, prepareMission, type Target } from "../telemetry/mission.ts";
-import { startPlan } from "../telemetry/plan.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
@@ -67,21 +66,13 @@ async function confirmedStart(control: Control, target: Target) {
   return prepared.start();
 }
 
-/** The start of `lander mission start` or of `lander mission plan`, or undefined for other arguments. A start gives undefined after a no to its question. */
-function startOf(control: Control, args: string[]): ReturnType<typeof confirmedStart> | undefined {
-  const [verb, reference, ...rest] = args;
-  if (verb === "plan") return reference === undefined || rest.length > 0 ? undefined : startPlan(control, { reference });
-  const target = targetOf(args);
-  return target === undefined ? undefined : confirmedStart(control, target);
-}
-
 async function mission(control: Control, args: string[]): Promise<number> {
-  const started = startOf(control, args);
-  if (started === undefined) {
+  const target = targetOf(args);
+  if (target === undefined) {
     console.error(usageOf("mission"));
     return 1;
   }
-  return started
+  return confirmedStart(control, target)
     .then(async (result) => {
       if (result === undefined) {
         console.error("The mission did not start.");
