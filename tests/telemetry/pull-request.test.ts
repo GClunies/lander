@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { recordMergeableFacts } from "../../src/core/merge.ts";
 import { forgetMission } from "../../src/core/mission.ts";
 import { readPayloadRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
-import { linkBranchPullRequests } from "../../src/telemetry/pull-request.ts";
+import { readWork } from "../../src/core/work.ts";
+import { prepareMission } from "../../src/telemetry/mission.ts";
+import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { fakeGitHub, recording, seed } from "./fake-github.ts";
 import { scene, startMission } from "./scene.ts";
 
@@ -228,7 +231,15 @@ describe("the PRs of a payload with no Issue", () => {
   const repos = [{ name: "data", github: ["acme/data"] }];
   const responses: Record<string, unknown> = {
     "GET /repos/acme/data/pulls?state=all&head=acme%3Alander%2Ffix-the-typo-in-the-readme-rs&per_page=100": [{ number: 7 }],
-    "GET /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", state: "open", head: { sha: head }, merged: false },
+    "GET /repos/acme/data/pulls/7": {
+      html_url: "https://github.com/acme/data/pull/7",
+      created_at: "2026-12-10T10:00:00Z",
+      title: "Fix the typo in the README",
+      body: null,
+      state: "open",
+      head: { sha: head, ref: "lander/fix-the-typo-in-the-readme-rs", repo: { full_name: "acme/data" } },
+      merged: false,
+    },
     [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
   };
 
@@ -276,5 +287,157 @@ describe("the PRs of a payload with no Issue", () => {
     const github = fakeGitHub(() => []);
     await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
     expect(github.requests).toEqual([]);
+  });
+});
+
+describe("the PR that a start for a PR names", () => {
+  const head = "a".repeat(40);
+  const merge = "b".repeat(40);
+  /** A rung whose promotion is a PR from `develop` to `main`. */
+  const promotedByPull = '[[rungs]]\nname = "prod"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "pull_request", from = "develop", to = "main" }\n';
+
+  /** The PR 7 of acme/data as GitHub gives it, open with its head branch in the fork bob/data, with the changes of `pull`. */
+  function pull7(pull: Record<string, unknown> = {}) {
+    return {
+      html_url: "https://github.com/acme/data/pull/7",
+      created_at: "2026-12-10T10:00:00Z",
+      title: "Fix the migration race",
+      body: "Run each migration in one transaction.",
+      state: "open",
+      head: { sha: head, ref: "fix-migration-race", repo: { full_name: "bob/data" } },
+      merged: false,
+      ...pull,
+    };
+  }
+
+  const text = (id: string, body: string) => ({ id, body, createdAt: "2026-12-10T10:05:00Z", viewerDidAuthor: false, author: { login: "carol", __typename: "User" } });
+  const failed = { id: 1, name: "test", status: "completed", conclusion: "failure", html_url: "https://github.com/acme/data/runs/1" };
+  const thread = (isResolved: boolean) => ({
+    id: "t1",
+    isResolved,
+    comments: { nodes: [{ ...text("c1", "Why one transaction?"), url: "https://github.com/acme/data/pull/7#discussion_r1", updatedAt: "2026-12-10T10:05:00Z" }] },
+  });
+
+  /**
+   * GitHub with the PR 7 of acme/data as `world` gives it at each request: the PR, the check runs and the review threads of its head, and
+   * the numbers of the open PRs from `develop` to `main`. GitHub matches the names of repositories in any case.
+   */
+  function pullGitHub(world: { pull: unknown; checks?: unknown[]; threads?: unknown[]; promotions?: number[] }) {
+    return fakeGitHub((request) => {
+      const answers: Record<string, unknown> = {
+        "get /repos/acme/data/pulls/7": world.pull,
+        [`get /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+        "get /repos/acme/data/pulls?state=open&head=acme%3adevelop&base=main&per_page=100": (world.promotions ?? []).map((number) => ({ number })),
+        [`get /repos/acme/data/commits/${head}/check-runs?per_page=100`]: { check_runs: world.checks ?? [] },
+        "get /repos/acme/data/pulls/7/reviews?per_page=100": [],
+        'post /graphql {"owner":"acme","name":"data","number":7}': {
+          data: { repository: { pullRequest: { ...text("pr7", "Run each migration in one transaction."), comments: { nodes: [] }, reviewThreads: { nodes: world.threads ?? [] }, commits: { nodes: [] } } } },
+        },
+        [`get /repos/acme/data/actions/runs?head_sha=${head}&per_page=100`]: { workflow_runs: [] },
+        [`get /repos/acme/data/deployments?sha=${head}&per_page=100`]: [],
+      };
+      return answers[request.toLowerCase()];
+    });
+  }
+
+  test("a start for a PR writes the payload with the PR as its change PR and the facts of its head, gives the PR in the first prompt, and each poll follows the PR", async () => {
+    const world = { pull: pull7() as unknown, checks: [failed], threads: [thread(false)] };
+    const github = pullGitHub(world);
+    const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
+    const { id } = await startMission({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
+
+    const folder = starts[0]?.folder ?? "";
+    expect(folder.endsWith("/worktrees/data/pr-acme-data-7")).toBe(true);
+    expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/pr-acme-data-7");
+    // The rules after the payload are those of each mission.
+    expect(starts[0]?.prompt.split("\n").slice(0, 10)).toEqual(
+      [
+        "Your payload is the PR Acme/Data#7 of the Repo data: Fix the migration race",
+        "https://github.com/acme/data/pull/7",
+        "",
+        "Run each migration in one transaction.",
+        "",
+        "The payload is done when the change of the PR does what its title and body ask.",
+        "Lander follows this PR. Its head branch is `fix-migration-race` of the GitHub repository bob/data. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.",
+        "Lander follows another PR of the payload, for example a fix PR, only when its head branch is `lander/pr-acme-data-7`, the branch of your worktree. Open each other PR of the payload from that branch.",
+        "",
+        "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
+      ],
+    );
+    expect(db.query("SELECT id, mission_id, issue_id, request FROM payload").all()).toEqual([{ id: 1, mission_id: id, issue_id: null, request: "Acme/Data#7 Fix the migration race" }]);
+    // The payload and the row have the name of the GitHub repository as the config gives it, as the PRs of the branch of a mission have.
+    expect(db.query("SELECT id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha FROM pull_request").all()).toEqual([
+      { id: 1, github_repo: "Acme/Data", number: 7, role: "change", payload_id: 1, opened_at: Date.parse("2026-12-10T10:00:00Z"), head_sha: head, head_committed_at: Date.parse("2026-12-10T10:00:00Z"), state: "open", merge_sha: null },
+    ]);
+    // The facts of the head come with the row, each observed at the start, so the mission gets each one, and no reconcile before the
+    // first poll finds the PR mergeable.
+    expect(db.query("SELECT source_id, observed_at, pull_request_id, fact FROM signal ORDER BY id").all()).toEqual([
+      { source_id: `pull_request:Acme/Data#7:open:${head}`, observed_at: 1_000, pull_request_id: 1, fact: "PR 7 is open, with the head commit aaaaaaa" },
+      { source_id: "check_run:1:failed", observed_at: 1_000, pull_request_id: 1, fact: "check `test` failed on PR 7" },
+      { source_id: "thread:t1:open:1", observed_at: 1_000, pull_request_id: 1, fact: "a review thread on PR 7 is open" },
+      { source_id: "comment:c1:2026-12-10T10:05:00Z", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
+    ]);
+    expect(stage(readPayloadRows(db, 1)).kind).toBe("ci");
+    recordMergeableFacts(db, control.config, () => 1_500);
+    expect(db.query("SELECT count(*) AS n FROM signal").get()).toEqual({ n: 4 });
+    // A Tracker gives the name of the repository in another case, and the PR keeps its one row.
+    await linkPullRequest(db, github.github, () => 1_500, () => 1, { github_repo: "acme/data", number: 7 });
+    expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 1 });
+
+    world.checks = [{ ...failed, id: 2, conclusion: "success" }];
+    world.threads = [thread(true)];
+    await pollPullRequests(db, github.github, () => undefined, () => 2_000);
+    recordMergeableFacts(db, control.config, () => 2_000);
+    expect(db.query("SELECT fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
+      { fact: "check `test` passed on PR 7" },
+      { fact: "a review thread on PR 7 is resolved" },
+      { fact: "PR 7 is mergeable: CI passed, and each review thread has an answer" },
+    ]);
+
+    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });
+    await pollPullRequests(db, github.github, () => undefined, () => 3_000);
+    expect(db.query("SELECT fact FROM signal WHERE observed_at = 3000").all()).toEqual([{ fact: "PR 7 merged as bbbbbbb" }]);
+    expect(readWork(db, control.config).requests.map(({ stage }) => stage.kind)).toEqual(["no-qa-rungs"]);
+  });
+
+  test("a start for a PR fails with the reason and opens no tab for a text that is no PR, a PR of no Repo, a PR that Lander follows, a closed or merged PR, a PR with no head repository, and a promotion PR", async () => {
+    const world: { pull: unknown; promotions: number[] } = { pull: pull7(), promotions: [] };
+    const scened = await scene("", promotedByPull, ["acme/data"]);
+    const { db, starts } = scened;
+    const control = { ...scened.control, github: pullGitHub(world).github };
+    const failure = (reference: string) => startMission(control, { kind: "pull_request", reference }, "manual").then(() => "started", (error: Error) => error.message);
+
+    expect(await failure("the export PR")).toBe("the export PR is not a PR. Give a URL of a PR, or owner/name#12.");
+    expect(await failure("acme/web#7")).toBe("No Repo of config.toml has the GitHub repository acme/web. A mission works in the folder of a Repo.");
+    world.pull = pull7({ state: "closed" });
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is closed. A mission takes over only an open PR.");
+    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is merged. A mission takes over only an open PR.");
+    world.pull = pull7({ head: { sha: head, ref: "fix-migration-race", repo: null } });
+    expect(await failure("acme/data#7")).toBe("GitHub gives no head repository for acme/data#7, for example after its fork was deleted, so a mission cannot push to its head branch.");
+    world.pull = pull7({ head: { sha: head, ref: "develop", repo: { full_name: "acme/data" } } });
+    world.promotions = [7];
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is a promotion PR to the rung prod. Lander follows each promotion PR itself, so a mission does not take it over.");
+    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (9, 1, 'fake')");
+    db.run("INSERT INTO payload (id, mission_id, request) VALUES (9, 9, 'Fix it')");
+    db.run("INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('ACME/data', 7, 'change', 9, 0, '', 0, 'open')");
+    world.pull = pull7();
+    expect(await failure("acme/data#7")).toBe("Lander follows acme/data#7 already.");
+    expect(starts).toEqual([]);
+    expect(db.query("SELECT id FROM mission").all()).toEqual([{ id: 9 }]);
+  });
+
+  test("a start for a PR that a Tracker links to another payload, in another case, after the checks of the start fails with the reason and writes no row", async () => {
+    const github = pullGitHub({ pull: pull7() });
+    const { db, control } = await scene("", "rungs = []\n", ["acme/data"]);
+    const prepared = await prepareMission({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" }, "manual");
+    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (9, 1, 'fake')");
+    db.run("INSERT INTO payload (id, mission_id, issue_id) VALUES (9, 9, 1)");
+    await linkPullRequest(db, github.github, () => 900, () => 9, { github_repo: "Acme/Data", number: 7 });
+
+    expect(await prepared.start().then(() => "started", (error: Error) => error.message)).toBe("Lander follows acme/data#7 already.");
+    expect(db.query("SELECT id FROM payload").all()).toEqual([{ id: 9 }]);
+    expect(db.query("SELECT github_repo, number, payload_id FROM pull_request").all()).toEqual([{ github_repo: "Acme/Data", number: 7, payload_id: 9 }]);
+    expect(db.query("SELECT id FROM mission").all()).toEqual([{ id: 9 }]);
   });
 });

@@ -25,8 +25,15 @@ export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: num
 /** A new mission in its Repo. The block and the folder are the `Tab` of the harness contract, and the branch is the branch that Lander made for the worktree, if it made one. */
 export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null };
 
-/** A payload of a new mission: an Issue, or a request with no Issue. */
-export type NewPayload = { issue_id: number; request: null } | { issue_id: null; request: string };
+/**
+ * A payload of a new mission: an Issue, a request with no Issue, or a request with no Issue whose rows `follow` writes in the
+ * transaction of the payload, with the ID of the payload and the start time of the mission, for example the open PR that the mission
+ * takes over.
+ */
+export type NewPayload =
+  | { issue_id: number; request: null }
+  | { issue_id: null; request: string }
+  | { issue_id: null; request: string; follow: (db: Database, payloadId: number, startedAt: number) => void };
 
 /**
  * What a new mission works on: its payloads, the Issue or the Project in its Repo that it plans, or the PR of another person that it
@@ -173,7 +180,7 @@ export function moveMission(db: Database, id: number, from: string, to: { sessio
 
 /**
  * Writes the mission with its tab and the rows of its subject in one transaction, and gives the ID of the mission. A Repo with no row gets
- * one. The mission has no session until `recordSession` writes it.
+ * one. A `follow` of a payload that throws writes no row. The mission has no session until `recordSession` writes it.
  */
 export function recordMission(db: Database, tab: NewTab, subject: Subject): number {
   return db.transaction(() => {
@@ -187,7 +194,10 @@ export function recordMission(db: Database, tab: NewTab, subject: Subject): numb
     switch (subject.kind) {
       case "payloads": {
         const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO payload (mission_id, issue_id, request) VALUES (?, ?, ?)");
-        for (const { issue_id, request } of subject.payloads) insert.run(id, issue_id, request);
+        for (const payload of subject.payloads) {
+          const payloadId = Number(insert.run(id, payload.issue_id, payload.request).lastInsertRowid);
+          if ("follow" in payload) payload.follow(db, payloadId, tab.started_at);
+        }
         break;
       }
       case "plan":

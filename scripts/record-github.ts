@@ -7,6 +7,7 @@
 import { openDatabase } from "../src/core/database.ts";
 import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
 import { pollPullRequests } from "../src/telemetry/pull-request.ts";
+import * as shapes from "../src/telemetry/shapes.ts";
 
 const [repo, number, ...heads] = Bun.argv.slice(2);
 if (repo === undefined || number === undefined) {
@@ -23,7 +24,10 @@ function recorder(head: string | undefined): GitHub {
   return {
     async get(path, shape) {
       const body = await github.get(path, shape);
-      if (path === pullPath && head !== undefined) return shape.parse(Object.assign({}, body, { state: "open", merged: false, head: { sha: head } }));
+      if (path === pullPath && head !== undefined) {
+        const pull = shapes.pull.parse(body);
+        return shape.parse({ ...pull, state: "open", merged: false, head: { ...pull.head, sha: head } });
+      }
       recording[`GET ${path}`] = body;
       return body;
     },

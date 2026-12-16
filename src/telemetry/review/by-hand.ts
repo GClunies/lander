@@ -1,17 +1,11 @@
-import { type PullRequestName, readReviewQueue, reviewMissionOf } from "../../core/review-queue.ts";
-import type { Control } from "../mission.ts";
+import { readReviewQueue, reviewMissionOf } from "../../core/review-queue.ts";
+import { pullRequestNamed } from "../github.ts";
+import { type Control, repoWithGitHub } from "../mission.ts";
 import { type ReviewStart, startReview } from "./mission.ts";
 import { readPullRequest, writeCandidate } from "./poll.ts";
 
 /** What a review by hand did, with the name of its PR: it started a review mission, or the PR has a review mission that runs already. */
 export type HandStart = ReviewStart & { readonly name: string };
-
-/** The PR that the text names: a URL of a PR, or "owner/name#12". A text that names no PR throws an Error with the reason. */
-function pullRequestNamed(text: string): PullRequestName {
-  const named = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/.exec(text) ?? /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(text);
-  if (named?.[1] === undefined) throw new Error(`${text} is not a PR. Give a URL of a PR, or owner/name#12.`);
-  return { github_repo: named[1], number: Number(named[2]) };
-}
 
 /**
  * Starts the review of the PR that the text names by hand, in a new session in a new Rex tab, and closes no tab. The PR must be open in a
@@ -24,7 +18,7 @@ export async function reviewByHand(control: Control, text: string): Promise<Hand
   const { db, config, github } = control;
   const named = pullRequestNamed(text);
   const name = `${named.github_repo}#${named.number}`;
-  const repo = config.repos.find((entry) => entry.github.some((source) => source.toLowerCase() === named.github_repo.toLowerCase()));
+  const repo = repoWithGitHub(config, named.github_repo)?.repo;
   if (repo === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. The review mission of a PR runs in the folder of its Repo.`);
   const running = reviewMissionOf(readReviewQueue(db, config.review_queue, config.repos), named);
   if (running !== undefined) return { kind: "running", name, row: running };

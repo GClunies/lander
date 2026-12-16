@@ -6,9 +6,11 @@ import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } 
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
-import type { GitHub } from "./github.ts";
+import { type GitHub, pullRequestNamed } from "./github.ts";
 import { branchName, type Launched, launch } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
+import { followedId, readFacts, readPull, takeOver } from "./pull-request.ts";
+import { promotionRungOf } from "./rungs.ts";
 
 type Repo = Config["repos"][number];
 
@@ -27,13 +29,15 @@ export type Control = {
 };
 
 /**
- * The payloads of a new mission: an Issue by its key or its URL, a request with no Issue in a Repo of the config, or the
- * Issues of a Project by its title or its URL. A Project target with a Repo takes only the Issues in that Repo.
+ * The payloads of a new mission: an Issue by its key or its URL, a request with no Issue in a Repo of the config, the
+ * Issues of a Project by its title or its URL, or an open PR that the mission takes over, by its URL or "owner/name#12". A Project
+ * target with a Repo takes only the Issues in that Repo.
  */
 export type Target =
   | { readonly kind: "issue"; readonly reference: string }
   | { readonly kind: "request"; readonly repo: string; readonly text: string }
-  | { readonly kind: "project"; readonly reference: string; readonly repo: string | undefined };
+  | { readonly kind: "project"; readonly reference: string; readonly repo: string | undefined }
+  | { readonly kind: "pull_request"; readonly reference: string };
 
 /** What Lander knows of a mission now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
 export type Contact = Status | { readonly kind: "lost" };
@@ -48,6 +52,37 @@ export function repoNamed(config: Config, name: string): Repo {
   const repo = config.repos.find((r) => r.name === name);
   if (repo === undefined) throw new Error(`config.toml has no Repo with the name ${name}. The name of a Repo is the last part of its path.`);
   return repo;
+}
+
+/** The Repo of the config with the GitHub repository, with case ignored as GitHub does, and the name of that repository in the config. */
+export function repoWithGitHub(config: Config, githubRepo: string): { repo: Repo; github_repo: string } | undefined {
+  for (const repo of config.repos) {
+    const source = repo.github.find((name) => name.toLowerCase() === githubRepo.toLowerCase());
+    if (source !== undefined) return { repo, github_repo: source };
+  }
+  return undefined;
+}
+
+/**
+ * The open PR that the reference names, which a mission takes over, in a GitHub repository of a Repo of the config, as GitHub gives
+ * it now, with the facts of its head. The reference must name a PR that Lander does not follow yet and that is no promotion PR of a rung
+ * of the Repo, because Lander follows each promotion PR itself, and whose head branch GitHub gives in a GitHub repository, so the
+ * mission can push to it. Each other case throws an Error with the reason.
+ */
+async function pullRequestOf({ db, config, github }: Control, reference: string): Promise<{ repo: Repo; assignment: Extract<Assignment, { kind: "pull_request" }> }> {
+  const named = pullRequestNamed(reference);
+  const found = repoWithGitHub(config, named.github_repo);
+  if (found === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. A mission works in the folder of a Repo.`);
+  const name = `${found.github_repo}#${named.number}`;
+  if (followedId(db, found.github_repo, named.number) !== undefined) throw new Error(`Lander follows ${name} already.`);
+  const pull = await readPull(github, found.github_repo, named.number);
+  if (pull.row.state !== "open") throw new Error(`${name} is ${pull.row.state}. A mission takes over only an open PR.`);
+  const headRepo = pull.head.repo;
+  if (headRepo === null) throw new Error(`GitHub gives no head repository for ${name}, for example after its fork was deleted, so a mission cannot push to its head branch.`);
+  const rung = await promotionRungOf(github, found.repo, found.github_repo, named.number);
+  if (rung !== undefined) throw new Error(`${name} is a promotion PR to the rung ${rung}. Lander follows each promotion PR itself, so a mission does not take it over.`);
+  const facts = await readFacts(github, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null });
+  return { repo: found.repo, assignment: { kind: "pull_request", pull: { ...pull, head: { branch: pull.head.branch, repo: headRepo } }, facts } };
 }
 
 /** The open Issues of the Project that no mission has. A mission works in one Repo, so the Issues must be in one Repo. */
@@ -66,8 +101,9 @@ function projectOf({ db, config }: Control, target: Extract<Target, { kind: "pro
   return { repo: repoNamed(config, repos[0]), assignment: { kind: "project", project, issues } };
 }
 
-function assignmentOf(control: Control, target: Target): { repo: Repo; assignment: Assignment } {
+async function assignmentOf(control: Control, target: Target): Promise<{ repo: Repo; assignment: Assignment }> {
   const { db, config } = control;
+  if (target.kind === "pull_request") return pullRequestOf(control, target.reference);
   if (target.kind === "project") return projectOf(control, target);
   if (target.kind === "request") return { repo: repoNamed(config, target.repo), assignment: { kind: "request", request: target.text } };
   const issue = findIssue(db, target.reference);
@@ -85,9 +121,12 @@ function slug(text: string): string {
 
 function branchOf(assignment: Assignment, startedAt: number): string {
   // A request has no ID, and a Project can get a second mission for its new Issues, so the time of the start keeps their branches apart.
+  // A PR that Lander follows gets no second mission, so its name is enough, and a start that failed uses its worktree again.
   switch (assignment.kind) {
     case "issue":
       return slug(assignment.issue.key);
+    case "pull_request":
+      return slug(`pr ${assignment.pull.github_repo} ${assignment.pull.number}`);
     case "request":
       return `${slug(assignment.request.slice(0, 40))}-${startedAt.toString(36)}`;
     case "project":
@@ -101,6 +140,10 @@ function payloadsOf(assignment: Assignment): NewPayload[] {
       return [{ issue_id: assignment.issue.id, request: null }];
     case "request":
       return [{ issue_id: null, request: assignment.request }];
+    case "pull_request": {
+      const { pull, facts } = assignment;
+      return [{ issue_id: null, request: `${pull.github_repo}#${pull.number} ${pull.title}`, follow: (db, payloadId, startedAt) => takeOver(db, payloadId, pull, facts, startedAt) }];
+    }
     case "project":
       return assignment.issues.map(({ id }) => ({ issue_id: id, request: null }));
   }
@@ -197,10 +240,10 @@ export type PreparedStart = { readonly question: string | undefined; start(): Pr
  * For a Project whose Repo has the gate `start_project` "ask", the question states the count of Issues, and the caller asks it before
  * the start. It fails with the reason when the target cannot start. The start makes a worktree on a new branch, opens one Rex tab with
  * the harness of the config, the first prompt, and the work skill of the harness when the config names one, and then writes one
- * `mission` row and one `payload` row for each payload.
+ * `mission` row and one `payload` row for each payload, and for a PR target the `pull_request` row of its change PR with the facts of its head.
  */
 export async function prepareMission(control: Control, target: Target, start: Start): Promise<PreparedStart> {
-  const { repo, assignment } = assignmentOf(control, target);
+  const { repo, assignment } = await assignmentOf(control, target);
   const asks = assignment.kind === "project" && gateOf(control.config.gates, repo, "start_project") === "ask";
   return {
     question: asks ? `Start one mission for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,

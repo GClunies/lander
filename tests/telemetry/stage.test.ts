@@ -14,9 +14,9 @@ const merge = "2826a8fc7fe36888ed867d0743de049d128f6a22";
 
 test("the stage of a recorded PR goes from open, to a failed required check, to mergeable with a change request, to mergeable with an approval, to merged", async () => {
   const responses = await recording("devopness-devopness-4014");
-  const pull = responses[`GET ${repo}/pulls/4014`];
+  const pull = z.looseObject({ head: z.looseObject({}) }).parse(responses[`GET ${repo}/pulls/4014`]);
   const reviews = z.array(z.unknown()).parse(responses[`GET ${repo}/pulls/4014/reviews?per_page=100`]);
-  const open = (head: string) => Object.assign({}, pull, { state: "open", merged: false, head: { sha: head } });
+  const open = (head: string) => ({ ...pull, state: "open", merged: false, head: { ...pull.head, sha: head } });
   const views: { at: string; view: Record<string, unknown>; stage: ReturnType<typeof stage> }[] = [
     {
       at: "15:08:57, the PR opens before CI starts, and GitHub requires seven checks",

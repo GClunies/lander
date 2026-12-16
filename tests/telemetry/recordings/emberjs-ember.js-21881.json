@@ -574,9 +574,15 @@
   "GET /repos/emberjs/ember.js/pulls/21881": {
     "html_url": "https://github.com/emberjs/ember.js/pull/21881",
     "created_at": "2026-12-10T15:52:28Z",
+    "title": "[BUGFIX beta] Provide error guidance when removed `view:-outlet` factory is used",
+    "body": "Most will only need to update @ember/test-helpers to >= v5.5.1\n\nfixes #21874 ",
     "state": "closed",
     "head": {
-      "sha": "a131e117f355854cad4b1f25e82b3309f59ef51b"
+      "sha": "a131e117f355854cad4b1f25e82b3309f59ef51b",
+      "ref": "kg-add-error-view-outlet",
+      "repo": {
+        "full_name": "emberjs/ember.js"
+      }
     },
     "merged": true,
     "merge_commit_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49"

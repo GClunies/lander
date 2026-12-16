@@ -104,7 +104,9 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     if (request === 'POST /graphql {"ids":["i14"]}') return { data: { nodes: [issueNode(world.issue.state, world.issue.pulls)] } };
     const pull = /^GET \/repos\/acme\/data\/pulls\/(\d+)$/.exec(request)?.[1];
     const open = pull === undefined ? undefined : world.pulls.get(Number(pull));
-    if (open !== undefined) return { html_url: `https://github.com/acme/data/pull/${pull}`, created_at: open.created_at, state: "open", merged: false, head: { sha: open.head } };
+    if (open !== undefined) {
+      return { html_url: `https://github.com/acme/data/pull/${pull}`, created_at: open.created_at, title: `PR ${pull}`, body: null, state: "open", merged: false, head: { sha: open.head, ref: `branch-${pull}`, repo: { full_name: "acme/data" } } };
+    }
     if (/^GET \/repos\/acme\/data\/git\/commits\/\w+$/.test(request)) return { committer: { date: "2026-12-10T13:00:00Z" } };
     return undefined;
   });

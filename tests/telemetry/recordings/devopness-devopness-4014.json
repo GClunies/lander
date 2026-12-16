@@ -1104,9 +1104,15 @@
   "GET /repos/devopness/devopness/pulls/4014": {
     "html_url": "https://github.com/devopness/devopness/pull/4014",
     "created_at": "2026-12-10T15:08:57Z",
+    "title": "fix(web-app): show form field error on frequency dropdown on add cronjob form",
+    "body": "## Issues resolved by this PR\r\nN/A\r\n\r\n## Problem and impact\r\nAdd cronjob form's frequency field doesn't show visually when it has form error, making it hard for users to understand why form cannot be submitted. so adding a red border when it has form error gives user visual clue and hint to correctly enter the value in this field.\r\n\r\n## Evidence\r\nBefore:\r\n\r\n\r\nhttps://github.com/user-attachments/assets/5d4fea6f-0bf9-43e5-83fd-3a8bbf7e1d5f\r\n\r\n\r\nAfter:\r\n\r\n\r\nhttps://github.com/user-attachments/assets/d832108c-3513-4d01-a00e-4b75c3b52335\r\n\r\n\r\n\r\n## Changes\r\nAdded red border during form validation error on frequency field.\r\n\r\n## Success criteria\r\nUsers can clearly see that they need to select frequency from the dropdown through red border now compared to no indication before.\r\n\r\n## Why this approach\r\nN/A\r\n\r\n## Verification\r\nValidated locally and on deployed test environment: https://therealrinku-app.devopness.com/projects/3/environments/3/cronjobs/add\r\n\r\n## Risks\r\nLow: small change\r\n\r\n## Follow-ups\r\nNone.",
     "state": "closed",
     "head": {
-      "sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf"
+      "sha": "51aee48f7083a1f0c05b183d7f19be3a9be525cf",
+      "ref": "fix-show-field-error-on-cronjob-frequency-field",
+      "repo": {
+        "full_name": "therealrinku/devopness"
+      }
     },
     "merged": true,
     "merge_commit_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22"

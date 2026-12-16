@@ -7,7 +7,7 @@ import { openScreen } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const usage =
-  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>\n';
+  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission start --pr <PR>\n       lander mission plan <issue or project>\n';
 
 const each = [
   "Usage: lander",
@@ -21,6 +21,7 @@ const each = [
   "       lander mission start <issue>",
   '       lander mission start --repo <repo> "<text>"',
   "       lander mission start --project <project>",
+  "       lander mission start --pr <PR>",
   "       lander mission plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
@@ -99,6 +100,8 @@ test.each([
   ["start", "--repo", "data", " "],
   ["start", "--project"],
   ["start", "--project", "Billing", "data"],
+  ["start", "--pr"],
+  ["start", "--pr", "acme/data#7", "acme/data#8"],
   ["plan"],
   ["plan", "#14", "#15"],
 ])(
@@ -111,6 +114,19 @@ test.each([
 test("lander mission start fails with the reason for an Issue or a Project that is not in the database", async () => {
   expect(await run("start", "#99")).toEqual({ exitCode: 1, stdout: "", stderr: "No Issue has the key or the URL #99.\n" });
   expect(await run("start", "--project", "Billing")).toEqual({ exitCode: 1, stdout: "", stderr: "No Project has the title or the URL Billing.\n" });
+});
+
+test("lander mission start --pr fails with the reason for a text that is not a PR and for a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
+  const home = scratchFolder("lander-home-");
+  expect(runIn(home, "", "start", "--pr", "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, or owner/name#12.\n" });
+  expect(runIn(home, "", "start", "--pr", "https://github.com/acme/data/pull/7")).toEqual({
+    exitCode: 1,
+    stdout: "",
+    stderr: "No Repo of config.toml has the GitHub repository acme/data. A mission works in the folder of a Repo.\n",
+  });
+  const db = openUserDatabase(home);
+  expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
+  db.close();
 });
 
 test("lander mission start --project asks for a yes that states the count of Issues, and a no starts nothing", async () => {

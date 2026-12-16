@@ -1179,9 +1179,15 @@
   "GET /repos/langfuse/langfuse/pulls/21876": {
     "html_url": "https://github.com/langfuse/langfuse/pull/21876",
     "created_at": "2026-12-10T15:59:23Z",
+    "title": "fix(ai-gateway): remove bold styling from virtual model route cells",
+    "body": "<!-- CURSOR_AGENT_PR_BODY_BEGIN -->\n## What does this PR do?\n\nRemoves the `font-bold` class from the virtual model `route:<slug>` identifier in the AI Gateway \"Model\" table cells while keeping monospace (`font-mono`) styling and the copy button:\n\n- `web/src/features/ai-gateway/components/GatewayModelsPage/components/GatewayVirtualModelsTab/components/GatewayVirtualModelsTable/GatewayVirtualModelsTable.tsx`\n- `web/src/features/ai-gateway/components/GatewayModelsPage/components/GatewayModelsTab/components/VirtualModelsReadOnlyTable/VirtualModelsReadOnlyTable.tsx`\n\nNo new tests were added because this only removes a CSS font-weight utility class with no behavioral or logic change; `GatewayVirtualModelsTable.stories.tsx` already covers the table component.\n\n## Type of change\n\n- [x] Bug fix (non-breaking change which fixes an issue)\n\n## Mandatory Tasks\n\n- [x] Make sure you have self-reviewed the code. A decent size PR without self-review might be rejected.\n\n## Checklist\n\n- [x] My code follows the style guidelines of this project (`pnpm run format`)\n- [x] My changes generate no new warnings (`pnpm run lint`)\n<!-- CURSOR_AGENT_PR_BODY_END -->\n\n<div><a href=\"https://cursor.com/agents/bc-9bdf9377-1701-5fbf-a802-2c54fdd506e5?cursor_ref=pr_footer&cursor_cta=open_in_web\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/open-in-web-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/open-in-web-light.png\"><img alt=\"Open in Web\" width=\"114\" height=\"28\" src=\"https://cursor.com/assets/images/open-in-web-dark.png\"></picture></a>&nbsp;<a href=\"https://cursor.com/background-agent?bcId=bc-9bdf9377-1701-5fbf-a802-2c54fdd506e5&cursor_ref=pr_footer&cursor_cta=open_in_cursor\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://cursor.com/assets/images/open-in-cursor-dark.png\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://cursor.com/assets/images/open-in-cursor-light.png\"><img alt=\"Open in Cursor\" width=\"131\" height=\"28\" src=\"https://cursor.com/assets/images/open-in-cursor-dark.png\"></picture></a>&nbsp;</div>\n\n<!-- CURSOR_SUMMARY -->\n---\n\n> [!NOTE]\n> **Low Risk**\n> CSS-only change with no logic, data, or API impact.\n> \n> <sup>Reviewed by [Cursor Bugbot](https://cursor.com/bugbot) for commit adb2f1e95aa0a4aaee085cfd099eff2a8c375bec. Bugbot is set up for automated code reviews on this repo. Configure [here](https://www.cursor.com/dashboard/bugbot).</sup>\n<!-- /CURSOR_SUMMARY -->",
     "state": "closed",
     "head": {
-      "sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec"
+      "sha": "adb2f1e95aa0a4aaee085cfd099eff2a8c375bec",
+      "ref": "cursor/remove-bold-virtual-model-route-06e5",
+      "repo": {
+        "full_name": "langfuse/langfuse"
+      }
     },
     "merged": true,
     "merge_commit_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a"
