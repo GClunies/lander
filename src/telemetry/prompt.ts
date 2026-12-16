@@ -5,13 +5,19 @@ import type { IssueRow, SignalRow } from "../core/mission.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import type { RungSettings } from "../core/rungs.ts";
+import type { FactsWrite, PullRead } from "./pull-request.ts";
 import { waitInterval } from "./rungs.ts";
 
-/** What a new mission works on: one Issue, one request with no Issue, or the open Issues of a Project that no mission has. Each Issue is one payload. */
+/**
+ * What a new mission works on: one Issue, one request with no Issue, the open Issues of a Project that no mission has, or one open PR
+ * that the mission takes over, whose head branch is in a GitHub repository, with the write of the facts of its head that the start read.
+ * Each Issue is one payload, and the PR is one payload with no Issue.
+ */
 export type Assignment =
   | { readonly kind: "issue"; readonly issue: IssueRow }
   | { readonly kind: "request"; readonly request: string }
-  | { readonly kind: "project"; readonly project: ProjectRow; readonly issues: readonly ProjectIssue[] };
+  | { readonly kind: "project"; readonly project: ProjectRow; readonly issues: readonly ProjectIssue[] }
+  | { readonly kind: "pull_request"; readonly pull: PullRead & { readonly head: { readonly repo: string } }; readonly facts: FactsWrite };
 
 /** The end of the line of a signal whose delivery started and did not finish, because telemetry stopped during it. */
 const repeatMark = "(can be a repeat: telemetry stopped during its delivery)";
@@ -107,6 +113,19 @@ function payloadLines(repo: string, branch: string, assignment: Assignment): str
     }
     case "request":
       return [`Your payload is this request in the Repo ${repo}:`, "", assignment.request, "", "The payload is done when the change does what the request asks.", branchRule(branch)];
+    case "pull_request": {
+      const { pull } = assignment;
+      return [
+        `Your payload is the PR ${pull.github_repo}#${pull.number} of the Repo ${repo}: ${pull.title}`,
+        pull.change.url,
+        "",
+        pull.body,
+        "",
+        "The payload is done when the change of the PR does what its title and body ask.",
+        `Lander follows this PR. Its head branch is \`${pull.head.branch}\` of the GitHub repository ${pull.head.repo}. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.`,
+        `Lander follows another PR of the payload, for example a fix PR, only when its head branch is \`${branch}\`, the branch of your worktree. Open each other PR of the payload from that branch.`,
+      ];
+    }
     case "project": {
       const { project, issues } = assignment;
       const ready = issues.filter((issue) => issue.ready).map((issue) => issue.key);

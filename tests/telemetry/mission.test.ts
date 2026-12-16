@@ -158,7 +158,7 @@ const merge = "b".repeat(40);
 function mergedGitHub(numbers = [31]) {
   const pulls = numbers.map((number) => [
     `GET /repos/acme/data/pulls/${number}`,
-    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", state: "closed", head: { sha: head }, merged: true, merge_commit_sha: merge },
+    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, state: "closed", head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, merged: true, merge_commit_sha: merge },
   ]);
   const responses = Object.fromEntries([...pulls, [`GET /repos/acme/data/git/commits/${head}`, { committer: { date: "2026-12-10T10:00:00Z" } }]]);
   return fakeGitHub((request) => responses[request]).github;

@@ -51,11 +51,12 @@ const config = await loadConfig(configFile).catch((error: unknown) => {
   process.exit(1);
 });
 
-/** The target of `lander mission start`: an Issue by its key or URL, a request with no Issue in a Repo, or a Project by its title or URL. */
+/** The target of `lander mission start`: an Issue by its key or URL, a request with no Issue in a Repo, a Project by its title or URL, or a PR by its URL or owner/name#number. */
 function targetOf(args: string[]): Target | undefined {
   const [verb, first, second, third, ...rest] = args;
   if (verb !== "start" || first === undefined || rest.length > 0) return undefined;
   if (first === "--project") return second !== undefined && third === undefined ? { kind: "project", reference: second, repo: undefined } : undefined;
+  if (first === "--pr") return second !== undefined && third === undefined ? { kind: "pull_request", reference: second } : undefined;
   if (first !== "--repo") return second === undefined ? { kind: "issue", reference: first } : undefined;
   return second !== undefined && third !== undefined && third.trim() !== "" ? { kind: "request", repo: second, text: third } : undefined;
 }

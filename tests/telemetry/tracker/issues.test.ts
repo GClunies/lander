@@ -146,8 +146,10 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
         "GET /repos/acme/data/pulls/1033": {
           html_url: "https://github.com/acme/data/pull/1033",
           created_at: "2026-12-09T18:00:00Z",
+          title: "Export the invoices",
+          body: "Closes DATA-159",
           state: "open",
-          head: { sha: "1033000000000000000000000000000000000000" },
+          head: { sha: "1033000000000000000000000000000000000000", ref: "data-159", repo: { full_name: "acme/data" } },
           merged: false,
         },
         "GET /repos/acme/data/git/commits/1033000000000000000000000000000000000000": { committer: { date: "2026-12-09T18:00:00Z" } },

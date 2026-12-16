@@ -8,7 +8,7 @@ import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
-import { linkPullRequest, type Poll } from "../pull-request.ts";
+import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
 
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
@@ -129,12 +129,11 @@ async function linkPullRequests(poll: Poll, tracker: TrackerName, issues: Tracke
   const payloadOf = poll.db.query<{ id: number }, [string, string]>(
     "SELECT payload.id FROM payload JOIN issue ON issue.id = payload.issue_id WHERE issue.tracker = ? AND issue.source_id = ?",
   );
-  const known = poll.db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?");
   for (const issue of issues) {
     const payloadOfIssue = () => payloadOf.get(tracker, issue.source_id)?.id;
     if (payloadOfIssue() === undefined) continue;
     for (const ref of issue.pullRequests) {
-      if (known.get(ref.github_repo, ref.number) === null) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, payloadOfIssue, ref));
+      if (followedId(poll.db, ref.github_repo, ref.number) === undefined) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, payloadOfIssue, ref));
     }
   }
 }

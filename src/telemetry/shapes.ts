@@ -13,7 +13,15 @@ const ciConclusion = z.enum(["success", "failure", "neutral", "cancelled", "skip
 /** The progress of a check run or a workflow run. */
 export type CiProgress = { status: z.output<typeof ciStatus>; conclusion: z.output<typeof ciConclusion> };
 
-const pullFields = { html_url: z.string(), created_at: time, state: z.enum(["open", "closed"]), head: z.object({ sha }) };
+/** A PR. GitHub gives no head repository after the fork of the head branch was deleted, and no body for a PR with an empty body. */
+const pullFields = {
+  html_url: z.string(),
+  created_at: time,
+  title: z.string(),
+  body: z.string().nullable(),
+  state: z.enum(["open", "closed"]),
+  head: z.object({ sha, ref: z.string(), repo: z.object({ full_name: z.string() }).nullable() }),
+};
 export const pull = z.discriminatedUnion("merged", [
   z.object({ ...pullFields, merged: z.literal(true), merge_commit_sha: sha }),
   z.object({ ...pullFields, merged: z.literal(false) }),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PullRequestName } from "../core/review-queue.ts";
 
 /** A request to GitHub that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
 export class GitHubError extends Error {
@@ -58,6 +59,13 @@ export async function ghToken(): Promise<string> {
 export function ownerAndName(githubRepo: string): { owner: string; name: string } {
   const slash = githubRepo.indexOf("/");
   return { owner: githubRepo.slice(0, slash), name: githubRepo.slice(slash + 1) };
+}
+
+/** The PR that the text names: a URL of a PR, or "owner/name#12". A text that names no PR throws an Error with the reason. */
+export function pullRequestNamed(text: string): PullRequestName {
+  const named = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/.exec(text) ?? /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(text);
+  if (named?.[1] === undefined) throw new Error(`${text} is not a PR. Give a URL of a PR, or owner/name#12.`);
+  return { github_repo: named[1], number: Number(named[2]) };
 }
 
 /**

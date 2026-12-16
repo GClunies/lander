@@ -193,10 +193,11 @@ lander mission start '#14'
 lander mission start https://github.com/octocat/data/issues/14
 lander mission start --project "Billing"
 lander mission start --repo data "Fix the typo in the README"
+lander mission start --pr https://github.com/octocat/data/pull/12
 lander mission plan '#14'
 ```
 
-Put a key in quotes, because `#` starts a comment in the shell. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
+Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the mission takes over an open PR, by its URL or `owner/name#12`, and Lander follows that PR from the start. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 

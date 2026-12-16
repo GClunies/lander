@@ -8,7 +8,7 @@ import { yesAt } from "../core/promote.ts";
 import { recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
-import { pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
+import { followedId, pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
@@ -67,10 +67,22 @@ async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undef
   }
 }
 
+/**
+ * The rung of the Repo whose promotion PRs in the GitHub repository include the open PR, if one does. The kind of the promotion of each
+ * rung tells which PRs promote to it, as when a poll finds them.
+ */
+export async function promotionRungOf(github: GitHub, repo: Config["repos"][number], githubRepo: string, number: number): Promise<string | undefined> {
+  for (const rung of repo.rungs) {
+    const { pullRequests } = kindOf("promote", rung.promote.kind);
+    if (pullRequests !== undefined && (await pullRequests(rung.promote, factsOf(github, githubRepo, repo.path))).includes(number)) return rung.name;
+  }
+  return undefined;
+}
+
 /** The ID of the row of the promotion PR to the rung. A PR with no row gets one, with its state from GitHub and a signal. */
 async function promotionRow(poll: Poll, githubRepo: string, number: number, rungId: number): Promise<number> {
-  const known = poll.db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? AND number = ?").get(githubRepo, number);
-  if (known !== null) return known.id;
+  const known = followedId(poll.db, githubRepo, number);
+  if (known !== undefined) return known;
   const { opened_at, row, change } = await readPull(poll.github, githubRepo, number);
   const values = { ...row, github_repo: githubRepo, number, opened_at, rung_id: rungId };
   return poll.db.transaction(() => {
