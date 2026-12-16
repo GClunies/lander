@@ -46,7 +46,7 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
     "",
     "For the draft review, the user prefers the skill `simple-english`.",
   ].join("\n");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "pr-review" }]);
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "acme/data", prompt, skill: "pr-review" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
   expect(db.query("SELECT id, harness, start, session, block, folder, started_at FROM mission").all()).toEqual([
     { id, harness: "flywheel", start: "manual", session: mission.session, block: mission.block, folder, started_at: 1_000 },
@@ -151,7 +151,7 @@ test("telemetry sends one notification for the review mission of the PR on the l
   fake.report(mission, { kind: "needs_user", reason: "question" });
   await until(() => notifications.length === 1);
   expect(notifications).toEqual([
-    { title: `Lander: mission ${id} needs you`, message: `Review of acme/data#12. The harness reports: question. Press t on the board, or run: rex block focus ${mission.block}` },
+    { title: `Lander: mission ${id} needs you`, message: `Review of acme/data#12. The harness reports: question. Press t on the board to go to its tab.` },
   ]);
 
   fake.exit(mission);
@@ -210,7 +210,7 @@ test("telemetry sends one notification for a review by hand, and resumes it one 
   fake.report(mission, { kind: "needs_user", reason: "question" });
   await until(() => notifications.length === 1);
   expect(notifications).toEqual([
-    { title: `Lander: mission ${id} needs you`, message: `Review of acme/data#13. The harness reports: question. Press t on the board, or run: rex block focus ${mission.block}` },
+    { title: `Lander: mission ${id} needs you`, message: `Review of acme/data#13. The harness reports: question. Press t on the board to go to its tab.` },
   ]);
 
   fake.exit(mission);

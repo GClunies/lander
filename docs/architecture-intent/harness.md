@@ -22,3 +22,5 @@
 - `ARCH-HARNESS-021` A trust dialog or a permission prompt of the harness shows as `needs_user`, and the adapter does not answer it.
 - `ARCH-HARNESS-022` The session of a start comes when the harness has taken the first prompt, which can be after the user answers a trust dialog in the tab, and it fails when the program of the tab exits first.
 - `ARCH-HARNESS-023` `deliver` and `resume` take a session, so the types give no way to deliver to a tab or to resume a tab whose harness has no session.
+- `ARCH-HARNESS-024` `start` and `resume` take the label of the Rex session of the Repo in `Launch`, and `openTab` reads the sessions with `session.list` and opens the tab with `session.new_window` and the session ID, because `-s` fails for a label that two sessions have, or makes the session with `session.create` and the tab as `initial_windows[0]` when no session has the label.
+- `ARCH-HARNESS-025` `focusTab` moves the focus with `rex block focus`, and then runs the client action `session.select` with the session and the window that `rex block inspect` gives for the tab, because `block focus` does not make the Rex app show another session.

@@ -88,7 +88,7 @@ test("the work has each payload with no Issue, with its stage and its mission, a
   ]);
   // Mission 1 has no tab, as a mission from before migration 4, and the payload of mission 3 is in a final stage.
   expect<unknown>(work.missions).toEqual([
-    { id: 2, harness: "flywheel", start: "manual", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README" },
+    { id: 2, repo: "lander", harness: "flywheel", start: "manual", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README" },
   ]);
 });
 

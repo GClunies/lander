@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
-import type { HarnessName } from "../core/config/user-file.ts";
+import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } from "../core/mission.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
 import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
@@ -227,14 +227,17 @@ export async function goToMission(control: Control, row: MissionRow, lost: boole
 }
 
 /**
- * Resumes a lost mission in a new Rex tab with the history of its session, and moves the mission to that tab. When another process
+ * Resumes a lost mission in a new Rex tab in the Rex session of its Repo, with the history of its session, and moves the mission to that tab. When another process
  * resumed the mission first, the mission keeps that tab, and the error names the new tab of this resume, so that the user can close it.
  */
 export async function resumeMission(control: Control, row: MissionRow): Promise<Mission> {
   const mission = missionOf(row);
   if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session to resume, because its harness gave none.`);
   const { session, folder } = mission;
-  const resumed = await control.adapterFor(row.harness).resume(session, { command: control.config.harness[row.harness].command, folder });
+  // A Repo that left the config has no GitHub repository that Lander knows, so its Rex session has the name of the Repo.
+  const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
+  const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo) };
+  const resumed = await control.adapterFor(row.harness).resume(session, launch);
   if (!moveMission(control.db, row.id, row.block, resumed)) throw new Error(`Mission ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
   return resumed;
 }

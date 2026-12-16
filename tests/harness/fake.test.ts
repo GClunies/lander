@@ -11,6 +11,7 @@ async function scratchRepo(): Promise<AbsolutePath> {
 }
 
 const command = "fake" as Command;
+const rexSession = "acme/data";
 
 async function subject() {
   const fake = fakeHarness();
@@ -25,7 +26,7 @@ testContract("fake", subject, async () => {
 
 test("a session of the fake keeps its first prompt and each fact, also after a resume", async () => {
   const fake = fakeHarness();
-  const launch = { command, folder: await scratchRepo() };
+  const launch = { command, folder: await scratchRepo(), rexSession };
   const { tab, session } = await fake.start({ ...launch, prompt: "Count from 1 to 200." });
   const first = { ...tab, session: await session };
   await fake.deliver(first, "check `test` failed on PR 12");
@@ -39,7 +40,7 @@ test("a start where the fake asks first gets its session after the user answers 
   const fake = fakeHarness();
   const folder = await scratchRepo();
   fake.distrust(folder);
-  const { tab, session } = await fake.start({ command, folder, prompt: "Count from 1 to 200." });
+  const { tab, session } = await fake.start({ command, folder, rexSession, prompt: "Count from 1 to 200." });
   fake.answer(tab);
   expect(fake.prompts(await session)).toEqual(["Count from 1 to 200."]);
 });

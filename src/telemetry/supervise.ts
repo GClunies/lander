@@ -107,7 +107,7 @@ export function superviseMissions(
   /** The notification of a stop: the mission, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
   function notifyStop(row: MissionRow, reason: string): void {
     if (notify === undefined || isQuiet(current.config.notifications.quiet_time, current.now())) return;
-    const message = `${row.label}. The harness reports: ${reason}. Press t on the board, or run: rex block focus ${row.block}`;
+    const message = `${row.label}. The harness reports: ${reason}. Press t on the board to go to its tab.`;
     notify({ title: `Lander: mission ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of mission ${row.id} failed. ${String(error)}`));
   }
 

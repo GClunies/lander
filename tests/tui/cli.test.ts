@@ -303,7 +303,8 @@ const flywheel = join(import.meta.dir, "..", "harness", "flywheel", "bin", "flyw
 
 /**
  * A fake rex. As in the real Rex, the program of each tab runs until its tab closes, so `rex wait` and `rex events` run until the process
- * that started them stops them. The OSC 7501 root record of each tab is idle. `rex block focus` writes the block to the file `focused`
+ * that started them stops them. The OSC 7501 root record of each tab is idle. Each tab is in the window `window-12` of the session
+ * `session-data`. `rex block focus` writes the block, and the client action `session.select` writes its arguments, to the file `focused`
  * in the folder of the fake.
  */
 const rex = `#!/bin/sh
@@ -312,7 +313,13 @@ case "$1 $5" in
   "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;
   "wait "*) while :; do sleep 0.1; done ;;
   "events "*) echo '{"connected":true}'; while :; do sleep 0.1; done ;;
-  "block "*) [ "$2" = focus ] || exit 1; echo "$5" >> "$(dirname "$0")/focused" ;;
+  "block "*) case "$2" in
+      focus) echo "$5" >> "$(dirname "$0")/focused" ;;
+      inspect) echo '{"session_id":"session-data","block":{"block_id":"'"$5"'","window_id":"window-12"}}' ;;
+      close) ;;
+      *) exit 1 ;;
+    esac ;;
+  "do "*) echo "$2 $3 $4" >> "$(dirname "$0")/focused" ;;
   *) exit 1 ;;
 esac
 `;
@@ -426,7 +433,7 @@ test(
     try {
       expect(await exitAfter(review, () => undefined)).toEqual({ code: 0, fast: true });
       expect(await review.stdout.text()).toBe("acme/data#12 has the review mission 2 already, in the Rex tab block-12.\n");
-      expect(readFileSync(join(world.bin, "focused"), "utf8")).toBe("block-12\n");
+      expect(readFileSync(join(world.bin, "focused"), "utf8")).toBe("block-12\nsession.select session_id=session-data window_id=window-12\n");
       expect(await world.left()).toEqual([]);
     } finally {
       review.kill("SIGKILL");

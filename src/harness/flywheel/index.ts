@@ -70,10 +70,10 @@ async function openInTab(block: RexBlockId, chat: SessionId, folder: AbsolutePat
  * Deliver uses ACP, because the TUI and an ACP client share one chat.
  */
 const adapter: HarnessAdapter = {
-  async start({ command, folder, prompt, skill }) {
+  async start({ prompt, skill, ...launch }) {
     const since = Date.now();
-    const block = await openTab({ command, folder }, []);
-    return { tab: { block, folder }, session: firstTurn(folder, since, skill === undefined ? prompt : `Run the ${skill} skill.\n\n${prompt}`) };
+    const block = await openTab(launch, []);
+    return { tab: { block, folder: launch.folder }, session: firstTurn(launch.folder, since, skill === undefined ? prompt : `Run the ${skill} skill.\n\n${prompt}`) };
   },
   async resume(session, launch) {
     if ((await chatsMade(launch.folder, ["--session", session])).length === 0) throw new Error(`Flywheel has no chat ${session} in ${launch.folder}.`);

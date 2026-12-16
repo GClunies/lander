@@ -710,7 +710,7 @@ Open the board in a second Rex tab of the same session. Run `echo $REX_BLOCK` fi
 |---|---|---|---|
 | 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `planned · no mission yet`. #C shows `planned · blocked by #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, `#C is open`, and `#A blocks #C`. |
 | 2 | Select the line of the Project, and press `shift+enter`. | The question `Start one mission for 3 Issues of Lander proof in lander-proof?` | The gate `start_project` is `ask` by default. |
-| 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `working · no PR yet`. #C still shows `planned · blocked by #A`. Each line shows the status of the one mission. One new Rex tab runs the harness. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
+| 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `working · no PR yet`. #C still shows `planned · blocked by #A`. Each line shows the status of the one mission. One new Rex tab runs the harness, in the Rex session `<you>/lander-proof`. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
 | 4 | Nothing. | #A and #B show ``CI · waiting for CI: check `check` is running``, then `mergeable · waiting for a review`. | The mission opens one PR for each Issue, with `Closes #A` and `Closes #B`. Signals: `PR <n> is open, with the head commit <sha>`, and ``check `check` passed on PR <n>``. |
 | 5 | Nothing. | #A and #B show `no QA rungs · merged, and the Repo has no QA rungs`. On 80 columns, the board cuts the text, for example `no QA rungs · merged, and the Repo …`. | Telemetry delivers `PR <n> is mergeable`, and the mission runs `gh pr merge --auto`. GitHub merges. Signals: `#<n> is closed`, and `PR <n> merged as <sha>`. |
 | 6 | Nothing. | #C shows `working · no PR yet`, then the same stages as #A, up to `no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
@@ -720,7 +720,7 @@ The board reads the database again after each commit of telemetry, and telemetry
 
 ### The record
 
-Before step 2, start the loop of item 1 in a split pane of the board tab, with the keys of the three Issues. Replace `<A>`, `<B>`, and `<C>` with their numbers, for example `'#(4|5|6) '`. If the loop runs outside the Rex session of the board, add `-s <session>` to `rex capture` and to `rex window ls`.
+Before step 2, start the loop of item 1 in a split pane of the board tab, with the keys of the three Issues. Replace `<A>`, `<B>`, and `<C>` with their numbers, for example `'#(4|5|6) '`. If the loop runs outside the Rex session of the board, add `-s <session>` to `rex capture`.
 
 ```sh
 pattern='#(<A>|<B>|<C>) '
@@ -732,10 +732,11 @@ while sleep 20; do
 done
 ```
 
-After step 7, write the Rex tabs of the session, and the mission rows. The list of tabs must show the tab of the board, the tab of the one mission, and no other tab that Lander opened.
+After step 7, write the Rex tabs of the session `<you>/lander-proof`, and the mission rows. Lander opens the tab in the first Rex session, in the order of `rex ls`, whose label is `<you>/lander-proof` with case ignored, so the commands give `-s` the ID of that session: `-s` with a label fails when two sessions have the label. The list of tabs must show the tab of the one mission, and no other tab that Lander opened.
 
 ```sh
-rex window ls --json | jq -r '.windows[] | "\(.window_id) \(.label)"'
+session=$(rex ls --json | jq -r --arg label '<you>/lander-proof' 'first(.sessions[] | select((.label | ascii_downcase) == ($label | ascii_downcase)) | .session_id)')
+rex window ls -s "$session" --json | jq -r '.windows[] | "\(.window_id) \(.label)"'
 sqlite3 ~/.local/share/lander/lander.db "SELECT mission.id, mission.start, mission.block, count(payload.id) AS payloads FROM mission JOIN payload ON payload.mission_id = mission.id GROUP BY mission.id"
 ```
 

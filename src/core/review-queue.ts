@@ -131,9 +131,9 @@ function readCandidates(db: Database, repos: Repos): Candidate[] {
 function reviewMissions(db: Database, byHand: 0 | 1): ReviewMission[] {
   return db
     .query<ReviewMission, [number]>(
-      `SELECT mission.id, mission.harness, mission.start, mission.session, mission.block, mission.folder, mission.started_at, review_mission.github_repo, review_mission.number,
+      `SELECT mission.id, repo.name AS repo, mission.harness, mission.start, mission.session, mission.block, mission.folder, mission.started_at, review_mission.github_repo, review_mission.number,
         'Review of ' || review_mission.github_repo || '#' || review_mission.number AS label
-      FROM review_mission JOIN mission ON mission.id = review_mission.mission_id WHERE review_mission.by_hand = ? ORDER BY mission.id`,
+      FROM review_mission JOIN mission ON mission.id = review_mission.mission_id JOIN repo ON repo.id = mission.repo_id WHERE review_mission.by_hand = ? ORDER BY mission.id`,
     )
     .all(byHand);
 }

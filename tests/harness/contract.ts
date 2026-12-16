@@ -15,6 +15,8 @@ type Subject = {
 
 // A real harness needs some seconds for each turn.
 const timeout = 120_000;
+/** The label of the Rex session of each tab of the suite. The suite of a real harness runs only when a Rex session has the label. */
+export const rexSession = "lander tests";
 const shortTurn = "Reply with the word ok and nothing else.";
 const longTurn = "Count from 1 to 200, with one number on each line.";
 const fact = "Reply with the word two and nothing else.";
@@ -56,7 +58,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "start opens a session, and the session is idle after its first turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
         expect(mission.folder).toBe(folder);
         expect(await reach(watch(adapter, mission), "idle")).toBe(true);
         await exit(mission);
@@ -69,7 +71,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
         "a start in a folder where the harness asks first shows needs_user before a session exists, and the session fails when the tab closes",
         async () => {
           const { adapter, folder, command, exit } = await untrusted();
-          const { tab, session } = await adapter.start({ command, folder, prompt: shortTurn });
+          const { tab, session } = await adapter.start({ command, folder, rexSession, prompt: shortTurn });
           const outcome = session.then(
             () => "a session",
             () => "no session",
@@ -89,7 +91,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver gives a fact to an idle session, and the session takes it in one turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
         const statuses = watch(adapter, mission);
         expect(await reach(statuses, "idle")).toBe(true);
         await adapter.deliver(mission, fact);
@@ -104,7 +106,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver gives a fact to a working session",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: longTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: longTurn });
         const statuses = watch(adapter, mission);
         expect(await reach(statuses, "working")).toBe(true);
         await adapter.deliver(mission, fact);
@@ -118,7 +120,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver returns while the turn that takes the fact runs",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: longTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: longTurn });
         expect(await reach(watch(adapter, mission), "working")).toBe(true);
         await adapter.deliver(mission, fact);
         expect(await statusNow(adapter, mission)).toEqual({ kind: "working" });
@@ -131,7 +133,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "status ends when the program of the tab exits, and at once for a tab that is gone",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
         const all = Array.fromAsync(adapter.status(mission), ({ kind }) => kind);
         expect(await reach(watch(adapter, mission), "idle")).toBe(true);
         await exit(mission);
@@ -145,7 +147,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "status ends at once when its consumer stops it, also while it waits for the next status",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, prompt: shortTurn });
+        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
         const statuses = watch(adapter, mission);
         expect(await reach(statuses, "idle")).toBe(true);
         // The session stays idle, so no next status comes.
@@ -162,7 +164,7 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "resume opens a new tab on the session, and the session takes a fact",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const launch: Launch = { command, folder };
+        const launch: Launch = { command, folder, rexSession };
         const first = await started(adapter, { ...launch, prompt: shortTurn });
         expect(await reach(watch(adapter, first), "idle")).toBe(true);
         await exit(first);
