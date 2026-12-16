@@ -46,7 +46,7 @@ test("a plan start opens one tab in a new worktree of the Repo at its HEAD with 
     parallelRule,
   ].join("\n");
   const folder = join(dataFolder(home), "worktrees", "data", "plan-data-issue-1");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "grilling" }]);
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", prompt, skill: "grilling" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
   expect(await detachedAtHead(folder, repo)).toBe(true);
 
@@ -168,7 +168,7 @@ test("telemetry sends one notification when a plan mission needs the user, and t
   expect(notifications).toEqual([
     {
       title: `Lander: mission ${id} needs you`,
-      message: `Plan of #14 Mission for one payload. The harness reports: question. Press t on the board, or run: rex block focus ${mission.block}`,
+      message: `Plan of #14 Mission for one payload. The harness reports: question. Press t on the board to go to its tab.`,
     },
   ]);
   expect(warnings).toEqual([]);

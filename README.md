@@ -5,7 +5,7 @@ Lander is a terminal program that plans and executes software work with agents. 
 Lander runs on macOS. It needs these programs:
 
 - [Bun](https://bun.com) 1.3.12, to build Lander.
-- Rex. Lander opens one Rex tab for each mission.
+- Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each mission. To go to the tab of a mission, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
 - The `linear` CLI, signed in, if a Repo uses Linear.
@@ -196,7 +196,7 @@ lander mission start --repo data "Fix the typo in the README"
 lander mission plan '#14'
 ```
 
-Put a key in quotes, because `#` starts a comment in the shell. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session where you run the command. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
+Put a key in quotes, because `#` starts a comment in the shell. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 

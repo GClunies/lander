@@ -1,0 +1,23 @@
+#!/usr/bin/env bun
+// A fake rex for the tests of src/harness/rex.ts. It writes the arguments of each call as one JSON line to the file `calls` in the folder
+// LANDER_FAKE_REX, and `session.list` gives the file `sessions.json` there. A new window or a new session gets one new block. The client
+// action fails with the message of the file `client-error` there, as Rex fails it when the app has Remote Control off.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const folder = Bun.env.LANDER_FAKE_REX ?? "";
+const args = process.argv.slice(2);
+appendFileSync(join(folder, "calls"), `${JSON.stringify(args)}\n`);
+const has = (...words: string[]) => words.every((word) => args.includes(word));
+const answer = (value: object) => console.log(JSON.stringify(value));
+const clientError = join(folder, "client-error");
+
+if (has("api", "session.list")) console.log(readFileSync(join(folder, "sessions.json"), "utf8"));
+else if (has("api", "session.new_window")) answer({ window_id: "window:new", block_ids: ["block:new"], revision: 1 });
+else if (has("api", "session.create")) answer({ session_id: "session:made", initial_windows: [{ window_id: "window:made", block_ids: ["block:made"], revision: 1 }] });
+else if (has("block", "focus")) process.exit(0);
+else if (has("block", "inspect")) answer({ session_id: "session:of-tab", block: { block_id: args.at(-2), window_id: "window:of-tab" } });
+else if (has("do") && existsSync(clientError)) {
+  console.error(readFileSync(clientError, "utf8"));
+  process.exit(1);
+} else if (!has("do")) process.exit(1);

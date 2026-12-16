@@ -18,10 +18,10 @@ async function reported(block: RexBlockId, ready: (status: Status) => boolean, b
 const adapter: HarnessAdapter = {
   // Claude reports idle before it takes the first prompt, and in a new folder it asks the user to trust the folder first.
   // So the session comes when Claude reports the turn of the first prompt.
-  async start({ command, folder, prompt, skill }) {
+  async start({ prompt, skill, ...launch }) {
     const session = crypto.randomUUID() as SessionId;
-    const block = await openTab({ command, folder }, ["--session-id", session, skill === undefined ? prompt : `/${skill} ${prompt}`]);
-    return { tab: { block, folder }, session: reported(block, ({ kind }) => kind === "working", `it took the first prompt in ${folder}`).then(() => session) };
+    const block = await openTab(launch, ["--session-id", session, skill === undefined ? prompt : `/${skill} ${prompt}`]);
+    return { tab: { block, folder: launch.folder }, session: reported(block, ({ kind }) => kind === "working", `it took the first prompt in ${launch.folder}`).then(() => session) };
   },
   async resume(session, launch) {
     const block = await openTab(launch, ["--resume", session]);

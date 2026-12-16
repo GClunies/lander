@@ -5,15 +5,16 @@ import { registration } from "../../src/harness/flywheel/index.ts";
 import { type Contact, type Control, watchContact } from "../../src/telemetry/mission.ts";
 import { superviseMissions } from "../../src/telemetry/supervise.ts";
 import { scene, startMission } from "../telemetry/scene.ts";
+import { rexSessionId } from "./rex-session.ts";
 
-// A mission with the installed flywheel. Run `bun run test:flywheel` in a Rex tab of a session of your own: the tab of the mission opens in the session of that tab.
+// A mission with the installed flywheel. Run `bun run test:flywheel` while no other program opens a tab in the Rex session `data`: the tab of the mission opens in that session, which has the name of its Repo.
 
 const timeout = 300_000;
+const session = await rexSessionId("data");
 
-/** The blocks of the Rex session of this process. */
+/** The blocks of the Rex session of the Repo. */
 async function blocks(): Promise<string[]> {
-  const listed: { blocks: { block_id: string }[] } = await Bun.$`rex block ls --json`.json();
-  return listed.blocks.map(({ block_id }) => block_id);
+  return (await Bun.$`rex block ls -s ${session} --quiet --short=false`.text()).split("\n").filter((block) => block !== "");
 }
 
 async function until(done: () => boolean): Promise<void> {

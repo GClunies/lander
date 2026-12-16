@@ -10,7 +10,7 @@
 - `PROD-MISSION-008` `shift+enter` on the board starts a mission for the selected Issue when it has no mission, and the board shows the result of the start in place of its keys until the next key.
 - `PROD-MISSION-009` The line of an Issue or of a request whose mission runs shows the status of the mission from the harness contract: `working`, `idle`, `needs you` with the reason of the harness, or `lost contact` when the tab is gone or the program of the tab exited.
 - `PROD-MISSION-010` A trust dialog or a permission prompt of the harness shows as `needs you`, and Lander does not answer it.
-- `PROD-MISSION-011` `t` moves the focus of Rex to the tab of the mission of the selected line.
+- `PROD-MISSION-011` `t` moves the focus of Rex to the tab of the mission of the selected line, and the Rex app shows that tab, also when the tab is in another Rex session than the board.
 - `PROD-MISSION-012` A payload with no Issue shows last in the `No Project` group of its Repo with its request as the title, and the filter matches its request.
 - `PROD-MISSION-013` A mission that executes payloads runs until each of its payloads is landed, or merged in a Repo with no QA rungs, and the board shows no status for a mission that does not run.
 - `PROD-MISSION-014` Telemetry delivers each signal of a payload that it saw after the start of the mission, from the Issue of the payload, from its PRs, or from a promotion PR that carries it, as one line with the ID of the signal, the fact, and its link, so the mission can tell two copies of one fact from two signals with the same text.
@@ -25,3 +25,4 @@
 - `PROD-MISSION-023` Telemetry starts the auto missions with the oldest Issue first, and an auto start that fails gets a warning and no second try while telemetry runs.
 - `PROD-MISSION-024` An auto mission ends when each of its payloads is landed, or merged in a Repo with no QA rungs, and a lost auto mission counts toward `max_auto_missions` until it ends.
 - `PROD-MISSION-025` The first prompt for an Issue or a Project states that telemetry follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue.
+- `PROD-MISSION-026` Each tab of a mission, also the new tab of a resume, opens in the Rex session of the Repo of the mission: the first Rex session whose label is the first GitHub repository of the Repo, or the name of the Repo when it has none or has left the config, with case ignored, and Lander makes that session with the tab as its one tab when no Rex session has the label.

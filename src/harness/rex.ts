@@ -14,16 +14,37 @@ export async function rexServerRuns(PATH: string): Promise<boolean> {
   return program !== null && (await Bun.spawn([program, "--autostart=false", "server", "status"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
 }
 
-/** Opens a Rex tab in the session of Lander. The tab starts the interactive login shell of the user in the folder, and Rex types the command line into it, as a user does, so the prompt hooks of the shell run first. */
-export async function openTab({ command, folder }: Launch, args: readonly string[]): Promise<RexBlockId> {
-  const lander = Bun.env.REX_BLOCK;
-  if (lander === undefined) throw new Error("Lander runs in a Rex tab, and REX_BLOCK is not set.");
-  const options = { cwd: folder, initial_input: `${commandLine(command, args)}\n` };
-  const request = { focus: false, layout: { block: { flavor: "com.superlogical.terminal.shell", options } } };
-  const { code, output, errors } = await rex("api", "call", "-s", lander, "session.new_window", JSON.stringify(request));
-  const opened: unknown = code === 0 ? JSON.parse(output) : undefined;
+/**
+ * The ID of the first Rex session, in the order of `session.list`, whose label is the label with case ignored, as `-s` matches a label.
+ * Rex lets two sessions have one label, and `-s` fails for a label that two sessions have, so Lander gives Rex the ID.
+ */
+async function sessionLabeled(label: string): Promise<string | undefined> {
+  const { code, output, errors } = await rex("api", "call", "session.list");
+  const listed: unknown = code === 0 ? JSON.parse(output) : undefined;
+  if (!isTable(listed) || !Array.isArray(listed.sessions)) throw new Error(`Rex listed no sessions: ${errors.trim() || output.trim()}`);
+  const wanted = label.toLowerCase();
+  const session: unknown = listed.sessions.find((each: unknown) => isTable(each) && typeof each.label === "string" && each.label.toLowerCase() === wanted);
+  return isTable(session) && typeof session.session_id === "string" ? session.session_id : undefined;
+}
+
+/**
+ * Opens a Rex tab in the Rex session of the Repo, the first session with the label `rexSession`, and makes that session when no session
+ * has the label. The tab starts the interactive login shell of the user in the folder, and Rex types the command line into it, as a user
+ * does, so the prompt hooks of the shell run first.
+ */
+export async function openTab({ command, folder, rexSession }: Launch, args: readonly string[]): Promise<RexBlockId> {
+  const layout = { block: { flavor: "com.superlogical.terminal.shell", options: { cwd: folder, initial_input: `${commandLine(command, args)}\n` } } };
+  const session = await sessionLabeled(rexSession);
+  // A new session gets the tab as its first window, so it has no other tab.
+  const call =
+    session === undefined
+      ? ["session.create", JSON.stringify({ label: rexSession, initial_windows: [{ layout }] })]
+      : ["-s", session, "session.new_window", JSON.stringify({ focus: false, layout })];
+  const { code, output, errors } = await rex("api", "call", ...call);
+  const result: unknown = code === 0 ? JSON.parse(output) : undefined;
+  const opened: unknown = session === undefined && isTable(result) && Array.isArray(result.initial_windows) ? result.initial_windows[0] : result;
   const block = isTable(opened) && Array.isArray(opened.block_ids) ? opened.block_ids[0] : undefined;
-  if (typeof block !== "string") throw new Error(`Rex opened no tab in ${folder}: ${errors.trim() || output.trim()}`);
+  if (typeof block !== "string") throw new Error(`Rex opened no tab in the Rex session ${rexSession} for ${folder}: ${errors.trim() || output.trim()}`);
   return block as RexBlockId;
 }
 
@@ -33,10 +54,20 @@ export async function typeInto(block: RexBlockId, data: string): Promise<void> {
   if (code !== 0) throw new Error(`Rex typed no text into the tab ${block}: ${errors.trim()}`);
 }
 
-/** Moves the focus of Rex to the tab. */
+/**
+ * Moves the focus of Rex to the tab, and has the Rex app show its session and its window. `block focus` does not make the app show
+ * another session, and the client action `session.select` does. A client action fails when the app has Remote Control off, or when more
+ * than one app is connected, and the error gives the message of Rex.
+ */
 export async function focusTab(block: RexBlockId): Promise<void> {
-  const { code, errors } = await rex("block", "focus", "-s", block, block);
-  if (code !== 0) throw new Error(`Rex could not focus the tab ${block}: ${errors.trim()}`);
+  const focused = await rex("block", "focus", "-s", block, block);
+  if (focused.code !== 0) throw new Error(`Rex could not focus the tab ${block}: ${focused.errors.trim()}`);
+  const inspected = await rex("block", "inspect", "-s", block, block, "--json");
+  const tab: unknown = inspected.code === 0 ? JSON.parse(inspected.output) : undefined;
+  const windowId = isTable(tab) && isTable(tab.block) ? tab.block.window_id : undefined;
+  if (!isTable(tab) || typeof tab.session_id !== "string" || typeof windowId !== "string") throw new Error(`Rex could not inspect the tab ${block}: ${inspected.errors.trim()}`);
+  const shown = await rex("do", "session.select", `session_id=${tab.session_id}`, `window_id=${windowId}`);
+  if (shown.code !== 0) throw new Error(`The Rex app did not show the tab ${block}: ${shown.errors.trim()}`);
 }
 
 /** Closes the tab. A tab that Rex cannot find is closed already. */

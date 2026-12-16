@@ -3,10 +3,11 @@ import { join } from "node:path";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
 import { registration } from "../../src/harness/claude/index.ts";
 import type { Tab } from "../../src/harness/contract.ts";
-import { testContract } from "../harness/contract.ts";
+import { rexSession, testContract } from "../harness/contract.ts";
 import { scratchFolder } from "../scratch.ts";
+import { rexSessionId } from "./rex-session.ts";
 
-// The contract suite against the installed claude. Run `bun run test:claude` in a Rex tab: the tab of each mission opens in the session of that tab.
+// The contract suite against the installed claude. Run `bun run test:claude` while the Rex server runs: the tab of each mission opens in the Rex session `lander tests`, which you make before the run.
 // Claude asks the user to trust each new Git repo, and it trusts each worktree of a repo that the user trusts. So each test gets a new worktree of one repo.
 // Before the first run, run claude in that repo, $TMPDIR/lander-claude-repo, and pick "Yes, I trust this folder".
 
@@ -42,6 +43,7 @@ async function exit({ block }: Tab): Promise<void> {
   await Bun.$`rex block close -s ${block} ${block}`.quiet();
 }
 
+await rexSessionId(rexSession);
 testContract(
   "claude",
   async () => ({ adapter: registration.adapter, folder: await worktree(), command, exit }),

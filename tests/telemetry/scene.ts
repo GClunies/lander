@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import type { HarnessAdapter, Mission } from "../../src/harness/contract.ts";
+import type { HarnessAdapter, Launch, Mission } from "../../src/harness/contract.ts";
 import type { MissionRow, Start } from "../../src/core/mission.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
@@ -18,8 +18,8 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
- * the test, and a database with the Repo and the Issue #14. The harness of each mission is the fake, and `starts` holds each request that
- * it got. GitHub answers 404 to each request.
+ * the test, and a database with the Repo and the Issue #14. The harness of each mission is the fake, `starts` holds each request that
+ * it got, and `resumes` holds the launch of each resume. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n", github: readonly string[] = []) {
   const home = scratchFolder("lander-home-");
@@ -39,15 +39,20 @@ export async function scene(toml = "", landerToml = "rungs = []\n", github: read
   `);
   const fake = fakeHarness();
   const starts: StartRequest[] = [];
+  const resumes: Launch[] = [];
   const adapter: HarnessAdapter = {
     ...fake,
     start: (request) => {
       starts.push(request);
       return fake.start(request);
     },
+    resume: (session, launch) => {
+      resumes.push(launch);
+      return fake.resume(session, launch);
+    },
   };
   const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000 };
-  return { home, configFile, repo, db, fake, starts, control };
+  return { home, configFile, repo, db, fake, starts, resumes, control };
 }
 
 /** The Project Billing of the Repo data: #21 and #22, and #23, which #21 blocks when `links` is true. The scene also has #14, with no Project. */

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../core/config/load.ts";
-import type { AbsolutePath, HarnessName, SkillName } from "../core/config/user-file.ts";
+import { type AbsolutePath, type HarnessName, rexSessionOf, type SkillName } from "../core/config/user-file.ts";
 import { dataFolder } from "../core/database.ts";
 import { forgetMission, interruptedStarts, recordMission, recordSession, type Start, type Subject } from "../core/mission.ts";
 import type { HarnessAdapter, RexBlockId, SessionId, Tab } from "../harness/contract.ts";
@@ -84,9 +84,9 @@ export async function endInterruptedStarts(db: Database, close: (block: RexBlock
 }
 
 /**
- * Starts a mission in the Repo: the checks of `lander doctor`, the worktree, one Rex tab with the command of the harness of
- * `mission.harness` and the first prompt, and then the `mission` row and the rows of its subject when the tab opens, before the harness
- * has a session. `brief` gives the skill, the prompt, and the subject for the settings and the `probes` of that harness. A fault of
+ * Starts a mission in the Repo: the checks of `lander doctor`, the worktree, one Rex tab in the Rex session of the Repo with the command
+ * of the harness of `mission.harness` and the first prompt, and then the `mission` row and the rows of its subject when the tab opens,
+ * before the harness has a session. `brief` gives the skill, the prompt, and the subject for the settings and the `probes` of that harness. A fault of
  * the checks stops the start before it makes anything.
  */
 export async function launch(
@@ -103,7 +103,7 @@ export async function launch(
   const settings = control.config.harness[harness];
   const { skill, prompt, subject } = brief(settings, adapter.probes());
   const folder = await worktree(control.home, repo, place);
-  const { tab, session } = await adapter.start({ command: settings.command, folder, prompt, ...(skill === undefined ? {} : { skill }) });
+  const { tab, session } = await adapter.start({ command: settings.command, folder, rexSession: rexSessionOf(repo), prompt, ...(skill === undefined ? {} : { skill }) });
   const id = recordMission(control.db, { repo: repo.name, harness, start, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null }, subject);
   return { id, tab, session: sessionOf(control.db, id, session) };
 }

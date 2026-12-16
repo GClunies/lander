@@ -6,7 +6,7 @@ import { gatesOf } from "../src/core/config/gates.ts";
 import { kinds } from "../src/core/config/kinds.ts";
 import { followConfig, loadConfig } from "../src/core/config/load.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
-import { userFile } from "../src/core/config/user-file.ts";
+import { rexSessionOf, userFile } from "../src/core/config/user-file.ts";
 import { scratchFolder } from "./scratch.ts";
 
 const docs = await Bun.file(`${import.meta.dir}/../docs/configuration.md`).text();
@@ -116,6 +116,12 @@ test("a skill key with no value gives the built-in behavior", async () => {
 test("a Repo path that starts with ~/ is in the home folder", () => {
   const parsed = userFile.parse(Bun.TOML.parse('[[repos]]\npath = "~/repos/data"\n'), { file: "config.toml", key: "" });
   expect<unknown>(parsed.repos).toEqual([{ name: "data", path: join(homedir(), "repos", "data"), github: [], linear: [] }]);
+});
+
+test("the Rex session of a Repo has its first GitHub repository as its label, or its name when it has none", () => {
+  const toml = '[[repos]]\npath = "~/repos/data"\ngithub = ["crexi/data", "crexi/docs"]\n\n[[repos]]\npath = "~/repos/notes"\n';
+  const parsed = userFile.parse(Bun.TOML.parse(toml), { file: "config.toml", key: "" });
+  expect(parsed.repos.map(rexSessionOf)).toEqual(["crexi/data", "notes"]);
 });
 
 test("loads the Crexi data repo example in docs/configuration.md", async () => {

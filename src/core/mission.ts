@@ -13,11 +13,11 @@ export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: st
 
 /**
  * A mission that runs: it has a payload that is not in a final stage, it is a plan mission that runs, it is the review mission of the
- * PR that the review queue shows, or it is a review by hand that runs. The block and the folder are the `Tab` of the harness contract, and the session is null until the
- * harness gives it. The label is the key and the title of the Issue of its payload, the request of a payload with no Issue, what a plan
- * mission plans, or the PR of a review.
+ * PR that the review queue shows, or it is a review by hand that runs. The repo is the name of its Repo. The block and the folder are the
+ * `Tab` of the harness contract, and the session is null until the harness gives it. The label is the key and the title of the Issue
+ * of its payload, the request of a payload with no Issue, what a plan mission plans, or the PR of a review.
  */
-export type MissionRow = { id: number; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string };
+export type MissionRow = { id: number; repo: string; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string };
 
 /** A plan mission that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the mission. */
 export type PlanRow = { mission_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
@@ -77,11 +77,11 @@ function missionsWithWork(db: Database): MissionRow[] {
   const plans = new Set(readPlans(db).map((plan) => plan.mission_id));
   return db
     .query<MissionRow, []>(
-      `SELECT id, harness, start, session, block, folder, coalesce(
+      `SELECT mission.id, repo.name AS repo, harness, start, session, block, folder, coalesce(
           (SELECT coalesce(issue.key || ' ' || issue.title, payload.request) FROM payload LEFT JOIN issue ON issue.id = payload.issue_id WHERE payload.mission_id = mission.id ORDER BY payload.id LIMIT 1),
           (SELECT 'Plan of ' || coalesce(issue.key || ' ' || issue.title, 'the Project ' || project.title) FROM plan LEFT JOIN issue ON issue.id = plan.issue_id LEFT JOIN project ON project.id = plan.project_id WHERE plan.mission_id = mission.id)
         ) AS label
-      FROM mission WHERE block IS NOT NULL ORDER BY id`,
+      FROM mission JOIN repo ON repo.id = mission.repo_id WHERE block IS NOT NULL ORDER BY mission.id`,
     )
     .all()
     .filter((mission) => plans.has(mission.id) || payloads.all(mission.id).some(({ id }) => !isFinal(stage(readPayloadRows(db, id)))));

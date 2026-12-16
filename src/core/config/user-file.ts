@@ -91,6 +91,11 @@ const repoList = list(
 /** A Repo of the user, with the name of its folder, which is the name of the Repo on the board. */
 export type RepoEntry = Parsed<typeof repoList>[number] & { name: string };
 
+/** The label of the Rex session of the Repo, where each tab of its missions opens: its first GitHub repository, or its name when it has none. */
+export function rexSessionOf(repo: Pick<RepoEntry, "name" | "github">): string {
+  return repo.github[0] ?? repo.name;
+}
+
 /**
  * The Repos of the user. Each Repo has its own folder name, and each GitHub repository and each Linear team belongs
  * to one Repo, so each Issue belongs to one Repo.

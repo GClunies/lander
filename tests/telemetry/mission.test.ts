@@ -56,7 +56,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "For the work, the user prefers the skill `pstack:poteto-mode`.",
     ...landerWriting,
   ].join("\n");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, prompt, skill: "pstack:poteto-mode" }]);
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", prompt, skill: "pstack:poteto-mode" }]);
   expect(fake.prompts(mission.session)).toEqual([prompt]);
 
   expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, started_at FROM mission").all()).toEqual([

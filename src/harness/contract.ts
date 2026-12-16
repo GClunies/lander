@@ -5,8 +5,8 @@ export type SessionId = string & { readonly __brand: "SessionId" };
 /** The ID of the Rex block of a tab. */
 export type RexBlockId = string & { readonly __brand: "RexBlockId" };
 
-/** How Lander runs a harness: the command that the user wrote, in a folder of a Repo. */
-export type Launch = { readonly command: Command; readonly folder: AbsolutePath };
+/** How Lander runs a harness: the command that the user wrote, in a folder of a Repo, in a tab of the Rex session with the label `rexSession`. */
+export type Launch = { readonly command: Command; readonly folder: AbsolutePath; readonly rexSession: string };
 
 /** The Rex tab of a harness, and the folder that its session works in. */
 export type Tab = { readonly block: RexBlockId; readonly folder: AbsolutePath };

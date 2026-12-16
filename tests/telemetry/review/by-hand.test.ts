@@ -92,7 +92,7 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
 });
 
 test("for a PR whose review mission runs, goToMission focuses the tab of that mission, and resumes the mission in a new tab first when it is lost", async () => {
-  const { control, fake } = await world();
+  const { control, fake, resumes } = await world();
   await reviewByHand(control, "tc39/proposal-temporal#2894");
   const running = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
@@ -104,6 +104,7 @@ test("for a PR whose review mission runs, goToMission focuses the tab of that mi
   const resumed: string = await goToMission(control, running.row, true, focus);
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
+  expect(resumes.map(({ rexSession }) => rexSession)).toEqual(["tc39/proposal-temporal"]);
   expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);
 });
 

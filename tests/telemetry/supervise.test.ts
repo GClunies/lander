@@ -271,6 +271,14 @@ test("a lost mission resumes one time by itself in a new tab, and gets the signa
   telemetry.stop();
 });
 
+test("a lost mission whose Repo left the config resumes in the Rex session with the name of the Repo", async () => {
+  const { fake, mission, telemetry, warnings, block, resumes } = await supervised((control) => ({ ...control, config: { ...control.config, repos: [] } }));
+  fake.exit(mission);
+  await until(() => block() !== mission.block || warnings.length > 0);
+  expect({ warnings, rexSessions: resumes.map(({ rexSession }) => rexSession) }).toEqual({ warnings: [], rexSessions: ["data"] });
+  telemetry.stop();
+});
+
 test("with auto_resume = false, a lost mission stays lost", async () => {
   const { fake, mission, telemetry, block } = await supervised(undefined, "[mission]\nauto_resume = false\n");
   fake.exit(mission);
@@ -300,7 +308,7 @@ test("a mission that needs the user sends one notification for each stop, with t
   expect(notifications).toEqual([
     {
       title: "Lander: mission 1 needs you",
-      message: `#14 Mission for one payload. The harness reports: permission. Press t on the board, or run: rex block focus ${mission.block}`,
+      message: "#14 Mission for one payload. The harness reports: permission. Press t on the board to go to its tab.",
     },
   ]);
 
