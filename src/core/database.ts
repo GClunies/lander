@@ -20,17 +20,29 @@ export function connectDatabase(path: string): Database {
  * Opens the database, and runs each migration that the database does not have yet. A migration can rebuild a table that other tables
  * reference, and SQLite drops such a table only with the foreign keys off. So each migration runs with the foreign keys off, and it
  * commits only when `PRAGMA foreign_key_check` finds no row that names a row that does not exist. Then the foreign keys are on.
+ * Each migration runs in its own immediate transaction, and that transaction reads `PRAGMA user_version` again under the write lock to
+ * pick the migration. So when two processes open the database at the same time, the one that waits for the lock sees the version that the
+ * other one committed, and runs only the migrations that are still missing. The commit of a write lock waits for each read of another
+ * process to end, and a rollback does not. So a database with no missing migration opens with no write lock, and a transaction that finds
+ * no missing migration under the lock rolls back.
  */
 export function openDatabase(path: string): Database {
   const db = connectDatabase(path);
-  const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+  const version = db.query<{ user_version: number }, []>("PRAGMA user_version");
+  const next = () => migrations[version.get()?.user_version ?? 0];
   const broken = db.query<{ table: string; parent: string }, []>("PRAGMA foreign_key_check");
-  for (const migration of migrations.slice(version)) {
-    db.transaction(() => {
+  while (next() !== undefined) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const migration = next();
+      if (migration === undefined) break;
       db.exec(migration);
       const rows = broken.all();
       if (rows.length > 0) throw new Error(`A migration left ${rows.length} rows that name a row that does not exist, for example in ${rows[0]?.table}.`);
-    }).immediate();
+      db.exec("COMMIT");
+    } finally {
+      if (db.inTransaction) db.exec("ROLLBACK");
+    }
   }
   db.exec("PRAGMA foreign_keys = ON");
   return db;
