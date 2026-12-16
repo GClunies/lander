@@ -288,30 +288,71 @@ test("the commit of a write of another process waits while this process reads, s
   db.close();
 });
 
-test("two processes that open a database of an old version at the same time both open it, and each migration runs once", async () => {
+/** Makes a database file at version 12, which has one migration still to run. */
+function databaseOfVersion12() {
   const file = join(scratchFolder("lander-db-"), "lander.db");
   const old = connectDatabase(file);
   old.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 12;\n") + "PRAGMA user_version = 12;\n".length));
-  old.exec("BEGIN IMMEDIATE");
-  // Each process says when it asks for the write lock, so the lock ends only after each one has done all that it does before the lock.
+  old.close();
+  return file;
+}
+
+/**
+ * Starts a process that opens the database file. The process prints a line after its first read of `PRAGMA user_version`, which takes no
+ * lock, and waits for a line on stdin before it goes on. The promise gives the process when it has printed the line.
+ */
+async function pausedOpener(file: string) {
   const open = `
     import { Database } from "bun:sqlite";
+    import { readSync } from "node:fs";
     import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../src/core/database.ts"))};
-    const transaction = Database.prototype.transaction;
-    Database.prototype.transaction = function (fn) {
-      const run = transaction.call(this, fn);
-      return { immediate: () => (console.log("asks for the lock"), run.immediate()) };
+    const query = Database.prototype.query;
+    let paused = false;
+    Database.prototype.query = function (sql) {
+      const statement = query.call(this, sql);
+      if (sql !== "PRAGMA user_version") return statement;
+      const get = statement.get;
+      statement.get = function () {
+        const row = get.call(this);
+        if (!paused) (paused = true, console.log("read the version"), readSync(0, Buffer.alloc(1)));
+        return row;
+      };
+      return statement;
     };
     openDatabase(${JSON.stringify(file)});
   `;
-  const openers = [1, 2].map(() => Bun.spawn([process.execPath, "-e", open], { stdout: "pipe", stderr: "pipe" }));
-  await Promise.all(openers.map((opener) => opener.stdout.getReader().read()));
-  old.exec("COMMIT");
-  const results = await Promise.all(openers.map(async (opener) => ({ code: await opener.exited, stderr: await new Response(opener.stderr).text() })));
+  const opener = Bun.spawn([process.execPath, "-e", open], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  await opener.stdout.getReader().read();
+  return {
+    goOn: () => (opener.stdin.write("\n"), opener.stdin.end()),
+    result: async () => ({ code: await opener.exited, stderr: await new Response(opener.stderr).text() }),
+  };
+}
+
+test("two processes that open a database of an old version at the same time both open it, and each migration runs once", async () => {
+  const file = databaseOfVersion12();
+  const openers = await Promise.all([pausedOpener(file), pausedOpener(file)]);
+  for (const opener of openers) opener.goOn();
+  const results = await Promise.all(openers.map((opener) => opener.result()));
   expect(results.map(({ code }) => code), results.map(({ stderr }) => stderr).join("\n")).toEqual([0, 0]);
+  const db = connectDatabase(file);
   const latest = openDatabase(":memory:");
-  expect(old.query("PRAGMA user_version").get()).toEqual(latest.query("PRAGMA user_version").get());
-  expect(old.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  expect(db.query("PRAGMA user_version").get()).toEqual(latest.query("PRAGMA user_version").get());
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   latest.close();
-  old.close();
+  db.close();
 });
+
+test("a process that finds the migrations done under the write lock opens the database while another process reads", async () => {
+  const file = databaseOfVersion12();
+  const opener = await pausedOpener(file);
+  const db = openDatabase(file);
+  // A read in a transaction holds the read lock until the transaction ends. A commit waits for each read lock to end, and a rollback does not.
+  db.exec("BEGIN");
+  db.query("SELECT count(*) FROM repo").get();
+  opener.goOn();
+  const { code, stderr } = await opener.result();
+  db.exec("COMMIT");
+  expect(code, stderr).toBe(0);
+  db.close();
+}, 10_000);
