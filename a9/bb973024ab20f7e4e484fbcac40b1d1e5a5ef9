@@ -1,0 +1,31 @@
+docs/proof.md
+  s_cf8a2c14959ee1::t_952ace5f0e52ef 713,723,735,738-739
+src/harness/README.md
+  s_cf8a2c14959ee1::t_8ffbfd71e4bf9a 10,27,30,32,36
+src/telemetry/mission.ts
+  s_cf8a2c14959ee1::t_2fa06324706cc3 4,230,237-240
+src/telemetry/supervise.ts
+  s_cf8a2c14959ee1::t_c572cd6f09ef32 110
+tests/integration/claude.test.ts
+  s_cf8a2c14959ee1::t_2d2e5f4b71ed6a 6,8,10,46
+tests/integration/flywheel.test.ts
+  s_cf8a2c14959ee1::t_023b4b444cc9c1 4,6,8,24
+tests/integration/openai.test.ts
+  s_cf8a2c14959ee1::t_06efd3dfbdc844 4,6,8,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a9bb973024ab20f7e4e484fbcac40b1d1e5a5ef9",
+  "prompts": {},
+  "sessions": {
+    "s_cf8a2c14959ee1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5df38834-4d2d-4b2e-a7fa-ad978a99db7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
