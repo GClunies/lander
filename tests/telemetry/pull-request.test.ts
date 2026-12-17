@@ -349,7 +349,7 @@ describe("the PR that a start for a PR names", () => {
     const folder = starts[0]?.folder ?? "";
     expect(folder.endsWith("/worktrees/data/pr-acme-data-7")).toBe(true);
     expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/pr-acme-data-7");
-    // The rules after the PR and its plan are those of each agent.
+    // The rules after the PR are those of each agent.
     expect(starts[0]?.prompt.split("\n").slice(0, 10)).toEqual(
       [
         "Your PR is Acme/Data#7 of the Repo data: Fix the migration race",
@@ -361,7 +361,7 @@ describe("the PR that a start for a PR names", () => {
         "Lander follows this PR. Its head branch is `fix-migration-race` of the GitHub repository bob/data. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.",
         "Lander follows another PR for this work, for example a fix PR, only when its head branch is `lander/pr-acme-data-7`, the branch of your worktree. Open each other PR from that branch.",
         "",
-        "The PR is the plan that the user approved, so you need no approval of the user for a design or a change that it asks for. Build it, make each choice that it leaves open, and name each choice in the body of its PR. Ask the user only for a thing that only the user can give, for example access.",
+        "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
       ],
     );
     expect(db.query("SELECT id, agent_id, issue_id, request FROM work").all()).toEqual([{ id: 1, agent_id: id, issue_id: null, request: "Acme/Data#7 Fix the migration race" }]);

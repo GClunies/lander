@@ -2,7 +2,7 @@
 
 This folder holds the architecture rules of Lander: the layers, the boundaries, the data model, and the contracts. Read the files that your change touches before you make the change.
 
-A conflict between the code and a rule is a bug. A behavior that no rule covers is a question for the user.
+A conflict between the code and a rule is a bug.
 
 ## The contract of each file
 

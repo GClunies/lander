@@ -103,7 +103,7 @@ function branchRule(branch: string): string {
 
 /**
  * The Issues or the request, and what done means, in the Repo and on the branch of the worktree. A Project agent also gets its blocked-by
- * links and its ready Issues, and the help to define the links when its Issues have none.
+ * links and its ready Issues.
  */
 function workLines(repo: string, branch: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
@@ -137,40 +137,21 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
         closeRule,
         "",
         `An Issue is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another Issue is ready.`,
-        ...(issues.some((issue) => issue.blockers.length > 0) ? [] : ["", "The Issues have no blocked-by links. Before the work starts, help the user define them in the Tracker."]),
       ];
     }
   }
 }
 
-/** The subject of the rule of the approval for each kind of assignment. */
-const plans: Record<Assignment["kind"], string> = {
-  issue: "The Issue is the plan",
-  project: "Each Issue is a plan",
-  request: "The request is the plan",
-  pull_request: "The PR is the plan",
-};
-
 /**
- * The rule that the Issues, the request, or the PR are the plan that the user approved, so the agent builds them and asks for no approval
- * of what they ask for, even when its harness asks for the approval of a design by default.
- */
-function approvalRule(kind: Assignment["kind"]): string {
-  return `${plans[kind]} that the user approved, so you need no approval of the user for a design or a change that it asks for. Build it, make each choice that it leaves open, and name each choice in the body of its PR. Ask the user only for a thing that only the user can give, for example access.`;
-}
-
-/**
- * The first prompt: the Issues or the request, what done means, that they are the plan that the user approved, the rules of the signals,
- * of the review threads, and of the merge, the promotion and the QA that the team prefers for each rung, the QA report that Lander needs,
- * the guidance on parallel parts, and the skills that the user prefers. A Project agent also gets its second result, no Rex tab for a
- * subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no method.
+ * The first prompt: the Issues or the request, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
+ * and the QA that the team prefers for each rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that
+ * the user prefers. A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when
+ * `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no method.
  */
 export function firstPrompt(repo: string, branch: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the Issues one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
     ...workLines(repo, branch, assignment),
-    "",
-    approvalRule(assignment.kind),
     "",
     signalRule,
     "",
