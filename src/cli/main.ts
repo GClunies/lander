@@ -62,7 +62,7 @@ function targetOf(args: string[]): Target | undefined {
   return second !== undefined && third !== undefined && third.trim() !== "" ? { kind: "request", repo: second, text: third } : undefined;
 }
 
-/** Starts the agent after the yes of the user on the terminal when a gate asks for one. It gives undefined after a no. */
+/** Starts the agent, after the yes of the user on the terminal when the start has a question. It gives undefined after a no. */
 async function confirmedStart(control: Control, target: Target) {
   const prepared = await prepareAgent(control, target, "manual");
   if (prepared.question !== undefined && !confirm(prepared.question)) return undefined;

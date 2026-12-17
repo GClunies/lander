@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { IssueRow } from "./agent.ts";
 import { readIssueRows } from "./rows.ts";
-import { isBlocked } from "./stage.ts";
+import { openBlockers } from "./stage.ts";
 
 /** A Project of a Tracker. */
 export type ProjectRow = { id: number; title: string; url: string };
@@ -29,7 +29,7 @@ export function projectIssues(db: Database, projectId: number): ProjectIssue[] {
     .map((issue) => {
       const { blockers } = readIssueRows(db, issue.id);
       const keys = blockers.toSorted((a, b) => a.issue.id - b.issue.id).map((blocker) => blocker.issue.key);
-      return { ...issue, blockers: keys, ready: !isBlocked({ blockers }) };
+      return { ...issue, blockers: keys, ready: openBlockers({ blockers }).length === 0 };
     });
 }
 
@@ -49,5 +49,5 @@ export function readyAfterMerge(db: Database, pullRequestId: number): ReadyIssue
       ORDER BY issue.id`,
     )
     .all(pullRequestId)
-    .filter(({ id }) => !isBlocked(readIssueRows(db, id)));
+    .filter(({ id }) => openBlockers(readIssueRows(db, id)).length === 0);
 }

@@ -218,7 +218,7 @@ export function Board(props: BoardProps) {
     const project = data().work.projects.find(({ id }) => id === item.projectId);
     return project === undefined ? undefined : { name: item.title, target: { kind: "project", reference: project.url, repo: item.repo } };
   };
-  /** Starts an agent for the selected Issue with no agent, or for the selected Project after a yes when its gate `start_project` asks. */
+  /** Starts an agent for the selected Issue with no agent, or for the selected Project, after a yes when the start has a question. */
   const start = () => {
     const item = selected();
     if (item?.kind === "review") return review(item);

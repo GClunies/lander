@@ -60,6 +60,30 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   setup.renderer.destroy();
 });
 
+test("shift+enter on the line of a blocked Issue asks for a yes that names its open blocker, another key starts nothing, and y starts its agent", async () => {
+  const { db, control, starts, setup, waitFor } = await board();
+  const blockedLine = "       #23  Invoice email                                            ○ planned  blocked by #21";
+  await waitFor((lines) => lines[7] === blockedLine);
+  // The line of #23 is under the line of the Repo, the line of Billing, #21, and #22.
+  for (const key of "jjjj") setup.mockInput.pressKey(key);
+  setup.mockInput.pressEnter({ shift: true });
+  const question = keys("#23 is blocked by #21. Start an agent for #23 anyway?  y yes  other key no");
+  expect((await waitFor((lines) => lines[height - 1] === question))[height - 1]).toBe(question);
+
+  setup.mockInput.pressKey("n");
+  const refused = await waitFor((lines) => lines[height - 1] !== question);
+  expect(refused[7]).toBe(` › ${blockedLine.slice(3)}`);
+  expect({ starts, agents: readAgents(db, control.config) }).toEqual({ starts: [], agents: [] });
+
+  setup.mockInput.pressEnter({ shift: true });
+  await waitFor((lines) => lines[height - 1] === question);
+  setup.mockInput.pressKey("y");
+  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.") && lines[7]?.includes("idle") === true);
+  expect(started[7]).toBe(" ›     #23  Invoice email                                    ○ planned  blocked by #21  ○ idle");
+  expect(starts).toHaveLength(1);
+  setup.renderer.destroy();
+});
+
 test('with start_project = "auto", shift+enter on a Project line starts the agent with no question', async () => {
   const { starts, setup, waitFor } = await board('[gates]\nstart_project = "auto"\n');
   await waitFor((lines) => lines[4]?.includes("Billing") === true);

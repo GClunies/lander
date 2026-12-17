@@ -49,17 +49,17 @@ export function stage(rows: WorkRows | UnstartedRows): Stage {
   }
 }
 
-/** Whether an open Issue with no merged PR blocks the Issue of the rows. */
-export function isBlocked(rows: UnstartedRows): boolean {
-  return blocked(rows) !== undefined;
+/** The keys of the open blockers of the Issue of the rows, oldest first: each blocker that is open and has no merged PR. */
+export function openBlockers({ blockers }: UnstartedRows): string[] {
+  return blockers
+    .filter(({ issue, pullRequests }) => issue.state === "open" && !pullRequests.some((p) => p.state === "merged"))
+    .toSorted((a, b) => a.issue.id - b.issue.id)
+    .map(({ issue }) => issue.key);
 }
 
-function blocked({ blockers }: UnstartedRows): Stage | undefined {
-  const open = blockers
-    .filter(({ issue, pullRequests }) => issue.state === "open" && !pullRequests.some((p) => p.state === "merged"))
-    .map(({ issue }) => issue)
-    .toSorted((a, b) => a.id - b.id);
-  return open.length === 0 ? undefined : { kind: "planned", waits: "blockers", reason: `blocked by ${open.map((issue) => issue.key).join(", ")}` };
+function blocked(rows: UnstartedRows): Stage | undefined {
+  const open = openBlockers(rows);
+  return open.length === 0 ? undefined : { kind: "planned", waits: "blockers", reason: `blocked by ${open.join(", ")}` };
 }
 
 /** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */

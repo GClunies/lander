@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
+import { readAgents } from "../../src/core/agent.ts";
 import { readWork } from "../../src/core/work.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
+import { agentOf } from "../../src/telemetry/agent.ts";
 import { endInterruptedStarts } from "../../src/telemetry/launch.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { scene, startAgent } from "./scene.ts";
@@ -177,4 +179,26 @@ test("a tab that Rex cannot close keeps the rows of its interrupted start, with 
   expect(agents(db)).toEqual([{ key: "#21", start: "auto" }]);
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toStartWith("The start of agent 1 stopped before its harness gave a session, and Lander could not close its tab.");
+});
+
+test("an auto start whose harness gives no session gets a warning and no second try", async () => {
+  const { db, fake, control, home } = await scene('[agent]\nauto_start_label = "lander"\nmax_auto_agents = 1\n');
+  fake.distrust(join(dataFolder(home), "worktrees", "data", "21") as AbsolutePath);
+  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '[\"lander\"]')");
+  const warnings: string[] = [];
+  const telemetry = superviseAgents(control, (message) => warnings.push(message), undefined);
+  telemetry.reconcile();
+  await until(() => agents(db).length === 1);
+  const [row] = readAgents(db, control.config);
+  if (row === undefined) throw new Error("No agent runs.");
+  expect(row.session).toBeNull();
+  fake.exit(agentOf(row));
+  await until(() => warnings.length === 1);
+  expect(warnings[0]).toStartWith(
+    "The auto agent for https://github.com/acme/data/issues/21 did not start, and Lander does not try it again until telemetry starts again. Error: Agent 1 did not start, because its harness gave no session.",
+  );
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect(db.query("SELECT id FROM agent").all()).toEqual([]);
+  telemetry.stop();
 });

@@ -3,7 +3,7 @@ import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName, TrackerName } from "./config/user-file.ts";
 import { readReviewQueue } from "./review-queue.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
-import { isBlocked, isFinal, stage } from "./stage.ts";
+import { isFinal, openBlockers, stage } from "./stage.ts";
 
 /** How an agent started: `manual` with a key of the board or with `lander start`, or `auto` for an Issue with the label of `auto_start_label`. */
 export type Start = "manual" | "auto";
@@ -114,7 +114,7 @@ export function autoQueue(db: Database, label: string): { ready: { id: number; u
       "SELECT id, url FROM issue WHERE state = 'open' AND EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE json_each.value = ?) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id) ORDER BY id",
     )
     .all(label)
-    .filter(({ id }) => !isBlocked(readIssueRows(db, id)));
+    .filter(({ id }) => openBlockers(readIssueRows(db, id)).length === 0);
   return { ready, running: agentsWithWork(db).filter((agent) => agent.start === "auto").length };
 }
 

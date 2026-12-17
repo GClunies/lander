@@ -121,7 +121,7 @@ Lander starts each harness with its command, as you wrote it. Lander adds only w
 
 ### Auto agents
 
-A manual agent is an agent that you start, with a key on the board or with `lander start`. Lander always starts a manual agent, and no limit counts it.
+A manual agent is an agent that you start, with a key on the board or with `lander start`. No limit counts a manual agent. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent.
 
 An auto agent is an agent that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_agents` auto agents run. If `auto_start_label` has a value and `max_auto_agents` has none, Lander does not start:
 
