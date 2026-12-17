@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import { recordQaReport } from "../../src/core/qa.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
-import { superviseMissions } from "../../src/telemetry/supervise.ts";
+import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { type Writers, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub } from "./fake-github.ts";
-import { scene, startMission } from "./scene.ts";
+import { scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 
 /**
@@ -59,8 +59,8 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
   return {
     id: "i14",
     number: 14,
-    title: "Mission for one payload",
-    body: "## Acceptance criteria\n\n- [ ] A start writes one mission row.",
+    title: "One agent for one Issue",
+    body: "## Acceptance criteria\n\n- [ ] A start writes one agent row.",
     url: issueUrl,
     state,
     updatedAt: "2026-12-10T12:00:00Z",
@@ -73,15 +73,15 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
 }
 
 /**
- * The Repo data with the three rungs, the mission of #14, its PR 12, which merged as the commit `merge`, and a made-up GitHub for
+ * The Repo data with the three rungs, the agent of #14, its PR 12, which merged as the commit `merge`, and a made-up GitHub for
  * acme/data. Each branch is its history. The Issue is open, or GitHub closed it, and it gives the numbers of the PRs that close it.
  */
 async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywheel]\nqa_skill = "qa"\n') {
   const scenery = await scene(toml, threeRungs);
-  const { id, mission } = await startMission(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" }, "manual");
   const merge = sha("a");
   scenery.db.run(
-    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM payload WHERE mission_id = ?), 1500, ?, 1500, 'merged', ?)",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?)",
     [id, sha("1"), merge],
   );
   mergeSignal(scenery.db, 1, 12, merge);
@@ -112,7 +112,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   });
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
-  const telemetry = superviseMissions(scenery.control, warn, undefined);
+  const telemetry = superviseAgents(scenery.control, warn, undefined);
   const repos = [{ name: "data", github: ["acme/data"], linear: [] }];
   /** Each write of Lander to the Tracker of #14. */
   const writes: string[] = [];
@@ -137,7 +137,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
   /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
-  const facts = () => scenery.fake.prompts(mission.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
+  const facts = () => scenery.fake.prompts(agent.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
   return { ...scenery, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
 }
 
@@ -155,20 +155,20 @@ test("the first prompt states what done means for QA, the QA that the team prefe
       "After a QA failure, open a fix PR for the same Issue. After the fix merges, its merge commit climbs again from the first rung.",
     ].join("\n"),
   );
-  expect(starts[0]?.prompt).toContain("## Acceptance criteria\n\n- [ ] A start writes one mission row.");
+  expect(starts[0]?.prompt).toContain("## Acceptance criteria\n\n- [ ] A start writes one agent row.");
   telemetry.stop();
 });
 
 test("with no qa part and no QA skill in the config, the first prompt gives a generic direction for the rung", async () => {
   const { starts, telemetry } = await climbing();
   const bare = await scene("", '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n');
-  await startMission(bare.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(bare.control, { kind: "issue", reference: "#14" }, "manual");
   expect(bare.starts[0]?.prompt).toContain("For QA, the team prefers:\n- dev: no method, so choose how to check the change.\n");
   expect(starts[0]?.prompt).not.toContain("no method");
   telemetry.stop();
 });
 
-test("a pass on each rung in order moves the payload to the promotion of the next rung, the status of each rung that has one goes on the Issue one time, and a pass on the last rung lands it and closes its Issue one time", async () => {
+test("a pass on each rung in order moves the Issue to the promotion of the next rung, the status of each rung that has one goes on the Issue one time, and a pass on the last rung lands it and closes its Issue one time", async () => {
   const { db, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing();
   const rung = (id: number, name: "dev" | "staging" | "prod") => ({ pull_request_id: 1, commit: merge, rung: { id, name } });
   await poll();
@@ -222,7 +222,7 @@ test("a pass on each rung in order moves the payload to the promotion of the nex
   telemetry.stop();
 });
 
-test("a QA failure on staging starts a fix PR for the same payload, and the merge of the fix starts the climb again at the first rung and sets each status again", async () => {
+test("a QA failure on staging starts a fix PR for the same Issue, and the merge of the fix starts the climb again at the first rung and sets each status again", async () => {
   const { db, world, merge, poll, stageOf, telemetry, writes, warnings } = await climbing();
   // GitHub closed #14 at the merge of PR 12.
   world.issue.state = "CLOSED";
@@ -236,7 +236,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   expect(stageOf()).toEqual({ kind: "qa-failed", rung: "staging", reason: "QA failed on staging, waiting for a fix PR" });
   expect(db.query("SELECT state FROM issue").get()).toEqual({ state: "closed" });
 
-  // The mission opens the fix PR 13 for #14. The Issue is closed, and its payload still climbs, so telemetry reads it and finds the PR.
+  // The agent opens the fix PR 13 for #14. The Issue is closed, and it still climbs, so telemetry reads it and finds the PR.
   world.pulls.set(13, { head: sha("2"), created_at: "2026-12-10T14:00:00Z" });
   world.issue.pulls = [12, 13];
   await poll();
@@ -271,7 +271,7 @@ test("a QA failure on staging starts a fix PR for the same payload, and the merg
   telemetry.stop();
 });
 
-test("Lander refuses a report for a commit that is not live on the rung, for another rung, a second report, and a report for an Issue with no mission", async () => {
+test("Lander refuses a report for a commit that is not live on the rung, for another rung, a second report, and a report for an Issue with no agent", async () => {
   const { db, world, merge, poll, stageOf, telemetry, control } = await climbing();
   const report = (rung: "dev" | "staging") => () => recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, 3_000);
   await poll();
@@ -284,8 +284,8 @@ test("Lander refuses a report for a commit that is not live on the rung, for ano
   expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev" });
   expect(db.query("SELECT count(*) AS n FROM qa_run").get()).toEqual({ n: 1 });
 
-  control.db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'No mission', '', 'https://github.com/acme/data/issues/15', 'open')");
-  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, 3_000)).toThrow("No mission has the Issue #15, so no merge commit of it is live on dev.");
+  control.db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'No agent', '', 'https://github.com/acme/data/issues/15', 'open')");
+  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, 3_000)).toThrow("No agent has the Issue #15, so no merge commit of it is live on dev.");
   expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence }, 3_000)).toThrow("No Issue has the key or the URL #99.");
   telemetry.stop();
 });

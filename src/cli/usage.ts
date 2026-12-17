@@ -5,7 +5,8 @@ const forms = {
   guide: ["lander guide", "lander guide config"],
   doctor: ["lander doctor"],
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
-  mission: ["lander mission start <issue>", 'lander mission start --repo <repo> "<text>"', "lander mission start --project <project>", "lander mission start --pr <PR>", "lander mission plan <issue or project>"],
+  start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
+  plan: ["lander plan <issue or project>"],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   review: ["lander review <PR>"],
 };

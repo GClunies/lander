@@ -1,6 +1,6 @@
 ---
 name: lander-setup
-description: Set up or tune Lander for the user, in three stages. Use when the user asks to set up Lander, to tune Lander, or to add a Repo, rungs, QA, gates, auto missions, or the review queue to Lander.
+description: Set up or tune Lander for the user, in three stages. Use when the user asks to set up Lander, to tune Lander, or to add a Repo, rungs, QA, gates, auto agents, or the review queue to Lander.
 ---
 
 # The setup of Lander
@@ -21,7 +21,7 @@ Rules for each stage:
 
 Ask only what a new user needs to start, as fast as you can:
 
-1. The mission harness: `mission.harness`, and its command in `harness.<harness>.command` only when the user wants flags, for example a model.
+1. The harness of the agents that Lander starts: `agent.harness`, and its command in `harness.<harness>.command` only when the user wants flags, for example a model.
 2. One Repo: the folder of the Repo, and its tracker: the GitHub repositories or the Linear teams whose Issues belong to the Repo. Add it to `[[repos]]`.
 3. If the folder has no `.lander.toml`, write one with `rungs = []`, so the Repo starts with no rungs.
 
@@ -31,14 +31,14 @@ Then offer stage 2: "Your Linear or GitHub Project can move each Issue as its wo
 
 ## Stage 2: let the team see work move
 
-Lander moves a payload only on a signal from GitHub or Linear, and the team sees the work move in its tracker. Help the user turn on the automations of the tracker of each Repo:
+Lander moves an Issue or request only on a signal from GitHub or Linear, and the team sees the work move in its tracker. Help the user turn on the automations of the tracker of each Repo:
 
 - GitHub Projects: the built-in workflows that set the status of an item when its Issue or PR opens, closes, or merges. See https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations.
 - Linear: the GitHub integration, which links each PR to its Issue and moves the status of the Issue as the PR moves. See https://linear.app/docs/github and https://linear.app/docs/configuring-workflows.
 
 These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check with them that each one is on.
 
-Then offer stage 3: "Lander can follow each deploy, check QA, ask before a merge, start missions by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
+Then offer stage 3: "Lander can follow each deploy, check QA, ask before a merge, start agents by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
 
 ## Stage 3: tune
 
@@ -49,7 +49,7 @@ Go through these parts in order, and let the user skip any part. When the next s
 3. Skills: the plan, work, review, and writing skills of the harness.
 4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories.
 5. Notifications: `[notifications]`.
-6. Auto missions: `mission.auto_start_label` and `mission.max_auto_missions`.
+6. Auto agents: `agent.auto_start_label` and `agent.max_auto_agents`.
 7. The review queue: `[review_queue]` and its rules.
 8. The theme of the board: `theme`, `"lander"` for the built-in colors or `"system"` for the colors of the terminal theme. Write it above the first table of the file.
 

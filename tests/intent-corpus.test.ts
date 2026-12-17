@@ -45,8 +45,8 @@ test("the shape check finds each kind of problem", () => {
     "- `PROD-BOARD-001` The board shows each Project.",
     "- `ARCH-BOARD-002` The board shows each Issue.",
     "- `PROD-RUNG-003` The board shows each rung.",
-    "- `PROD-BOARD-004` The board shows each payload. It shows its stage.",
-    "- `PROD-BOARD-005` The board shows each mission",
+    "- `PROD-BOARD-004` The board shows each request. It shows its stage.",
+    "- `PROD-BOARD-005` The board shows each agent",
     "The board is in `src/board`.",
   ].join("\n");
   expect(problems("PROD", "board.md", text)).toEqual([

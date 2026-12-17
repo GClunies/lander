@@ -6,7 +6,7 @@ import { scratchFolder } from "../scratch.ts";
 const minute = 60_000;
 
 /**
- * A home folder with a database of two Repos: each stage of a payload, and two Issues that no mission has. `opened` is the time of the
+ * A home folder with a database of two Repos: each stage of an Issue or request, and two Issues that no agent has. `opened` is the time of the
  * signal of #11. The default keeps the age of #11 at 59m for one minute after `now`, so a slow start of the board shows the same ages.
  */
 async function seededHome(now: number, opened = now - 59 * minute): Promise<string> {
@@ -29,9 +29,9 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
       (7, 2, 2, 'github', 'i7', '#11', 'Telemetry for Issues', '', 'https://github.com/GClunies/lander/issues/11', 'open'),
       (8, 2, 2, 'github', 'i8', '#7', 'Telemetry for GitHub PRs', '', 'https://github.com/GClunies/lander/issues/7', 'closed');
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (4, 3), (7, 8);
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 2, 'fake');
-    INSERT INTO payload (id, mission_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (5, 1, 5), (6, 2, 6), (8, 2, 8);
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 2, 'fake');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (5, 1, 5), (6, 2, 6), (8, 2, 8);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
       (1, 'acme/data', 101, 'change', 1, 1, 'h1', 1, 'merged', 'm1'),
       (2, 'acme/data', 102, 'change', 2, 1, 'h2', 1, 'merged', 'm2'),
       (3, 'acme/data', 103, 'change', 3, 1, 'h3', 1, 'open', NULL),
@@ -40,7 +40,7 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (3, 'h3', 'test', 'failed'), (5, 'h5', 'test', 'passed');
     INSERT INTO review (source_id, pull_request_id, author, author_kind, state, submitted_at) VALUES ('r1', 5, 'alice', 'person', 'approved', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (2, 'm1'), (1, 'm2');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (1, 2, 'm1', 'pass', 0);
+    INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (1, 2, 'm1', 'pass', 0);
   `);
   const signal = db.query("INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES (?, ?, ?, ?, ?, ?)");
   signal.run("s1", now - 2 * 24 * 60 * minute, 1, null, "PR 101 merged", "https://github.com/acme/data/pull/101");
@@ -132,7 +132,7 @@ test(
       "",
       " stage    ◑ CI failed",
       " reason   check `test` failed",
-      " mission  mission 1",
+      " agent    agent 1",
       " PRs      PR 103 open  https://github.com/acme/data/pull/103",
       " age      5m",
       "",
@@ -239,14 +239,14 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(17, 19)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first.slice(17, 19)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
     // The sixth j shows the last key, on the line above the next setup step.
     screen.press("j".repeat(6));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   w ") === true));
     expect(last[3]).toBe("   esc     close the detail pane, or clear the filter");
-    expect(last.slice(21)).toEqual(["   w       show the last texts that the mission of the selected line wrote", " Next: add your first Repo. Ask your agent to set up Lander.", hints]);
+    expect(last.slice(21)).toEqual(["   w       show the last texts that the agent of the selected line wrote", " Next: add your first Repo. Ask your agent to set up Lander.", hints]);
 
     screen.press("k");
     expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
@@ -266,7 +266,7 @@ test(
     // #11 is the eleventh line of the list and the last that shows in a terminal of 20 rows.
     screen.press("j".repeat(10));
     const frame = trimmed(await screen.waitFor((l) => l[14]?.startsWith(" ›") === true));
-    expect(frame.slice(14, 18)).toEqual([" ›        #11  Telemetry for Issues                            ○ planned    59m", "", "   #11  Telemetry for Issues", "   lander · Lander · ○ planned · no mission yet"]);
+    expect(frame.slice(14, 18)).toEqual([" ›        #11  Telemetry for Issues                            ○ planned    59m", "", "   #11  Telemetry for Issues", "   lander · Lander · ○ planned · no agent yet"]);
   },
   { timeout: 20_000 },
 );

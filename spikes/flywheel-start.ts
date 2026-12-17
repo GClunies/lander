@@ -23,7 +23,7 @@ for (let i = 0; i < 20 && created.length === 0; i++) {
   created = lines.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 const chatId = created[0]?.sessionId;
-const acp = JSON.parse(await run(["bun", `${import.meta.dir}/acp-probe.ts`, "--cwd", cwd, "--out", `${out}/fw-start-acp.jsonl`,
+const acp = JSON.parse(await run(["bun", `${import.meta.dir}/acp-client.ts`, "--cwd", cwd, "--out", `${out}/fw-start-acp.jsonl`,
   "--load", chatId, "--prompt", "Reply with the word started and nothing else.", "--", "flywheel", "--headless"]));
 await Bun.sleep(2000);
 const screen = (await run(["rex", "capture", "-s", session, "-b", block, "--trim"])).trimEnd().split("\n").slice(-14).join("\n");

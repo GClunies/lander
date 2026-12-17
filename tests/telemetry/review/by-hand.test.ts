@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readReviewQueue } from "../../../src/core/review-queue.ts";
-import { type Control, goToMission, missionOf } from "../../../src/telemetry/mission.ts";
+import { type Control, goToAgent, agentOf } from "../../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
-import { startReview } from "../../../src/telemetry/review/mission.ts";
+import { startReview } from "../../../src/telemetry/review/agent.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
 import { reviewLaunched, scene } from "../scene.ts";
@@ -51,16 +51,16 @@ test("each refused review gives one line with the reason, and starts nothing", a
   expect(await refusal(reviewByHand(control, "the export PR"))).toBe("the export PR is not a PR. Give a URL of a PR, or owner/name#12.");
   expect(await refusal(reviewByHand(control, "2894"))).toBe("2894 is not a PR. Give a URL of a PR, or owner/name#12.");
   expect(await refusal(reviewByHand(control, "https://github.com/acme/web/pull/3"))).toBe(
-    "No Repo of config.toml has the GitHub repository acme/web. The review mission of a PR runs in the folder of its Repo.",
+    "No Repo of config.toml has the GitHub repository acme/web. The review agent of a PR runs in the folder of its Repo.",
   );
   expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#99999"))).toBe("GitHub has no PR tc39/proposal-temporal#99999.");
   expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#3333"))).toBe("tc39/proposal-temporal#3333 is merged. Lander reviews only an open PR.");
   expect(await refusal(reviewByHand(control, "tc39/proposal-temporal#3334"))).toBe("tc39/proposal-temporal#3334 is closed. Lander reviews only an open PR.");
   expect(starts).toEqual([]);
-  expect(control.db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
+  expect(control.db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 0 });
 });
 
-test("a PR whose review mission runs gets no second one: a review by hand, and the review of the PR on the line of the queue", async () => {
+test("a PR whose review agent runs gets no second one: a review by hand, and the review of the PR on the line of the queue", async () => {
   const { control, starts } = await world('[review_queue]\nrules = [{ title = "^fix" }]\n');
   await pollReviewQueue(control.db, control.github, control.config.review_queue, control.config.repos, () => undefined);
   const [onTheLine] = readReviewQueue(control.db, control.config.review_queue, control.config.repos).pullRequests;
@@ -75,46 +75,46 @@ test("a PR whose review mission runs gets no second one: a review by hand, and t
   expect(starts).toHaveLength(2);
 });
 
-test("no filter of the queue applies to a review by hand: a PR that the user opened, a PR of a mission, and a review with enabled = false", async () => {
+test("no filter of the queue applies to a review by hand: a PR that the user opened, a PR of an agent, and a review with enabled = false", async () => {
   const { control } = await world("[review_queue]\nenabled = false\n", "ptomato");
   control.db.exec(`
-    INSERT INTO mission (id, repo_id, harness) VALUES (99, 1, 'fake');
-    INSERT INTO payload (id, mission_id, request) VALUES (1, 99, 'fix it');
-    INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('tc39/proposal-temporal', 3317, 'change', 1, 0, '', 0, 'open');
+    INSERT INTO agent (id, repo_id, harness) VALUES (99, 1, 'fake');
+    INSERT INTO work (id, agent_id, request) VALUES (1, 99, 'fix it');
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('tc39/proposal-temporal', 3317, 'change', 1, 0, '', 0, 'open');
   `);
   expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "started" });
   expect(await reviewByHand(control, "tc39/proposal-temporal#3317")).toMatchObject({ kind: "started" });
   const { byHand } = readReviewQueue(control.db, control.config.review_queue, control.config.repos);
-  expect(byHand.map(({ pr }) => ({ number: pr.number, mine: pr.mine, of_mission: pr.of_mission }))).toEqual([
-    { number: 2894, mine: true, of_mission: false },
-    { number: 3317, mine: false, of_mission: true },
+  expect(byHand.map(({ pr }) => ({ number: pr.number, mine: pr.mine, of_agent: pr.of_agent }))).toEqual([
+    { number: 2894, mine: true, of_agent: false },
+    { number: 3317, mine: false, of_agent: true },
   ]);
 });
 
-test("for a PR whose review mission runs, goToMission focuses the tab of that mission, and resumes the mission in a new tab first when it is lost", async () => {
+test("for a PR whose review agent runs, goToAgent focuses the tab of that agent, and resumes the agent in a new tab first when it is lost", async () => {
   const { control, fake, resumes } = await world();
   await reviewByHand(control, "tc39/proposal-temporal#2894");
   const running = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
   const focused: string[] = [];
   const focus = async (block: string) => void focused.push(block);
-  expect<string>(await goToMission(control, running.row, false, focus)).toBe(running.row.block);
+  expect<string>(await goToAgent(control, running.row, false, focus)).toBe(running.row.block);
 
-  fake.exit(missionOf(running.row));
-  const resumed: string = await goToMission(control, running.row, true, focus);
+  fake.exit(agentOf(running.row));
+  const resumed: string = await goToAgent(control, running.row, true, focus);
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
   expect(resumes.map(({ rexSession }) => rexSession)).toEqual(["tc39/proposal-temporal"]);
-  expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ mission }) => mission.block)).toEqual([resumed]);
+  expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ agent }) => agent.block)).toEqual([resumed]);
 });
 
-test("two reviews by hand of one PR with no wait start one mission in one tab, and the second says that the start runs", async () => {
+test("two reviews by hand of one PR with no wait start one agent in one tab, and the second says that the start runs", async () => {
   const { control, starts } = await world();
   const [first, second] = await Promise.allSettled([reviewByHand(control, "tc39/proposal-temporal#2894"), reviewByHand(control, "tc39/proposal-temporal#2894")]);
   expect(first).toMatchObject({ status: "fulfilled", value: { kind: "started", name: "tc39/proposal-temporal#2894" } });
   expect(second).toMatchObject({ status: "rejected", reason: new Error("A review of tc39/proposal-temporal#2894 starts already. Its tab opens when that start ends.") });
   expect(starts).toHaveLength(1);
-  expect(control.db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 1 });
+  expect(control.db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 1 });
   expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
   expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "running", row: { id: first.status === "fulfilled" && first.value.kind === "started" ? first.value.launched.id : 0 } });
 });
@@ -123,7 +123,7 @@ test("a start that fails releases its claim, so the user can try again", async (
   const { control, starts } = await world();
   const faults = [{ fault: "Rex does not run.", repair: "rex server start" }];
   const failing = { ...control, faultsOf: async () => faults };
-  expect(await refusal(reviewByHand(failing, "tc39/proposal-temporal#2894"))).toBe("The mission did not start. Rex does not run. Repair: rex server start");
+  expect(await refusal(reviewByHand(failing, "tc39/proposal-temporal#2894"))).toBe("The agent did not start. Rex does not run. Repair: rex server start");
   expect(control.db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
   expect(await reviewByHand(control, "tc39/proposal-temporal#2894")).toMatchObject({ kind: "started" });
   expect(starts).toHaveLength(1);

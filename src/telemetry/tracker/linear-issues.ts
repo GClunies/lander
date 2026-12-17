@@ -58,7 +58,7 @@ const issues = z.object({
   issues: z.object({ pageInfo, nodes: z.array(issue) }),
 });
 
-/** The PRs that close the Issue. A PR that only mentions the Issue, or contributes to it, is not the PR of its payload. */
+/** The PRs that close the Issue. A PR that only mentions the Issue, or contributes to it, is not a PR of the Issue. */
 function closingPullRequests(attachments: z.output<typeof issue>["attachments"]["nodes"]): PullRequestRef[] {
   return attachments.flatMap((attachment) =>
     "metadata" in attachment && attachment.metadata.linkKind === "closes"

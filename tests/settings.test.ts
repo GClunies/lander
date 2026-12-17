@@ -25,8 +25,8 @@ async function change(file: string, key: string, text: string): Promise<Setting[
 }
 
 const commented = `# My settings
-[mission]
-max_auto_missions = 4 # a few auto missions
+[agent]
+max_auto_agents = 4 # a few auto agents
 
 [harness.flywheel]
 plan_skill = "grilling"
@@ -40,10 +40,10 @@ test("the settings are the keys of config.toml in the order of the definition, w
   const harness = (name: string, command: string) => [{ key: `harness.${name}.command`, text: command, isDefault: true, options: [] }, ...skills(name)];
   const gate = (name: string, text: string) => ({ key: `gates.${name}`, text, isDefault: true, options: ["ask", "auto"] });
   expect(shown).toEqual([
-    { key: "mission.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
-    { key: "mission.auto_resume", text: "true", isDefault: true, options: ["true", "false"] },
-    { key: "mission.auto_start_label", text: "", isDefault: true, options: [] },
-    { key: "mission.max_auto_missions", text: "4", isDefault: false, options: [] },
+    { key: "agent.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
+    { key: "agent.auto_resume", text: "true", isDefault: true, options: ["true", "false"] },
+    { key: "agent.auto_start_label", text: "", isDefault: true, options: [] },
+    { key: "agent.max_auto_agents", text: "4", isDefault: false, options: [] },
     ...harness("flywheel", "flywheel"),
     ...harness("claude", "claude"),
     ...harness("openai", "codex"),
@@ -81,7 +81,7 @@ test("the menu shows each gate table of config.toml after the fixed keys, and a 
 
 test("a change keeps the comments and the order of the file", async () => {
   const { file, text } = await folder(commented);
-  await change(file, "mission.max_auto_missions", "5");
+  await change(file, "agent.max_auto_agents", "5");
   await change(file, "harness.flywheel.plan_skill", "pstack:poteto-mode");
   expect(await text()).toBe(commented.replace("= 4", "= 5").replace('"grilling"', '"pstack:poteto-mode"'));
 });
@@ -117,8 +117,8 @@ test("the empty option of a key that can have no value removes the key", async (
 test("a bad value throws the error of the loader and writes nothing", async () => {
   const { root, file, text } = await folder(commented);
   const bad = [
-    { key: "mission.max_auto_missions", value: "120", message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100." },
-    { key: "mission.max_auto_missions", value: "tall", message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100." },
+    { key: "agent.max_auto_agents", value: "120", message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100." },
+    { key: "agent.max_auto_agents", value: "tall", message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100." },
     { key: "review_queue.enabled", value: "yes", message: "<root>/config.toml: review_queue.enabled must be true or false." },
     {
       key: "review_queue.rules",
@@ -148,8 +148,8 @@ test("a key at the root of config.toml goes above the first table", async () => 
 
 test("a change makes config.toml when it does not exist", async () => {
   const { file, text } = await folder();
-  await change(file, "mission.harness", "openai");
-  expect(await text()).toBe('[mission]\nharness = "openai"\n');
+  await change(file, "agent.harness", "openai");
+  expect(await text()).toBe('[agent]\nharness = "openai"\n');
 });
 
 test("a new table of a table goes at the end of the file as a section, with no empty header and below the comments", async () => {

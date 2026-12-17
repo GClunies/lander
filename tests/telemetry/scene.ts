@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import type { HarnessAdapter, Launch, Mission } from "../../src/harness/contract.ts";
-import type { MissionRow, Start } from "../../src/core/mission.ts";
+import type { HarnessAdapter, Launch, Agent } from "../../src/harness/contract.ts";
+import type { AgentRow, Start } from "../../src/core/agent.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
-import type { ReviewStart } from "../../src/telemetry/review/mission.ts";
-import { type Control, missionOf, prepareMission, type Target } from "../../src/telemetry/mission.ts";
+import type { ReviewStart } from "../../src/telemetry/review/agent.ts";
+import { type Control, agentOf, prepareAgent, type Target } from "../../src/telemetry/agent.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { scratchFolder } from "../scratch.ts";
@@ -18,7 +18,7 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
- * the test, and a database with the Repo and the Issue #14. The harness of each mission is the fake, `starts` holds each request that
+ * the test, and a database with the Repo and the Issue #14. The harness of each agent is the fake, `starts` holds each request that
  * it got, and `resumes` holds the launch of each resume. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n", github: readonly string[] = []) {
@@ -35,7 +35,7 @@ export async function scene(toml = "", landerToml = "rungs = []\n", github: read
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '## Acceptance criteria\n\n- [ ] A start writes one mission row.', 'https://github.com/acme/data/issues/14', 'open');
+      (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '## Acceptance criteria\n\n- [ ] A start writes one agent row.', 'https://github.com/acme/data/issues/14', 'open');
   `);
   const fake = fakeHarness();
   const starts: StartRequest[] = [];
@@ -69,38 +69,38 @@ export async function billing(toml = "", links = true) {
   return world;
 }
 
-/** The ID and the `Mission` of a start, when its harness gave the session. */
-export async function settled(started: Promise<Launched>): Promise<{ id: number; mission: Mission }> {
+/** The ID and the `Agent` of a start, when its harness gave the session. */
+export async function settled(started: Promise<Launched>): Promise<{ id: number; agent: Agent }> {
   const { id, tab, session } = await started;
-  return { id, mission: { ...tab, session: await session } };
+  return { id, agent: { ...tab, session: await session } };
 }
 
-/** The launch of a review that started a mission. A PR that has a review mission already throws. */
+/** The launch of a review that started an agent. A PR that has a review agent already throws. */
 export async function reviewLaunched(start: Promise<ReviewStart>): Promise<Launched> {
   const done = await start;
-  if (done.kind !== "started") throw new Error(`The PR has the review mission ${done.row.id} already.`);
+  if (done.kind !== "started") throw new Error(`The PR has the review agent ${done.row.id} already.`);
   return done.launched;
 }
 
-/** The `Mission` of a row whose harness gave the session. */
-export function withSession(row: MissionRow): Mission {
-  const mission = missionOf(row);
-  if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session.`);
-  return mission;
+/** The `Agent` of a row whose harness gave the session. */
+export function withSession(row: AgentRow): Agent {
+  const agent = agentOf(row);
+  if (!("session" in agent)) throw new Error(`Agent ${row.id} has no session.`);
+  return agent;
 }
 
-/** Starts a mission for the target with no question, as after a yes of the user, and waits for its session. */
-export async function startMission(control: Control, target: Target, start: Start) {
-  return settled((await prepareMission(control, target, start)).start());
+/** Starts an agent for the target with no question, as after a yes of the user, and waits for its session. */
+export async function startAgent(control: Control, target: Target, start: Start) {
+  return settled((await prepareAgent(control, target, start)).start());
 }
 
-/** The control with a harness whose `probes` state that it has subagents with a worktree each. */
+/** The control with a harness whose `subagents` state that it has subagents with a worktree each. */
 export function withSubagents(control: Control): Control {
   return {
     ...control,
     adapterFor: (harness) => {
       const adapter: HarnessAdapter = control.adapterFor(harness);
-      return { ...adapter, probes: () => ({ subagents: true, worktrees: "per_subagent" }) };
+      return { ...adapter, subagents: () => ({ subagents: true, worktrees: "per_subagent" }) };
     },
   };
 }

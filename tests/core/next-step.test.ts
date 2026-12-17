@@ -27,6 +27,6 @@ test("a config with each step has no next step", async () => {
   expect(await stepOf({ config: "", repo: `${devRung}qa = { kind = "skill", skill = "qa" }\n` })).toBeUndefined();
 });
 
-test("rungs = [], no label of auto missions, and a review queue that is on with no rules are choices of the user, so they give no step", async () => {
+test("rungs = [], no label of auto agents, and a review queue that is on with no rules are choices of the user, so they give no step", async () => {
   expect(await stepOf({ config: "[review_queue]\nenabled = true\nrules = []\n", repo: "rungs = []\n" })).toBeUndefined();
 });

@@ -1,8 +1,28 @@
 # Agent
 
-- `PROD-AGENT-001` The user works with Lander through any harness in a Rex pane next to the board, which the user splits and starts with Rex, and the board opens no pane.
-- `PROD-AGENT-002` The agent connects to Lander through the Lander skill and the `lander` CLI, as it connects to Rex through the Rex skill.
-- `PROD-AGENT-003` `skills/lander/SKILL.md` tells the agent to run `lander guide` and follow it, so the skill holds no guide that goes stale after an upgrade.
-- `PROD-AGENT-004` The user installs the Lander skill with `npx skills add GClunies/lander --skill lander -g -a universal -y` and the setup skill with `npx skills add GClunies/lander --skill lander-setup -g -a universal -y`, and Lander has no install code.
-- `PROD-AGENT-005` The guide tells the agent to see the board with `lander status`, that each mission runs in its own Rex tab, that it uses the Rex skill for Rex, for example to read the screen of the tab of a mission, and that it may use the `lander` CLI in any way that it needs.
-- `PROD-AGENT-006` The guide tells the agent to set up and tune Lander with the `lander-setup` skill, and gives the command that installs it.
+- `PROD-AGENT-001` `lander start <issue>` starts an agent for the Issue with that key or URL, and `lander start --repo <repo> "<text>"` starts an agent for a request with no Issue in the Repo of that name, and `lander start --pr <PR>` starts an agent that takes over the open PR with that URL or `owner/name#12`.
+- `PROD-AGENT-002` A start makes a worktree on the new branch `lander/<name>` from the HEAD of the Repo, opens one Rex tab there with the `command` of the harness of `agent.harness`, and writes one `agent` row and one `work` row.
+- `PROD-AGENT-003` The first prompt gives the Issue with its body, or the request, and states what done means, that only signals move the Issue or request, that a line with the mark of a repeat can give a fact that the agent got before, and that the agent splits the work into as many parallel parts as possible.
+- `PROD-AGENT-004` A start gives the `work_skill` of the harness to the harness contract when the config names one, and the adapter loads the skill in the way of its harness.
+- `PROD-AGENT-005` Lander sends no stage prompt, states no method and no rule about when an agent uses subagents, and opens no Rex tab for a subagent.
+- `PROD-AGENT-006` A start for an Issue that has an agent, for an Issue that is not in the database, for a Repo that is not in `config.toml`, or for a PR of a GitHub repository that no Repo of `config.toml` has, a PR that is closed or merged, a PR whose head repository GitHub does not give, a promotion PR of a rung of its Repo, or a PR that Lander follows already, fails with the reason and opens no tab.
+- `PROD-AGENT-007` The name of a Repo is the last part of its path in `config.toml`, for example `data` for `~/repos/data`.
+- `PROD-AGENT-008` `shift+enter` on the board starts an agent for the selected Issue when it has no agent, and the board shows the result of the start in place of its keys until the next key.
+- `PROD-AGENT-009` The line of an Issue or of a request whose agent runs shows the status of the agent from the harness contract: `working`, `idle`, `needs you` with the reason of the harness, or `lost contact` when the tab is gone or the program of the tab exited.
+- `PROD-AGENT-010` A trust dialog or a permission prompt of the harness shows as `needs you`, and Lander does not answer it.
+- `PROD-AGENT-011` `t` moves the focus of Rex to the tab of the agent of the selected line, and the Rex app shows that tab, also when the tab is in another Rex session than the board.
+- `PROD-AGENT-012` A request shows last in the `No Project` group of its Repo with its text as the title, and the filter matches its text.
+- `PROD-AGENT-013` An agent that executes Issues or requests runs until each of them is landed, or merged in a Repo with no QA rungs, and the board shows no status for an agent that does not run.
+- `PROD-AGENT-014` Telemetry delivers each signal of an Issue or request that it saw after the start of the agent, from the Issue, from its PRs, or from a promotion PR that carries it, as one line with the ID of the signal, the fact, and its link, so the agent can tell two copies of one fact from two signals with the same text.
+- `PROD-AGENT-015` Telemetry delivers only while the status of the agent is `working` or `idle`, and it holds each signal while the agent needs the user or is lost.
+- `PROD-AGENT-016` A stop of telemetry during a delivery loses no signal: the next telemetry process delivers the signal again, and its line ends with `(can be a repeat: telemetry stopped during its delivery)`, which states only that fact.
+- `PROD-AGENT-017` When the tab of an agent is gone or its program exited, telemetry resumes the agent by itself in a new tab with the history of its session, one time while telemetry runs, and then delivers the signals that it missed.
+- `PROD-AGENT-018` When the resume fails, or the agent is lost a second time, the agent stays lost, and the board shows lost contact.
+- `PROD-AGENT-019` With `auto_resume = false`, telemetry does not resume a lost agent.
+- `PROD-AGENT-020` `t` on an agent with lost contact resumes it in a new tab with the history of its session, and then moves the focus to that tab.
+- `PROD-AGENT-021` When an agent starts to need the user, telemetry sends one notification with the agent, the reason that the harness gave, and the way to its tab, and while telemetry runs it sends no second notification until the agent works or is idle again.
+- `PROD-AGENT-022` Telemetry sends the notification to the channel of `notifications.channel`, sends none with `"none"`, and sends none in the `quiet_time` of the config.
+- `PROD-AGENT-023` Telemetry starts the auto agents with the oldest Issue first, and an auto start that fails gets a warning and no second try while telemetry runs.
+- `PROD-AGENT-024` An auto agent ends when each of its Issues is landed, or merged in a Repo with no QA rungs, and a lost auto agent counts toward `max_auto_agents` until it ends.
+- `PROD-AGENT-025` The first prompt for an Issue or a Project states that telemetry follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue.
+- `PROD-AGENT-026` Each tab of an agent, also the new tab of a resume, opens in the Rex session of the Repo of the agent: the first Rex session whose label is the first GitHub repository of the Repo, or the name of the Repo when it has none or has left the config, with case ignored, and Lander makes that session with the tab as its one tab when no Rex session has the label.

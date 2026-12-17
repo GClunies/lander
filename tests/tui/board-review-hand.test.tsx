@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
-import { readMissions } from "../../src/core/mission.ts";
+import { readAgents } from "../../src/core/agent.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
-import type { Control } from "../../src/telemetry/mission.ts";
+import type { Control } from "../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
 import { pollReviewQueue } from "../../src/telemetry/review/poll.ts";
 import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
@@ -36,8 +36,8 @@ async function board(toml: string) {
     }
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
-  const missions = () => readMissions(world.db, control.config);
-  return { ...world, control, setup, waitFor, focused, closed, missions };
+  const agents = () => readAgents(world.db, control.config);
+  return { ...world, control, setup, waitFor, focused, closed, agents };
 }
 
 /** The rule on the last line with the key hints at the right, and with a notice at the left. */
@@ -48,11 +48,11 @@ const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: st
 const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how to ha…  ptomato  ○ idle";
 
 test("a review by hand from lander review shows on its own line next to the review of the queue, y gives the yes, and s ends it and closes its tab", async () => {
-  const { control, setup, fake, waitFor, focused, closed, missions } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
+  const { control, setup, fake, waitFor, focused, closed, agents } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
   await waitFor((lines) => lines[3]?.includes("Review queue") === true);
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[3]?.endsWith("idle") === true);
-  const [queued] = missions();
+  const [queued] = agents();
   if (queued === undefined) throw new Error("No review of the queue.");
 
   // `lander review` runs in another process, and the board sees its rows on the next read of the database. In this process, R reads it.
@@ -62,7 +62,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   const started = await waitFor((lines) => lines[4]?.endsWith("idle") === true);
   expect(started.slice(3, 7)).toEqual([queueIdle, handIdle, "", repoLine(" ")]);
   // Both tabs run: the review of the queue and the review by hand, and no tab closed.
-  const [, byHand] = missions();
+  const [, byHand] = agents();
   if (byHand === undefined) throw new Error("No review by hand.");
   expect(byHand.block).not.toBe(queued.block);
   expect(closed).toEqual([]);
@@ -78,7 +78,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   expect(ended[15]).toBe(notice("Ended the review of tc39/proposal-temporal#2894."));
   expect(ended.slice(3, 6)).toEqual([queueIdle.replace("›", " "), "", repoLine("›")]);
   expect(closed).toEqual([byHand.block]);
-  expect(missions().map(({ id }) => id)).toEqual([queued.id]);
+  expect(agents().map(({ id }) => id)).toEqual([queued.id]);
   setup.renderer.destroy();
 }, 20_000);
 

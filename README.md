@@ -5,7 +5,7 @@ Lander is a terminal program that plans and executes software work with agents. 
 Lander runs on macOS. It needs these programs:
 
 - [Bun](https://bun.com) 1.3.12, to build Lander.
-- Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each mission. To go to the tab of a mission, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
+- Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each agent. To go to the tab of an agent, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
 - The `linear` CLI, signed in, if a Repo uses Linear.
@@ -24,7 +24,7 @@ mkdir -p ~/.local/bin
 ln -sf "$PWD/dist/lander" ~/.local/bin/lander
 ```
 
-`bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. A mission in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
+`bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. An agent in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
 
 Then install the two skills of Lander for your agent:
 
@@ -43,11 +43,11 @@ Open the board in a Rex tab:
 lander
 ```
 
-With no `config.toml`, the board shows `New here? Ask your agent to set up Lander.` Split a pane next to the board with Rex, start your harness in it, and ask your agent to set up Lander. The agent runs the `lander-setup` skill in three stages:
+With no `config.toml`, the board shows `New here? Ask your agent to set up Lander.` Start your harness in any place where it can run the `lander` CLI, for example in a Rex pane next to the board, and ask your agent to set up Lander. The agent runs the `lander-setup` skill in three stages:
 
 1. Start: the harness and its command, one Repo and its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the Repo has none. Then the agent runs `lander doctor`.
 2. The automations of GitHub Projects or of Linear that let your team see work move.
-3. Tune: the rungs, QA, the skills, the gates, the notifications, the auto missions, and the review queue.
+3. Tune: the rungs, QA, the skills, the gates, the notifications, the auto agents, and the review queue.
 
 The agent asks one question at a time and gives its recommended answer first. You can stop after any stage. To go on later, ask your agent to tune Lander. `lander guide` and the help screen of the board (`?`) show the next setup step until the config has it. The board and telemetry use the new values with no restart.
 
@@ -59,7 +59,7 @@ Lander reads two files:
 This `config.toml` is enough to start:
 
 ```toml
-[mission]
+[agent]
 harness = "claude"
 
 [harness.claude]
@@ -98,9 +98,9 @@ status = "In QA (staging)"
 - For a GitHub Issue, the status is the option of the Status field with the same name, in each open Project of the Issue that has the option. An Issue in no open Project gets no status.
 - The name must be the same, also in upper case and lower case. `lander doctor` reports each `status` that the Linear team of the Repo does not have, or that no open GitHub Project linked to the repository has.
 - Lander sets the status one time for each merge commit and rung. If a person moves the card after that, the card stays there. After a QA failure, the merge commit of the fix PR climbs again, and Lander sets each status again.
-- Lander reads an Issue only as open or closed. A status that Lander or a person sets never moves a payload.
-- A rung with no `status` writes nothing to the Issue. Lander closes the Issue when the payload is landed.
-- When the payload of a GitHub Issue is landed, and a rung of its Repo has a `status`, Lander sets the status "Done" on the Issue one time, also when the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
+- Lander reads an Issue only as open or closed. A status that Lander or a person sets never moves an Issue.
+- A rung with no `status` writes nothing to the Issue. Lander closes the Issue when it is landed.
+- When a GitHub Issue is landed, and a rung of its Repo has a `status`, Lander sets the status "Done" on the Issue one time, also when the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
 
 To set the Status field of a GitHub Project, the sign-in of `gh` needs the scope `project`:
 
@@ -111,14 +111,14 @@ gh auth refresh --hostname github.com --scopes project
 Turn on these automations of Linear, in Team settings > Issues > Rules > Pull request and commit automations of each team ([Linear docs](https://linear.app/docs/github-integration)):
 
 - The rules for a PR that is drafted, opened, has a review requested, and is ready for merge, for example to "In Progress" and "In Review".
-- The rule for a merged PR. Set it to a state such as "Merged" or "In QA", not "Done". Lander closes the Issue when the payload is landed, and Linear moves the Issue to "Done" at the merge by default.
+- The rule for a merged PR. Set it to a state such as "Merged" or "In QA", not "Done". Lander closes the Issue when it is landed, and Linear moves the Issue to "Done" at the merge by default.
 - The branch-specific rules, if the PRs of a Repo merge to a branch such as `develop` that is not the default branch.
 
 Turn on these built-in workflows of a GitHub Project, in the Workflows menu of the Project ([GitHub docs](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations)):
 
 - "Item added to project", for example to "Todo".
 - "Pull request linked to issue", "Code changes requested", and "Code review approved", for example to "In Progress" and "In Review".
-- "Item closed", to "Done". GitHub closes an Issue when its PR merges to the default branch, so the card shows "Done" from the merge until the merge commit is live on a rung with a `status`. Lander sets the `status` of each rung on the closed Issue, and it sets "Done" when the payload is landed.
+- "Item closed", to "Done". GitHub closes an Issue when its PR merges to the default branch, so the card shows "Done" from the merge until the merge commit is live on a rung with a `status`. Lander sets the `status` of each rung on the closed Issue, and it sets "Done" when the Issue is landed.
 - "Sync with issue status", if you use the statuses of GitHub Issues. With this sync, a `status` of a rung with the same name as a status of an Issue changes the status of the Issue, for example "Done" closes the Issue. Give each rung a name of its own as its `status`, for example "In QA (staging)".
 
 ## Start Lander
@@ -129,7 +129,7 @@ Turn on these built-in workflows of a GitHub Project, in the Workflows menu of t
 lander
 ```
 
-The board opens. When telemetry does not run, the board starts it in the background. Telemetry polls GitHub and Linear every 60 seconds, and it delivers each new signal to its mission. It keeps running after you quit the board with `q`, and after you close the tab of the board. So each mission gets its signals also when no board is open.
+The board opens. When telemetry does not run, the board starts it in the background. Telemetry polls GitHub and Linear every 60 seconds, and it delivers each new signal to its agent. It keeps running after you quit the board with `q`, and after you close the tab of the board. So each agent gets its signals also when no board is open.
 
 One telemetry process runs at a time. Telemetry that the board starts has no terminal. It writes its output and its warnings to `~/.local/share/lander/telemetry.log`. Before each poll, a log of more than 1,000,000 bytes keeps only its newer half.
 
@@ -138,10 +138,10 @@ These commands control telemetry:
 | Command | What it does |
 |---|---|
 | `lander telemetry status` | Says whether telemetry runs, with its process ID, its build, and the path of its log. When telemetry of another build runs, it also gives the build of the binary. |
-| `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or mission start. It waits up to 30 seconds for each delivery, auto start, and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
+| `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or agent start. It waits up to 30 seconds for each delivery, auto start, and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
 
-A stop loses no signal. Each line of a delivery starts with the ID of its signal, for example `[signal 7]`. If telemetry stops during a delivery, it cannot know if the harness got the fact. So the next telemetry process delivers the signal again, and the line ends with `(can be a repeat: telemetry stopped during its delivery)`. A mission can get one fact two times, but it never misses a fact, and it can tell a repeat from a new signal with the same text.
+A stop loses no signal. Each line of a delivery starts with the ID of its signal, for example `[signal 7]`. If telemetry stops during a delivery, it cannot know if the harness got the fact. So the next telemetry process delivers the signal again, and the line ends with `(can be a repeat: telemetry stopped during its delivery)`. An agent can get one fact two times, but it never misses a fact, and it can tell a repeat from a new signal with the same text.
 
 The header of the board shows a line when telemetry needs you:
 
@@ -152,15 +152,15 @@ The header of the board shows a line when telemetry needs you:
 
 ## Work with your agent
 
-Run your harness in a Rex pane next to the board. With the `lander` skill, your agent uses these commands:
+Your agent can run in any place where it can run the `lander` CLI. One layout is a Rex pane next to the board: split a pane with Rex, and start your harness in it. With the `lander` skill, your agent uses these commands:
 
 | Command | What it does |
 |---|---|
 | `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
 | `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
-| `lander status` | Prints the board now: each line of the review queue, Repo, Project, Issue, and payload, with its stage, the reason, the status of its mission, and the ID of the Rex tab of its mission. It needs no board that runs. |
+| `lander status` | Prints the board now: each line of the review queue, Repo, Project, Issue, and request, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent. It needs no board that runs. |
 
-Each mission runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of a mission by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
+Each agent that Lander starts runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
 
 ## Check the setup
 
@@ -170,34 +170,34 @@ lander doctor
 
 `lander doctor` checks these things:
 
-- The program of the mission command is on the PATH.
+- The program of the agent command is on the PATH.
 - `gh` is signed in to github.com.
 - Rex runs, and telemetry runs.
 - Each Repo has a `.lander.toml` that loads.
 - `linear` is signed in, if a Repo uses Linear.
-- The mission harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
+- The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
 
 Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A note does not change the exit code.
 
-## Start a mission
+## Start an agent
 
-On the board, press `⇧enter` on an Issue to start a mission for it. On a Project line, `⇧enter` starts one mission for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. [Keys](#keys) lists each key of the board.
+On the board, press `⇧enter` on an Issue to start an agent for it. On a Project line, `⇧enter` starts one agent for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. [Keys](#keys) lists each key of the board.
 
-Or start a mission from a shell:
+Or start an agent from a shell:
 
 ```sh
-lander mission start '#14'
-lander mission start https://github.com/octocat/data/issues/14
-lander mission start --project "Billing"
-lander mission start --repo data "Fix the typo in the README"
-lander mission start --pr https://github.com/octocat/data/pull/12
-lander mission plan '#14'
+lander start '#14'
+lander start https://github.com/octocat/data/issues/14
+lander start --project "Billing"
+lander start --repo data "Fix the typo in the README"
+lander start --pr https://github.com/octocat/data/pull/12
+lander plan '#14'
 ```
 
-Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the mission takes over an open PR, by its URL or `owner/name#12`, and Lander follows that PR from the start. A Repo has the name of its folder, for example `data` for `~/repos/data`. The mission opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the mission and its tab, for example `Mission 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the mission does not start, and the command prints the reason.
+Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the agent takes over an open PR, by its URL or `owner/name#12`, and Lander follows that PR from the start. A Repo has the name of its folder, for example `data` for `~/repos/data`. The agent opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the agent and its tab, for example `Agent 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the agent does not start, and the command prints the reason.
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 
@@ -210,7 +210,7 @@ lander review https://github.com/octocat/data/pull/12
 lander review 'octocat/data#12'
 ```
 
-Put `owner/name#12` in quotes, because `#` starts a comment in the shell. The PR must be open, in a GitHub repository of one of your Repos. Lander opens a new Rex tab with a review mission for the PR. The tab of the queue stays open, and more than one review by hand can run at the same time. The rules of the queue do not apply. When the PR has a review mission already, Lander goes to its tab.
+Put `owner/name#12` in quotes, because `#` starts a comment in the shell. The PR must be open, in a GitHub repository of one of your Repos. Lander opens a new Rex tab with a review agent for the PR. The tab of the queue stays open, and more than one review by hand can run at the same time. The rules of the queue do not apply. When the PR has a review agent already, Lander goes to its tab.
 
 Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, `y` gives the yes to post the review, and `s` ends the review and closes its tab. The line leaves the board after your review on GitHub, or when the PR closes or merges.
 
@@ -232,13 +232,13 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |
 | `q` | Quit. |
-| `⇧enter` | Start a mission for the selected Issue or Project, or the review of the PR of the review queue. |
-| `p` | Start a plan mission for the selected Issue or Project. |
-| `t` | Go to the Rex tab of the mission, and resume a lost mission first. |
+| `⇧enter` | Start an agent for the selected Issue or Project, or the review of the PR of the review queue. |
+| `p` | Start a plan agent for the selected Issue or Project. |
+| `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
 | `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
-| `w` | Show the last texts that the mission of the selected line wrote. |
+| `w` | Show the last texts that the agent of the selected line wrote. |
 
 ## Work on Lander
 

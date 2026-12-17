@@ -333,3 +333,33 @@ ALTER TABLE qa_run_new RENAME TO qa_run;
 ALTER TABLE signal ADD COLUMN wait_rung_id INTEGER REFERENCES rung (id);
 
 PRAGMA user_version = 13;
+
+PRAGMA legacy_alter_table = OFF;
+
+ALTER TABLE mission RENAME TO agent;
+
+ALTER TABLE payload RENAME TO work;
+
+ALTER TABLE work RENAME COLUMN mission_id TO agent_id;
+
+ALTER TABLE pull_request RENAME COLUMN payload_id TO work_id;
+
+ALTER TABLE promotion_payload RENAME TO promotion_work;
+
+ALTER TABLE promotion_work RENAME COLUMN payload_id TO work_id;
+
+ALTER TABLE qa_run RENAME COLUMN payload_id TO work_id;
+
+ALTER TABLE comment RENAME COLUMN mission_id TO agent_id;
+
+ALTER TABLE delivery RENAME COLUMN mission_id TO agent_id;
+
+ALTER TABLE plan RENAME COLUMN mission_id TO agent_id;
+
+ALTER TABLE review_mission RENAME TO review_agent;
+
+ALTER TABLE review_agent RENAME COLUMN mission_id TO agent_id;
+
+PRAGMA legacy_alter_table = ON;
+
+PRAGMA user_version = 14;

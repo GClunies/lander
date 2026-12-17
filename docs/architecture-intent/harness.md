@@ -1,11 +1,11 @@
 # Harness
 
-- `ARCH-HARNESS-001` The interface `HarnessAdapter` in `src/harness/contract.ts` is the one contract of each adapter, with the operations start, resume, deliver, status, and probes.
+- `ARCH-HARNESS-001` The interface `HarnessAdapter` in `src/harness/contract.ts` is the one contract of each adapter, with the operations start, resume, deliver, status, and subagents.
 - `ARCH-HARNESS-002` `start` runs the command of the harness in one new Rex tab in the folder, gives the first prompt and the optional skill to the harness, and returns the tab when the tab opens, before the harness has a session ID.
 - `ARCH-HARNESS-003` `resume` runs the command of the harness in a new Rex tab on an earlier session, with the history of the session.
 - `ARCH-HARNESS-004` `deliver` gives one fact to a session while the session is working or idle, and it returns when the harness has the fact, before the turn that takes the fact ends.
 - `ARCH-HARNESS-005` `status` gives the status now and then each change, also for a tab whose harness has no session yet, and it ends when the program of the tab exits, at once when the tab is gone, and at once when its consumer stops it, also while it waits for the next status.
-- `ARCH-HARNESS-007` `probes` gives one fixed fact about the harness: whether it has subagents, and whether each subagent gets its own worktree or gets one only on request.
+- `ARCH-HARNESS-007` `subagents` gives one fixed fact about the harness: whether it has subagents, and whether each subagent gets its own worktree or gets one only on request.
 - `ARCH-HARNESS-008` An adapter uses ACP for an operation only where `docs/harness-spike.md` shows that the ACP client and the Rex tab share one chat, and the record shows this only for Flywheel.
 - `ARCH-HARNESS-009` An adapter whose harness sends OSC 7501 reads the status from the `program_status_changed` and `program_status_removed` events of `rex events`, and another adapter reads the typed events of its harness.
 - `ARCH-HARNESS-010` An adapter maps the OSC 7501 states `idle` and `done` to `idle`, `working` to `working`, and `blocked` to `needs_user` with the `kind` of the record as the reason.

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { readPayloadRows } from "../../core/rows.ts";
+import { readWorkRows } from "../../core/rows.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import { type GitHub, GitHubError } from "../github.ts";
@@ -124,16 +124,16 @@ async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undef
   }
 }
 
-/** Writes each new PR of each Issue that has a payload, so that telemetry follows the PR. An Issue with no payload has no PR row. */
+/** Writes each new PR of each Issue that has an agent, so that telemetry follows the PR. An Issue with no agent has no PR row. */
 async function linkPullRequests(poll: Poll, tracker: TrackerName, issues: TrackerIssue[]): Promise<void> {
-  const payloadOf = poll.db.query<{ id: number }, [string, string]>(
-    "SELECT payload.id FROM payload JOIN issue ON issue.id = payload.issue_id WHERE issue.tracker = ? AND issue.source_id = ?",
+  const workOf = poll.db.query<{ id: number }, [string, string]>(
+    "SELECT work.id FROM work JOIN issue ON issue.id = work.issue_id WHERE issue.tracker = ? AND issue.source_id = ?",
   );
   for (const issue of issues) {
-    const payloadOfIssue = () => payloadOf.get(tracker, issue.source_id)?.id;
-    if (payloadOfIssue() === undefined) continue;
+    const workOfIssue = () => workOf.get(tracker, issue.source_id)?.id;
+    if (workOfIssue() === undefined) continue;
     for (const ref of issue.pullRequests) {
-      if (followedId(poll.db, ref.github_repo, ref.number) === undefined) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, payloadOfIssue, ref));
+      if (followedId(poll.db, ref.github_repo, ref.number) === undefined) await attempt(poll, () => linkPullRequest(poll.db, poll.github, poll.now, workOfIssue, ref));
     }
   }
 }
@@ -143,14 +143,14 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Pro
   const open: TrackerIssue[] = [];
   for (const { source } of sources) open.push(...((await attempt(poll, () => tracker.open(source))) ?? []));
   // An Issue that was open, and that the Tracker no longer gives as open, closed or moved. Its read tells which. A closed Issue whose
-  // payload is not in a final stage is read too, because its next PR, for example a fix PR after a QA failure, links to it.
+  // stage is not final is read too, because its next PR, for example a fix PR after a QA failure, links to it.
   const seen = new Set(open.map((issue) => issue.source_id));
   const gone = poll.db
-    .query<{ source_id: string; state: "open" | "closed"; payload_id: number | null }, [string, string]>(
-      "SELECT issue.source_id, issue.state, payload.id AS payload_id FROM issue LEFT JOIN payload ON payload.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR payload.id IS NOT NULL)",
+    .query<{ source_id: string; state: "open" | "closed"; work_id: number | null }, [string, string]>(
+      "SELECT issue.source_id, issue.state, work.id AS work_id FROM issue LEFT JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR work.id IS NOT NULL)",
     )
     .all(tracker.name, JSON.stringify([...new Set(repoOf.values())]))
-    .filter(({ source_id, state, payload_id }) => !seen.has(source_id) && (state === "open" || (payload_id !== null && !isFinal(stage(readPayloadRows(poll.db, payload_id))))))
+    .filter(({ source_id, state, work_id }) => !seen.has(source_id) && (state === "open" || (work_id !== null && !isFinal(stage(readWorkRows(poll.db, work_id))))))
     .map((row) => row.source_id);
   const current = gone.length === 0 ? [] : ((await attempt(poll, () => tracker.current(gone))) ?? []);
   const issues = [...open, ...current].flatMap((issue) => {
@@ -166,7 +166,7 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Pro
 
 /**
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the
- * Projects, the Issues with their labels, the blocked-by links, and the PRs of each Issue that has a payload. Each row
+ * Projects, the Issues with their labels, the blocked-by links, and the PRs of each Issue that has an agent. Each row
  * that changed gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(

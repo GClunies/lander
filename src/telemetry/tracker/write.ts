@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { readPayloadRows } from "../../core/rows.ts";
+import { readWorkRows } from "../../core/rows.ts";
 import { settingsOf } from "../../core/rungs.ts";
 import { recordSignal } from "../../core/signal.ts";
 import { type Stage, stage } from "../../core/stage.ts";
@@ -85,14 +85,14 @@ export function connectWriters(github: GitHub, linear: Linear): Writers {
   };
 }
 
-/** An Issue with a payload, with the ID of the Issue in its Tracker. */
-type PayloadIssue = { payload_id: number; issue_id: number; repo: string; tracker: TrackerName; source_id: string; key: string; state: "open" | "closed"; url: string };
+/** An Issue of an agent, with the ID of the Issue in its Tracker. */
+type WorkIssue = { work_id: number; issue_id: number; repo: string; tracker: TrackerName; source_id: string; key: string; state: "open" | "closed"; url: string };
 
 /** One write to the Tracker of an Issue: the source ID of the signal that records it, what it does, and the write that gives the fact. */
 type Write = { source_id: string; action: string; run: (writer: Writer) => Promise<string> };
 
 /** The write of a status on the Issue, with the fact that it gives. */
-function statusWrite(issue: PayloadIssue, source_id: string, status: string, because: string): Write {
+function statusWrite(issue: WorkIssue, source_id: string, status: string, because: string): Write {
   return {
     source_id,
     action: `set the status "${status}" on ${issue.key}`,
@@ -102,11 +102,11 @@ function statusWrite(issue: PayloadIssue, source_id: string, status: string, bec
 }
 
 /**
- * The writes that the stage of the payload asks of its Tracker. A landed payload closes its open Issue, and it sets the landed status of
+ * The writes that the stage of the Issue asks of its Tracker. A landed Issue that is open closes, and it sets the landed status of
  * its Tracker on the Issue, open or closed, when a rung of its Repo has a `status`. A merge commit that is live on a rung
  * with a `status` sets the status, one time for the commit and the rung, so a fix PR whose merge commit climbs again sets it again.
  */
-function writesOf(db: Database, config: Config, issue: PayloadIssue, current: Stage): Write[] {
+function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage): Write[] {
   if (current.kind === "landed") {
     const close: Write = {
       source_id: `closed:${issue.tracker}:${issue.source_id}`,
@@ -130,20 +130,20 @@ function writesOf(db: Database, config: Config, issue: PayloadIssue, current: St
 }
 
 /**
- * Writes to the Tracker of each Issue with a payload what the stage of the payload asks, one time: a signal records each write, so an
+ * Writes to the Tracker of each Issue of an agent what the stage of the Issue asks, one time: a signal records each write, so an
  * Issue that the user opens again stays open, and a status that a person sets later stays. Lander reads the state of an Issue only as
- * open or closed, so a status that it sets moves no payload. A write that fails gives a warning, and the next poll tries again.
+ * open or closed, so a status that it sets moves no Issue. A write that fails gives a warning, and the next poll tries again.
  * RateLimited of GitHub stops the poll.
  */
 export async function writeTrackers(db: Database, writers: Writers, config: Config, warn: (message: string) => void, now: () => number): Promise<void> {
   const issues = db
-    .query<PayloadIssue, []>(
-      "SELECT payload.id AS payload_id, issue.id AS issue_id, repo.name AS repo, issue.tracker, issue.source_id, issue.key, issue.state, issue.url FROM payload JOIN issue ON issue.id = payload.issue_id JOIN repo ON repo.id = issue.repo_id ORDER BY payload.id",
+    .query<WorkIssue, []>(
+      "SELECT work.id AS work_id, issue.id AS issue_id, repo.name AS repo, issue.tracker, issue.source_id, issue.key, issue.state, issue.url FROM work JOIN issue ON issue.id = work.issue_id JOIN repo ON repo.id = issue.repo_id ORDER BY work.id",
     )
     .all();
   const recorded = db.query<{ id: number }, [string]>("SELECT id FROM signal WHERE source_id = ?");
   for (const issue of issues) {
-    for (const write of writesOf(db, config, issue, stage(readPayloadRows(db, issue.payload_id)))) {
+    for (const write of writesOf(db, config, issue, stage(readWorkRows(db, issue.work_id)))) {
       if (recorded.get(write.source_id) !== null) continue;
       let fact: string;
       try {

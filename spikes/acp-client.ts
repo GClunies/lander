@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 // Throwaway ACP v1 client for the harness spike (Issue #2). Not part of the build.
-// Usage: bun acp-probe.ts --out FILE [--cwd DIR] [--timeout SEC] [--list] [--new | --load ID | --resume ID]
+// Usage: bun acp-client.ts --out FILE [--cwd DIR] [--timeout SEC] [--list] [--new | --load ID | --resume ID]
 //          [--mode ID] [--config ID=VALUE] [--prompt TEXT]... [--during TEXT] [--listen SEC] [--elicit] -- AGENT COMMAND...
 // Writes every JSON-RPC message to FILE as JSONL and prints a JSON summary.
 import { appendFileSync, writeFileSync } from "node:fs";
 
 const argv = Bun.argv.slice(2);
 const sep = argv.indexOf("--");
-if (sep < 0) throw new Error("usage: bun acp-probe.ts [options] -- AGENT COMMAND...");
+if (sep < 0) throw new Error("usage: bun acp-client.ts [options] -- AGENT COMMAND...");
 const agentCmd = argv.slice(sep + 1);
 const opts = argv.slice(0, sep);
 const values = (name: string) => opts.flatMap((v, i) => (v === name ? [opts[i + 1]] : []));

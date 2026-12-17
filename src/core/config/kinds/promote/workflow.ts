@@ -3,7 +3,7 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface PromoteKinds {
-    /** The mission starts the workflow. */
+    /** The agent starts the workflow. */
     workflow: { workflow: string };
   }
 }

@@ -26,7 +26,7 @@ test("a macOS notification runs osascript with the title and the message as argu
   await chmod(join(bin, "osascript"), 0o755);
   const notify = `${import.meta.dir}/../../src/telemetry/notify.ts`;
   const script = `import { notifyMacOS } from ${JSON.stringify(notify)};
-    await notifyMacOS({ title: "Lander: mission 1 needs you", message: '#14 "quoted" & end tell. The harness reports: permission.' });`;
+    await notifyMacOS({ title: "Lander: agent 1 needs you", message: '#14 "quoted" & end tell. The harness reports: permission.' });`;
   const run = Bun.spawn([process.execPath, "-e", script], { env: { ...Bun.env, PATH: `${bin}:${Bun.env.PATH}` }, stdout: "ignore", stderr: "inherit" });
   expect(await run.exited).toBe(0);
   expect((await Bun.file(args).text()).split("\n")).toEqual([
@@ -36,7 +36,7 @@ test("a macOS notification runs osascript with the title and the message as argu
     "display notification (item 2 of argv) with title (item 1 of argv)",
     "-e",
     "end run",
-    "Lander: mission 1 needs you",
+    "Lander: agent 1 needs you",
     '#14 "quoted" & end tell. The harness reports: permission.',
     "",
   ]);

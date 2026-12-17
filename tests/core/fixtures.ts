@@ -4,7 +4,7 @@ import {
   rungNames,
   type CheckRunRow,
   type DeploymentRow,
-  type PayloadRows,
+  type WorkRows,
   type PullRequestRow,
   type QaRunRow,
   type RequiredCheckRow,
@@ -37,11 +37,11 @@ const blocker = (id: number) =>
     pullRequests: pullRequests(id * 10, 2),
   });
 
-/** A workflow run of a commit. The rows of a payload give it to each PR whose head is that commit. */
+/** A workflow run of a commit. The rows of an Issue give it to each PR whose head is that commit. */
 type CommitRun = { commit_sha: string; workflow: string; state: CheckRunRow["state"] };
 
-/** Random rows of payload 1, with the workflow runs of their commits. The small pools of commits and times make rows meet often, so each stage comes up. */
-export const payloadRows: fc.Arbitrary<PayloadRows & { commitRuns: CommitRun[] }> = fc
+/** Random rows of one Issue, with the workflow runs of their commits. The small pools of commits and times make rows meet often, so each stage comes up. */
+export const workRows: fc.Arbitrary<WorkRows & { commitRuns: CommitRun[] }> = fc
   .record({
     rungs: fc.subarray([...rungNames]).map((names) => names.map((name, index) => ({ id: index + 1, name }))),
     pullRequests: pullRequests(1, 4),
@@ -106,7 +106,7 @@ export const payloadRows: fc.Arbitrary<PayloadRows & { commitRuns: CommitRun[] }
             fc.record({
               thread_id: threads.length > 0 ? fc.constantFrom(...threads.map((t) => t.id)) : fc.constant(0),
               author: fc.constantFrom("alice", "greptile-apps[bot]", "GClunies"),
-              mission_id: fc.constantFrom(null, 1),
+              agent_id: fc.constantFrom(null, 1),
               posted_at: time,
             }),
             { maxLength: threads.length > 0 ? 5 : 0 },
@@ -125,25 +125,25 @@ export const payloadRows: fc.Arbitrary<PayloadRows & { commitRuns: CommitRun[] }
       );
   });
 
-/** Writes the rows as payload 1 of an Issue of the Repo `lander`, with each other column that the schema needs. */
-export function seed(db: Database, rows: PayloadRows & { commitRuns: CommitRun[] }): void {
+/** Writes the rows as the work row 1 of an Issue of the Repo `lander`, with each other column that the schema needs. */
+export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] }): void {
   db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
-  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
+  db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
   const issue = db.query(
     "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES ($id, 1, 'github', $key, $key, '', '', '', $state)",
   );
-  const payload = db.query("INSERT INTO payload (id, mission_id, issue_id) VALUES ($id, 1, $issue_id)");
+  const work = db.query("INSERT INTO work (id, agent_id, issue_id) VALUES ($id, 1, $issue_id)");
   const pullRequest = db.query(
-    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($id, 'GClunies/lander', $number, 'change', $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($id, 'GClunies/lander', $number, 'change', $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)",
   );
   issue.run({ id: 1, key: "#1", state: "open" });
-  payload.run({ id: 1, issue_id: 1 });
-  for (const p of rows.pullRequests) pullRequest.run({ ...p, payload_id: 1 });
+  work.run({ id: 1, issue_id: 1 });
+  for (const p of rows.pullRequests) pullRequest.run({ ...p, work_id: 1 });
   for (const b of rows.blockers) {
     issue.run(b.issue);
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, ?)", [b.issue.id]);
-    payload.run({ id: 100 + b.issue.id, issue_id: b.issue.id });
-    for (const p of b.pullRequests) pullRequest.run({ ...p, payload_id: 100 + b.issue.id });
+    work.run({ id: 100 + b.issue.id, issue_id: b.issue.id });
+    for (const p of b.pullRequests) pullRequest.run({ ...p, work_id: 100 + b.issue.id });
   }
   for (const r of rows.rungs) db.run("INSERT INTO rung (id, repo_id, name) VALUES (?, 1, ?)", [r.id, r.name]);
   for (const c of rows.checkRuns) {
@@ -170,16 +170,16 @@ export function seed(db: Database, rows: PayloadRows & { commitRuns: CommitRun[]
   });
   for (const t of rows.threads) db.run("INSERT INTO thread (id, source_id, pull_request_id, resolved) VALUES (?, ?, ?, ?)", [t.id, `thread-${t.id}`, t.pull_request_id, t.resolved]);
   rows.threadComments.forEach((c, index) => {
-    db.run("INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES (?, ?, ?, ?, 'person', '', ?)", [
+    db.run("INSERT INTO comment (source_id, thread_id, agent_id, author, author_kind, body, posted_at) VALUES (?, ?, ?, ?, 'person', '', ?)", [
       `comment-${index}`,
       c.thread_id,
-      c.mission_id,
+      c.agent_id,
       c.author,
       c.posted_at,
     ]);
   });
   for (const d of rows.deployments) db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (?, ?)", [d.rung_id, d.commit_sha]);
   for (const q of rows.qaRuns) {
-    db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, ?, ?, ?, 0)", [q.rung_id, q.commit_sha, q.result]);
+    db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, ?, ?, ?, 0)", [q.rung_id, q.commit_sha, q.result]);
   }
 }

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { doctorFindings, missionFaults } from "../../src/telemetry/doctor.ts";
+import { doctorFindings, agentFaults } from "../../src/telemetry/doctor.ts";
 import { connectStatusReads } from "../../src/telemetry/tracker/statuses.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
@@ -12,25 +12,25 @@ import { fakeLinear } from "./tracker/fake-linear.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
-/** The faults of a mission in the Repo of the fake Mac, with the harness that its config.toml gives, and the Linear teams of the Repo. */
+/** The faults of an agent in the Repo of the fake Mac, with the harness that its config.toml gives, and the Linear teams of the Repo. */
 async function faults(mac: Mac, linear: string[] = []) {
   const repo: RepoEntry = { name: "repo", path: mac.repo, github: [], linear };
-  return missionFaults(await loadUserConfig(userConfigFile(mac.home)), repo, mac.env);
+  return agentFaults(await loadUserConfig(userConfigFile(mac.home)), repo, mac.env);
 }
 
 const editConfig = (mac: Mac) => `$EDITOR '${userConfigFile(mac.home)}'`;
 
-test("a mission has no fault when each part is ready, and the check never runs the harness", async () => {
+test("an agent has no fault when each part is ready, and the check never runs the harness", async () => {
   using mac = fakeMac();
   mac.telemetry();
   expect(await faults(mac)).toEqual([]);
   expect(existsSync(mac.ran)).toBe(false);
 });
 
-test("the program of the command of the mission harness must be on the PATH", async () => {
+test("the program of the command of the agent harness must be on the PATH", async () => {
   using mac = fakeMac();
   mac.telemetry();
-  mac.write(userConfigFile(mac.home), '[mission]\nharness = "claude"\n[harness.claude]\ncommand = "claude --model fable --permission-mode auto"\n');
+  mac.write(userConfigFile(mac.home), '[agent]\nharness = "claude"\n[harness.claude]\ncommand = "claude --model fable --permission-mode auto"\n');
   expect(await faults(mac)).toEqual([{ fault: 'The program "claude" of harness.claude.command is not on the PATH.', repair: editConfig(mac) }]);
   mac.program("claude", "exit 1");
   expect(await faults(mac)).toEqual([]);
@@ -132,7 +132,7 @@ test("the checks change no file and no row, and make no database", async () => {
   expect(snapshot(mac.root, mac.database)).toEqual(before);
 });
 
-test("lander doctor names each skill of the mission harness that is only in a shared skill folder that the harness does not read, with the repair", async () => {
+test("lander doctor names each skill of the agent harness that is only in a shared skill folder that the harness does not read, with the repair", async () => {
   using mac = fakeMac();
   mac.telemetry();
   const skill = (folder: string, name: string) => mac.write(join(folder, ".agents", "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);
@@ -141,7 +141,7 @@ test("lander doctor names each skill of the mission harness that is only in a sh
   skill(mac.repo, "spike");
   skill(mac.repo, "grilling");
   const config = (harness: string) =>
-    `[mission]\nharness = "${harness}"\n[harness.${harness}]\nplan_skill = "grilling"\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\nreview_skill = "deslop"\n[[repos]]\npath = "${mac.repo}"\n`;
+    `[agent]\nharness = "${harness}"\n[harness.${harness}]\nplan_skill = "grilling"\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\nreview_skill = "deslop"\n[[repos]]\npath = "${mac.repo}"\n`;
   mac.write(userConfigFile(mac.home), config("flywheel"));
   // Flywheel reads ~/.agents/skills, so grilling and deslop have no finding, and a skill in no shared folder belongs to the harness.
   expect(await doctorFindings(mac.env)).toEqual({
@@ -153,7 +153,7 @@ test("lander doctor names each skill of the mission harness that is only in a sh
     ],
     notes: [],
   });
-  // A mission start runs no skill check.
+  // An agent start runs no skill check.
   expect(await faults(mac)).toEqual([]);
 
   mac.program("codex", "exit 1");
@@ -211,7 +211,7 @@ const landerProjects = {
   },
 };
 
-test("lander doctor names each status of a rung that no open GitHub Project and no Linear team of the Repo has, and each open GitHub Project with a status of a rung and no status Done, and a mission start does not check the statuses", async () => {
+test("lander doctor names each status of a rung that no open GitHub Project and no Linear team of the Repo has, and each open GitHub Project with a status of a rung and no status Done, and an agent start does not check the statuses", async () => {
   using mac = fakeMac();
   mac.telemetry();
   mac.program("linear", scripts.linearSignedIn);
@@ -227,7 +227,7 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
     const { faults: found } = await doctorFindings(mac.env, connectStatusReads(github.github, linear.linear));
     expect(found).toEqual([
       { fault: `Lander finds no status "Released" in the open GitHub Projects of GClunies/lander, which rungs[2].status of ${file} names.`, repair: `$EDITOR '${file}'` },
-      { fault: `The GitHub Project "QA board" of GClunies/lander has no status "Done", which Lander sets when a payload whose Issue got the status of a rung lands.`, repair: "open 'https://github.com/users/GClunies/projects/9'" },
+      { fault: `The GitHub Project "QA board" of GClunies/lander has no status "Done", which Lander sets when an Issue that got the status of a rung lands.`, repair: "open 'https://github.com/users/GClunies/projects/9'" },
       { fault: `Lander finds no status "Released" in the Linear team DATA, which rungs[2].status of ${file} names.`, repair: `$EDITOR '${file}'` },
       { fault: expect.stringMatching(/^Lander could not read the statuses of OPS\. Linear \{"team":"OPS"\}: /), repair: "linear auth login" },
     ]);
@@ -235,5 +235,5 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
     linear.stop();
   }
   const config = await loadUserConfig(userConfigFile(mac.home));
-  expect(await Promise.all(config.repos.map((repo) => missionFaults(config, repo, mac.env)))).toEqual([[]]);
+  expect(await Promise.all(config.repos.map((repo) => agentFaults(config, repo, mac.env)))).toEqual([[]]);
 });

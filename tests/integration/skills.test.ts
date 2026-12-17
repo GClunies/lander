@@ -18,7 +18,7 @@ async function folders() {
   const repo = join(root, "repo") as AbsolutePath;
   const home = join(root, "home");
   const id = root.slice(-6).toLowerCase().replace(/[^a-z0-9]/g, "x");
-  const names = { repo: `lander-probe-repo-${id}` as SkillName, home: `lander-probe-home-${id}` as SkillName };
+  const names = { repo: `lander-test-repo-${id}` as SkillName, home: `lander-test-home-${id}` as SkillName };
   await Bun.$`git init -q ${repo}`;
   await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
   const skill = (folder: string, name: string) =>

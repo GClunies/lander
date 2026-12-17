@@ -6,15 +6,15 @@ import { nextStep } from "../core/config/next-step.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import { sayYes } from "../core/merge.ts";
-import type { MissionRow } from "../core/mission.ts";
+import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
-import { readIssueDetail, readMissionTexts, readWork } from "../core/work.ts";
+import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
-import { type Contact, type Control, goToMission, missionOf, permits, type PreparedStart, prepareMission, type Target, watchMissions } from "../telemetry/mission.ts";
-import { giveYes, startReview } from "../telemetry/review/mission.ts";
+import { type Contact, type Control, goToAgent, agentOf, permits, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
+import { giveYes, startReview } from "../telemetry/review/agent.ts";
 import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
@@ -24,11 +24,11 @@ import { Colors, MenuPopup, Row } from "./rows.tsx";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice } from "./keys.ts";
 import { followTheme } from "./follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { groupOf, issueMissionId, type Item, itemsOf, missionIdOf, reviewItems } from "./tree.ts";
+import { groupOf, issueAgentId, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
-/** What the board needs: the config file, the control of the missions, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
+/** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
 export function Board(props: BoardProps) {
@@ -86,11 +86,11 @@ export function Board(props: BoardProps) {
   onCleanup(() => clearInterval(tick));
   const theme = followTheme(() => control().config.theme);
   const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
-  // The contact of each mission that runs, from the status of its harness. A resume gives a mission a new tab, so its watch starts again.
+  // The contact of each agent that runs, from the status of its harness. A resume gives an agent a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
-  const watches = watchMissions(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
+  const watches = watchAgents(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
   createEffect(() => {
-    watches.update(data().work.missions);
+    watches.update(data().work.agents);
     setContacts(watches.contacts());
   });
   onCleanup(() => watches.stop());
@@ -119,20 +119,20 @@ export function Board(props: BoardProps) {
     if (shown.kind !== "detail") return [];
     const { work, now } = data();
     if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
-    if (shown.target.kind === "texts") return textsLines(shown.target.id, readMissionTexts(db, shown.target.id), now, size().width);
+    if (shown.target.kind === "texts") return textsLines(shown.target.id, readAgentTexts(db, shown.target.id), now, size().width);
     const issue = work.issues.find((i) => i.id === shown.target.id);
     if (issue === undefined) return [];
-    const missionId = issueMissionId(issue);
-    return issueLines(issue, work, readIssueDetail(db, issue.id), missionId === null ? undefined : contacts().get(missionId), now, size().width);
+    const agentId = issueAgentId(issue);
+    return issueLines(issue, work, readIssueDetail(db, issue.id), agentId === null ? undefined : contacts().get(agentId), now, size().width);
   });
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
-  /** The mission of the selected line, if it runs. */
-  const selectedMission = () => {
+  /** The agent of the selected line, if it runs. */
+  const selectedAgent = () => {
     const item = selected();
-    const missionId = item === undefined ? null : missionIdOf(item);
-    return data().work.missions.find((row) => row.id === missionId);
+    const agentId = item === undefined ? null : agentIdOf(item);
+    return data().work.agents.find((row) => row.id === agentId);
   };
   /** Reads the rows of a start when its tab opens, and again when its harness gives the session, or shows the reason when it gives none. */
   const watchStart = ({ session }: Launched) => {
@@ -149,12 +149,12 @@ export function Board(props: BoardProps) {
   };
   /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
   const review = (item: Extract<Item, { kind: "review" }>) => {
-    if (item.mission !== undefined || starting().has(item.id)) return;
+    if (item.agent !== undefined || starting().has(item.id)) return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     setStarting(new Set([...starting(), item.id]));
     setNotice({ text: `Starting the review of ${name}…`, color: "muted" });
     startReview(control(), item.pr, { kind: "queue", close: props.close })
-      .then((start) => (start.kind === "started" ? started((id) => `Mission ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
+      .then((start) => (start.kind === "started" ? started((id) => `Agent ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
       .finally(() => {
         startEnded(item.id);
         reload();
@@ -166,74 +166,74 @@ export function Board(props: BoardProps) {
     if (item?.kind !== "review" && item?.kind !== "hand") return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
     skipPullRequest(db, item.pr, Date.now());
-    if (item.kind === "hand") props.close(missionOf(item.mission).block).catch(fail);
+    if (item.kind === "hand") props.close(agentOf(item.agent).block).catch(fail);
     setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "muted" });
     reload();
   };
-  /** Gives the yes of the user to the draft review, while the review mission works or is idle, so the mission posts it. */
+  /** Gives the yes of the user to the draft review, while the review agent works or is idle, so the agent posts it. */
   const approveDraft = () => {
     const item = selected();
-    if ((item?.kind !== "review" && item?.kind !== "hand") || item.mission === undefined) return;
+    if ((item?.kind !== "review" && item?.kind !== "hand") || item.agent === undefined) return;
     const name = `${item.pr.github_repo}#${item.pr.number}`;
-    if (!permits(contacts().get(item.mission.id))) {
-      setNotice({ text: "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.", color: "bad" });
+    if (!permits(contacts().get(item.agent.id))) {
+      setNotice({ text: "Lander gives the yes only while the review agent works or is idle. Press t to go to its tab.", color: "bad" });
       return;
     }
-    giveYes(control(), item.pr, item.mission).then(
-      (given) => setNotice({ text: given ? `The review mission posts the review of ${name}.` : `post_review is "auto", so the review mission posts the review of ${name} by itself.` }),
+    giveYes(control(), item.pr, item.agent).then(
+      (given) => setNotice({ text: given ? `The review agent posts the review of ${name}.` : `post_review is "auto", so the review agent posts the review of ${name} by itself.` }),
       fail,
     );
   };
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
-    setNotice({ text: `Starting a mission for ${name}…`, color: "muted" });
+    setNotice({ text: `Starting an agent for ${name}…`, color: "muted" });
     prepared
       .start()
-      .then(started((id) => `Mission ${id} runs for ${name}.`), fail)
+      .then(started((id) => `Agent ${id} runs for ${name}.`), fail)
       .finally(() => startEnded(id));
   };
-  /** What a plan mission of the line plans, with its name for the notice: the Issue, or the Project in the Repo of its group. */
+  /** What a plan agent of the line plans, with its name for the notice: the Issue, or the Project in the Repo of its group. */
   const planOf = (item: Item | undefined): { target: PlanTarget; name: string } | undefined => {
     if (item?.kind === "issue") return { target: { reference: item.issue.url }, name: item.issue.key };
     if (item?.kind !== "project") return undefined;
     const project = data().work.projects.find((p) => p.id === item.projectId);
     return project === undefined ? undefined : { target: { reference: project.url, repo: item.repo }, name: project.title };
   };
-  /** Starts a plan mission for the selected Issue or Project. A start that fails gives its reason in place of the keys. */
+  /** Starts a plan agent for the selected Issue or Project. A start that fails gives its reason in place of the keys. */
   const plan = () => {
     const item = selected();
     const planned = planOf(item);
     if (item === undefined || planned === undefined || starting().has(item.id)) return;
     setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting a plan mission for ${planned.name}…`, color: "muted" });
+    setNotice({ text: `Starting a plan agent for ${planned.name}…`, color: "muted" });
     startPlan(control(), planned.target)
-      .then(started((id) => `Plan mission ${id} runs for ${planned.name}.`), fail)
+      .then(started((id) => `Plan agent ${id} runs for ${planned.name}.`), fail)
       .finally(() => startEnded(item.id));
   };
-  /** What `shift+enter` starts on the line, with its name for the notice: an Issue with no mission, or the Project in the Repo of its group. */
+  /** What `shift+enter` starts on the line, with its name for the notice: an Issue with no agent, or the Project in the Repo of its group. */
   const startOf = (item: Item): { name: string; target: Target } | undefined => {
-    if (item.kind === "issue") return item.issue.mission_id === null ? { name: item.issue.key, target: { kind: "issue", reference: item.issue.url } } : undefined;
+    if (item.kind === "issue") return item.issue.agent_id === null ? { name: item.issue.key, target: { kind: "issue", reference: item.issue.url } } : undefined;
     if (item.kind !== "project") return undefined;
     const project = data().work.projects.find(({ id }) => id === item.projectId);
     return project === undefined ? undefined : { name: item.title, target: { kind: "project", reference: project.url, repo: item.repo } };
   };
-  /** Starts a mission for the selected Issue with no mission, or for the selected Project after a yes when its gate `start_project` asks. */
+  /** Starts an agent for the selected Issue with no agent, or for the selected Project after a yes when its gate `start_project` asks. */
   const start = () => {
     const item = selected();
     if (item?.kind === "review") return review(item);
     const chosen = item === undefined ? undefined : startOf(item);
     if (item === undefined || chosen === undefined || starting().has(item.id)) return;
-    prepareMission(control(), chosen.target, "manual").then((prepared) => {
+    prepareAgent(control(), chosen.target, "manual").then((prepared) => {
       if (prepared.question === undefined) launch(item.id, chosen.name, prepared);
       else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, yes: () => launch(item.id, chosen.name, prepared) });
     }, fail);
   };
-  /** Moves the focus to the tab of the mission. The last contact of its watch tells if the mission is lost, so the key waits for no status. */
-  const goTo = (row: MissionRow) => {
+  /** Moves the focus to the tab of the agent. The last contact of its watch tells if the agent is lost, so the key waits for no status. */
+  const goTo = (row: AgentRow) => {
     const lost = contacts().get(row.id)?.kind === "lost";
-    if (lost) setNotice({ text: `Resuming mission ${row.id}…`, color: "muted" });
-    goToMission(control(), row, lost, props.focus)
+    if (lost) setNotice({ text: `Resuming agent ${row.id}…`, color: "muted" });
+    goToAgent(control(), row, lost, props.focus)
       .then(() => {
         if (lost) setNotice(undefined);
       }, fail)
@@ -243,33 +243,33 @@ export function Board(props: BoardProps) {
       });
   };
   const goToTab = () => {
-    const row = selectedMission();
+    const row = selectedAgent();
     if (row !== undefined) goTo(row);
   };
-  /** The Issue or the request of the selected line, with its stage and its mission. */
-  const selectedPayload = () => {
+  /** The Issue or the request of the selected line, with its stage and its agent. */
+  const selectedWork = () => {
     const item = selected();
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
   };
-  /** Writes the yes of the user to the merge of the mergeable PR of the selected line, when its Repo asks for the yes. Telemetry then tells the mission. */
+  /** Writes the yes of the user to the merge of the mergeable PR of the selected line, when its Repo asks for the yes. Telemetry then tells the agent. */
   const yes = () => {
-    const payload = selectedPayload();
-    const number = payload === undefined ? undefined : sayYes(db, control().config, payload.stage, Date.now());
+    const work = selectedWork();
+    const number = work === undefined ? undefined : sayYes(db, control().config, work.stage, Date.now());
     setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "muted" } : { text: `You said yes to the merge of PR ${number}.` });
     reload();
   };
-  /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the mission. */
+  /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the agent. */
   const promote = () => {
-    const payload = selectedPayload();
-    const rung = payload === undefined ? undefined : sayPromoteYes(db, control().config, payload.stage, Date.now());
+    const work = selectedWork();
+    const rung = work === undefined ? undefined : sayPromoteYes(db, control().config, work.stage, Date.now());
     setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "muted" } : { text: `You said yes to the promotion to ${rung}.` });
     reload();
   };
   const showTexts = () => {
-    const missionId = selectedPayload()?.mission_id;
-    if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "muted" });
-    else setMode({ kind: "detail", target: { kind: "texts", id: missionId }, offset: 0 });
+    const agentId = selectedWork()?.agent_id;
+    if (agentId === undefined || agentId === null) setNotice({ text: "The selected line has no agent.", color: "muted" });
+    else setMode({ kind: "detail", target: { kind: "texts", id: agentId }, offset: 0 });
   };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
@@ -340,13 +340,13 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start a mission for the selected Issue or Project, or the review of the PR of the review queue", list: start },
-    { keys: ["p"], label: "p", does: "start a plan mission for the selected Issue or Project", list: plan },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the mission, and resume a lost mission first", list: goToTab },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue", list: start },
+    { keys: ["p"], label: "p", does: "start a plan agent for the selected Issue or Project", list: plan },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
-    { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
+    { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
   ];
   const helpLines = () => keyLines(bindings, size().width);
 

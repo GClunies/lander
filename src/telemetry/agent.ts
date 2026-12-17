@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
-import { findIssue, type MissionRow, moveMission, type NewPayload, type Start } from "../core/mission.ts";
+import { findIssue, type AgentRow, moveAgent, type NewWork, type Start } from "../core/agent.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
-import type { HarnessAdapter, Mission, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
+import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
 import { branchName, type Launched, launch } from "./launch.ts";
@@ -15,8 +15,8 @@ import { promotionRungOf } from "./rungs.ts";
 type Repo = Config["repos"][number];
 
 /**
- * What a mission needs from Lander: the database, the configuration, the home folder, the adapter of each harness, the checks of
- * `lander doctor` for the Repo of a mission, the client of GitHub, and the clock.
+ * What an agent needs from Lander: the database, the configuration, the home folder, the adapter of each harness, the checks of
+ * `lander doctor` for the Repo of an agent, the client of GitHub, and the clock.
  */
 export type Control = {
   readonly db: Database;
@@ -29,8 +29,8 @@ export type Control = {
 };
 
 /**
- * The payloads of a new mission: an Issue by its key or its URL, a request with no Issue in a Repo of the config, the
- * Issues of a Project by its title or its URL, or an open PR that the mission takes over, by its URL or "owner/name#12". A Project
+ * The work of a new agent: an Issue by its key or its URL, a request with no Issue in a Repo of the config, the
+ * Issues of a Project by its title or its URL, or an open PR that the agent takes over, by its URL or "owner/name#12". A Project
  * target with a Repo takes only the Issues in that Repo.
  */
 export type Target =
@@ -39,10 +39,10 @@ export type Target =
   | { readonly kind: "project"; readonly reference: string; readonly repo: string | undefined }
   | { readonly kind: "pull_request"; readonly reference: string };
 
-/** What Lander knows of a mission now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
+/** What Lander knows of an agent now: its status from the harness contract, or lost when its tab is gone or the program of the tab exited. */
 export type Contact = Status | { readonly kind: "lost" };
 
-/** Whether Lander can give a fact to the mission: the harness contract delivers only while the session is working or idle. */
+/** Whether Lander can give a fact to the agent: the harness contract delivers only while the session is working or idle. */
 export function permits(contact: Contact | undefined): boolean {
   return contact?.kind === "working" || contact?.kind === "idle";
 }
@@ -64,28 +64,28 @@ export function repoWithGitHub(config: Config, githubRepo: string): { repo: Repo
 }
 
 /**
- * The open PR that the reference names, which a mission takes over, in a GitHub repository of a Repo of the config, as GitHub gives
+ * The open PR that the reference names, which an agent takes over, in a GitHub repository of a Repo of the config, as GitHub gives
  * it now, with the facts of its head. The reference must name a PR that Lander does not follow yet and that is no promotion PR of a rung
  * of the Repo, because Lander follows each promotion PR itself, and whose head branch GitHub gives in a GitHub repository, so the
- * mission can push to it. Each other case throws an Error with the reason.
+ * agent can push to it. Each other case throws an Error with the reason.
  */
 async function pullRequestOf({ db, config, github }: Control, reference: string): Promise<{ repo: Repo; assignment: Extract<Assignment, { kind: "pull_request" }> }> {
   const named = pullRequestNamed(reference);
   const found = repoWithGitHub(config, named.github_repo);
-  if (found === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. A mission works in the folder of a Repo.`);
+  if (found === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. An agent works in the folder of a Repo.`);
   const name = `${found.github_repo}#${named.number}`;
   if (followedId(db, found.github_repo, named.number) !== undefined) throw new Error(`Lander follows ${name} already.`);
   const pull = await readPull(github, found.github_repo, named.number);
-  if (pull.row.state !== "open") throw new Error(`${name} is ${pull.row.state}. A mission takes over only an open PR.`);
+  if (pull.row.state !== "open") throw new Error(`${name} is ${pull.row.state}. An agent takes over only an open PR.`);
   const headRepo = pull.head.repo;
-  if (headRepo === null) throw new Error(`GitHub gives no head repository for ${name}, for example after its fork was deleted, so a mission cannot push to its head branch.`);
+  if (headRepo === null) throw new Error(`GitHub gives no head repository for ${name}, for example after its fork was deleted, so an agent cannot push to its head branch.`);
   const rung = await promotionRungOf(github, found.repo, found.github_repo, named.number);
-  if (rung !== undefined) throw new Error(`${name} is a promotion PR to the rung ${rung}. Lander follows each promotion PR itself, so a mission does not take it over.`);
+  if (rung !== undefined) throw new Error(`${name} is a promotion PR to the rung ${rung}. Lander follows each promotion PR itself, so an agent does not take it over.`);
   const facts = await readFacts(github, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null });
   return { repo: found.repo, assignment: { kind: "pull_request", pull: { ...pull, head: { branch: pull.head.branch, repo: headRepo } }, facts } };
 }
 
-/** The open Issues of the Project that no mission has. A mission works in one Repo, so the Issues must be in one Repo. */
+/** The open Issues of the Project that no agent has. An agent works in one Repo, so the Issues must be in one Repo. */
 function projectOf({ db, config }: Control, target: Extract<Target, { kind: "project" }>): { repo: Repo; assignment: Extract<Assignment, { kind: "project" }> } {
   const [project, ...others] = findProjects(db, target.reference);
   if (project === undefined) throw new Error(`No Project has the title or the URL ${target.reference}.`);
@@ -94,9 +94,9 @@ function projectOf({ db, config }: Control, target: Extract<Target, { kind: "pro
   }
   const issues = projectIssues(db, project.id).filter((issue) => target.repo === undefined || issue.repo === target.repo);
   const repos = [...new Set(issues.map((issue) => issue.repo))];
-  if (repos[0] === undefined) throw new Error(`The Project ${project.title} has no open Issue with no mission${target.repo === undefined ? "" : ` in the Repo ${target.repo}`}.`);
+  if (repos[0] === undefined) throw new Error(`The Project ${project.title} has no open Issue with no agent${target.repo === undefined ? "" : ` in the Repo ${target.repo}`}.`);
   if (repos.length > 1) {
-    throw new Error(`The Project ${project.title} has Issues in the Repos ${repos.join(", ")}. A mission works in one Repo, so start it from the line of the Project under one Repo on the board.`);
+    throw new Error(`The Project ${project.title} has Issues in the Repos ${repos.join(", ")}. An agent works in one Repo, so start it from the line of the Project under one Repo on the board.`);
   }
   return { repo: repoNamed(config, repos[0]), assignment: { kind: "project", project, issues } };
 }
@@ -107,7 +107,7 @@ async function assignmentOf(control: Control, target: Target): Promise<{ repo: R
   if (target.kind === "project") return projectOf(control, target);
   if (target.kind === "request") return { repo: repoNamed(config, target.repo), assignment: { kind: "request", request: target.text } };
   const issue = findIssue(db, target.reference);
-  if (issue.mission_id !== null) throw new Error(`The Issue ${issue.key} has the mission ${issue.mission_id} already.`);
+  if (issue.agent_id !== null) throw new Error(`The Issue ${issue.key} has the agent ${issue.agent_id} already.`);
   return { repo: repoNamed(config, issue.repo), assignment: { kind: "issue", issue } };
 }
 
@@ -120,8 +120,8 @@ function slug(text: string): string {
 }
 
 function branchOf(assignment: Assignment, startedAt: number): string {
-  // A request has no ID, and a Project can get a second mission for its new Issues, so the time of the start keeps their branches apart.
-  // A PR that Lander follows gets no second mission, so its name is enough, and a start that failed uses its worktree again.
+  // A request has no ID, and a Project can get a second agent for its new Issues, so the time of the start keeps their branches apart.
+  // A PR that Lander follows gets no second agent, so its name is enough, and a start that failed uses its worktree again.
   switch (assignment.kind) {
     case "issue":
       return slug(assignment.issue.key);
@@ -134,7 +134,7 @@ function branchOf(assignment: Assignment, startedAt: number): string {
   }
 }
 
-function payloadsOf(assignment: Assignment): NewPayload[] {
+function newWorkOf(assignment: Assignment): NewWork[] {
   switch (assignment.kind) {
     case "issue":
       return [{ issue_id: assignment.issue.id, request: null }];
@@ -142,27 +142,27 @@ function payloadsOf(assignment: Assignment): NewPayload[] {
       return [{ issue_id: null, request: assignment.request }];
     case "pull_request": {
       const { pull, facts } = assignment;
-      return [{ issue_id: null, request: `${pull.github_repo}#${pull.number} ${pull.title}`, follow: (db, payloadId, startedAt) => takeOver(db, payloadId, pull, facts, startedAt) }];
+      return [{ issue_id: null, request: `${pull.github_repo}#${pull.number} ${pull.title}`, follow: (db, workId, startedAt) => takeOver(db, workId, pull, facts, startedAt) }];
     }
     case "project":
       return assignment.issues.map(({ id }) => ({ issue_id: id, request: null }));
   }
 }
 
-/** The `Tab` of the harness contract in a row, and the `Mission` when the harness gave the session. The row holds the values that the adapter gave. */
-export function missionOf(row: MissionRow): Tab | Mission {
+/** The `Tab` of the harness contract in a row, and the `Agent` when the harness gave the session. The row holds the values that the adapter gave. */
+export function agentOf(row: AgentRow): Tab | Agent {
   const tab = { block: row.block as RexBlockId, folder: row.folder };
   return row.session === null ? tab : { ...tab, session: row.session as SessionId };
 }
 
 /**
- * Calls `onContact` with each status of the mission, and then with lost when the statuses end. A status stream that fails ends with
+ * Calls `onContact` with each status of the agent, and then with lost when the statuses end. A status stream that fails ends with
  * lost too, and `onError` gets the error. The returned function stops the watch, and no contact comes after it. Its promise ends when
  * the statuses end.
  */
-export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => Promise<void> {
+export function watchContact(adapter: HarnessAdapter, agent: Tab | Agent, onContact: (contact: Contact) => void, onError: (error: Error) => void): () => Promise<void> {
   let stopped = false;
-  const statuses = adapter.status(mission)[Symbol.asyncIterator]();
+  const statuses = adapter.status(agent)[Symbol.asyncIterator]();
   const watch = async () => {
     for (let next = await statuses.next(); next.done !== true; next = await statuses.next()) {
       if (stopped) return;
@@ -186,16 +186,16 @@ export function watchContact(adapter: HarnessAdapter, mission: Tab | Mission, on
 }
 
 /**
- * Watches the contact of each mission of a list. `update` starts a watch for each new mission, for a mission in a new tab, and for a
- * mission whose harness gave its session, and it stops the watch of each mission that left the list. `onContact` gets each contact of a
- * mission with the contact before it, and `contacts` gives the last contact of each mission of the list. The promise of `stop` ends
+ * Watches the contact of each agent of a list. `update` starts a watch for each new agent, for an agent in a new tab, and for a
+ * agent whose harness gave its session, and it stops the watch of each agent that left the list. `onContact` gets each contact of a
+ * agent with the contact before it, and `contacts` gives the last contact of each agent of the list. The promise of `stop` ends
  * when the statuses of each watch end.
  */
-export function watchMissions(
+export function watchAgents(
   adapterFor: Control["adapterFor"],
-  onContact: (row: MissionRow, contact: Contact, before: Contact | undefined) => void,
+  onContact: (row: AgentRow, contact: Contact, before: Contact | undefined) => void,
   onError: (error: Error) => void,
-): { update(rows: readonly MissionRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): Promise<void> } {
+): { update(rows: readonly AgentRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): Promise<void> } {
   type Watch = { block: string; session: string | null; contact: Contact | undefined; stop: () => Promise<void> };
   const watches = new Map<number, Watch>();
   const unwatch = (id: number) => {
@@ -214,7 +214,7 @@ export function watchMissions(
         watches.set(row.id, watch);
         watch.stop = watchContact(
           adapterFor(row.harness),
-          missionOf(row),
+          agentOf(row),
           (contact) => {
             const before = watch.contact;
             watch.contact = contact;
@@ -232,55 +232,55 @@ export function watchMissions(
   };
 }
 
-/** A start of a mission: the question that Lander asks first when a gate waits for the yes of the user, and the start. */
+/** A start of an agent: the question that Lander asks first when a gate waits for the yes of the user, and the start. */
 export type PreparedStart = { readonly question: string | undefined; start(): Promise<Launched> };
 
 /**
- * Prepares the start of a mission for the target. It reads the target one time, so the question and the start have the same payloads.
+ * Prepares the start of an agent for the target. It reads the target one time, so the question and the start have the same Issues.
  * For a Project whose Repo has the gate `start_project` "ask", the question states the count of Issues, and the caller asks it before
  * the start. It fails with the reason when the target cannot start. The start makes a worktree on a new branch, opens one Rex tab with
  * the harness of the config, the first prompt, and the work skill of the harness when the config names one, and then writes one
- * `mission` row and one `payload` row for each payload, and for a PR target the `pull_request` row of its change PR with the facts of its head.
+ * `agent` row and one `work` row for each Issue or request, and for a PR target the `pull_request` row of its change PR with the facts of its head.
  */
-export async function prepareMission(control: Control, target: Target, start: Start): Promise<PreparedStart> {
+export async function prepareAgent(control: Control, target: Target, start: Start): Promise<PreparedStart> {
   const { repo, assignment } = await assignmentOf(control, target);
   const asks = assignment.kind === "project" && gateOf(control.config.gates, repo, "start_project") === "ask";
   return {
-    question: asks ? `Start one mission for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,
+    question: asks ? `Start one agent for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,
     start: () => {
       const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
-      return launch(control, repo, place, start, (settings, probes) => ({
+      return launch(control, repo, place, start, (settings, support) => ({
         skill: settings.work_skill,
-        prompt: firstPrompt(repo.name, branchName(place), assignment, probes.subagents, settings, repo.rungs),
-        subject: { kind: "payloads", payloads: payloadsOf(assignment) },
+        prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs),
+        subject: { kind: "work", work: newWorkOf(assignment) },
       }));
     },
   };
 }
 
 /**
- * Moves the focus to the tab of the mission, and gives the tab. A lost mission resumes in a new tab first, with the history of its session.
- * The caller tells if the mission is lost, because a harness can give no status for a long time, for example while the program of the tab
+ * Moves the focus to the tab of the agent, and gives the tab. A lost agent resumes in a new tab first, with the history of its session.
+ * The caller tells if the agent is lost, because a harness can give no status for a long time, for example while the program of the tab
  * has reported none, so a wait for a status can last until the program of the tab exits.
  */
-export async function goToMission(control: Control, row: MissionRow, lost: boolean, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
-  const block = lost ? (await resumeMission(control, row)).block : missionOf(row).block;
+export async function goToAgent(control: Control, row: AgentRow, lost: boolean, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
+  const block = lost ? (await resumeAgent(control, row)).block : agentOf(row).block;
   await focus(block);
   return block;
 }
 
 /**
- * Resumes a lost mission in a new Rex tab in the Rex session of its Repo, with the history of its session, and moves the mission to that tab. When another process
- * resumed the mission first, the mission keeps that tab, and the error names the new tab of this resume, so that the user can close it.
+ * Resumes a lost agent in a new Rex tab in the Rex session of its Repo, with the history of its session, and moves the agent to that tab. When another process
+ * resumed the agent first, the agent keeps that tab, and the error names the new tab of this resume, so that the user can close it.
  */
-export async function resumeMission(control: Control, row: MissionRow): Promise<Mission> {
-  const mission = missionOf(row);
-  if (!("session" in mission)) throw new Error(`Mission ${row.id} has no session to resume, because its harness gave none.`);
-  const { session, folder } = mission;
+export async function resumeAgent(control: Control, row: AgentRow): Promise<Agent> {
+  const agent = agentOf(row);
+  if (!("session" in agent)) throw new Error(`Agent ${row.id} has no session to resume, because its harness gave none.`);
+  const { session, folder } = agent;
   // A Repo that left the config has no GitHub repository that Lander knows, so its Rex session has the name of the Repo.
   const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
   const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo) };
   const resumed = await control.adapterFor(row.harness).resume(session, launch);
-  if (!moveMission(control.db, row.id, row.block, resumed)) throw new Error(`Mission ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
+  if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
   return resumed;
 }

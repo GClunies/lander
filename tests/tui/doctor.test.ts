@@ -93,7 +93,7 @@ test("a bad config.toml is one fault, and the checks that need no config run too
   expect(await doctor(mac)).toEqual({
     code: 1,
     lines: [
-      `${config}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme". Repair: $EDITOR '${config}'`,
+      `${config}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme". Repair: $EDITOR '${config}'`,
       "Telemetry does not run. Repair: lander",
     ],
   });
@@ -123,7 +123,7 @@ test("lander doctor prints a note apart from the faults, and a note alone keeps 
   mac.telemetry();
   mac.program("claude", "exit 1");
   mac.write(join(mac.home, ".agents", "skills", "grilling", "SKILL.md"), "---\nname: grilling\n---\n");
-  mac.write(userConfigFile(mac.home), `[mission]\nharness = "claude"\n[harness.claude]\nwork_skill = "grilling"\n[[repos]]\npath = "${mac.repo}"\n`);
+  mac.write(userConfigFile(mac.home), `[agent]\nharness = "claude"\n[harness.claude]\nwork_skill = "grilling"\n[[repos]]\npath = "${mac.repo}"\n`);
   expect(await doctor(mac)).toEqual({
     code: 0,
     lines: [
