@@ -10,7 +10,7 @@
 - `PROD-BOARD-008` The board makes no network call to draw its rows, so the first frame and the first key do not wait for the network.
 - `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
 - `PROD-BOARD-010` `j` and down move the selection down, and `k` and up move it up, over each Repo line, Project line, and Issue row.
-- `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane.
+- `PROD-BOARD-011` `enter` opens the selected Project or Issue in the detail pane, and `esc` closes the pane. On a Repo line, `enter` closes the Repo when it is open and opens it when it is closed, and each Project of the Repo stays open or closed as before.
 - `PROD-BOARD-012` The detail pane of an Issue shows a block of its stage, its whole reason, the status of its mission, its PRs, and its age, then its signals with the newest first, where each wait of a merge commit for a rung shows only its newest fact that the commit is still not live, and its body.
 - `PROD-BOARD-013` The detail pane of a Project shows each of its Issues with the stage and the Issues that block it.
 - `PROD-BOARD-014` In the detail pane, `j` and `k` scroll the pane.
@@ -19,7 +19,7 @@
 - `PROD-BOARD-017` In the filter, `enter` keeps the filter and gives the keys back, and `esc` clears the filter.
 - `PROD-BOARD-018` The board hides each Issue and each payload with no Issue that is done, that is landed or merged in a Repo with no QA rungs, and `d` shows them or hides them again, for this run only.
 - `PROD-BOARD-019` `R` reads the database again, and the ages count from the time of the last read.
-- `PROD-BOARD-020` `?` lists each key of the board with its action, `j` and `k` scroll the list, each other key closes it, and the line above the rule shows the next setup step at any place of the scroll.
+- `PROD-BOARD-020` `?` lists each key of the board with its action, and what the wheel and a click do, `j` and `k` scroll the list, each other key closes it, and the line above the rule shows the next setup step at any place of the scroll.
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.
 - `PROD-BOARD-022` After `q`, SIGTERM, or SIGHUP, which the board gets when its Rex tab closes, the board exits in 2 seconds or less, also while it watches a mission, and it leaves no process of a watch.
 - `PROD-BOARD-023` No key of the board waits for a status of a harness, so `t` goes to the tab of a mission at once, also when its harness gives no status yet.
@@ -37,3 +37,5 @@
 - `PROD-BOARD-035` With the theme `system`, each text color has a contrast of at least 4.5:1 on each background that text is drawn on, for any light or dark terminal theme.
 - `PROD-BOARD-036` With the theme `system`, the board follows each change of the terminal theme with no restart, at once for a switch between light and dark, and for a switch between two themes of the same kind, which the terminal does not tell, when the board asks the terminal for its colors again, every 2 seconds.
 - `PROD-BOARD-037` The board draws its full frame again every 15 seconds and when its pane gets the focus, so a pane that lost its content shows the full board again with no key or click.
+- `PROD-BOARD-038` The mouse wheel scrolls the list while it shows, with no move of the selection, until a key or a click moves the selection and the list shows the selected line again, and the wheel scrolls the detail pane and the help while they show.
+- `PROD-BOARD-039` A click on a line of the list selects the line and does what `enter` does on it, also in the filter, which the click keeps as `enter` does, and a click on a blank line does nothing.

@@ -1,26 +1,33 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { type Accessor, createContext, Index, Show, useContext } from "solid-js";
-import type { Line } from "./lines.ts";
+import { type Accessor, createContext, Index, useContext } from "solid-js";
+import type { Line, Part } from "./lines.ts";
 import { type Menu, menuLines, menuTitle } from "./menu.ts";
 import { landerTheme, type Theme, type Token } from "./theme.ts";
 
 /** The colors of the board, which the board gives to each row and to the popup. */
 export const Colors = createContext<Accessor<Theme>>(() => landerTheme);
 
-/** One line of the board, with the color of each part, and the band of the selected line in the color `band`. */
-export function Row(props: { line: Line; band?: Token }) {
+/**
+ * One line of the board, with the color of each part, and the band of the selected line in the color `band`. `onPress` runs on each
+ * press of the left mouse button on the line.
+ */
+export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
   const theme = useContext(Colors);
+  // The parts are spans of one text, so a change of the line keeps each renderable that the mouse can hit. A removed renderable leaves
+  // the tree at once, and a turn of the wheel that hits it before the next frame goes nowhere.
+  const style = (part: Part) => ({ fg: theme()[part.color ?? "text"], bold: part.bold });
   return (
-    <box flexDirection="row" height={1} backgroundColor={props.line.band ? theme()[props.band ?? "raised"] : "transparent"}>
-      <Index each={props.line.parts}>
-        {(part) => (
-          <text wrapMode="none" fg={theme()[part().color ?? "text"]}>
-            <Show when={part().bold} fallback={part().text}>
-              <b>{part().text}</b>
-            </Show>
-          </text>
-        )}
-      </Index>
+    <box
+      flexDirection="row"
+      height={1}
+      backgroundColor={props.line.band ? theme()[props.band ?? "raised"] : "transparent"}
+      onMouseDown={(event) => {
+        if (event.button === 0) props.onPress?.();
+      }}
+    >
+      <text wrapMode="none">
+        <Index each={props.line.parts}>{(part) => <span style={style(part())}>{part().text}</span>}</Index>
+      </text>
     </box>
   );
 }

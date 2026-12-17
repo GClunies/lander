@@ -77,6 +77,9 @@ const list = [
 /** The rule on the last line of the screen, with the key hints set into it at the right. */
 const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 const listBottom = bottom("enter open  / filter  d show done  ? all keys  q quit");
+/** What a terminal in SGR mouse mode sends for a press and a release of the left button, or for one turn of the wheel, over line `y` of the screen. */
+const click = (y: number) => `\x1b[<0;10;${y + 1}M\x1b[<0;10;${y + 1}m`;
+const wheel = (direction: "up" | "down", y: number) => `\x1b[<${direction === "up" ? 64 : 65};10;${y + 1}M`;
 
 test(
   "the first frame shows each Repo, its Projects, and its Issues, and the first key works, with the network denied",
@@ -160,6 +163,17 @@ test(
     screen.press("l");
     expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 done", ...list.slice(5, 8)]);
 
+    // enter on a Repo line closes the Repo and opens it again, and the closed Billing stays closed.
+    screen.press("hk\r");
+    const closedRepo = trimmed(await screen.waitFor((l) => l[3]?.includes("5 Issues …") === true));
+    expect(closedRepo.slice(3, 6)).toEqual([` › data  5 Issues …  ${"─".repeat(78)}`, "", `   lander  3 Issues  ${"─".repeat(78)}`]);
+    expect(closedRepo.some((line) => line.includes("Billing") || line.includes("DATA-"))).toBe(false);
+    screen.press("\r");
+    const openRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("Billing") === true));
+    expect(openRepo.slice(3, 6)).toEqual([...list.slice(3, 4), "     Billing     ━━━━━━━━━━  1/4 done …", "     No Project  ━━━━━━━━━━  0/1 done"]);
+    screen.press("jl");
+    await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true && l[5]?.includes("DATA-2") === true);
+
     screen.press("d");
     // d shows each done Issue: the landed DATA-1, and #7, which merged in a Repo with no QA rungs.
     const done = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide done") === true));
@@ -206,7 +220,7 @@ test(
       "   k ↑     move up, or scroll the detail pane or the help up",
       "   h ←     close the group of the selected line",
       "   l →     open the selected group",
-      "   enter   open the selected Project or Issue in the detail pane",
+      "   enter   open or close the selected Repo, or open the selected Project or Issue in the detail pane",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
       "   d       show or hide the done Issues",
@@ -215,6 +229,7 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
+    expect(help.filter((line) => /^ {3}(wheel|click) /.test(line))).toEqual(["   wheel   scroll the list, the detail pane, or the help", "   click   select a line, and do what enter does on it"]);
     expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
     // The home folder has no config.toml, so the next setup step is to add the first Repo, pinned above the rule.
     expect(help.slice(rows - 2)).toEqual([" Next: add your first Repo. Ask your agent to set up Lander.", bottom("j k scroll  other key close  q quit")]);
@@ -229,7 +244,7 @@ test(
 );
 
 test(
-  "in a terminal of 24 rows, the help keeps its key hints on the last line, j and k scroll it, and another key closes it",
+  "in a terminal of 24 rows, the help keeps its key hints on the last line, j, k, and the wheel scroll it, and another key closes it",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home);
@@ -239,17 +254,30 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(17, 19)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start a mission for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
-    // The sixth j shows the last key, on the line above the next setup step.
-    screen.press("j".repeat(6));
-    const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   w ") === true));
-    expect(last[3]).toBe("   esc     close the detail pane, or clear the filter");
-    expect(last.slice(21)).toEqual(["   w       show the last texts that the mission of the selected line wrote", " Next: add your first Repo. Ask your agent to set up Lander.", hints]);
+    // The ninth j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(9));
+    const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
+    expect(last.slice(19)).toEqual([
+      "   w       show the last texts that the mission of the selected line wrote",
+      "   wheel   scroll the list, the detail pane, or the help",
+      "   click   select a line, and do what enter does on it",
+      " Next: add your first Repo. Ask your agent to set up Lander.",
+      hints,
+    ]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[21]?.trim() === "yes"))[3]).toBe("   enter   open the selected Project or Issue in the detail pane");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   w ");
+
+    // The wheel scrolls the help as j and k do, and a turn past an end does not count.
+    screen.press(wheel("down", 10).repeat(3));
+    await screen.waitFor((l) => l[21]?.startsWith("   click ") === true);
+    screen.press(wheel("up", 10).repeat(20));
+    await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true);
+    screen.press(wheel("down", 10));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") !== true))[3]).toStartWith("   j ↓");
 
     screen.press("x");
     await screen.waitFor((l) => l[13]?.includes("#9") === true);
@@ -272,7 +300,7 @@ test(
 );
 
 test(
-  "j and k scroll a long detail pane",
+  "j, k, and the wheel scroll a long detail pane",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
@@ -285,6 +313,73 @@ test(
     expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
     screen.press("k");
     expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(" data · No Project");
+    screen.press(wheel("down", 10).repeat(2));
+    await screen.waitFor((l) => l[last]?.startsWith("  Step 15.") === true);
+    screen.press(wheel("up", 10));
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "the wheel scrolls a list taller than the screen with no move of the selection, and j shows the selected line again",
+  async () => {
+    const home = await seededHome(Date.now());
+    // The list has room for 8 of its 12 lines.
+    await using screen = await openScreen(home, { cols, rows: 16 });
+    const first = trimmed(await screen.waitFor((l) => l[9]?.includes("DATA-9") === true));
+    expect(first.slice(3, 11)).toEqual(list.slice(3, 11));
+    const preview = ["   data", "   5 Issues · 1 done", ""];
+    expect(first.slice(12, 15)).toEqual(preview);
+
+    screen.press(wheel("down", 5).repeat(2));
+    const below = trimmed(await screen.waitFor((l) => l[3]?.includes("DATA-2") === true));
+    expect(below.slice(3, 11)).toEqual(list.slice(5, 13));
+    expect(below.slice(12, 15)).toEqual(preview);
+
+    // The list stops at its last line, and a turn past the end does not count, so one turn up shows the line above at once.
+    screen.press(wheel("down", 5).repeat(10));
+    expect(trimmed(await screen.waitFor((l) => l[10]?.includes("#11") === true)).slice(3, 11)).toEqual(list.slice(7, 15));
+    screen.press(wheel("up", 5));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.includes("Show the invoice total") === true)).slice(3, 11)).toEqual(list.slice(6, 14));
+
+    screen.press("j");
+    const followed = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true));
+    expect(followed.slice(3, 11)).toEqual(list.slice(3, 11).map((line) => line.replace(" › data", "   data").replace("     Billing", " ›   Billing")));
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "a click on a Project line or an Issue line opens it in the detail pane, a click on a Repo line closes and opens the Repo, and a click in the filter keeps the filter",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = await openScreen(home, { cols, rows });
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
+
+    screen.press(click(4));
+    await screen.waitFor((l) => l[3]?.trimEnd() === " Billing  1/4 done");
+    screen.press("\x1b");
+    await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true);
+    screen.press(click(6));
+    await screen.waitFor((l) => l[3]?.trimEnd() === " DATA-3  Show the invoice total");
+    screen.press("\x1b");
+    await screen.waitFor((l) => l[6]?.startsWith(" ›     DATA-3") === true);
+
+    // A click on the blank line between two Repos does nothing, and a click on a Repo line closes the Repo.
+    screen.press(click(10) + click(11));
+    const closedRepo = trimmed(await screen.waitFor((l) => l[11]?.includes("3 Issues …") === true));
+    expect(closedRepo.slice(10, 13)).toEqual(["", ` › lander  3 Issues …  ${"─".repeat(76)}`, ""]);
+    screen.press(click(11));
+    expect(trimmed(await screen.waitFor((l) => l[12]?.includes("Lander") === true)).slice(11, 15)).toEqual([` › lander  3 Issues  ${"─".repeat(78)}`, ...list.slice(12, 15)]);
+
+    screen.press("/invoice");
+    await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[7]?.trim() === "");
+    screen.press(click(6));
+    await screen.waitFor((l) => l[3]?.trimEnd() === " DATA-4  Email the invoice");
+    screen.press("\x1b");
+    const kept = trimmed(await screen.waitFor((l) => l[6]?.startsWith(" ›     DATA-4") === true));
+    expect(kept[rows - 1]).toBe(bottom("/invoice  esc clear  ? all keys  q quit"));
   },
   { timeout: 20_000 },
 );

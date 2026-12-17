@@ -103,6 +103,8 @@ export function Board(props: BoardProps) {
   const [filter, setFilter] = createSignal("");
   const [done, setDone] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
+  // The lines that the wheel moved the list away from the view that follows the selection.
+  const [scrolled, setScrolled] = createSignal(0);
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), done: done() };
@@ -271,23 +273,30 @@ export function Board(props: BoardProps) {
     if (missionId === undefined || missionId === null) setNotice({ text: "The selected line has no mission.", color: "muted" });
     else setMode({ kind: "detail", target: { kind: "texts", id: missionId }, offset: 0 });
   };
+  /** Selects the line `id` for the user, so the list follows the selection again. */
+  const select = (id: string) => {
+    setSelectedId(id);
+    setScrolled(0);
+  };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
-    if (next !== undefined) setSelectedId(next.id);
+    if (next !== undefined) select(next.id);
   };
   const closeGroup = () => {
     const item = selected();
     if (item === undefined) return;
     const id = item.kind === "issue" ? groupOf(item.issue) : item.id;
     setClosed(new Set([...closed(), id]));
-    setSelectedId(id);
+    select(id);
   };
   const openGroup = () => {
     const item = selected();
     if (item !== undefined && item.kind !== "issue") setClosed(new Set([...closed()].filter((id) => id !== item.id)));
   };
-  const openDetail = () => {
+  /** Closes or opens the selected Repo, or opens the selected Project or Issue in the detail pane. */
+  const enter = () => {
     const item = selected();
+    if (item?.kind === "repo") (item.open ? closeGroup : openGroup)();
     if (item?.kind === "issue") setMode({ kind: "detail", target: { kind: "issue", id: item.issue.id }, offset: 0 });
     if (item?.kind === "project" && item.projectId !== null) setMode({ kind: "detail", target: { kind: "project", id: item.projectId }, offset: 0 });
   };
@@ -296,6 +305,21 @@ export function Board(props: BoardProps) {
     if (pane.kind !== "detail" && pane.kind !== "help") return;
     const length = pane.kind === "detail" ? detail().length : helpLines().length;
     setMode({ ...pane, offset: Math.max(0, Math.min(length - height(), pane.offset + delta)) });
+  };
+  /** Scrolls the list with no move of the selection, or else the detail pane or the help, by `delta` lines. */
+  const wheel = (delta: number) => {
+    const pane = mode();
+    if (pane.kind === "list" || pane.kind === "filter") setScrolled(Math.max(0, Math.min(rows().length - height(), top() + delta)) - follow());
+    else scroll(delta);
+  };
+  /** Selects the line `at` of the shown list, and does what enter does on it. In the filter, the click keeps the filter as enter does. */
+  const click = (at: number) => {
+    const pane = mode();
+    const item = rows()[top() + at];
+    if ((pane.kind !== "list" && pane.kind !== "filter") || item === undefined) return;
+    select(item.id);
+    setMode({ kind: "list" });
+    enter();
   };
   const help = () => {
     const pane = mode();
@@ -332,7 +356,7 @@ export function Board(props: BoardProps) {
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open the selected Project or Issue in the detail pane", list: openDetail },
+    { keys: ["return"], label: "enter", does: "open or close the selected Repo, or open the selected Project or Issue in the detail pane", list: enter },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
@@ -347,6 +371,8 @@ export function Board(props: BoardProps) {
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the mission of the selected line wrote", list: showTexts },
+    { keys: [], label: "wheel", does: "scroll the list, the detail pane, or the help" },
+    { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
   const helpLines = () => keyLines(bindings, size().width);
 
@@ -431,17 +457,26 @@ export function Board(props: BoardProps) {
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
-  const top = createMemo<number>((last) => {
+  const follow = createMemo<number>((last) => {
     const shown = Math.min(Math.max(last, at() - height() + 1), at());
     return Math.max(0, Math.min(shown, rows().length - height()));
   }, 0);
+  const top = () => Math.max(0, Math.min(follow() + scrolled(), rows().length - height()));
 
   return (
     <Colors.Provider value={theme}>
-      <box flexDirection="column" width="100%" height="100%" backgroundColor={theme().bg}>
+      <box
+        flexDirection="column"
+        width="100%"
+        height="100%"
+        backgroundColor={theme().bg}
+        onMouseScroll={({ scroll }) => {
+          if (scroll?.direction === "up" || scroll?.direction === "down") wheel(scroll.direction === "up" ? -scroll.delta : scroll.delta);
+        }}
+      >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <box flexDirection="column" flexGrow={1}>
-          <Index each={body()}>{(line) => <Row line={line()} />}</Index>
+          <Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
         <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
