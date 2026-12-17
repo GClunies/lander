@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { z } from "zod";
-import { readPayloadRows } from "../../src/core/rows.ts";
+import { readWorkRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { fakeGitHub, recording, seed } from "./fake-github.ts";
 
@@ -75,7 +75,7 @@ test("the stage of a recorded PR goes from open, to a failed required check, to 
   for (const step of views) {
     view = step.view;
     await github.poll(db);
-    const rows = readPayloadRows(db, 1);
+    const rows = readWorkRows(db, 1);
     seen.push({ at: step.at, stage: rows === undefined ? undefined : stage(rows) });
   }
   expect(seen).toEqual(views.map(({ at, stage }) => ({ at, stage })));

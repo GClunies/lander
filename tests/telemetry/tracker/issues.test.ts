@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { checkConfig } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import { autoQueue, forgetMission } from "../../../src/core/mission.ts";
+import { autoQueue, forgetAgent } from "../../../src/core/agent.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubLabeled, linearBefore } from "./before.ts";
@@ -11,15 +11,15 @@ import { fakeLinear, noLinear } from "./fake-linear.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY id").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
+/** The default config, with no Repo and no auto agents. */
+const noAutoAgents = await checkConfig("config.toml", "");
 /** The stage of each Issue on the board, by its key, from the rows that the board reads. */
-/** The default config, with no Repo and no auto missions. */
-const noAutoMissions = await checkConfig("config.toml", "");
-const stages = (db: Database) => Object.fromEntries(readWork(db, noAutoMissions).issues.map((issue) => [issue.key, `${issue.stage.kind} · ${issue.stage.reason}`]));
+const stages = (db: Database) => Object.fromEntries(readWork(db, noAutoAgents).issues.map((issue) => [issue.key, `${issue.stage.kind} · ${issue.stage.reason}`]));
 
-/** Gives the Issue a payload in a new mission of its Repo. */
-function startMission(db: Database, key: string): void {
-  db.run("INSERT INTO mission (repo_id, harness) SELECT repo_id, 'fake' FROM issue WHERE key = ?", [key]);
-  db.run("INSERT INTO payload (mission_id, issue_id) SELECT last_insert_rowid(), id FROM issue WHERE key = ?", [key]);
+/** Gives the Issue a work row in a new agent of its Repo. */
+function startAgent(db: Database, key: string): void {
+  db.run("INSERT INTO agent (repo_id, harness) SELECT repo_id, 'fake' FROM issue WHERE key = ?", [key]);
+  db.run("INSERT INTO work (agent_id, issue_id) SELECT last_insert_rowid(), id FROM issue WHERE key = ?", [key]);
 }
 
 
@@ -60,8 +60,8 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("the board shows an Issue with no mission as planned, blocked by the ID of each open blocker", () => {
-    expect(stages(db)).toMatchObject({ "#11": "planned · blocked by #7", "#14": "planned · blocked by #7, #9", "#12": "planned · no mission yet" });
+  test("the board shows an Issue with no agent as planned, blocked by the ID of each open blocker", () => {
+    expect(stages(db)).toMatchObject({ "#11": "planned · blocked by #7", "#14": "planned · blocked by #7, #9", "#12": "planned · no agent yet" });
   });
 
   test("a second poll that sees no change writes nothing", async () => {
@@ -70,12 +70,12 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(totalChanges(db)).toBe(changes);
   });
 
-  test("the PR that closes an Issue with a payload becomes a change PR of the payload, and an Issue with no payload gets no PR row", async () => {
-    startMission(db, "#14");
+  test("the PR that closes an Issue that has an agent becomes a change PR of the Issue, and an Issue with no agent gets no PR row", async () => {
+    startAgent(db, "#14");
     now = 2;
     await poll();
-    expect(db.query("SELECT github_repo, number, role, payload_id, state FROM pull_request").all()).toEqual([
-      { github_repo: "GClunies/lander", number: 50, role: "change", payload_id: 1, state: "merged" },
+    expect(db.query("SELECT github_repo, number, role, work_id, state FROM pull_request").all()).toEqual([
+      { github_repo: "GClunies/lander", number: 50, role: "change", work_id: 1, state: "merged" },
     ]);
     expect(signals(db).at(-1)).toMatch(/^PR 50 merged as [0-9a-f]{7}$/);
     const changes = totalChanges(db);
@@ -98,11 +98,11 @@ describe("a poll of the Issues of GClunies/lander", async () => {
       "#14 is closed",
       "#24 is closed",
     ]);
-    expect(stages(db)).toMatchObject({ "#15": "planned · no mission yet", "#20": "planned · blocked by #16" });
+    expect(stages(db)).toMatchObject({ "#15": "planned · no agent yet", "#20": "planned · blocked by #16" });
     expect(github.warnings).toEqual([]);
   });
 
-  test("a label that the user gives an Issue reaches its row on the next poll, so the Issue is in the queue of auto missions", async () => {
+  test("a label that the user gives an Issue reaches its row on the next poll, so the Issue is in the queue of auto agents", async () => {
     expect(autoQueue(db, "lander").ready).toEqual([]);
     view = "labeled";
     now = 4;
@@ -116,18 +116,18 @@ describe("a poll of the Issues of GClunies/lander", async () => {
   });
 });
 
-test("a PR whose payload the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
+test("a PR whose work row the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
   const responses = await recording("github-GClunies-lander-issues");
   const before = githubBefore(responses);
   const db = openDatabase(":memory:");
   const github = fakeGitHub((request) => {
-    // The start of the mission of #14 failed, and its cleanup removes the mission with its payload while telemetry reads the PR of #14.
-    if (request === "GET /repos/GClunies/lander/pulls/50") forgetMission(db, 1);
+    // The start of the agent of #14 failed, and its cleanup removes the agent with its work row while telemetry reads the PR of #14.
+    if (request === "GET /repos/GClunies/lander/pulls/50") forgetAgent(db, 1);
     return request.startsWith('POST /graphql {"owner":') ? before : responses[request];
   });
   const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), () => 1);
   await poll();
-  startMission(db, "#14");
+  startAgent(db, "#14");
   await poll();
   expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 0 });
   expect(github.warnings).toEqual([]);
@@ -170,7 +170,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     expect(warnings).toEqual([]);
   });
 
-  test("writes the labels of each Issue, so that each open Issue with the label of auto_start_label and no blocker is in the queue of auto missions", () => {
+  test("writes the labels of each Issue, so that each open Issue with the label of auto_start_label and no blocker is in the queue of auto agents", () => {
     expect(db.query("SELECT labels FROM issue WHERE key = 'DATA-132'").get()).toEqual({ labels: '["Label 1","Label 4","Label 3"]' });
     expect(autoQueue(db, "Label 7").ready.map(({ url }) => url)).toEqual([
       "https://linear.app/acme/issue/DATA-103",
@@ -184,7 +184,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     expect(signals(db)).toContain("DATA-117 blocks DATA-154");
   });
 
-  test("the board shows an Issue with no mission as planned, blocked by the ID of each open blocker", () => {
+  test("the board shows an Issue with no agent as planned, blocked by the ID of each open blocker", () => {
     expect(stages(db)).toMatchObject({ "DATA-154": "planned · blocked by DATA-117", "DATA-134": "planned · blocked by DATA-133" });
   });
 
@@ -194,17 +194,17 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     await poll();
     expect(linear.requests.at(-1)).toStartWith('POST /graphql {"ids":');
     expect(signals(db).slice(63 + 15 + 14)).toEqual(["DATA-133 is closed", "DATA-127 is closed", "DATA-126 is closed", "DATA-125 is closed", "DATA-119 is closed", "DATA-118 is closed"]);
-    expect(stages(db)).toMatchObject({ "DATA-134": "planned · no mission yet", "DATA-130": "planned · blocked by DATA-124" });
+    expect(stages(db)).toMatchObject({ "DATA-134": "planned · no agent yet", "DATA-130": "planned · blocked by DATA-124" });
     expect(warnings).toEqual([]);
   });
 
-  test("the PR that the attachment of an Issue with a payload closes becomes a change PR, and a PR that only contributes does not", async () => {
-    startMission(db, "DATA-159");
-    startMission(db, "DATA-154");
+  test("the PR that the attachment of an Issue that has an agent closes becomes a change PR, and a PR that only contributes does not", async () => {
+    startAgent(db, "DATA-159");
+    startAgent(db, "DATA-154");
     now = 3;
     await poll();
-    expect(db.query("SELECT github_repo, number, role, payload_id, state, opened_at FROM pull_request").all()).toEqual([
-      { github_repo: "acme/data", number: 1033, role: "change", payload_id: 1, state: "open", opened_at: Date.parse("2026-12-09T18:00:00Z") },
+    expect(db.query("SELECT github_repo, number, role, work_id, state, opened_at FROM pull_request").all()).toEqual([
+      { github_repo: "acme/data", number: 1033, role: "change", work_id: 1, state: "open", opened_at: Date.parse("2026-12-09T18:00:00Z") },
     ]);
     expect(signals(db).at(-1)).toBe("PR 1033 is open, with the head commit 1033000");
     expect(warnings).toEqual([]);

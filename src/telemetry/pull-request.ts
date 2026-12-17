@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import type { Config } from "../core/config/load.ts";
 import { readyAfterMerge } from "../core/project.ts";
-import { ciPhrases, type CiState, readPayloadRows } from "../core/rows.ts";
+import { ciPhrases, type CiState, readWorkRows } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
 import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
@@ -19,7 +19,7 @@ type PullRow = { readonly db: Database; readonly now: () => number; readonly id:
 export type FactsWrite = (row: PullRow) => void;
 /** What one poll of telemetry needs: the database, the GitHub client, the way to warn, and the clock. */
 export type Poll = { db: Database; github: GitHub; warn: (message: string) => void; now: () => number };
-/** One change that telemetry saw: the ID of the change, the sentence that the mission gets, and a link. */
+/** One change that telemetry saw: the ID of the change, the sentence that the agent gets, and a link. */
 type Change = { source_id: string; fact: string; url: string };
 
 /** The account type that GitHub gives tells a person from a bot. */
@@ -64,7 +64,7 @@ export function followedId(db: Database, githubRepo: string, number: number): nu
 
 /**
  * Runs the write of one step of a poll in one transaction, if telemetry still follows the PR: the PR has its row. The step reads GitHub
- * after it reads the PR, and the cleanup of a failed start can remove the PR with its payload in that time. Then the facts of the step
+ * after it reads the PR, and the cleanup of a failed start can remove the PR with its row of `work` in that time. Then the facts of the step
  * name no row, so the step writes nothing.
  */
 export function writeIfFollowed(db: Database, id: number, write: () => void): void {
@@ -74,7 +74,7 @@ export function writeIfFollowed(db: Database, id: number, write: () => void): vo
 }
 
 /**
- * Writes one signal for the Issue of each payload that the merge of the PR makes ready, so that its mission gets the fact.
+ * Writes one signal for each Issue of an agent that the merge of the PR makes ready, so that its agent gets the fact.
  * Call it in the transaction of the write of the merge. A PR merges one time, so the signal is written one time.
  */
 function readySignals(db: Database, now: () => number, pullRequestId: number): void {
@@ -160,18 +160,18 @@ async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullReques
 }
 
 /**
- * Writes the PR as a PR of the payload, so that each poll follows it, and the signal of its state, and gives the ID of its row. It is a
- * fix PR when the payload has a merged PR already, for example after a QA failure, and a change PR before that. A PR that Lander follows
+ * Writes the PR as a PR of the Issue or request, so that each poll follows it, and the signal of its state, and gives the ID of its row. It is a
+ * fix PR when the Issue or request has a merged PR already, for example after a QA failure, and a change PR before that. A PR that Lander follows
  * keeps its row, and gives undefined. Call it in a transaction.
  */
-function recordPullRequest(db: Database, payloadId: number, pr: PullRead, now: () => number): number | undefined {
+function recordPullRequest(db: Database, workId: number, pr: PullRead, now: () => number): number | undefined {
   if (followedId(db, pr.github_repo, pr.number) !== undefined) return undefined;
-  const values = { ...pr.row, github_repo: pr.github_repo, number: pr.number, opened_at: pr.opened_at, payload_id: payloadId };
+  const values = { ...pr.row, github_repo: pr.github_repo, number: pr.number, opened_at: pr.opened_at, work_id: workId };
   const { lastInsertRowid } = db
     .query<never, typeof values>(
-      `INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number,
-        CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE payload_id = $payload_id AND state = 'merged') THEN 'fix' ELSE 'change' END,
-        $payload_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)`,
+      `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number,
+        CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE work_id = $work_id AND state = 'merged') THEN 'fix' ELSE 'change' END,
+        $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)`,
     )
     .run(values);
   const id = Number(lastInsertRowid);
@@ -180,37 +180,37 @@ function recordPullRequest(db: Database, payloadId: number, pr: PullRead, now: (
 }
 
 /**
- * Writes a PR that a Tracker or the branch of a mission links to a payload as a PR of the payload, with its state from GitHub, so that
- * each poll follows the PR. The cleanup of a failed start can remove the payload while telemetry reads GitHub, so `payloadOf` reads the
- * payload in the transaction of the write, and a payload that is gone gets no PR.
+ * Writes a PR that a Tracker or the branch of an agent links to an Issue or request as a PR of it, with its state from GitHub, so that
+ * each poll follows the PR. The cleanup of a failed start can remove the row of `work` while telemetry reads GitHub, so `workOf` reads
+ * the row in the transaction of the write, and a row that is gone gets no PR.
  */
-export async function linkPullRequest(db: Database, github: GitHub, now: () => number, payloadOf: () => number | undefined, ref: PullRequestRef): Promise<void> {
+export async function linkPullRequest(db: Database, github: GitHub, now: () => number, workOf: () => number | undefined, ref: PullRequestRef): Promise<void> {
   const read = await readPull(github, ref.github_repo, ref.number);
   db.transaction(() => {
-    const payloadId = payloadOf();
-    if (payloadId === undefined) return;
-    const id = recordPullRequest(db, payloadId, read, now);
+    const workId = workOf();
+    if (workId === undefined) return;
+    const id = recordPullRequest(db, workId, read, now);
     if (id !== undefined && read.row.state === "merged") readySignals(db, now, id);
   }).immediate();
 }
 
 /**
- * Writes the open PR that a start takes over as the change PR of the payload, with the signal of its state and the facts of its head that
- * the start read, each observed at the start of the mission. So the first reconcile of telemetry sees the CI and the review threads of
- * that head, and the mission gets each fact. Call it in the transaction of the payload. It throws when Lander follows the PR already, for
- * example after a Tracker linked it during the start, so that the transaction writes no payload without its PR.
+ * Writes the open PR that a start takes over as the change PR of the request, with the signal of its state and the facts of its head that
+ * the start read, each observed at the start of the agent. So the first reconcile of telemetry sees the CI and the review threads of
+ * that head, and the agent gets each fact. Call it in the transaction of the request. It throws when Lander follows the PR already, for
+ * example after a Tracker linked it during the start, so that the transaction writes no request without its PR.
  */
-export function takeOver(db: Database, payloadId: number, pull: PullRead, facts: FactsWrite, startedAt: number): void {
+export function takeOver(db: Database, workId: number, pull: PullRead, facts: FactsWrite, startedAt: number): void {
   const now = () => startedAt;
-  const id = recordPullRequest(db, payloadId, pull, now);
+  const id = recordPullRequest(db, workId, pull, now);
   if (id === undefined) throw new Error(`Lander follows ${pull.github_repo}#${pull.number} already.`);
   facts({ db, now, id });
 }
 
 /**
- * Writes each new PR whose head branch is the branch of the mission of a payload with no Issue, as a PR of that payload, while the payload
+ * Writes each new PR whose head branch is the branch of the agent of a request, as a PR of that request, while the request
  * is not in a final stage. Lander made the branch, and GitHub gives the head branch of each PR, so the link is typed data on both sides.
- * Telemetry reads the PRs of the branch in each GitHub repository of the Repo of the mission.
+ * Telemetry reads the PRs of the branch in each GitHub repository of the Repo of the agent.
  */
 export async function linkBranchPullRequests(
   db: Database,
@@ -220,21 +220,21 @@ export async function linkBranchPullRequests(
   now: () => number,
 ): Promise<void> {
   const poll: Poll = { db, github, warn, now };
-  const payloads = db
+  const work = db
     .query<{ id: number; branch: string; repo: string }, []>(
-      "SELECT payload.id, mission.branch, repo.name AS repo FROM payload JOIN mission ON mission.id = payload.mission_id JOIN repo ON repo.id = mission.repo_id WHERE payload.issue_id IS NULL AND mission.branch IS NOT NULL ORDER BY payload.id",
+      "SELECT work.id, agent.branch, repo.name AS repo FROM work JOIN agent ON agent.id = work.agent_id JOIN repo ON repo.id = agent.repo_id WHERE work.issue_id IS NULL AND agent.branch IS NOT NULL ORDER BY work.id",
     )
     .all()
-    .filter(({ id }) => !isFinal(stage(readPayloadRows(db, id))));
-  const payloadOf = db.query<{ id: number }, [string]>(
-    "SELECT payload.id FROM payload JOIN mission ON mission.id = payload.mission_id WHERE payload.issue_id IS NULL AND mission.branch = ?",
+    .filter(({ id }) => !isFinal(stage(readWorkRows(db, id))));
+  const workOf = db.query<{ id: number }, [string]>(
+    "SELECT work.id FROM work JOIN agent ON agent.id = work.agent_id WHERE work.issue_id IS NULL AND agent.branch = ?",
   );
-  for (const { branch, repo } of payloads) {
+  for (const { branch, repo } of work) {
     for (const githubRepo of repos.find(({ name }) => name === repo)?.github ?? []) {
       const query = new URLSearchParams({ state: "all", head: `${ownerAndName(githubRepo).owner}:${branch}`, per_page: "100" });
       const pulls = (await attempt(poll, () => github.get(`/repos/${githubRepo}/pulls?${query}`, shapes.pullNumbers))) ?? [];
       for (const { number } of pulls) {
-        if (followedId(db, githubRepo, number) === undefined) await attempt(poll, () => linkPullRequest(db, github, now, () => payloadOf.get(branch)?.id, { github_repo: githubRepo, number }));
+        if (followedId(db, githubRepo, number) === undefined) await attempt(poll, () => linkPullRequest(db, github, now, () => workOf.get(branch)?.id, { github_repo: githubRepo, number }));
       }
     }
   }
@@ -290,17 +290,17 @@ function authorOf({ author }: Text): string {
 
 /**
  * Writes a text of the PR: its body, a comment on it, or a comment in the review thread `thread`, which is the GitHub ID of the
- * thread. A text that the account of the gh CLI wrote after the start of the mission of the payload of the PR is a text of that
- * mission, because the mission uses the same sign-in. On a promotion PR, it is a text of the newest such mission of a payload that the PR carries.
+ * thread. A text that the account of the gh CLI wrote after the start of the agent of the PR is a text of that
+ * agent, because the agent uses the same sign-in. On a promotion PR, it is a text of the newest such agent of an Issue or request that the PR carries.
  */
 function upsertText(row: PullRow, text: Text, thread: string | null): number {
   return row.db
     .query<never, { source_id: string; pr: number; on_pull_request: number | null; thread: string | null; by_user: number; author: string; author_kind: string; body: string; posted_at: number }>(
-      `INSERT INTO comment (source_id, pull_request_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ($source_id, $on_pull_request, (SELECT id FROM thread WHERE source_id = $thread),
-        (SELECT mission.id FROM payload JOIN mission ON mission.id = payload.mission_id
-          WHERE $by_user AND mission.started_at <= $posted_at
-            AND payload.id IN (SELECT payload_id FROM pull_request WHERE id = $pr UNION SELECT payload_id FROM promotion_payload WHERE pull_request_id = $pr)
-          ORDER BY mission.started_at DESC, mission.id DESC LIMIT 1),
+      `INSERT INTO comment (source_id, pull_request_id, thread_id, agent_id, author, author_kind, body, posted_at) VALUES ($source_id, $on_pull_request, (SELECT id FROM thread WHERE source_id = $thread),
+        (SELECT agent.id FROM work JOIN agent ON agent.id = work.agent_id
+          WHERE $by_user AND agent.started_at <= $posted_at
+            AND work.id IN (SELECT work_id FROM pull_request WHERE id = $pr UNION SELECT work_id FROM promotion_work WHERE pull_request_id = $pr)
+          ORDER BY agent.started_at DESC, agent.id DESC LIMIT 1),
         $author, $author_kind, $body, $posted_at)
       ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
     )

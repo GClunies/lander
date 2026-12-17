@@ -10,8 +10,8 @@ const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 const rule = (hints: string) => ` ${"─".repeat(cols - 6 - hints.length)} ${hints} ──`;
 
 const config = `# My settings
-[mission]
-max_auto_missions = 4 # a few auto missions
+[agent]
+max_auto_agents = 4 # a few auto agents
 
 [[repos]]
 path = "~/repo"
@@ -43,14 +43,14 @@ const bottom = "  ╰───────────────────�
  * The popup of the menu with the first page of the keys of config.toml, and the form of the selected key. The popup covers the list
  * from the line under the header to the line above the rule, so a page holds 22 keys.
  */
-const menu = (values: { harness: string; missions: string; selected: number; form: string }) =>
+const menu = (values: { harness: string; agents: string; selected: number; form: string }) =>
   [
     top,
     ...[
-      row("mission.harness", values.harness),
-      row("mission.auto_resume", "true · default"),
-      row("mission.auto_start_label", "default"),
-      row("mission.max_auto_missions", values.missions),
+      row("agent.harness", values.harness),
+      row("agent.auto_resume", "true · default"),
+      row("agent.auto_start_label", "default"),
+      row("agent.max_auto_agents", values.agents),
       ...harness("flywheel", "flywheel"),
       ...harness("claude", "claude"),
       ...harness("openai", "codex"),
@@ -92,41 +92,41 @@ test(
 
     screen.press(",");
     const opened = trimmed(await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true));
-    expect(opened.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", missions: "4", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
+    expect(opened.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", agents: "4", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
     // The line of the stage chips and the rule show around the popup.
     expect(opened[1]).toBe(" 0 Issues");
     expect(opened[rows - 1]).toBe(rule("j k move  enter change  esc close"));
 
     screen.press("jjj\r");
-    const input = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › mission.max_auto_missions") === true));
+    const input = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › agent.max_auto_agents") === true));
     expect(input.slice(popup.from + 1, popup.from + 4)).toEqual(["  │ 4▏", "  │", "  │ an integer from 1 to 100"].map((line) => `${line.padEnd(97)}│`));
     expect(input[rows - 1]).toBe(rule("enter save  esc back"));
 
     screen.press("\x7f120\r");
-    const bad = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("mission.max_auto_missions must be an integer"))));
+    const bad = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("agent.max_auto_agents must be an integer"))));
     // The error of the loader is in the lines between the form and the border, broken to the width of the menu.
     const error = bad.slice(popup.from + 4, bad.findIndex((line) => line.includes("╰"))).map((line) => line.slice(4, -1));
-    const message = `${join(files.home, ".config", "lander", "config.toml")}: mission.max_auto_missions must be an integer from 1 to 100.`;
+    const message = `${join(files.home, ".config", "lander", "config.toml")}: agent.max_auto_agents must be an integer from 1 to 100.`;
     expect(error.join("").replaceAll(" ", "")).toBe(message.replaceAll(" ", ""));
     expect(await files.config()).toBe(config);
 
     screen.press("\x7f\x7f\x7f5\r");
-    const saved = trimmed(await screen.waitFor((l) => l[popup.from + 4]?.includes("mission.max_auto_missions       5") === true));
-    expect(saved.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", missions: "5", selected: 3, form: "an integer from 1 to 100" }));
+    const saved = trimmed(await screen.waitFor((l) => l[popup.from + 4]?.includes(`${"agent.max_auto_agents".padEnd(32)}5`) === true));
+    expect(saved.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", agents: "5", selected: 3, form: "an integer from 1 to 100" }));
     expect(await files.config()).toBe(config.replace("= 4", "= 5"));
 
     screen.press("kkk\r");
-    const list = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › mission.harness") === true));
+    const list = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › agent.harness") === true));
     expect(list.slice(popup.from + 1, popup.from + 4).map((line) => line.slice(0, -1).trimEnd())).toEqual(["  │ › ● flywheel", "  │     claude", "  │     openai"]);
     screen.press("j\r");
-    await screen.waitFor((l) => l[popup.from + 1]?.includes("mission.harness                 claude") === true);
-    expect(await files.config()).toBe(`# My settings\n[mission]\nmax_auto_missions = 5 # a few auto missions\nharness = "claude"\n\n[[repos]]\npath = "~/repo"\n`);
+    await screen.waitFor((l) => l[popup.from + 1]?.includes(`${"agent.harness".padEnd(32)}claude`) === true);
+    expect(await files.config()).toBe(`# My settings\n[agent]\nmax_auto_agents = 5 # a few auto agents\nharness = "claude"\n\n[[repos]]\npath = "~/repo"\n`);
 
     screen.press("\x1b");
     await screen.waitFor((l) => l[3]?.includes("No Repos yet.") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press(",");
     const reopened = trimmed(await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true));
-    expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", missions: "5", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
+    expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", agents: "5", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
 
     screen.press("j".repeat(26));
     const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("notifications.channel") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
@@ -141,10 +141,10 @@ test(
   async () => {
     const copy = await copyOfSources();
     const definition = join(copy, "src", "core", "config", "user-file.ts");
-    const anchor = "export const userFile = table({\n";
+    const anchor = "export const userFile = table(\n  {\n";
     const source = await Bun.file(definition).text();
     expect(source).toContain(anchor);
-    await Bun.write(definition, source.replace(anchor, `${anchor}  sounds: table({ bell: optional(text('a sound, for example "glass"')) }),\n`));
+    await Bun.write(definition, source.replace(anchor, `${anchor}    sounds: table({ bell: optional(text('a sound, for example "glass"')) }),\n`));
     const { errors, binary } = await buildBinary(copy);
     expect(errors).toBe("");
 
@@ -154,7 +154,7 @@ test(
     screen.press(",");
     const opened = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("sounds.bell") === true));
     expect(opened[popup.from + 1]).toBe(`  │ › ${"sounds.bell".padEnd(30)}  default`.padEnd(97) + "│");
-    expect(opened[popup.from + 2]).toStartWith("  │   mission.harness");
+    expect(opened[popup.from + 2]).toStartWith("  │   agent.harness");
   },
   { timeout: 60_000 },
 );

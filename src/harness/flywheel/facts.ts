@@ -25,8 +25,10 @@ async function search(folder: AbsolutePath, args: readonly string[]): Promise<st
   return output;
 }
 
-/** A fact that Flywheel appended entries to a chat. A user message is one kind of entry, and its content is the text of the message. */
-const appended = z.object({ source: z.literal("store"), type: z.literal("chat.entries.appended"), payload: z.object({ entries: z.array(z.unknown()) }) });
+/** The entries of a fact that Flywheel appended entries to a chat. A user message is one kind of entry, and its content is the text of the message. */
+const appended = z
+  .object({ source: z.literal("store"), type: z.literal("chat.entries.appended"), payload: z.object({ entries: z.array(z.unknown()) }) }) // terminology: keep, the field of the Flywheel fact
+  .transform((fact) => fact.payload.entries); // terminology: keep, the field of the Flywheel fact
 const userMessage = z.object({ kind: z.literal("message"), message: z.object({ kind: z.literal("user"), content: z.string() }) });
 
 /** The texts of the user messages in the `chat.entries.appended` facts of the output of `flywheel events search --json`, in order. */
@@ -35,9 +37,9 @@ function userMessagesOf(output: string): string[] {
     .split("\n")
     .filter((line) => line.startsWith("{"))
     .flatMap((line) => {
-      const fact = appended.safeParse(JSON.parse(line));
-      if (!fact.success) return [];
-      return fact.data.payload.entries.flatMap((entry) => {
+      const entries = appended.safeParse(JSON.parse(line));
+      if (!entries.success) return [];
+      return entries.data.flatMap((entry) => {
         const user = userMessage.safeParse(entry);
         return user.success ? [user.data.message.content] : [];
       });

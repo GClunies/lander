@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { Board } from "../../src/board/board.tsx";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { dataFolder } from "../../src/core/database.ts";
-import { readMissions } from "../../src/core/mission.ts";
+import { readAgents } from "../../src/core/agent.ts";
 import type { HarnessAdapter, Status } from "../../src/harness/contract.ts";
-import { type Control, missionOf } from "../../src/telemetry/mission.ts";
+import { type Control, agentOf } from "../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../telemetry/fake-github.ts";
-import { scene, startMission, withSession, noTelemetry } from "../telemetry/scene.ts";
+import { scene, startAgent, withSession, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
@@ -33,16 +33,16 @@ async function board() {
     }
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
-  const mission = () => {
-    const [row] = readMissions(world.db, world.control.config);
-    if (row === undefined) throw new Error("No mission runs.");
+  const agent = () => {
+    const [row] = readAgents(world.db, world.control.config);
+    if (row === undefined) throw new Error("No agent runs.");
     return withSession(row);
   };
-  return { ...world, setup, focused, waitFor, mission };
+  return { ...world, setup, focused, waitFor, agent };
 }
 
-test("shift+enter starts a mission for the selected Issue, its line shows each status from the harness and lost contact, and t resumes a lost mission", async () => {
-  const { setup, fake, focused, waitFor, mission } = await board();
+test("shift+enter starts an agent for the selected Issue, its line shows each status from the harness and lost contact, and t resumes a lost agent", async () => {
+  const { setup, fake, focused, waitFor, agent } = await board();
   await waitFor((lines) => lines[5]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -55,35 +55,35 @@ test("shift+enter starts a mission for the selected Issue, its line shows each s
     "",
     "   data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    " ›     #14  Mission for one payload                               ◐ working  no PR yet  ○ idle",
+    " ›     #14  One agent for one Issue                               ◐ working  no PR yet  ○ idle",
   ]);
-  expect(idle[8]).toBe(notice("Mission 1 runs for #14."));
+  expect(idle[8]).toBe(notice("Agent 1 runs for #14."));
 
-  fake.report(mission(), { kind: "needs_user", reason: "permission" });
+  fake.report(agent(), { kind: "needs_user", reason: "permission" });
   expect((await waitFor((lines) => lines[5]?.includes("needs you") === true))[5]).toBe(
-    " ›     #14  Mission for one payload             ◐ working  no PR yet  ◆ needs you · permission",
+    " ›     #14  One agent for one Issue             ◐ working  no PR yet  ◆ needs you · permission",
   );
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
-  expect<unknown>(focused).toEqual([mission().block]);
+  expect<unknown>(focused).toEqual([agent().block]);
 
-  const lost = mission();
+  const lost = agent();
   fake.exit(lost);
   expect((await waitFor((lines) => lines[5]?.includes("lost") === true))[5]).toBe(
-    " ›     #14  Mission for one payload                       ◐ working  no PR yet  ✕ lost contact",
+    " ›     #14  One agent for one Issue                       ◐ working  no PR yet  ✕ lost contact",
   );
 
   setup.mockInput.pressKey("t");
   await waitFor((lines) => lines[5]?.includes("idle") === true && focused.length === 2);
-  expect(mission().session).toBe(lost.session);
-  expect(mission().block).not.toBe(lost.block);
-  expect<unknown>(focused).toEqual([lost.block, mission().block]);
+  expect(agent().session).toBe(lost.session);
+  expect(agent().block).not.toBe(lost.block);
+  expect<unknown>(focused).toEqual([lost.block, agent().block]);
   setup.renderer.destroy();
 });
 
-test("a payload with no Issue shows last in No Project with its request as the title, and t goes to its tab", async () => {
+test("a request shows last in No Project with its text as the title, and t goes to its tab", async () => {
   const world = await scene();
-  await startMission(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+  await startAgent(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
   const focused: string[] = [];
   const setup = await testRender(
     () => (
@@ -110,7 +110,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  Mission for one payload                               ○ planned",
+    "       #14  One agent for one Issue                               ○ planned",
     "            Fix the typo in the README                            ◐ working  no PR yet  ○ idle",
   ]);
   setup.mockInput.pressKey("j");
@@ -118,7 +118,7 @@ test("a payload with no Issue shows last in No Project with its request as the t
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("t");
   for (const deadline = Date.now() + 5_000; Date.now() < deadline && focused.length === 0; await Bun.sleep(10)) await setup.renderOnce();
-  expect(focused).toEqual([readMissions(world.db, world.control.config)[0]?.block ?? ""]);
+  expect(focused).toEqual([readAgents(world.db, world.control.config)[0]?.block ?? ""]);
   setup.renderer.destroy();
 });
 
@@ -138,9 +138,9 @@ async function askingBoard() {
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
   const tab = () => {
-    const [row] = readMissions(world.db, world.control.config);
-    if (row === undefined) throw new Error("No mission runs.");
-    return { session: row.session, tab: missionOf(row) };
+    const [row] = readAgents(world.db, world.control.config);
+    if (row === undefined) throw new Error("No agent runs.");
+    return { session: row.session, tab: agentOf(row) };
   };
   await waitFor((lines) => lines[5]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
@@ -152,26 +152,26 @@ async function askingBoard() {
 test("a start where the harness asks first shows needs you before the harness has a session, and the line works after the user answers in the tab", async () => {
   const { setup, fake, waitFor, tab } = await askingBoard();
   const asked = await waitFor((lines) => lines[5]?.includes("needs you") === true);
-  expect(asked[5]).toBe(" ›     #14  Mission for one payload             ◐ working  no PR yet  ◆ needs you · permission");
-  expect(asked[8]).toBe(notice("Mission 1 runs for #14."));
+  expect(asked[5]).toBe(" ›     #14  One agent for one Issue             ◐ working  no PR yet  ◆ needs you · permission");
+  expect(asked[8]).toBe(notice("Agent 1 runs for #14."));
   expect(tab().session).toBeNull();
 
   fake.answer(tab().tab);
   const idle = await waitFor((lines) => lines[5]?.includes("idle") === true);
-  expect(idle[5]).toBe(" ›     #14  Mission for one payload                               ◐ working  no PR yet  ○ idle");
+  expect(idle[5]).toBe(" ›     #14  One agent for one Issue                               ◐ working  no PR yet  ○ idle");
   expect(tab().session).not.toBeNull();
   setup.renderer.destroy();
 });
 
-test("a start whose tab closes before the harness has a session gives the reason, and the Issue has no mission again", async () => {
+test("a start whose tab closes before the harness has a session gives the reason, and the Issue has no agent again", async () => {
   const { setup, fake, waitFor, tab } = await askingBoard();
   await waitFor((lines) => lines[5]?.includes("needs you") === true);
   fake.exit(tab().tab);
   // The reason is wider than the rule, so it wraps whole onto the lines above a bare rule, and the preview leaves to give the list its room.
   const failed = await waitFor((lines) => lines[5]?.endsWith("○ planned") === true);
-  expect(failed[5]).toBe(" ›     #14  Mission for one payload                                                  ○ planned");
+  expect(failed[5]).toBe(" ›     #14  One agent for one Issue                                                  ○ planned");
   const reason = failed.slice(6, 8).map((line) => line.trim()).join(" ");
-  expect(reason).toMatch(/^Mission 1 did not start, because its harness gave no session\. Error: The program of the fake tab \S+ exited before the user answered its question\.$/);
+  expect(reason).toMatch(/^Agent 1 did not start, because its harness gave no session\. Error: The program of the fake tab \S+ exited before the user answered its question\.$/);
   expect(failed[8]).toBe(` ${"─".repeat(width - 2)}`);
   setup.renderer.destroy();
 });
@@ -190,14 +190,14 @@ const noStatus = (): AsyncIterable<Status> => ({
   },
 });
 
-test("each key of a mission acts in 1 second or less while its harness gives no status, as before the program of its tab reports one", async () => {
+test("each key of an agent acts in 1 second or less while its harness gives no status, as before the program of its tab reports one", async () => {
   const world = await scene("[review_queue]\nenabled = false\n", undefined, ["tc39/proposal-temporal"]);
   const silent: HarnessAdapter = { ...world.control.adapterFor("flywheel"), status: noStatus };
   const github = fakeGitHub(signedIn("GClunies", await recording("reviews-tc39-proposal-temporal"))).github;
   const control: Control = { ...world.control, adapterFor: () => silent, github };
   const review = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (review.kind !== "started") throw new Error("The review by hand did not start.");
-  // The harness asks the user first in the worktree of #14, so the mission of #14 gets a tab and no session.
+  // The harness asks the user first in the worktree of #14, so the agent of #14 gets a tab and no session.
   world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const focused: string[] = [];
   const closed: string[] = [];
@@ -225,18 +225,18 @@ test("each key of a mission acts in 1 second or less while its harness gives no 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
-  expect(await timeOf(() => setup.mockInput.pressEnter({ shift: true }), () => shows("Mission 2 runs for #14."))).toBeLessThanOrEqual(1000);
-  const issueMission = readMissions(world.db, control.config).find(({ id }) => id === 2);
-  expect(issueMission?.session).toBeNull();
+  expect(await timeOf(() => setup.mockInput.pressEnter({ shift: true }), () => shows("Agent 2 runs for #14."))).toBeLessThanOrEqual(1000);
+  const issueAgent = readAgents(world.db, control.config).find(({ id }) => id === 2);
+  expect(issueAgent?.session).toBeNull();
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 1)).toBeLessThanOrEqual(1000);
-  expect(focused).toEqual([issueMission?.block ?? ""]);
+  expect(focused).toEqual([issueAgent?.block ?? ""]);
   expect(await timeOf(() => setup.mockInput.pressKey("m"), () => shows("The selected line waits for no yes to merge."))).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => shows("The selected line waits for no yes to promote."))).toBeLessThanOrEqual(1000);
 
   setup.mockInput.pressKey("k");
   setup.mockInput.pressKey("k");
   setup.mockInput.pressKey("k");
-  const notWorking = "Lander gives the yes only while the review mission works or is idle. Press t to go to its tab.";
+  const notWorking = "Lander gives the yes only while the review agent works or is idle. Press t to go to its tab.";
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => shows(notWorking))).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 2)).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("s"), () => shows("Ended the review of tc39/proposal-temporal#2894."))).toBeLessThanOrEqual(1000);

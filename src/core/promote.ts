@@ -28,7 +28,7 @@ function saidAt(db: Database, next: Climb): number | null {
 
 /**
  * The time of the yes that the promotion of the merge commit to its next rung waits for: the yes on the board, or the first approval of
- * a promotion PR to the rung that carries the payload. It gives null before the yes, and undefined when the promotion waits for no yes.
+ * a promotion PR to the rung that carries the Issue or request. It gives null before the yes, and undefined when the promotion waits for no yes.
  */
 export function yesAt(db: Database, config: Config, climb: Climbing): number | null | undefined {
   const yes = yesOf(config, climb, climb.next);
@@ -39,20 +39,20 @@ export function yesAt(db: Database, config: Config, climb: Climbing): number | n
       .query<{ at: number | null }, [number, number]>(
         `SELECT min(review.submitted_at) AS at FROM review
           JOIN pull_request AS promotion ON promotion.id = review.pull_request_id
-          JOIN promotion_payload ON promotion_payload.pull_request_id = promotion.id
-        WHERE promotion_payload.payload_id = ? AND promotion.rung_id = ? AND review.state = 'approved'`,
+          JOIN promotion_work ON promotion_work.pull_request_id = promotion.id
+        WHERE promotion_work.work_id = ? AND promotion.rung_id = ? AND review.state = 'approved'`,
       )
-      .get(climb.payload_id, climb.next.rung.id)?.at ?? null
+      .get(climb.work_id, climb.next.rung.id)?.at ?? null
   );
 }
 
-/** The promotion PRs to the rung of the climb that are open and carry the payload of the merged PR, oldest first. */
+/** The promotion PRs to the rung of the climb that are open and carry the Issue or request of the merged PR, oldest first. */
 function openPromotions(db: Database, next: Climb): { id: number; number: number }[] {
   return db
     .query<{ id: number; number: number }, [number, number]>(
       `SELECT promotion.id, promotion.number FROM pull_request AS promotion
-        JOIN promotion_payload ON promotion_payload.pull_request_id = promotion.id
-        JOIN pull_request AS merged ON merged.payload_id = promotion_payload.payload_id
+        JOIN promotion_work ON promotion_work.pull_request_id = promotion.id
+        JOIN pull_request AS merged ON merged.work_id = promotion_work.work_id
       WHERE merged.id = ? AND promotion.rung_id = ? AND promotion.state = 'open' ORDER BY promotion.id`,
     )
     .all(next.pull_request_id, next.rung.id);
@@ -92,8 +92,8 @@ export function sayPromoteYes(db: Database, config: Config, result: Stage, now: 
 type PromotionRow = { id: number; github_repo: string; number: number; head_sha: string; rung_id: number };
 
 /**
- * Writes the fact that a merge commit can go to its rung, for each payload whose rung has a promotion, when the gate permits it: with
- * no yes, or after the yes of the user on the board. Then it writes the mergeable fact of each open promotion PR when each payload that the
+ * Writes the fact that a merge commit can go to its rung, for each Issue or request whose rung has a promotion, when the gate permits it: with
+ * no yes, or after the yes of the user on the board. Then it writes the mergeable fact of each open promotion PR when each Issue or request that the
  * PR carries can go to the rung of the PR, and, when the gate asks, when the PR has an approval.
  */
 export function recordPromoteFacts(db: Database, config: Config, now: () => number): void {
@@ -111,13 +111,13 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
       url: pullRequest.url,
     });
   }
-  const carried = db.query<{ payload_id: number }, [number]>("SELECT payload_id FROM promotion_payload WHERE pull_request_id = ? ORDER BY payload_id");
+  const carried = db.query<{ work_id: number }, [number]>("SELECT work_id FROM promotion_work WHERE pull_request_id = ? ORDER BY work_id");
   for (const promotion of db
     .query<PromotionRow, []>("SELECT id, github_repo, number, head_sha, rung_id FROM pull_request WHERE role = 'promotion' AND state = 'open' ORDER BY id")
     .all()) {
     const rows = readPromotionRows(db, promotion.id);
     if (beforeTheMerge(rows, rows.pullRequest).kind !== "mergeable") continue;
-    const climbing = carried.all(promotion.id).map(({ payload_id }) => climbs.find((climb) => climb.payload_id === payload_id && climb.next.rung.id === promotion.rung_id));
+    const climbing = carried.all(promotion.id).map(({ work_id }) => climbs.find((climb) => climb.work_id === work_id && climb.next.rung.id === promotion.rung_id));
     const [first] = climbing;
     if (first === undefined || climbing.includes(undefined)) continue;
     if (yesOf(config, first, first.next) === "approval" && !isApproved(rows.reviews, rows.pullRequest)) continue;

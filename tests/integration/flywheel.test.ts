@@ -5,7 +5,7 @@ import { rexSession, testContract } from "../harness/contract.ts";
 import { scratchFolder } from "../scratch.ts";
 import { rexSessionId } from "./rex-session.ts";
 
-// The contract suite against the installed flywheel. Run `bun run test:flywheel` while the Rex server runs: the tab of each mission opens in the Rex session `lander tests`, which you make before the run.
+// The contract suite against the installed flywheel. Run `bun run test:flywheel` while the Rex server runs: the tab of each agent opens in the Rex session `lander tests`, which you make before the run.
 
 const command = "flywheel" as Command;
 
@@ -16,7 +16,7 @@ async function scratchRepo(): Promise<AbsolutePath> {
   return folder as AbsolutePath;
 }
 
-/** Closes the tab of the mission, as the user does. */
+/** Closes the tab of the agent, as the user does. */
 async function exit({ block }: Tab): Promise<void> {
   await Bun.$`rex block close -s ${block} ${block}`.quiet();
 }

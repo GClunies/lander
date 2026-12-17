@@ -7,7 +7,7 @@ import type { Item } from "./tree.ts";
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
-/** The detail pane shows an Issue, a Project, or the last texts of a mission. */
+/** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
 /** What the board shows and how it reads keys. The help, the config menu, and a question go back to the pane under them. `y` answers yes to the question. */
 export type Mode =
@@ -15,7 +15,7 @@ export type Mode =
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
   | { kind: "question"; under: Pane; text: string; yes: () => void };
-/** A text at the left of the last line in place of the keys, until the next key, for example the result of a mission start. */
+/** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
 
 /** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */

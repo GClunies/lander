@@ -56,9 +56,9 @@ test("the board follows config.toml on its tick: the hint goes and the next step
   await step((line) => line === " Next: name a QA skill for the rungs of data. Ask your agent to tune Lander.");
   expect(await waitFor(() => true)).not.toContain(hint);
 
-  await Bun.write(configFile, '[mission]\nharness = "codex"\n');
+  await Bun.write(configFile, '[agent]\nharness = "codex"\n');
   tick();
-  await waitFor(shows('mission.harness must be one of "flywheel", "claude", "openai".'));
+  await waitFor(shows('agent.harness must be one of "flywheel", "claude", "openai".'));
   setup.mockInput.pressKey("x");
   await waitFor(shows("q quit"));
   // The same bad text shows its error no second time.

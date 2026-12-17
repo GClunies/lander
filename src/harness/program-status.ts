@@ -15,11 +15,10 @@ export type ProgramRecords = ReadonlyMap<string, z.output<typeof programRecord>>
 /** The result of `com.superlogical.terminal.program_status`. Rex leaves out the ID of the root record. */
 const programStatus = z.object({ records: z.array(programRecord.extend({ id: z.string().default("") })) });
 
-const blockEvent = z.object({
-  payload: z.object({
-    event: z.object({ type: z.literal("block_event"), payload: z.object({ block_id: z.string(), name: z.string(), payload: z.unknown() }) }),
-  }),
-});
+/** A block event of `rex events --json`: the block, the name of the change, and the body of the change. */
+const blockEvent = z
+  .object({ payload: z.object({ event: z.object({ type: z.literal("block_event"), payload: z.object({ block_id: z.string(), name: z.string(), payload: z.unknown() }) }) }) }) // terminology: keep, the fields of the Rex event
+  .transform(({ payload: { event } }) => ({ block: event.payload.block_id, name: event.payload.name, body: event.payload.payload })); // terminology: keep, the fields of the Rex event
 const statusChanged = z.object({ id: z.string(), record: programRecord });
 /** Rex lists each record that it removes: the records below a cleared record too, and each record of the tab for a clear with no ID or when the program exits. */
 const statusRemoved = z.object({ ids: z.array(z.string()) });
@@ -41,14 +40,14 @@ export function recordsOf(output: string): ProgramRecords {
 /** The records after one line of `rex events --json`. A line about another block, or about another change, leaves the records as they are. */
 export function afterEvent(records: ProgramRecords, block: RexBlockId, line: string): ProgramRecords {
   const event = blockEvent.safeParse(JSON.parse(line));
-  if (!event.success || event.data.payload.event.payload.block_id !== block) return records;
-  const { name, payload } = event.data.payload.event.payload;
+  if (!event.success || event.data.block !== block) return records;
+  const { name, body } = event.data;
   if (name === "program_status_removed") {
-    const { ids } = statusRemoved.parse(payload);
+    const { ids } = statusRemoved.parse(body);
     return new Map([...records].filter(([id]) => !ids.includes(id)));
   }
   if (name !== "program_status_changed") return records;
-  const { id, record } = statusChanged.parse(payload);
+  const { id, record } = statusChanged.parse(body);
   // A change that is older than the record that Lander read is a change that the record already holds.
   const held = records.get(id);
   if (held !== undefined && Date.parse(record.updated_at) < Date.parse(held.updated_at)) return records;

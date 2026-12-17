@@ -2,7 +2,7 @@ import {
   ciPhrases,
   type CiState,
   rungNames,
-  type PayloadRows,
+  type WorkRows,
   type PullRequestRow,
   type ReviewRow,
   type ReviewRows,
@@ -16,8 +16,8 @@ export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
   | { kind: "working" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
-  /** No mission executes the payload yet. It waits for a mission, for its open blockers, for its plan mission, or for an auto slot. */
-  | { kind: "planned"; waits: "mission" | "blockers" | "plan" | "slot"; reason: string }
+  /** No agent executes the Issue yet. It waits for an agent, for its open blockers, for its plan agent, or for an auto slot. */
+  | { kind: "planned"; waits: "agent" | "blockers" | "plan" | "slot"; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
@@ -29,14 +29,14 @@ export type Stage =
   | { kind: "qa"; rung: RungName; climb: Climb; reason: string }
   | { kind: "qa-failed"; rung: RungName; reason: string };
 
-/** A payload in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
+/** An Issue or request in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
 export function isFinal({ kind }: Stage): boolean {
   return kind === "landed" || kind === "no-qa-rungs";
 }
 
-/** The newest change PR or fix PR decides where the payload is, so a new fix PR starts the climb again. An Issue that no mission has is planned. */
-export function stage(rows: PayloadRows | UnstartedRows): Stage {
-  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "mission", reason: "no mission yet" };
+/** The newest change PR or fix PR decides where the Issue or request is, so a new fix PR starts the climb again. An Issue that no agent has is planned. */
+export function stage(rows: WorkRows | UnstartedRows): Stage {
+  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "agent", reason: "no agent yet" };
   const pullRequest = rows.pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
   if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
   switch (pullRequest.state) {
@@ -82,7 +82,7 @@ function ciOf({ checkRuns, requiredChecks, workflowRuns }: ReviewRows, pullReque
 }
 
 /**
- * The authors of the open review threads that wait for an answer. A thread has an answer when the mission pushed a commit after
+ * The authors of the open review threads that wait for an answer. A thread has an answer when the agent pushed a commit after
  * the last comment of another author, replied after it, or both. A resolved thread waits for nothing.
  */
 function unanswered({ threads, threadComments }: ReviewRows, pullRequest: PullRequestRow): string[] {
@@ -90,9 +90,9 @@ function unanswered({ threads, threadComments }: ReviewRows, pullRequest: PullRe
     .filter((t) => t.pull_request_id === pullRequest.id && t.resolved === 0)
     .flatMap((thread) => {
       const comments = threadComments.filter((c) => c.thread_id === thread.id);
-      const asked = comments.filter((c) => c.mission_id === null).toSorted((a, b) => b.posted_at - a.posted_at || a.author.localeCompare(b.author))[0];
+      const asked = comments.filter((c) => c.agent_id === null).toSorted((a, b) => b.posted_at - a.posted_at || a.author.localeCompare(b.author))[0];
       if (asked === undefined) return [];
-      const answered = pullRequest.head_committed_at > asked.posted_at || comments.some((c) => c.mission_id !== null && c.posted_at > asked.posted_at);
+      const answered = pullRequest.head_committed_at > asked.posted_at || comments.some((c) => c.agent_id !== null && c.posted_at > asked.posted_at);
       return answered ? [] : [asked.author];
     });
   return [...new Set(authors)].toSorted();
@@ -143,7 +143,7 @@ export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): S
 }
 
 /** The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung before it. */
-function climb({ rungs, deployments, qaRuns }: PayloadRows, pullRequestId: number, commit: string): Stage {
+function climb({ rungs, deployments, qaRuns }: WorkRows, pullRequestId: number, commit: string): Stage {
   let passed: RungRow | undefined;
   for (const rung of rungs.toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name))) {
     if (!deployments.some((d) => d.rung_id === rung.id && d.commit_sha === commit)) {

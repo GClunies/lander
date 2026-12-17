@@ -5,7 +5,7 @@ import { rexSession, testContract } from "../harness/contract.ts";
 import { scratchFolder } from "../scratch.ts";
 import { rexSessionId } from "./rex-session.ts";
 
-// The contract suite against the installed codex. Run `bun run test:openai` while the Rex server runs: the tab of each mission opens in the Rex session `lander tests`, which you make before the run.
+// The contract suite against the installed codex. Run `bun run test:openai` while the Rex server runs: the tab of each agent opens in the Rex session `lander tests`, which you make before the run.
 // Codex asks the user to trust each new folder, and Lander never changes that choice. LANDER_OPENAI_REPO names a Git repo that the user trusts
 // in Codex. Each test works in a new folder in that repo, and the test removes the folder at its end.
 

@@ -1,7 +1,7 @@
 import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
-import type { IssueRow, SignalRow } from "../core/mission.ts";
+import type { IssueRow, SignalRow } from "../core/agent.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import type { RungSettings } from "../core/rungs.ts";
@@ -9,9 +9,9 @@ import type { FactsWrite, PullRead } from "./pull-request.ts";
 import { waitInterval } from "./rungs.ts";
 
 /**
- * What a new mission works on: one Issue, one request with no Issue, the open Issues of a Project that no mission has, or one open PR
- * that the mission takes over, whose head branch is in a GitHub repository, with the write of the facts of its head that the start read.
- * Each Issue is one payload, and the PR is one payload with no Issue.
+ * What a new agent works on: one Issue, one request with no Issue, the open Issues of a Project that no agent has, or one open PR
+ * that the agent takes over, whose head branch is in a GitHub repository, with the write of the facts of its head that the start read.
+ * Each Issue is one row of `work`, and the PR is the request of one row of `work`.
  */
 export type Assignment =
   | { readonly kind: "issue"; readonly issue: IssueRow }
@@ -22,10 +22,10 @@ export type Assignment =
 /** The end of the line of a signal whose delivery started and did not finish, because telemetry stopped during it. */
 const repeatMark = "(can be a repeat: telemetry stopped during its delivery)";
 
-const signalRule = `Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check \`test\` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with ${repeatMark} can give a fact that you got before.`;
+const signalRule = `Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check \`test\` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with ${repeatMark} can give a fact that you got before.`;
 
 /**
- * The line of a signal in a delivery: the ID of the signal, so a mission can tell two copies of one fact from two signals with the same
+ * The line of a signal in a delivery: the ID of the signal, so an agent can tell two copies of one fact from two signals with the same
  * text, the fact, and its link. The line of an interrupted delivery ends with the mark of a fact that can be a repeat.
  */
 export function factLine({ id, fact, url, interrupted }: SignalRow): string {
@@ -42,7 +42,7 @@ const closeRule =
 
 /**
  * The climb after the merge and the promotion that the team prefers for each rung that has one, from the `.lander.toml` of the Repo.
- * A Repo whose rungs have no promotion gives no line, because the mission does nothing for them.
+ * A Repo whose rungs have no promotion gives no line, because the agent does nothing for them.
  */
 function promotionLines(rungs: readonly RungSettings[]): string[] {
   const preferred = rungs.flatMap(({ name, promote }) => {
@@ -96,47 +96,47 @@ export function issueCount(issues: readonly unknown[]): string {
   return `${issues.length} ${issues.length === 1 ? "Issue" : "Issues"}`;
 }
 
-/** The link that telemetry follows from a PR to a payload with no Issue: the head branch of the PR is the branch of the worktree. */
+/** The link that telemetry follows from a PR to a request: the head branch of the PR is the branch of the worktree. */
 function branchRule(branch: string): string {
-  return `Lander follows a PR only when its head branch is \`${branch}\`, the branch of your worktree. Open each PR of the payload from that branch.`;
+  return `Lander follows a PR only when its head branch is \`${branch}\`, the branch of your worktree. Open each PR of the request from that branch.`;
 }
 
 /**
- * The payloads and what done means, in the Repo and on the branch of the worktree. A Project mission also gets its blocked-by links and its
- * ready payloads, and the help to define the links when its Issues have none.
+ * The Issues or the request, and what done means, in the Repo and on the branch of the worktree. A Project agent also gets its blocked-by
+ * links and its ready Issues, and the help to define the links when its Issues have none.
  */
-function payloadLines(repo: string, branch: string, assignment: Assignment): string[] {
+function workLines(repo: string, branch: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
-      return [`Your payload is the Issue ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The payload is done when the change meets each acceptance criterion of the Issue.", closeRule];
+      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule];
     }
     case "request":
-      return [`Your payload is this request in the Repo ${repo}:`, "", assignment.request, "", "The payload is done when the change does what the request asks.", branchRule(branch)];
+      return [`Your request in the Repo ${repo}:`, "", assignment.request, "", "The request is done when the change does what it asks.", branchRule(branch)];
     case "pull_request": {
       const { pull } = assignment;
       return [
-        `Your payload is the PR ${pull.github_repo}#${pull.number} of the Repo ${repo}: ${pull.title}`,
+        `Your PR is ${pull.github_repo}#${pull.number} of the Repo ${repo}: ${pull.title}`,
         pull.change.url,
         "",
         pull.body,
         "",
-        "The payload is done when the change of the PR does what its title and body ask.",
+        "The PR is done when its change does what its title and body ask.",
         `Lander follows this PR. Its head branch is \`${pull.head.branch}\` of the GitHub repository ${pull.head.repo}. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.`,
-        `Lander follows another PR of the payload, for example a fix PR, only when its head branch is \`${branch}\`, the branch of your worktree. Open each other PR of the payload from that branch.`,
+        `Lander follows another PR for this work, for example a fix PR, only when its head branch is \`${branch}\`, the branch of your worktree. Open each other PR from that branch.`,
       ];
     }
     case "project": {
       const { project, issues } = assignment;
       const ready = issues.filter((issue) => issue.ready).map((issue) => issue.key);
       return [
-        `Your payloads are ${issueCount(issues)} of the Project ${project.title} in the Repo ${repo}: ${project.url}`,
+        `Your work is the ${issueCount(issues)} of the Project ${project.title} in the Repo ${repo}: ${project.url}`,
         ...issues.flatMap((issue) => ["", `${issue.key} ${issue.title}`, issue.url, ...(issue.blockers.length === 0 ? [] : [`Blocked by ${issue.blockers.join(", ")}.`]), "", issue.body]),
         "",
-        "Each payload is done when its change meets each acceptance criterion of its Issue. Open one PR for each Issue.",
+        "Each Issue is done when its change meets each of its acceptance criteria. Open one PR for each Issue.",
         closeRule,
         "",
-        `A payload is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another payload is ready.`,
+        `An Issue is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another Issue is ready.`,
         ...(issues.some((issue) => issue.blockers.length > 0) ? [] : ["", "The Issues have no blocked-by links. Before the work starts, help the user define them in the Tracker."]),
       ];
     }
@@ -144,15 +144,15 @@ function payloadLines(repo: string, branch: string, assignment: Assignment): str
 }
 
 /**
- * The first prompt: the payloads, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
+ * The first prompt: the Issues or the request, what done means, the rules of the signals, of the review threads, and of the merge, the promotion
  * and the QA that the team prefers for each rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that
- * the user prefers. A Project mission also gets its second result, no Rex tab for a subagent, and the payloads one at a time when
- * `subagents`, the `probes` fact of the harness, is false. The prompt states no stage and no method.
+ * the user prefers. A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when
+ * `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no method.
  */
 export function firstPrompt(repo: string, branch: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
-  const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the payloads one at a time."]), "Open no Rex tab for a subagent."] : [];
+  const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the Issues one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
-    ...payloadLines(repo, branch, assignment),
+    ...workLines(repo, branch, assignment),
     "",
     signalRule,
     "",

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
-import { lastReviewMission } from "../../src/core/review-queue.ts";
+import { lastReviewAgent } from "../../src/core/review-queue.ts";
 import type { RexBlockId } from "../../src/harness/contract.ts";
 import { scene, withSession, noTelemetry } from "../telemetry/scene.ts";
 
@@ -29,8 +29,8 @@ async function board(toml = "") {
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
   const review = () => {
-    const row = lastReviewMission(world.db);
-    if (row === undefined) throw new Error("No review mission.");
+    const row = lastReviewAgent(world.db);
+    if (row === undefined) throw new Error("No review agent.");
     return withSession(row);
   };
   return { ...world, setup, closed, waitFor, review };
@@ -51,7 +51,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   setup.mockInput.pressEnter({ shift: true });
   const idle = await waitFor((lines) => lines[3]?.endsWith("idle") === true);
   expect(idle[3]).toBe(line("2  acme/data#12  Fix the totals", "mona", "  ○ idle"));
-  expect(idle[8]).toBe(notice("Mission 1 reviews acme/data#12."));
+  expect(idle[8]).toBe(notice("Agent 1 reviews acme/data#12."));
   const reviewOf12 = review();
 
   // An older PR that asks for a review comes first in the order, but the PR under review stays first until the user finishes or skips it.
@@ -60,7 +60,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect((await waitFor((lines) => lines[3]?.startsWith(" › ◇ Review queue 3") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ○ idle"));
 
   setup.mockInput.pressKey("y");
-  expect((await waitFor((lines) => lines[8]?.includes("posts") === true))[8]).toBe(notice("The review mission posts the review of acme/data#12."));
+  expect((await waitFor((lines) => lines[8]?.includes("posts") === true))[8]).toBe(notice("The review agent posts the review of acme/data#12."));
   expect(fake.prompts(reviewOf12.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
 
   // The review is on GitHub: telemetry sees that GitHub no longer asks the user, and that the user has a review of the PR.
@@ -89,7 +89,7 @@ test("with enabled = false, the board shows no review queue", async () => {
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  Mission for one payload                                                  ○ planned",
+    "       #14  One agent for one Issue                                                  ○ planned",
   ]);
   setup.renderer.destroy();
 });

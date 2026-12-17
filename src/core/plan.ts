@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { TrackerName } from "./config/user-file.ts";
-import { findIssues, type IssueRow, readPlans } from "./mission.ts";
+import { findIssues, type IssueRow, readPlans } from "./agent.ts";
 
-/** An Issue that a plan mission can plan, with the mission that executes it, and the plan mission that runs for it. */
+/** An Issue that a plan agent can plan, with the agent that executes it, and the plan agent that runs for it. */
 export type PlannedIssue = IssueRow & { kind: "issue"; plan_id: number | null };
 
-/** A Project in one Repo that a plan mission can plan, with its Issues in that Repo, and the plan mission that runs for it there. */
+/** A Project in one Repo that a plan agent can plan, with its Issues in that Repo, and the plan agent that runs for it there. */
 export type PlannedProject = {
   kind: "project";
   id: number;
@@ -23,7 +23,7 @@ export type PlannedProject = {
  */
 export function findPlanTargets(db: Database, reference: string, repo: string | undefined): (PlannedIssue | PlannedProject)[] {
   const plans = readPlans(db);
-  const issues = findIssues(db, reference).map((issue): PlannedIssue => ({ kind: "issue", ...issue, plan_id: plans.find((plan) => plan.issue_id === issue.id)?.mission_id ?? null }));
+  const issues = findIssues(db, reference).map((issue): PlannedIssue => ({ kind: "issue", ...issue, plan_id: plans.find((plan) => plan.issue_id === issue.id)?.agent_id ?? null }));
   const issuesOf = db.query<PlannedProject["issues"][number], [number, number]>("SELECT key, title, url FROM issue WHERE project_id = ? AND repo_id = ? ORDER BY id");
   const projects = db
     .query<Omit<PlannedProject, "kind" | "issues" | "plan_id"> & { repo_id: number }, [string, string | null]>(
@@ -34,7 +34,7 @@ export function findPlanTargets(db: Database, reference: string, repo: string | 
     .all(reference, repo ?? null)
     .map(({ repo_id, ...project }): PlannedProject => {
       const plan = plans.find((row) => row.project_id === project.id && row.repo_id === repo_id);
-      return { kind: "project", ...project, issues: issuesOf.all(project.id, repo_id), plan_id: plan?.mission_id ?? null };
+      return { kind: "project", ...project, issues: issuesOf.all(project.id, repo_id), plan_id: plan?.agent_id ?? null };
     });
   return [...issues, ...projects];
 }

@@ -33,8 +33,8 @@ test(
       "     Lander  ━━━━━━━━━━  0/17 done",
     ]);
     expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and depen…  ○ planned  blocked by #7                now");
-    expect(rowOf(frame, "#14")).toBe("       #14  Mission for one payload: start, status, s…  ○ planned  blocked by #7, #9            now");
-    // The row hides the reason "no mission yet", which adds nothing to the stage.
+    expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, s…  ○ planned  blocked by #7, #9            now");
+    // The row hides the reason "no agent yet", which adds nothing to the stage.
     expect(rowOf(frame, "#12")).toBe("       #12  Claude adapter                              ○ planned                               now");
 
     // The blockers close. The next poll writes the change, and the open board draws it with no restart.

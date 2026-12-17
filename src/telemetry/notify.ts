@@ -1,4 +1,4 @@
-/** One notification of a mission that needs the user. */
+/** One notification of an agent that needs the user. */
 export type Notification = { readonly title: string; readonly message: string };
 
 const script = ["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"];

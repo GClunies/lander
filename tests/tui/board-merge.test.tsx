@@ -2,18 +2,18 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { recordRungs } from "../../src/core/rungs.ts";
-import { scene, startMission, noTelemetry } from "../telemetry/scene.ts";
+import { scene, startAgent, noTelemetry } from "../telemetry/scene.ts";
 
-test('with merge = "ask", the line of a mergeable PR waits for the yes, m says yes, and w shows the last texts of the mission', async () => {
+test('with merge = "ask", the line of a mergeable PR waits for the yes, m says yes, and w shows the last texts of the agent', async () => {
   const world = await scene("", 'rungs = []\nmerge = "ask"\n');
-  const { id } = await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
   world.db.exec(`
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'open');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'open');
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed');
     INSERT INTO thread (id, source_id, pull_request_id, resolved) VALUES (1, 't1', 1, 0);
     INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c1', 1, 'greptile-apps[bot]', 'bot', 'This value can be null.', 2000);
-    INSERT INTO comment (source_id, thread_id, mission_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ${id}, 'GClunies', 'person', 'The value is never null here.', 2100);
-    INSERT INTO comment (source_id, pull_request_id, mission_id, author, author_kind, body, posted_at) VALUES ('c3', 1, ${id}, 'GClunies', 'person', 'The PR adds the null check of the config.', 1600);
+    INSERT INTO comment (source_id, thread_id, agent_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ${id}, 'GClunies', 'person', 'The value is never null here.', 2100);
+    INSERT INTO comment (source_id, pull_request_id, agent_id, author, author_kind, body, posted_at) VALUES ('c3', 1, ${id}, 'GClunies', 'person', 'The PR adds the null check of the config.', 1600);
   `);
   const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,
@@ -31,7 +31,7 @@ test('with merge = "ask", the line of a mergeable PR waits for the yes, m says y
 
   const waiting = await waitFor((lines) => lines[5]?.includes("idle") === true);
   expect(waiting[1]).toBe(" 1 Issue  ● 1 mergeable");
-  expect(waiting[5]).toContain("#14  Mission for one payload");
+  expect(waiting[5]).toContain("#14  One agent for one Issue");
   expect(waiting[5]).toContain("● mergeable  press m to allow the merge");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -49,7 +49,7 @@ test('with merge = "ask", the line of a mergeable PR waits for the yes, m says y
   setup.mockInput.pressKey("w");
   const texts = await waitFor((lines) => lines[3]?.startsWith(" Texts") === true);
   expect(texts.slice(3, 9).map((line) => line.replace(/^\s+\S+\s{2}(?=a thread|PR)/, " <age>  "))).toEqual([
-    " Texts of mission 1, newest first",
+    " Texts of agent 1, newest first",
     "",
     " <age>  a thread on PR 12",
     "        The value is never null here.",
@@ -74,12 +74,12 @@ promote = { kind = "command", command = "./scripts/promote.sh" }
 
 test('with promote_prod = "ask", the line of a merge commit that can go to prod waits for the yes, and y says yes', async () => {
   const world = await scene("", rungs);
-  await startMission(world.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
   recordRungs(world.db, world.control.config.repos);
   world.db.exec(`
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0);
+    INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0);
   `);
   const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={world.configFile} control={world.control} focus={async () => undefined} close={async () => undefined} />, {
     width: 120,

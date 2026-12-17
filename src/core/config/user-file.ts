@@ -91,7 +91,7 @@ const repoList = list(
 /** A Repo of the user, with the name of its folder, which is the name of the Repo on the board. */
 export type RepoEntry = Parsed<typeof repoList>[number] & { name: string };
 
-/** The label of the Rex session of the Repo, where each tab of its missions opens: its first GitHub repository, or its name when it has none. */
+/** The label of the Rex session of the Repo, where each tab of its agents opens: its first GitHub repository, or its name when it has none. */
 export function rexSessionOf(repo: Pick<RepoEntry, "name" | "github">): string {
   return repo.github[0] ?? repo.name;
 }
@@ -148,28 +148,31 @@ const rule: Field<Rule> & { fields: Matchers } = {
   },
 };
 
-const maxAutoMissions = integer(1, 100);
+const maxAutoAgents = integer(1, 100);
 
-const missionKeys = table({
-  harness: withDefault(harnessName, "flywheel"),
-  auto_resume: withDefault(flag, true),
-  auto_start_label: optional(text('the name of a label, for example "lander"')),
-  max_auto_missions: optional(maxAutoMissions),
-});
+const agentKeys = table(
+  {
+    harness: withDefault(harnessName, "flywheel"),
+    auto_resume: withDefault(flag, true),
+    auto_start_label: optional(text('the name of a label, for example "lander"')),
+    max_auto_agents: optional(maxAutoAgents),
+  },
+  { max_auto_missions: "max_auto_agents" }, // terminology: keep, the old key that the error names
+);
 
-/** The keys of `[mission]`. A label for auto missions comes with a limit of auto missions. */
-type MissionKeys = Omit<Parsed<typeof missionKeys>, "auto_start_label" | "max_auto_missions"> &
-  ({ auto_start_label: string; max_auto_missions: number } | { auto_start_label: undefined; max_auto_missions: number | undefined });
+/** The keys of `[agent]`. A label for auto agents comes with a limit of auto agents. */
+type AgentKeys = Omit<Parsed<typeof agentKeys>, "auto_start_label" | "max_auto_agents"> &
+  ({ auto_start_label: string; max_auto_agents: number } | { auto_start_label: undefined; max_auto_agents: number | undefined });
 
-const mission: Field<MissionKeys> & { fields: typeof missionKeys.fields } = {
-  ...missionKeys,
+const agent: Field<AgentKeys> & { fields: typeof agentKeys.fields } = {
+  ...agentKeys,
   parse(value, at) {
-    const { auto_start_label, max_auto_missions, ...keys } = missionKeys.parse(value, at);
-    if (auto_start_label === undefined) return { ...keys, auto_start_label, max_auto_missions };
-    if (max_auto_missions === undefined) {
-      return fail(child(at, "max_auto_missions"), `${maxAutoMissions.form}, because ${child(at, "auto_start_label").key} has a value`);
+    const { auto_start_label, max_auto_agents, ...keys } = agentKeys.parse(value, at);
+    if (auto_start_label === undefined) return { ...keys, auto_start_label, max_auto_agents };
+    if (max_auto_agents === undefined) {
+      return fail(child(at, "max_auto_agents"), `${maxAutoAgents.form}, because ${child(at, "auto_start_label").key} has a value`);
     }
-    return { ...keys, auto_start_label, max_auto_missions };
+    return { ...keys, auto_start_label, max_auto_agents };
   },
 };
 
@@ -188,28 +191,31 @@ const quietTime: Field<{ from: number; to: number }> = {
 };
 
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
-export const userFile = table({
-  mission,
-  harness: record(harnessName, (name) =>
-    table({
-      command: withDefault(command, defaultCommand[name]),
-      plan_skill: skill,
-      work_skill: skill,
-      qa_skill: skill,
-      review_skill: skill,
-      writing_skill: skill,
+export const userFile = table(
+  {
+    agent,
+    harness: record(harnessName, (name) =>
+      table({
+        command: withDefault(command, defaultCommand[name]),
+        plan_skill: skill,
+        work_skill: skill,
+        qa_skill: skill,
+        review_skill: skill,
+        writing_skill: skill,
+      }),
+    ),
+    notifications: table({
+      channel: withDefault(choice(["macos", "none"]), "macos"),
+      quiet_time: optional(quietTime),
     }),
-  ),
-  notifications: table({
-    channel: withDefault(choice(["macos", "none"]), "macos"),
-    quiet_time: optional(quietTime),
-  }),
-  gates: userGates,
-  review_queue: table({
-    enabled: withDefault(flag, true),
-    only_matching: withDefault(flag, false),
-    rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
-  }),
-  repos: withDefault(repos, []),
-  theme: withDefault(choice(["lander", "system"]), "lander"),
-});
+    gates: userGates,
+    review_queue: table({
+      enabled: withDefault(flag, true),
+      only_matching: withDefault(flag, false),
+      rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
+    }),
+    repos: withDefault(repos, []),
+    theme: withDefault(choice(["lander", "system"]), "lander"),
+  },
+  { mission: "agent" }, // terminology: keep, the old key that the error names
+);

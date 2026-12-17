@@ -1,9 +1,9 @@
 import type { Stage } from "../core/stage.ts";
 import type { Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/mission.ts";
+import type { Contact } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import type { Token } from "./theme.ts";
-import { type Item, missionIdOf, requestRow } from "./tree.ts";
+import { type Item, agentIdOf, requestRow } from "./tree.ts";
 
 /**
  * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
@@ -13,7 +13,7 @@ export type Part = { text: string; color?: Token; bold?: boolean; whole?: boolea
 /** One line of the screen, as wide as the screen. `band` marks the selected line and the lines of the preview. */
 export type Line = { parts: Part[]; band: boolean };
 
-/** The look of a stage or of the status of a mission: a glyph and a word, so that no state shows by its color alone. */
+/** The look of a stage or of the status of an agent: a glyph and a word, so that no state shows by its color alone. */
 type Mark = { glyph: string; word: string; color: Token };
 
 const stageMarks: Record<Stage["kind"], Mark> = {
@@ -186,23 +186,23 @@ export function stageWord(stage: Stage): string {
   return markOf(stage).word;
 }
 
-/** Whether the reason of the stage adds to its word: the reason of a planned payload that waits only for a mission, and of a merge in a Repo with no QA rungs, repeats the stage. */
+/** Whether the reason of the stage adds to its word: the reason of a planned Issue that waits only for an agent, and of a merge in a Repo with no QA rungs, repeats the stage. */
 export function addsToStage(stage: Stage): boolean {
-  return !(stage.kind === "no-qa-rungs" || (stage.kind === "planned" && stage.waits === "mission"));
+  return !(stage.kind === "no-qa-rungs" || (stage.kind === "planned" && stage.waits === "agent"));
 }
 
-/** The glyph and the word of the status of a mission, with no reason, for example "◆ needs you". */
+/** The glyph and the word of the status of an agent, with no reason, for example "◆ needs you". */
 export function contactWord(contact: Contact): string {
   const { glyph, word } = contactMarks[contact.kind];
   return `${glyph} ${word}`;
 }
 
-/** The status of a mission as text, for example "◆ needs you · permission". */
+/** The status of an agent as text, for example "◆ needs you · permission". */
 export function contactText(contact: Contact): string {
   return `${contactWord(contact)}${contact.kind === "needs_user" ? ` · ${contact.reason}` : ""}`;
 }
 
-/** The glyph and the words of the status of a mission, each in its color. A status wider than `size` leaves out its reason. */
+/** The glyph and the words of the status of an agent, each in its color. A status wider than `size` leaves out its reason. */
 export function contactParts(contact: Contact, size = Number.POSITIVE_INFINITY): Part[] {
   const { glyph, color, label } = contactMarks[contact.kind];
   const text = Bun.stringWidth(contactText(contact)) <= size ? contactText(contact) : contactWord(contact);
@@ -210,7 +210,7 @@ export function contactParts(contact: Contact, size = Number.POSITIVE_INFINITY):
 }
 
 export function contactOf(item: Item, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
-  const id = missionIdOf(item);
+  const id = agentIdOf(item);
   return id === null ? undefined : contacts.get(id);
 }
 
@@ -271,28 +271,28 @@ export function headerLines(work: Work, telemetry: TelemetryState, home: string,
   ];
 }
 
-/** The stage of a line with its reason, as `lander status` gives it, for example "planned · no mission yet". */
+/** The stage of a line with its reason, as `lander status` gives it, for example "planned · no agent yet". */
 function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
 }
 
-/** A mission that runs, as a line of `lander status` names it: the ID of its Rex tab, and its contact, which is undefined while its harness gave no status. */
-export type MissionNow = { tab: string; contact: Contact | undefined };
+/** An agent that runs, as a line of `lander status` names it: the ID of its Rex tab, and its contact, which is undefined while its harness gave no status. */
+export type AgentNow = { tab: string; contact: Contact | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 Mission for one payload · working · the PR is open · mission ● working · tab <ID>". Only a line whose mission runs names a mission.
+ * "    #14 One agent for one Issue · working · the PR is open · agent ● working · tab <ID>". Only a line whose agent runs names an agent.
  */
-export function itemText(item: Item, missions: ReadonlyMap<number, MissionNow>): string {
-  const id = missionIdOf(item);
-  const now = id === null ? undefined : missions.get(id);
-  const mission = now === undefined ? [] : [`mission ${now.contact === undefined ? "no status yet" : contactText(now.contact)}`, `tab ${now.tab}`];
+export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): string {
+  const id = agentIdOf(item);
+  const now = id === null ? undefined : agents.get(id);
+  const agent = now === undefined ? [] : [`agent ${now.contact === undefined ? "no status yet" : contactText(now.contact)}`, `tab ${now.tab}`];
   if (item.kind === "review" || item.kind === "hand") {
     const pr = `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`;
-    return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...mission].join(" · ");
+    return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...agent].join(" · ");
   }
   if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
-  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.done}/${item.total} done`, ...(item.plan === null ? [] : ["planning"]), ...mission].join(" · ");
+  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.done}/${item.total} done`, ...(item.plan === null ? [] : ["planning"]), ...agent].join(" · ");
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
-  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...mission].join(" · ");
+  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...agent].join(" · ");
 }

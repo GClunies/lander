@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AbsolutePath, Command } from "../../src/core/config/user-file.ts";
-import type { HarnessAdapter, Launch, Mission, Status, Tab } from "../../src/harness/contract.ts";
+import type { HarnessAdapter, Launch, Agent, Status, Tab } from "../../src/harness/contract.ts";
 
 /** What the suite needs to run against one adapter. */
 type Subject = {
   readonly adapter: HarnessAdapter;
   /** A Git repo that the harness trusts, so that a start opens no trust dialog. */
   readonly folder: AbsolutePath;
-  /** The command of a mission, as a user writes it in the config. */
+  /** The command of an agent, as a user writes it in the config. */
   readonly command: Command;
   /** Stops the program in the tab, as when the user closes the tab. */
   exit(tab: Tab): void | Promise<void>;
@@ -21,19 +21,19 @@ const shortTurn = "Reply with the word ok and nothing else.";
 const longTurn = "Count from 1 to 200, with one number on each line.";
 const fact = "Reply with the word two and nothing else.";
 
-function watch(adapter: HarnessAdapter, tab: Tab | Mission): AsyncIterator<Status> {
+function watch(adapter: HarnessAdapter, tab: Tab | Agent): AsyncIterator<Status> {
   return adapter.status(tab)[Symbol.asyncIterator]();
 }
 
 /** Starts a session, and gives it when the harness has taken the first prompt. */
-async function started(adapter: HarnessAdapter, request: Parameters<HarnessAdapter["start"]>[0]): Promise<Mission> {
+async function started(adapter: HarnessAdapter, request: Parameters<HarnessAdapter["start"]>[0]): Promise<Agent> {
   const { tab, session } = await adapter.start(request);
   return { ...tab, session: await session };
 }
 
 /** The status of the session now: the first status of a new watch. It gives undefined for a tab that is gone. */
-async function statusNow(adapter: HarnessAdapter, mission: Mission): Promise<Status | undefined> {
-  const statuses = watch(adapter, mission);
+async function statusNow(adapter: HarnessAdapter, agent: Agent): Promise<Status | undefined> {
+  const statuses = watch(adapter, agent);
   const first = await statuses.next();
   await statuses.return?.(undefined);
   return first.done === true ? undefined : first.value;
@@ -58,10 +58,10 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "start opens a session, and the session is idle after its first turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
-        expect(mission.folder).toBe(folder);
-        expect(await reach(watch(adapter, mission), "idle")).toBe(true);
-        await exit(mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
+        expect(agent.folder).toBe(folder);
+        expect(await reach(watch(adapter, agent), "idle")).toBe(true);
+        await exit(agent);
       },
       timeout,
     );
@@ -91,13 +91,13 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver gives a fact to an idle session, and the session takes it in one turn",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
-        const statuses = watch(adapter, mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
+        const statuses = watch(adapter, agent);
         expect(await reach(statuses, "idle")).toBe(true);
-        await adapter.deliver(mission, fact);
+        await adapter.deliver(agent, fact);
         expect(await reach(statuses, "working")).toBe(true);
         expect(await reach(statuses, "idle")).toBe(true);
-        await exit(mission);
+        await exit(agent);
       },
       timeout,
     );
@@ -106,12 +106,12 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver gives a fact to a working session",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: longTurn });
-        const statuses = watch(adapter, mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: longTurn });
+        const statuses = watch(adapter, agent);
         expect(await reach(statuses, "working")).toBe(true);
-        await adapter.deliver(mission, fact);
+        await adapter.deliver(agent, fact);
         expect(await reach(statuses, "idle")).toBe(true);
-        await exit(mission);
+        await exit(agent);
       },
       timeout,
     );
@@ -120,11 +120,11 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "deliver returns while the turn that takes the fact runs",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: longTurn });
-        expect(await reach(watch(adapter, mission), "working")).toBe(true);
-        await adapter.deliver(mission, fact);
-        expect(await statusNow(adapter, mission)).toEqual({ kind: "working" });
-        await exit(mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: longTurn });
+        expect(await reach(watch(adapter, agent), "working")).toBe(true);
+        await adapter.deliver(agent, fact);
+        expect(await statusNow(adapter, agent)).toEqual({ kind: "working" });
+        await exit(agent);
       },
       timeout,
     );
@@ -133,12 +133,12 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "status ends when the program of the tab exits, and at once for a tab that is gone",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
-        const all = Array.fromAsync(adapter.status(mission), ({ kind }) => kind);
-        expect(await reach(watch(adapter, mission), "idle")).toBe(true);
-        await exit(mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
+        const all = Array.fromAsync(adapter.status(agent), ({ kind }) => kind);
+        expect(await reach(watch(adapter, agent), "idle")).toBe(true);
+        await exit(agent);
         expect(await all).toContain("idle");
-        expect(await Array.fromAsync(adapter.status(mission))).toEqual([]);
+        expect(await Array.fromAsync(adapter.status(agent))).toEqual([]);
       },
       timeout,
     );
@@ -147,15 +147,15 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       "status ends at once when its consumer stops it, also while it waits for the next status",
       async () => {
         const { adapter, folder, command, exit } = await subject();
-        const mission = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
-        const statuses = watch(adapter, mission);
+        const agent = await started(adapter, { command, folder, rexSession, prompt: shortTurn });
+        const statuses = watch(adapter, agent);
         expect(await reach(statuses, "idle")).toBe(true);
         // The session stays idle, so no next status comes.
         const next = statuses.next();
         const stopped = Promise.all([next, statuses.return?.(undefined)]);
         const end = { done: true, value: undefined } as const;
         expect(await Promise.race([stopped, Bun.sleep(2000).then(() => "waits")])).toEqual([end, end]);
-        await exit(mission);
+        await exit(agent);
       },
       timeout,
     );
@@ -180,10 +180,10 @@ export function testContract(harness: string, subject: () => Promise<Subject>, u
       timeout,
     );
 
-    test("probes gives one of the facts that the contract allows", async () => {
+    test("subagents gives one of the facts that the contract allows", async () => {
       const { adapter } = await subject();
       const facts = [{ subagents: false }, { subagents: true, worktrees: "per_subagent" }, { subagents: true, worktrees: "on_request" }];
-      expect(facts).toContainEqual(adapter.probes());
+      expect(facts).toContainEqual(adapter.subagents());
     });
   });
 }

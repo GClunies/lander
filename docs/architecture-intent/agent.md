@@ -1,7 +1,9 @@
 # Agent
 
-- `ARCH-AGENT-001` `lander guide` in `src/cli/guide.ts` imports `GLOSSARY.md` and `docs/configuration.md` as text into the binary and takes the commands from `usageOf` of `src/cli/usage.ts`, so the guide holds no copy of the words, the keys, or the usage.
-- `ARCH-AGENT-002` `lander guide` runs before the config load and opens no database, and it loads `config.toml` only to give the next setup step of `nextStep`.
-- `ARCH-AGENT-003` `lander status` in `src/cli/status.ts` gives each line with `itemText` of `src/board/lines.ts`, from the lines of `itemsOf` and `reviewItems` of `src/board/tree.ts`, so the text of a line has one source.
-- `ARCH-AGENT-004` `lander status` reads the status of each mission that runs with `watchMissions` of `src/telemetry/mission.ts`, and it stops each watch after the first status of each mission or after 2 seconds.
-- `ARCH-AGENT-005` Lander calls no operation of the harness contract for the agent of the user, and only the harness of the user loads the Lander skill.
+- `ARCH-AGENT-001` `launch` in `src/telemetry/launch.ts` is the one start of each kind of agent: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the agent when the tab opens.
+- `ARCH-AGENT-002` `recordAgent` in `src/core/agent.ts` writes the `agent` row and the rows of its subject in one transaction: the `work` rows, the `plan` row, or the `review_agent` row.
+- `ARCH-AGENT-003` `readAgents` in `src/core/agent.ts` gives each agent that runs, of each kind, so the board and telemetry watch, notify, and resume each kind with one code path.
+- `ARCH-AGENT-004` Each `git worktree add` of a Repo holds a lock of the kernel on a file in the data folder with `lockf`, so two starts from the board, `lander start`, or telemetry never add a worktree to one repo at the same time.
+- `ARCH-AGENT-005` `prepareAgent` reads the target of a start one time, so the question of the gate `start_project` and the start have the same Issues.
+- `ARCH-AGENT-006` `watchAgents` in `src/telemetry/agent.ts` is the one watch of the status of the agents that run, for the board and for telemetry.
+- `ARCH-AGENT-007` `goToAgent` in `src/telemetry/agent.ts` is the one way to the tab of an agent, and its caller tells it if the agent is lost, so it waits for no status.

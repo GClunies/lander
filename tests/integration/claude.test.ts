@@ -7,11 +7,11 @@ import { rexSession, testContract } from "../harness/contract.ts";
 import { scratchFolder } from "../scratch.ts";
 import { rexSessionId } from "./rex-session.ts";
 
-// The contract suite against the installed claude. Run `bun run test:claude` while the Rex server runs: the tab of each mission opens in the Rex session `lander tests`, which you make before the run.
+// The contract suite against the installed claude. Run `bun run test:claude` while the Rex server runs: the tab of each agent opens in the Rex session `lander tests`, which you make before the run.
 // Claude asks the user to trust each new Git repo, and it trusts each worktree of a repo that the user trusts. So each test gets a new worktree of one repo.
 // Before the first run, run claude in that repo, $TMPDIR/lander-claude-repo, and pick "Yes, I trust this folder".
 
-/** The command of a mission, as a user writes it in the config. The small model keeps the cost of the suite low. */
+/** The command of an agent, as a user writes it in the config. The small model keeps the cost of the suite low. */
 const command = "claude --model haiku" as Command;
 
 /** The repo that the user trusts. The suite makes it on its first run. */

@@ -42,10 +42,10 @@ function recorder(head: string | undefined): GitHub {
 for (const head of [undefined, ...heads]) {
   const db = openDatabase(":memory:");
   db.run("INSERT INTO repo (id, name) VALUES (1, 'recording')");
-  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'recording')");
-  db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'recording')");
+  db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'recording')");
+  db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'recording')");
   db.run(
-    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, ?, ?, 'change', 1, 0, '', 0, 'open')",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, ?, ?, 'change', 1, 0, '', 0, 'open')",
     [repo, Number(number)],
   );
   await pollPullRequests(db, recorder(head), (message) => {

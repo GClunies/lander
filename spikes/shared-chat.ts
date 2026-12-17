@@ -65,8 +65,8 @@ const chatId = await setup.chatId();
 const tuiBefore = await screen();
 
 // The ACP client opens the chat of the TUI, sends one prompt, then listens while the TUI runs a turn.
-const probe = Bun.spawn(
-  ["bun", `${import.meta.dir}/acp-probe.ts`, "--cwd", cwd, "--out", `${out}/shared-${harness}-acp.jsonl`, "--load", chatId,
+const client = Bun.spawn(
+  ["bun", `${import.meta.dir}/acp-client.ts`, "--cwd", cwd, "--out", `${out}/shared-${harness}-acp.jsonl`, "--load", chatId,
    "--prompt", "Reply with the word shared and nothing else.", "--listen", "35", "--", ...setup.acp],
   { cwd, stdout: "pipe", stderr: "pipe" },
 );
@@ -75,6 +75,6 @@ const tuiAfterAcpPrompt = await screen();
 await type("List every word you replied with in this chat, in order, separated by spaces.");
 await Bun.sleep(18000);
 const tuiAfterTuiPrompt = await screen();
-const acp = JSON.parse(await probe.stdout.text());
+const acp = JSON.parse(await client.stdout.text());
 await run(["rex", "window", "close", "-s", session, opened.window_id]);
 console.log(JSON.stringify({ harness, chatId, tuiBefore, tuiAfterAcpPrompt, tuiAfterTuiPrompt, acp }, null, 2));

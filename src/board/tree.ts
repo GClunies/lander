@@ -1,15 +1,15 @@
-import type { MissionRow } from "../core/mission.ts";
+import type { AgentRow } from "../core/agent.ts";
 import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
 import { isFinal, type Stage } from "../core/stage.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a Project group under its Repo with the plan mission that runs for it
- * there, an Issue, or a payload with no Issue. `repo` is the name of the Repo of the line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, a Repo, a Project group under its Repo with the plan agent that runs for it
+ * there, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
  */
 export type Item = { repo: string } & (
-  | { kind: "review"; id: string; count: number; pr: Candidate; mission: MissionRow | undefined }
-  | { kind: "hand"; id: string; pr: Candidate; mission: MissionRow }
+  | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
+  | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
   | { kind: "repo"; id: string; count: number; done: number; open: boolean }
   | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; plan: number | null; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
@@ -20,14 +20,14 @@ export type Item = { repo: string } & (
 export type View = { closed: ReadonlySet<string>; filter: string; done: boolean };
 
 /**
- * The line of the review queue, with the count of its PRs and its first PR with the review mission of that PR, and under it the line of
+ * The line of the review queue, with the count of its PRs and its first PR with the review agent of that PR, and under it the line of
  * each review by hand that runs. A queue with no PR shows no line, and a filter shows no review line.
  */
 export function reviewItems(queue: ReviewQueue, view: View): Item[] {
   if (view.filter !== "") return [];
   const [pr] = queue.pullRequests;
-  const line: Item[] = pr === undefined ? [] : [{ kind: "review", id: "review", repo: pr.repo, count: queue.pullRequests.length, pr, mission: queue.mission }];
-  return [...line, ...queue.byHand.map(({ pr, mission }): Item => ({ kind: "hand", id: `hand:${mission.id}`, repo: pr.repo, pr, mission }))];
+  const line: Item[] = pr === undefined ? [] : [{ kind: "review", id: "review", repo: pr.repo, count: queue.pullRequests.length, pr, agent: queue.agent }];
+  return [...line, ...queue.byHand.map(({ pr, agent }): Item => ({ kind: "hand", id: `hand:${agent.id}`, repo: pr.repo, pr, agent }))];
 }
 
 /** The ID of the Project group of an Issue under its Repo. */
@@ -35,29 +35,29 @@ export function groupOf(issue: Pick<IssueWork, "repo_id" | "project_id">): strin
   return `project:${issue.repo_id}:${issue.project_id ?? "none"}`;
 }
 
-/** The mission whose status an Issue shows: the mission that executes it, or else its plan mission. */
-export function issueMissionId(issue: Pick<IssueWork, "mission_id" | "plan_id">): number | null {
-  return issue.mission_id ?? issue.plan_id;
+/** The agent whose status an Issue shows: the agent that executes it, or else its plan agent. */
+export function issueAgentId(issue: Pick<IssueWork, "agent_id" | "plan_id">): number | null {
+  return issue.agent_id ?? issue.plan_id;
 }
 
-/** The mission whose status the line shows: a review mission, the mission of the Issue or of the request, or the plan mission of the Issue or of the Project. */
-export function missionIdOf(item: Item): number | null {
+/** The agent whose status the line shows: a review agent, the agent of the Issue or of the request, or the plan agent of the Issue or of the Project. */
+export function agentIdOf(item: Item): number | null {
   switch (item.kind) {
     case "review":
     case "hand":
-      return item.mission?.id ?? null;
+      return item.agent?.id ?? null;
     case "repo":
       return null;
     case "project":
       return item.plan;
     case "issue":
-      return issueMissionId(item.issue);
+      return issueAgentId(item.issue);
     case "request":
-      return item.request.mission_id;
+      return item.request.agent_id;
   }
 }
 
-/** The work of a line of an Issue or of a payload with no Issue. A payload with no Issue has no ID, and its request is its title. */
+/** The work of a line of an Issue or of a request. A request has no Issue ID, and its text is its title. */
 export type Row = { key: string; title: string; stage: Stage; changed_at: number | null };
 
 export function requestRow(request: RequestWork): Row {
@@ -74,7 +74,7 @@ export function byKey(a: IssueWork, b: IssueWork): number {
 }
 
 /**
- * The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The payloads with no Issue are last in
+ * The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The requests are last in
  * `No Project`. A filter opens each group with a match. A line in a final stage is done, and it shows only with `done` or with a filter.
  * The Repo and the Project count their done Issues.
  */
@@ -105,7 +105,7 @@ export function itemsOf(work: Work, view: View): Item[] {
           const extra = projectId === null ? requests.filter(shows) : [];
           if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
-          const plan = projectId === null ? null : (work.plans.find((row) => row.project_id === projectId && row.repo_id === repo.id)?.mission_id ?? null);
+          const plan = projectId === null ? null : (work.plans.find((row) => row.project_id === projectId && row.repo_id === repo.id)?.agent_id ?? null);
           const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, plan, open: isOpen(groupId) };
           if (!head.open) return [head];
           return [

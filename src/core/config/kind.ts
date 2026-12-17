@@ -41,7 +41,7 @@ type Behaviors<S> = {
   promote: { preference(strategy: S): string | undefined; pullRequests?(strategy: S, facts: Facts): Promise<number[]> };
   /**
    * A qa kind gives the QA that the team prefers, for the first prompt, from the strategy and the QA skill that the config names for the
-   * harness, or undefined when the team prefers no method, so that the mission chooses how to check the change.
+   * harness, or undefined when the team prefers no method, so that the agent chooses how to check the change.
    */
   qa: { preference(strategy: S, qaSkill: string | undefined): string | undefined };
 };

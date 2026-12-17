@@ -52,7 +52,7 @@ The anti-slop lint checks each whole file that changed. The message of each find
 ## Constraints
 
 - Use Rex primitives and the built-in features of each harness. Do not build a harness feature in Lander.
-- Use one Rex tab for each mission, and one for the board. The user must do more work with fewer tabs than with lineup.
+- Use one Rex tab for each agent, and one for the board. The user must do more work with fewer tabs than with lineup.
 - Only the adapter of a harness imports that harness. `bun run check:boundaries` enforces this rule.
 - The core, the board, and telemetry never branch on the name of a harness (`ARCH-HARNESS-016`, `ARCH-CONFIGURATION-004`).
 - No code parses free text to find state.
@@ -64,7 +64,7 @@ The anti-slop lint checks each whole file that changed. The message of each find
 - `docs/product-intent` and `docs/architecture-intent` hold the rules of Lander, each with a stable ID.
 - Each value has one source of truth. Add no status field and no second store.
 - Parse data from GitHub, Linear, Rex, and a harness one time, at the boundary, into typed shapes. Be strict inside.
-- The first prompt of each mission tells it to split the work into as many parallel parts as possible. Lander states no rule about when a mission uses subagents (`PROD-MISSION-003`, `PROD-MISSION-005`).
+- The first prompt of each agent tells it to split the work into as many parallel parts as possible. Lander states no rule about when an agent uses subagents (`PROD-AGENT-003`, `PROD-AGENT-005`).
 - Add no code for a state that only a test can create.
 - A moved module leaves no re-export and no shim.
 - A change to the schema needs the yes of the user (`ARCH-DATA-MODEL-005`). So does a change to the harness contract in `src/harness/contract.ts`.
@@ -72,12 +72,12 @@ The anti-slop lint checks each whole file that changed. The message of each find
 ## A PR that the user rejects
 
 1. It keeps state in a file or a log, or it reads state out of text.
-2. It stores a stage, or it lets an agent set a stage. Only a signal from GitHub or Linear moves a payload.
-3. It marks a payload landed before QA passes on the last rung of its Repo (`PROD-QA-012`).
+2. It stores a stage, or it lets an agent set a stage. Only a signal from GitHub or Linear moves an Issue or request.
+3. It marks an Issue or request landed before QA passes on the last rung of its Repo (`PROD-QA-012`).
 4. It has code outside an adapter that knows which harness runs (`ARCH-HARNESS-016`).
 5. It builds a feature that the harness has, for example its own subagents.
-6. It opens a Rex tab for a probe (`PROD-MISSION-005`).
+6. It opens a Rex tab for a subagent (`PROD-AGENT-005`).
 7. It posts AI slop in the name of the user, or it posts a review of the PR of another person before the yes of the user.
-8. It reviews a PR that the user or a mission opened.
+8. It reviews a PR that the user or an agent opened.
 9. It adds code that no acceptance criterion of its Issue asks for.
 10. It patches around a design fault.

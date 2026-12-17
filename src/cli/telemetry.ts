@@ -16,13 +16,13 @@ function status(connection: Connection | undefined, log: string): string {
 function stepText(pending: Pending): string {
   switch (pending.kind) {
     case "delivery":
-      return `the delivery to mission ${pending.mission}`;
+      return `the delivery to agent ${pending.agent}`;
     case "start":
       return `the auto start for ${pending.issue}`;
     case "session":
-      return `the session of the auto mission ${pending.mission}`;
+      return `the session of the auto agent ${pending.agent}`;
     case "resume":
-      return `the resume of mission ${pending.mission}`;
+      return `the resume of agent ${pending.agent}`;
   }
 }
 
@@ -46,6 +46,26 @@ async function stop(connection: Connection | undefined): Promise<number> {
   await connection.closed;
   console.log("Telemetry stopped.");
   return 0;
+}
+
+/**
+ * Stops the telemetry of the database file before a migration, and waits until it stops. Telemetry that runs while the database lacks a
+ * migration runs an older build, whose SQL names the tables and columns of its own version, and a migration can rename them under it. The
+ * stop is clean, so each auto start, delivery, and resume of that telemetry finishes first. Gives false when that telemetry gives no
+ * process ID, so the database must not migrate yet.
+ */
+export async function stopBeforeMigration(databaseFile: string): Promise<boolean> {
+  const connection = await connectTelemetry(databaseFile);
+  if (connection === undefined) return true;
+  if (connection.identity === undefined) {
+    connection.end();
+    console.error("Telemetry of another build runs, and it does not give its process ID. Stop it in its terminal, so that the database can migrate.");
+    return false;
+  }
+  console.error("Telemetry of another build stops before the database migrates.");
+  process.kill(connection.identity.pid, "SIGTERM");
+  await connection.closed;
+  return true;
 }
 
 /** `lander telemetry status` and `lander telemetry stop` for the database file. Gives the exit code. */

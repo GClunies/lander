@@ -3,7 +3,7 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface PromoteKinds {
-    /** The mission opens a promotion PR from the branch `from` to the branch `to`, or the open one carries the commit. */
+    /** The agent opens a promotion PR from the branch `from` to the branch `to`, or the open one carries the commit. */
     pull_request: { from: string; to: string };
   }
 }

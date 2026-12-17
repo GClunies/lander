@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { recordMergeableFacts } from "../../src/core/merge.ts";
-import { forgetMission } from "../../src/core/mission.ts";
-import { readPayloadRows } from "../../src/core/rows.ts";
+import { forgetAgent } from "../../src/core/agent.ts";
+import { readWorkRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { readWork } from "../../src/core/work.ts";
-import { prepareMission } from "../../src/telemetry/mission.ts";
+import { prepareAgent } from "../../src/telemetry/agent.ts";
 import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { fakeGitHub, recording, seed } from "./fake-github.ts";
-import { scene, startMission } from "./scene.ts";
+import { scene, startAgent } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -37,14 +37,14 @@ describe("a poll of GClunies/lander PR 29", async () => {
       { workflow: ".github/workflows/ci.yml", branch: "feat/data-model", commit_sha: "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f", state: "passed" },
       { workflow: ".github/workflows/ci.yml", branch: "main", commit_sha: "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498", state: "passed" },
     ]);
-    // The body of the PR and one comment on it. The mission of the seed has no start, so no text is a text of a mission.
-    expect(db.query("SELECT author, author_kind, pull_request_id, thread_id, mission_id FROM comment").all()).toEqual([
-      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, mission_id: null },
-      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, mission_id: null },
+    // The body of the PR and one comment on it. The agent of the seed has no start, so no text is a text of an agent.
+    expect(db.query("SELECT author, author_kind, pull_request_id, thread_id, agent_id FROM comment").all()).toEqual([
+      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, agent_id: null },
+      { author: "GClunies", author_kind: "person", pull_request_id: 1, thread_id: null, agent_id: null },
     ]);
   });
 
-  test("writes one signal for each change, with a fact for the mission", () => {
+  test("writes one signal for each change, with a fact for the agent", () => {
     expect(signals(db)).toEqual([
       "GClunies commented on PR 29",
       "PR 29 merged as 0787d90",
@@ -134,38 +134,38 @@ describe("reviews, threads, and comments", () => {
   });
 });
 
-test("a text that the account of the gh CLI wrote after the start of the mission is a text of the mission", async () => {
+test("a text that the account of the gh CLI wrote after the start of the agent is a text of the agent", async () => {
   const responses = await recording("GClunies-lander-29");
   const db = seed("GClunies/lander", 29);
-  // The PR opened at 15:03:41, and its one comment came at 15:04:08. The mission started between the two.
-  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
+  // The PR opened at 15:03:41, and its one comment came at 15:04:08. The agent started between the two.
+  db.run("UPDATE agent SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
   await fakeGitHub((request) => responses[request]).poll(db);
-  expect(db.query("SELECT author, posted_at, mission_id FROM comment ORDER BY posted_at").all()).toEqual([
-    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), mission_id: null },
-    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), mission_id: 1 },
+  expect(db.query("SELECT author, posted_at, agent_id FROM comment ORDER BY posted_at").all()).toEqual([
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), agent_id: null },
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), agent_id: 1 },
   ]);
 });
 
-test("a text that the account of the gh CLI wrote on a promotion PR after the start of a mission of a payload that the PR carries is a text of that mission", async () => {
+test("a text that the account of the gh CLI wrote on a promotion PR after the start of an agent of a request that the PR carries is a text of that agent", async () => {
   const responses = await recording("GClunies-lander-29");
   const db = seed("GClunies/lander", 29, ["prod"]);
-  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
-  db.run("UPDATE pull_request SET role = 'promotion', payload_id = NULL, rung_id = (SELECT id FROM rung WHERE name = 'prod')");
-  db.run("INSERT INTO promotion_payload (pull_request_id, payload_id) VALUES (1, 1)");
+  db.run("UPDATE agent SET session = 's', block = 'b', folder = '/f', started_at = ?", [Date.parse("2026-12-10T15:04:00Z")]);
+  db.run("UPDATE pull_request SET role = 'promotion', work_id = NULL, rung_id = (SELECT id FROM rung WHERE name = 'prod')");
+  db.run("INSERT INTO promotion_work (pull_request_id, work_id) VALUES (1, 1)");
   await fakeGitHub((request) => responses[request]).poll(db);
-  expect(db.query("SELECT author, posted_at, mission_id FROM comment ORDER BY posted_at").all()).toEqual([
-    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), mission_id: null },
-    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), mission_id: 1 },
+  expect(db.query("SELECT author, posted_at, agent_id FROM comment ORDER BY posted_at").all()).toEqual([
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:03:41Z"), agent_id: null },
+    { author: "GClunies", posted_at: Date.parse("2026-12-10T15:04:08Z"), agent_id: 1 },
   ]);
 });
 
-test("a text of another account is no text of a mission", async () => {
+test("a text of another account is no text of an agent", async () => {
   const responses = await recording("emberjs-ember.js-21881");
   const db = seed("emberjs/ember.js", 21881);
-  db.run("UPDATE mission SET session = 's', block = 'b', folder = '/f', started_at = 0");
+  db.run("UPDATE agent SET session = 's', block = 'b', folder = '/f', started_at = 0");
   await fakeGitHub((request) => responses[request]).poll(db);
   expect(db.query("SELECT count(*) AS n FROM comment").get()).toEqual({ n: 6 });
-  expect(db.query("SELECT count(*) AS n FROM comment WHERE mission_id IS NOT NULL").get()).toEqual({ n: 0 });
+  expect(db.query("SELECT count(*) AS n FROM comment WHERE agent_id IS NOT NULL").get()).toEqual({ n: 0 });
 });
 
 test("the checks that GitHub requires before the merge are the required checks of the PR", async () => {
@@ -216,8 +216,8 @@ test("a PR that the cleanup of a failed start removes while telemetry reads its 
   const responses = await recording("GClunies-lander-29");
   const db = seed("GClunies/lander", 29);
   const github = fakeGitHub((request) => {
-    // The start of the mission failed, and its cleanup removes the mission with its payload and its PR while telemetry reads the PR.
-    if (request.endsWith("/check-runs?per_page=100")) forgetMission(db, 1);
+    // The start of the agent failed, and its cleanup removes the agent with its work row and its PR while telemetry reads the PR.
+    if (request.endsWith("/check-runs?per_page=100")) forgetAgent(db, 1);
     return responses[request];
   });
   await github.poll(db);
@@ -226,7 +226,7 @@ test("a PR that the cleanup of a failed start removes while telemetry reads its 
   expect(github.warnings).toEqual([]);
 });
 
-describe("the PRs of a payload with no Issue", () => {
+describe("the PRs of a request", () => {
   const head = "a".repeat(40);
   const repos = [{ name: "data", github: ["acme/data"] }];
   const responses: Record<string, unknown> = {
@@ -243,16 +243,16 @@ describe("the PRs of a payload with no Issue", () => {
     [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
   };
 
-  test("telemetry links each PR whose head branch is the branch of the mission of the payload, one time", async () => {
+  test("telemetry links each PR whose head branch is the branch of the agent of the request, one time", async () => {
     const { db, control } = await scene();
-    await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
     const github = fakeGitHub((request) => responses[request]);
     const link = () => linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
-    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
 
     await link();
-    expect(db.query("SELECT number, role, payload_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", payload_id: 1 }]);
-    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
+    expect(db.query("SELECT number, role, work_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", work_id: 1 }]);
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
     expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
 
     await link();
@@ -261,11 +261,11 @@ describe("the PRs of a payload with no Issue", () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("a PR whose payload the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
+  test("a PR whose work row the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
     const { db, control } = await scene();
-    const { id } = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
     const github = fakeGitHub((request) => {
-      if (request === "GET /repos/acme/data/pulls/7") forgetMission(db, id);
+      if (request === "GET /repos/acme/data/pulls/7") forgetAgent(db, id);
       return responses[request];
     });
     await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
@@ -274,14 +274,14 @@ describe("the PRs of a payload with no Issue", () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("telemetry reads the branch of no payload with an Issue, and of no payload in a final stage", async () => {
+  test("telemetry reads the branch of no agent of an Issue, and of no request in a final stage", async () => {
     const { db, control } = await scene();
-    await startMission(control, { kind: "issue", reference: "#14" }, "manual");
-    const request = await startMission(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
-    expect(db.query("SELECT branch FROM mission ORDER BY id").all()).toEqual([{ branch: "lander/14" }, { branch: "lander/fix-the-typo-in-the-readme-rs" }]);
-    // The PR of the request merged in a Repo with no QA rungs, so the payload of the request is in a final stage.
+    await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
+    const request = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    expect(db.query("SELECT branch FROM agent ORDER BY id").all()).toEqual([{ branch: "lander/14" }, { branch: "lander/fix-the-typo-in-the-readme-rs" }]);
+    // The PR of the request merged in a Repo with no QA rungs, so the request is in a final stage.
     db.run(
-      "INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 7, 'change', (SELECT id FROM payload WHERE mission_id = ?), 0, 'a', 0, 'merged', 'b')",
+      "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 7, 'change', (SELECT id FROM work WHERE agent_id = ?), 0, 'a', 0, 'merged', 'b')",
       [request.id],
     );
     const github = fakeGitHub(() => []);
@@ -340,36 +340,36 @@ describe("the PR that a start for a PR names", () => {
     });
   }
 
-  test("a start for a PR writes the payload with the PR as its change PR and the facts of its head, gives the PR in the first prompt, and each poll follows the PR", async () => {
+  test("a start for a PR writes the work row with the PR as its change PR and the facts of its head, gives the PR in the first prompt, and each poll follows the PR", async () => {
     const world = { pull: pull7() as unknown, checks: [failed], threads: [thread(false)] };
     const github = pullGitHub(world);
     const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
-    const { id } = await startMission({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
+    const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
 
     const folder = starts[0]?.folder ?? "";
     expect(folder.endsWith("/worktrees/data/pr-acme-data-7")).toBe(true);
     expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/pr-acme-data-7");
-    // The rules after the payload are those of each mission.
+    // The rules after the PR are those of each agent.
     expect(starts[0]?.prompt.split("\n").slice(0, 10)).toEqual(
       [
-        "Your payload is the PR Acme/Data#7 of the Repo data: Fix the migration race",
+        "Your PR is Acme/Data#7 of the Repo data: Fix the migration race",
         "https://github.com/acme/data/pull/7",
         "",
         "Run each migration in one transaction.",
         "",
-        "The payload is done when the change of the PR does what its title and body ask.",
+        "The PR is done when its change does what its title and body ask.",
         "Lander follows this PR. Its head branch is `fix-migration-race` of the GitHub repository bob/data. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.",
-        "Lander follows another PR of the payload, for example a fix PR, only when its head branch is `lander/pr-acme-data-7`, the branch of your worktree. Open each other PR of the payload from that branch.",
+        "Lander follows another PR for this work, for example a fix PR, only when its head branch is `lander/pr-acme-data-7`, the branch of your worktree. Open each other PR from that branch.",
         "",
-        "Only signals from GitHub and Linear move a payload to its next stage. You cannot mark a payload merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
+        "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
       ],
     );
-    expect(db.query("SELECT id, mission_id, issue_id, request FROM payload").all()).toEqual([{ id: 1, mission_id: id, issue_id: null, request: "Acme/Data#7 Fix the migration race" }]);
-    // The payload and the row have the name of the GitHub repository as the config gives it, as the PRs of the branch of a mission have.
-    expect(db.query("SELECT id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha FROM pull_request").all()).toEqual([
-      { id: 1, github_repo: "Acme/Data", number: 7, role: "change", payload_id: 1, opened_at: Date.parse("2026-12-10T10:00:00Z"), head_sha: head, head_committed_at: Date.parse("2026-12-10T10:00:00Z"), state: "open", merge_sha: null },
+    expect(db.query("SELECT id, agent_id, issue_id, request FROM work").all()).toEqual([{ id: 1, agent_id: id, issue_id: null, request: "Acme/Data#7 Fix the migration race" }]);
+    // The work row and the PR row have the name of the GitHub repository as the config gives it, as the PRs of the branch of an agent have.
+    expect(db.query("SELECT id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha FROM pull_request").all()).toEqual([
+      { id: 1, github_repo: "Acme/Data", number: 7, role: "change", work_id: 1, opened_at: Date.parse("2026-12-10T10:00:00Z"), head_sha: head, head_committed_at: Date.parse("2026-12-10T10:00:00Z"), state: "open", merge_sha: null },
     ]);
-    // The facts of the head come with the row, each observed at the start, so the mission gets each one, and no reconcile before the
+    // The facts of the head come with the row, each observed at the start, so the agent gets each one, and no reconcile before the
     // first poll finds the PR mergeable.
     expect(db.query("SELECT source_id, observed_at, pull_request_id, fact FROM signal ORDER BY id").all()).toEqual([
       { source_id: `pull_request:Acme/Data#7:open:${head}`, observed_at: 1_000, pull_request_id: 1, fact: "PR 7 is open, with the head commit aaaaaaa" },
@@ -377,7 +377,7 @@ describe("the PR that a start for a PR names", () => {
       { source_id: "thread:t1:open:1", observed_at: 1_000, pull_request_id: 1, fact: "a review thread on PR 7 is open" },
       { source_id: "comment:c1:2026-12-10T10:05:00Z", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
     ]);
-    expect(stage(readPayloadRows(db, 1)).kind).toBe("ci");
+    expect(stage(readWorkRows(db, 1)).kind).toBe("ci");
     recordMergeableFacts(db, control.config, () => 1_500);
     expect(db.query("SELECT count(*) AS n FROM signal").get()).toEqual({ n: 4 });
     // A Tracker gives the name of the repository in another case, and the PR keeps its one row.
@@ -405,39 +405,39 @@ describe("the PR that a start for a PR names", () => {
     const scened = await scene("", promotedByPull, ["acme/data"]);
     const { db, starts } = scened;
     const control = { ...scened.control, github: pullGitHub(world).github };
-    const failure = (reference: string) => startMission(control, { kind: "pull_request", reference }, "manual").then(() => "started", (error: Error) => error.message);
+    const failure = (reference: string) => startAgent(control, { kind: "pull_request", reference }, "manual").then(() => "started", (error: Error) => error.message);
 
     expect(await failure("the export PR")).toBe("the export PR is not a PR. Give a URL of a PR, or owner/name#12.");
-    expect(await failure("acme/web#7")).toBe("No Repo of config.toml has the GitHub repository acme/web. A mission works in the folder of a Repo.");
+    expect(await failure("acme/web#7")).toBe("No Repo of config.toml has the GitHub repository acme/web. An agent works in the folder of a Repo.");
     world.pull = pull7({ state: "closed" });
-    expect(await failure("acme/data#7")).toBe("acme/data#7 is closed. A mission takes over only an open PR.");
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is closed. An agent takes over only an open PR.");
     world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });
-    expect(await failure("acme/data#7")).toBe("acme/data#7 is merged. A mission takes over only an open PR.");
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is merged. An agent takes over only an open PR.");
     world.pull = pull7({ head: { sha: head, ref: "fix-migration-race", repo: null } });
-    expect(await failure("acme/data#7")).toBe("GitHub gives no head repository for acme/data#7, for example after its fork was deleted, so a mission cannot push to its head branch.");
+    expect(await failure("acme/data#7")).toBe("GitHub gives no head repository for acme/data#7, for example after its fork was deleted, so an agent cannot push to its head branch.");
     world.pull = pull7({ head: { sha: head, ref: "develop", repo: { full_name: "acme/data" } } });
     world.promotions = [7];
-    expect(await failure("acme/data#7")).toBe("acme/data#7 is a promotion PR to the rung prod. Lander follows each promotion PR itself, so a mission does not take it over.");
-    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (9, 1, 'fake')");
-    db.run("INSERT INTO payload (id, mission_id, request) VALUES (9, 9, 'Fix it')");
-    db.run("INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('ACME/data', 7, 'change', 9, 0, '', 0, 'open')");
+    expect(await failure("acme/data#7")).toBe("acme/data#7 is a promotion PR to the rung prod. Lander follows each promotion PR itself, so an agent does not take it over.");
+    db.run("INSERT INTO agent (id, repo_id, harness) VALUES (9, 1, 'fake')");
+    db.run("INSERT INTO work (id, agent_id, request) VALUES (9, 9, 'Fix it')");
+    db.run("INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('ACME/data', 7, 'change', 9, 0, '', 0, 'open')");
     world.pull = pull7();
     expect(await failure("acme/data#7")).toBe("Lander follows acme/data#7 already.");
     expect(starts).toEqual([]);
-    expect(db.query("SELECT id FROM mission").all()).toEqual([{ id: 9 }]);
+    expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 9 }]);
   });
 
-  test("a start for a PR that a Tracker links to another payload, in another case, after the checks of the start fails with the reason and writes no row", async () => {
+  test("a start for a PR that a Tracker links to another Issue, in another case, after the checks of the start fails with the reason and writes no row", async () => {
     const github = pullGitHub({ pull: pull7() });
     const { db, control } = await scene("", "rungs = []\n", ["acme/data"]);
-    const prepared = await prepareMission({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" }, "manual");
-    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (9, 1, 'fake')");
-    db.run("INSERT INTO payload (id, mission_id, issue_id) VALUES (9, 9, 1)");
+    const prepared = await prepareAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" }, "manual");
+    db.run("INSERT INTO agent (id, repo_id, harness) VALUES (9, 1, 'fake')");
+    db.run("INSERT INTO work (id, agent_id, issue_id) VALUES (9, 9, 1)");
     await linkPullRequest(db, github.github, () => 900, () => 9, { github_repo: "Acme/Data", number: 7 });
 
     expect(await prepared.start().then(() => "started", (error: Error) => error.message)).toBe("Lander follows acme/data#7 already.");
-    expect(db.query("SELECT id FROM payload").all()).toEqual([{ id: 9 }]);
-    expect(db.query("SELECT github_repo, number, payload_id FROM pull_request").all()).toEqual([{ github_repo: "Acme/Data", number: 7, payload_id: 9 }]);
-    expect(db.query("SELECT id FROM mission").all()).toEqual([{ id: 9 }]);
+    expect(db.query("SELECT id FROM work").all()).toEqual([{ id: 9 }]);
+    expect(db.query("SELECT github_repo, number, work_id FROM pull_request").all()).toEqual([{ github_repo: "Acme/Data", number: 7, work_id: 9 }]);
+    expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 9 }]);
   });
 });

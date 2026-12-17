@@ -40,7 +40,7 @@ function drawn(screen: Screen) {
 async function openMenu(screen: Screen) {
   await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
   screen.press(",");
-  await screen.waitFor((l) => l[4]?.includes("› mission.harness") === true);
+  await screen.waitFor((l) => l[4]?.includes("› agent.harness") === true);
 }
 
 /** The colors that the board draws as soon as they match `colors`, or after `within` milliseconds the colors that it draws then. */

@@ -4,5 +4,5 @@ import { registration } from "../../../src/harness/openai/index.ts";
 
 test("the adapter list gives the OpenAI adapter for its harness name", () => {
   expect(adapterFor("openai")).toBe(registration.adapter);
-  expect(adapterFor("openai").probes()).toEqual({ subagents: true, worktrees: "on_request" });
+  expect(adapterFor("openai").subagents()).toEqual({ subagents: true, worktrees: "on_request" });
 });

@@ -8,9 +8,9 @@ Your agent writes `config.toml` with the `lander-setup` skill. Install the skill
 
 The skill runs the setup in three stages, and each stage ends with a working config:
 
-1. Start: `mission.harness` and its command, one Repo in `[[repos]]` with its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none. Then the agent runs `lander doctor`.
+1. Start: `agent.harness` and its command, one Repo in `[[repos]]` with its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none. Then the agent runs `lander doctor`.
 2. The automations of GitHub Projects or of Linear that let the team see work move. They live in the tracker, not in `config.toml`.
-3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto missions, the review queue, and the theme of the board.
+3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto agents, the review queue, and the theme of the board.
 
 The agent asks one question at a time, with its recommended answer first. It keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that you choose. After each change, it runs `lander doctor`. You can stop after any stage. To go on later, ask your agent to tune Lander.
 
@@ -38,10 +38,12 @@ Lander reads two TOML files when it starts:
 Lander reads each file at start. The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, and telemetry before each poll, when the text of one of them changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
 ```text
-/Users/me/.config/lander/config.toml: mission.max_auto_missions must be an integer from 1 to 100.
+/Users/me/.config/lander/config.toml: agent.max_auto_agents must be an integer from 1 to 100.
 ```
 
 A bad text that the board or telemetry reads later keeps the config before it, and the board shows the error.
+
+A table or a key that an older Lander used under another name is an error that names the new table or key, so you know what to change.
 
 ## config.toml
 
@@ -51,11 +53,11 @@ If the file does not exist, Lander starts with the defaults. This example sets e
 # ~/.config/lander/config.toml
 theme = "system"
 
-[mission]
+[agent]
 harness = "flywheel"
 auto_resume = true
 auto_start_label = "lander"
-max_auto_missions = 3
+max_auto_agents = 3
 
 [harness.flywheel]
 command = "flywheel"
@@ -90,17 +92,17 @@ linear = ["DATA"]
 
 | Key | Example | Default | Value |
 |---|---|---|---|
-| `mission.harness` | `harness = "claude"` | `"flywheel"` | The harness of each mission: `"flywheel"`, `"claude"`, or `"openai"`. |
-| `mission.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost mission one time by itself, and delivers the signals that it missed. `false` turns this off. |
-| `mission.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto mission for an Issue. With no value, no mission starts by itself. |
-| `mission.max_auto_missions` | `max_auto_missions = 3` | No value | The most auto missions that run at one time. It is an integer from 1 to 100. It counts only auto missions. If `auto_start_label` has a value, this key is necessary. |
-| `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of a mission. |
-| `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan mission. With no skill, the harness plans in its own way. |
-| `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of a mission that executes a payload. |
-| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the mission chooses how to check the change. |
-| `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review mission. |
-| `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of a mission. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
-| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when a mission reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
+| `agent.harness` | `harness = "claude"` | `"flywheel"` | The harness of each agent: `"flywheel"`, `"claude"`, or `"openai"`. |
+| `agent.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost agent one time by itself, and delivers the signals that it missed. `false` turns this off. |
+| `agent.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto agent for an Issue. With no value, no agent starts by itself. |
+| `agent.max_auto_agents` | `max_auto_agents = 3` | No value | The most auto agents that run at one time. It is an integer from 1 to 100. It counts only auto agents. If `auto_start_label` has a value, this key is necessary. |
+| `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of an agent. |
+| `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan agent. With no skill, the harness plans in its own way. |
+| `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
+| `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
+| `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review agent. |
+| `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of an agent. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
+| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when an agent reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
 | `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `lander review` works also with `false`. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
@@ -115,16 +117,16 @@ Telemetry reads the Issues of each GitHub repository and each Linear team of a R
 
 ### The command of a harness
 
-Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of a mission. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
+Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of an agent. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
 
-### Auto missions
+### Auto agents
 
-A manual mission is a mission that you start, with a key on the board or with `lander mission start`. Lander always starts a manual mission, and no limit counts it.
+A manual agent is an agent that you start, with a key on the board or with `lander start`. Lander always starts a manual agent, and no limit counts it.
 
-An auto mission is a mission that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_missions` auto missions run. If `auto_start_label` has a value and `max_auto_missions` has none, Lander does not start:
+An auto agent is an agent that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_agents` auto agents run. If `auto_start_label` has a value and `max_auto_agents` has none, Lander does not start:
 
 ```text
-/Users/me/.config/lander/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.
+/Users/me/.config/lander/config.toml: agent.max_auto_agents must be an integer from 1 to 100, because agent.auto_start_label has a value.
 ```
 
 ### Skills
@@ -140,7 +142,7 @@ A rule of the review queue has one key:
 | `author` | `{ author = "octocat" }` | has this GitHub login as its author. |
 | `paths` | `{ paths = ["models/**"] }` | changes a path that matches one of the globs. |
 
-The review queue holds each open PR of the GitHub repositories of your Repos that asks you for a review, and each one that matches a rule and that you did not review. It leaves out each PR that you or a mission opened. The order of the rules gives the order of the queue, and in one rule the oldest PR goes first. A PR that matches no rule goes last. With `only_matching = true`, a PR that matches no rule stays out, also when it asks you for a review.
+The review queue holds each open PR of the GitHub repositories of your Repos that asks you for a review, and each one that matches a rule and that you did not review. It leaves out each PR that you or an agent opened. The order of the rules gives the order of the queue, and in one rule the oldest PR goes first. A PR that matches no rule goes last. With `only_matching = true`, a PR that matches no rule stays out, also when it asks you for a review.
 
 A review that you start by hand with `lander review` gets no rule and no filter of the queue.
 
@@ -152,7 +154,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, Lander w
 |---|---|---|
 | `merge` | `"auto"` | merges a PR. With `"auto"`, GitHub decides the merge. |
 | `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
-| `start_project` | `"ask"` | starts a mission for a Project. |
+| `start_project` | `"ask"` | starts an agent for a Project. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. |
 
 `config.toml` sets the gates in three layers:
@@ -214,7 +216,7 @@ live = [
 promote = { kind = "pull_request", from = "develop", to = "main" }
 ```
 
-The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the mission opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind, and the first prompt states the `qa_skill` of the harness for each rung.
+The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the agent opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind, and the first prompt states the `qa_skill` of the harness for each rung.
 
 | Key | Example | Default | Value |
 |---|---|---|---|
@@ -223,7 +225,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.live` | `live = [{ kind = "branch", branch = "main" }]` | None. The key is necessary. | One or more `live` strategies. The commit is live on the rung when all of them hold. |
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
-| `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of a payload is live on the rung, Lander sets the status on its Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
+| `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
 | `merge`, `promote_prod`, `start_project`, `post_review` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
 
 ### Strategies
@@ -237,36 +239,36 @@ A strategy is a table with a `kind` key and the keys of that kind.
 | `live` | `{ kind = "deployment", environment = "production" }` | Live when the newest GitHub deployment to the environment that succeeded contains the commit. |
 | `live` | `{ kind = "command", command = "./scripts/is-live.sh" }` | Live when the command exits with 0. Lander runs it in the folder of the Repo, with the commit as its last argument. A command that runs for more than 60 seconds does not hold. |
 | `promote` | `{ kind = "none" }` | No promotion. The commit gets to the rung with the merge of its PR, or in another way that Lander does not see. |
-| `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | The mission opens a promotion PR from the branch `from` to the branch `to`. An open promotion PR carries each new commit of `from`, so the mission opens no second one. |
-| `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | The mission starts the workflow. |
-| `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | The mission runs the command. |
-| `qa` | `{ kind = "skill", skill = "qa" }` | The team prefers the skill for QA. With no `skill` key, the team prefers the QA skill of the harness. If the config names no QA skill, the first prompt states no method, and the mission chooses how to check the change. |
+| `promote` | `{ kind = "pull_request", from = "develop", to = "main" }` | The agent opens a promotion PR from the branch `from` to the branch `to`. An open promotion PR carries each new commit of `from`, so the agent opens no second one. |
+| `promote` | `{ kind = "workflow", workflow = "promote.yml" }` | The agent starts the workflow. |
+| `promote` | `{ kind = "command", command = "./scripts/promote.sh" }` | The agent runs the command. |
+| `qa` | `{ kind = "skill", skill = "qa" }` | The team prefers the skill for QA. With no `skill` key, the team prefers the QA skill of the harness. If the config names no QA skill, the first prompt states no method, and the agent chooses how to check the change. |
 | `qa` | `{ kind = "command", command = "./scripts/qa.sh" }` | The team prefers the command for QA. |
 | `qa` | `{ kind = "instructions", file = "docs/qa.md" }` | The team prefers the instructions in the file of the Repo for QA. |
 
-Lander does no promotion itself. The first prompt of each mission states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the mission when a commit can go to a rung, and the mission does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each payload whose merge commit it carries.
+Lander does no promotion itself. The first prompt of each agent states the promotion that the team prefers for each rung whose kind is not `none`. Telemetry tells the agent when a commit can go to a rung, and the agent does the promotion. Telemetry follows each promotion PR as it follows a change PR, and links it to each Issue or request whose merge commit it carries.
 
-While a merge commit waits for a rung, telemetry tells the mission every 30 minutes that the commit is not live there yet. The wait starts at the merge for the first rung, and at the QA pass on the rung before it for each other rung. A promotion that waits for the yes of the user waits from the yes, when the yes comes later. The mission checks why, for example with `gh run list`, and tells the user only when something looks wrong. No key sets the 30 minutes.
+While a merge commit waits for a rung, telemetry tells the agent every 30 minutes that the commit is not live there yet. The wait starts at the merge for the first rung, and at the QA pass on the rung before it for each other rung. A promotion that waits for the yes of the user waits from the yes, when the yes comes later. The agent checks why, for example with `gh run list`, and tells the user only when something looks wrong. No key sets the 30 minutes.
 
 ### QA
 
 Lander requires the result of QA, not a method. The first prompt states the QA that the team prefers on each rung, from its `qa` part. The harness chooses how to run the QA. QA passes when the live change meets each acceptance criterion of its Issue on the rung, with no failure and no warning.
 
-When the merge commit is live on a rung, the mission reports the result:
+When the merge commit is live on a rung, the agent reports the result:
 
 ```sh
 lander qa report <issue> <rung> pass|fail < evidence.jsonl
 ```
 
-`<issue>` is the key or the URL of the Issue of the payload. Put a key in quotes, for example `'#14'`, because `#` starts a comment in the shell. The evidence comes on stdin. Each line is one JSON object with a command that the QA ran and its output:
+`<issue>` is the key or the URL of the Issue. Put a key in quotes, for example `'#14'`, because `#` starts a comment in the shell. The evidence comes on stdin. Each line is one JSON object with a command that the QA ran and its output:
 
 ```json
 {"command": "curl -fsS https://dev.example.com/health", "output": "ok"}
 ```
 
-Lander writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each line. It refuses a report with no evidence. It also refuses a report for a rung where the merge commit is not live, or where it has a report already. The mission posts the evidence to the Issue with the writing skill.
+Lander writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each line. It refuses a report with no evidence. It also refuses a report for a rung where the merge commit is not live, or where it has a report already. The agent posts the evidence to the Issue with the writing skill.
 
-After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, the payload is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the mission opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
+After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, the Issue or request is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
 
 ## Add a kind
 
@@ -290,4 +292,4 @@ The module adds its kind to the interface of its part: `LiveKinds`, `PromoteKind
 
 - A `live` kind gives `holds`. It tells whether the commit is on the rung. It reads GitHub and the Repo through `facts`.
 - A `promote` kind gives `preference`, the promotion that the team prefers, for the first prompt. With no promotion, it gives `undefined`. A kind whose promotion is a PR also gives `pullRequests`, the open PRs that promote to the rung.
-- A `qa` kind gives `preference`, the QA that the team prefers, for the first prompt. It also gets the `qa_skill` of the harness. With no method, it gives `undefined`, and the mission chooses how to check the change.
+- A `qa` kind gives `preference`, the QA that the team prefers, for the first prompt. It also gets the `qa_skill` of the harness. With no method, it gives `undefined`, and the agent chooses how to check the change.

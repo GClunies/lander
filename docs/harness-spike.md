@@ -10,10 +10,12 @@ This record shows how Flywheel, Claude, and OpenAI do each operation of the harn
 - Outputs show `$PROJ`, `$SCRATCH`, and `~` in place of the full paths. Nothing else in an output is changed. "…" marks text that the record cuts.
 - Each prompt is short, for example "Reply with the word ok and nothing else.", to keep model spend low.
 - The scripts are in `spikes/`. The record writes their commands from the root of this repo. The runs used the absolute path of the scripts.
+- The runs used `spikes/acp-client.ts` under an earlier name, and the record gives its current name.
+- Outputs from Rex and Flywheel wrap each event in a key of the event format. The record cuts that key, and "…" marks the cut.
 
 | Script | What it does |
 |---|---|
-| `spikes/acp-probe.ts` | An ACP v1 client. It starts an agent, sends `initialize`, a session method, and prompts, and writes each JSON-RPC message to a JSONL file. It approves each permission request and accepts each form elicitation. |
+| `spikes/acp-client.ts` | An ACP v1 client. It starts an agent, sends `initialize`, a session method, and prompts, and writes each JSON-RPC message to a JSONL file. It approves each permission request and accepts each form elicitation. |
 | `spikes/rex-tab.ts` | Opens one tab in `$S`, runs a program in it, records `rex events -s "$S" --json`, types text with `com.superlogical.terminal.write`, and closes the tab. |
 | `spikes/shared-chat.ts` | Opens the TUI of one harness in a tab, then opens the same chat with an ACP client at the same time. |
 | `spikes/flywheel-start.ts` | Opens the Flywheel TUI in a tab, finds its chat, and sends the first prompt over ACP. |
@@ -52,7 +54,7 @@ Each cell gives the command or protocol message and the output of the run. The E
 | deliver | ACP `session/prompt` "Reply with the word shared and nothing else." into the chat of the TUI gave `shared`, and the TUI showed `• shared`. (E10) | `rex api call -s "$S" com.superlogical.terminal.write '{"block_id":"…","args":{"data":"Reply with the word two and nothing else."}}'`, then `{"data":"\r"}`, gave `⏺ two`. (E5, E11) | `codex queue --thread 01a2606a-f8d6-7870-8c91-6a8926c2d1cd --message 'Reply with the word queued and nothing else.'` gave `Queued message 01a2606b-2e08-70e0-92a8-3475f8d4e9b3 for thread 01a2606a-f8d6-7870-8c91-6a8926c2d1cd.`, and the tab showed `• queued`. (E11) |
 | status | No OSC 7501. `flywheel events search --session 3bd201c340c3 --type chat.turn --json` gave `"type":"chat.turn.started"` and `"type":"chat.turn.stopped",…"ending":{"kind":"completed"}`. A question gave `"type":"agent_input.requested"`. (E12) | `rex events -s "$S" --json` gave `"name":"program_status_changed",…"state":"working","app":"claude-code"`, then `"state":"done"`. The trust dialog gave `"state":"blocked","kind":"permission",…"msg":"trust this folder"`. (E5) | `rex events -s "$S" --json` gave `"state":"working","app":"codex"`, then `"state":"done"`. The trust dialog gave `"id":"startup/trust",…"state":"blocked","kind":"permission"`. (E5) |
 | ask | `flywheel --headless --task 'Reply with the word ok and nothing else.' --disable-tool write --disable-tool edit --disable-tool bash --disable-tool code --jsonl` gave `"kind":"chat.terminal","completed":true,…"finalMessage":"ok"`. (E13) | `claude -p --model haiku --tools Read,Grep,Glob --no-session-persistence --output-format json 'Reply with the word ok and nothing else.'` gave `"result":"ok"`. (E13) | `codex exec -s read-only --ephemeral --json 'Reply with the word ok and nothing else.'` gave `{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"ok"}}`. (E13) |
-| probes | Yes. The prompt "Delegate to one subagent. The subagent runs the shell command pwd in its own git worktree…" gave `"title":"Subagent","kind":"other"`. The agent made the worktree with `git worktree add --detach ../proj-pwd-wt HEAD` and replied `$SCRATCH/proj-pwd-wt`. (E14) | Yes. The prompt "Use the Agent tool with isolation set to worktree…" gave `"sessionUpdate":"subagent_update","sessionId":"a994d610b2942532d","cwd":"~/.worktrunk/worktrees/proj.agent-a994d610b2942532d"`. (E14) | Yes, without a worktree. The prompt "Spawn one subagent…" gave `"sessionUpdate":"subagent_update",…"cwd":"$PROJ"`. When the prompt told the subagent to run `git worktree add --detach ../proj-cx-wt`, it replied `$SCRATCH/proj-cx-wt`. (E14) |
+| subagents | Yes. The prompt "Delegate to one subagent. The subagent runs the shell command pwd in its own git worktree…" gave `"title":"Subagent","kind":"other"`. The agent made the worktree with `git worktree add --detach ../proj-pwd-wt HEAD` and replied `$SCRATCH/proj-pwd-wt`. (E14) | Yes. The prompt "Use the Agent tool with isolation set to worktree…" gave `"sessionUpdate":"subagent_update","sessionId":"a994d610b2942532d","cwd":"~/.worktrunk/worktrees/proj.agent-a994d610b2942532d"`. (E14) | Yes, without a worktree. The prompt "Spawn one subagent…" gave `"sessionUpdate":"subagent_update",…"cwd":"$PROJ"`. When the prompt told the subagent to run `git worktree add --detach ../proj-cx-wt`, it replied `$SCRATCH/proj-cx-wt`. (E14) |
 
 ## Rex OSC 7501 and OSC 7577
 
@@ -68,21 +70,21 @@ Evidence from `rex events -s "$S" --json` while each TUI ran in its own tab (E5)
 - Claude. The stream had `program_status_changed` 6 times and `program_resume_changed` 1 time:
 
   ```json
-  {"type":"session_event","payload":{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event","payload":{"block_id":"block:01a2604d-009b-706d-b341-c0ef36d3882a","creator_name":"com.superlogical.terminal","name":"program_status_changed","payload":{"id":"","record":{"state":"blocked","kind":"permission","app":"claude-code","effective_app":"claude-code","msg":"trust this folder","updated_at":"2026-12-10T06:13:09.368655-08:00","owner":{"pid":69833,"name":"2.1.332"}},"reason":"report"}}}}}
-  {"type":"session_event","payload":{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event","payload":{"block_id":"block:01a2604d-009b-706d-b341-c0ef36d3882a","creator_name":"com.superlogical.terminal","name":"program_resume_changed","payload":{"records":[{"owner":{"pid":69833,"name":"2.1.332"},"program":"claude","cwd":"$PROJ","reported_at":"2026-12-10T14:13:18Z","chosen":true,"trusted":true,"rule":"claude"}],"reason":"report"}}}}}
+  {"type":"session_event",…{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event",…{"block_id":"block:01a2604d-009b-706d-b341-c0ef36d3882a","creator_name":"com.superlogical.terminal","name":"program_status_changed",…{"id":"","record":{"state":"blocked","kind":"permission","app":"claude-code","effective_app":"claude-code","msg":"trust this folder","updated_at":"2026-12-10T06:13:09.368655-08:00","owner":{"pid":69833,"name":"2.1.332"}},"reason":"report"}}}}}
+  {"type":"session_event",…{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event",…{"block_id":"block:01a2604d-009b-706d-b341-c0ef36d3882a","creator_name":"com.superlogical.terminal","name":"program_resume_changed",…{"records":[{"owner":{"pid":69833,"name":"2.1.332"},"program":"claude","cwd":"$PROJ","reported_at":"2026-12-10T14:13:18Z","chosen":true,"trusted":true,"rule":"claude"}],"reason":"report"}}}}}
   ```
 
   The root record went `blocked`, removed, `idle`, `working`, `done`, `working`, `done`. `program_resume_records` gave `"command":["claude","--resume","0607f4f2-0cfd-4e7e-a32f-4e54550d4962"]`. The OSC 7577 record comes from a hook. `rex skill status` gave `hook   current      ~/.claude-personal/settings.json`, and that file holds `"command": "/bin/sh -c 'rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true'"`. The Rex docs say "Claude Code | Yes | Rex's hook reports the session." The OSC 7501 reports come from Claude Code itself. This is inferred from two facts. The only Rex hook is the SessionStart hook. A report came at each turn and at the trust dialog.
 - Codex. The stream had `program_status_changed` 7 times and no `program_resume_changed`:
 
   ```json
-  {"type":"session_event","payload":{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event","payload":{"block_id":"block:01a2604b-f467-7c77-9b7f-0dcf80aba20f","creator_name":"com.superlogical.terminal","name":"program_status_changed","payload":{"id":"startup/trust","record":{"id":"startup/trust","state":"blocked","kind":"permission","app":"codex","effective_app":"codex","updated_at":"2026-12-10T06:12:06.940477-08:00","owner":{"pid":61572,"name":"codex"}},"reason":"report"}}}}}
-  {"type":"session_event","payload":{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event","payload":{"block_id":"block:01a2604b-f467-7c77-9b7f-0dcf80aba20f","creator_name":"com.superlogical.terminal","name":"program_status_changed","payload":{"id":"","record":{"state":"idle","app":"codex","effective_app":"codex","updated_at":"2026-12-10T06:12:08.871659-08:00","owner":{"pid":61572,"name":"codex"}},"reason":"report"}}}}}
+  {"type":"session_event",…{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event",…{"block_id":"block:01a2604b-f467-7c77-9b7f-0dcf80aba20f","creator_name":"com.superlogical.terminal","name":"program_status_changed",…{"id":"startup/trust","record":{"id":"startup/trust","state":"blocked","kind":"permission","app":"codex","effective_app":"codex","updated_at":"2026-12-10T06:12:06.940477-08:00","owner":{"pid":61572,"name":"codex"}},"reason":"report"}}}}}
+  {"type":"session_event",…{"session_id":"session:01a2604b-05be-7de6-9663-556b142e1beb","event":{"type":"block_event",…{"block_id":"block:01a2604b-f467-7c77-9b7f-0dcf80aba20f","creator_name":"com.superlogical.terminal","name":"program_status_changed",…{"id":"","record":{"state":"idle","app":"codex","effective_app":"codex","updated_at":"2026-12-10T06:12:08.871659-08:00","owner":{"pid":61572,"name":"codex"}},"reason":"report"}}}}}
   ```
 
   The root record went `idle`, `working`, `done`, `idle`, `working`, `done`. `program_resume_records` gave `{"records":[]}`. `rex skill status` gave `hook   missing      ~/.codex/hooks.json`. The Rex docs say "Codex | No | Rex ships a rule, but nothing reports yet."
 
-Rex also sends `child_exited` when the program of a tab stops. A tab that ran `sh -c 'sleep 3; exit 3'` gave `"name":"child_exited","payload":{"exit_code":3,"error":"exit status 3"}`.
+Rex also sends `child_exited` when the program of a tab stops. A tab that ran `sh -c 'sleep 3; exit 3'` gave `"name":"child_exited",…{"exit_code":3,"error":"exit status 3"}`.
 
 ## ACP as the common channel
 
@@ -99,7 +101,7 @@ Rex also sends `child_exited` when the program of a tab stops. A tab that ran `s
 | Slash commands from `available_commands_update` | 0 | 267 | 95 |
 | "Reply with the word ok and nothing else." | `ok`, `end_turn`, 1898 ms | `ok`, `end_turn`, 4986 ms | `ok`, `end_turn`, 1866 ms |
 
-Command: `bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-prompt.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW`, and the same with `--list` for `$CL` and `$CX`. (E2, E3)
+Command: `bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-prompt.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW`, and the same with `--list` for `$CL` and `$CX`. (E2, E3)
 
 ### What ACP does for each harness
 
@@ -183,9 +185,9 @@ The first ACP `initialize` of Flywheel, as sent and received:
 ### E2. ACP initialize and a first prompt
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-prompt.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-prompt.jsonl --list --prompt 'Reply with the word ok and nothing else.' -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-prompt.jsonl --list --prompt 'Reply with the word ok and nothing else.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-prompt.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-prompt.jsonl --list --prompt 'Reply with the word ok and nothing else.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-prompt.jsonl --list --prompt 'Reply with the word ok and nothing else.' -- $CX
 ```
 
 Flywheel:
@@ -214,7 +216,7 @@ The replies: Flywheel `"ok"`, Claude `"ok"`, Codex `"ok"`. Each `stopReason` was
 
 ### E3. ACP session setup
 
-The summary that `acp-probe.ts` printed for `session/new`, cut to the modes and the config options:
+The summary that `acp-client.ts` printed for `session/new`, cut to the modes and the config options:
 
 ```text
 Flywheel: {"configOptions":[{"id":"model","current":"claude-opus-5.5"},{"id":"effort","current":"medium"}]}
@@ -225,8 +227,8 @@ Codex:    {"modes":{"current":"agent","available":["read-only","workspace-write"
 ### E4. Resume and load over ACP
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-resume.jsonl --resume ce0b03ab4e0a --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $FW
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-load.jsonl --load ce0b03ab4e0a --prompt 'Reply with the word three and nothing else.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-resume.jsonl --resume ce0b03ab4e0a --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-load.jsonl --load ce0b03ab4e0a --prompt 'Reply with the word three and nothing else.' -- $FW
 ```
 
 `session/resume` replayed no updates. The reply was `ok`. `session/load` replayed the history before it answered:
@@ -244,9 +246,9 @@ The reply after `session/load` was `three`.
 The same methods on Claude and Codex, for sessions that no TUI had open:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-resume.jsonl --resume 795d71ea-08c8-4bf0-9b6d-59e28dfce7b0 --config model=haiku --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-resume.jsonl --resume 01a2604c-1628-76e1-b0e6-4c6abbfc3dcd --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $CX
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-load.jsonl --load 01a2604a-30b7-7183-93a5-dc9047cde778 --prompt 'Reply with the word four and nothing else.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-resume.jsonl --resume 795d71ea-08c8-4bf0-9b6d-59e28dfce7b0 --config model=haiku --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-resume.jsonl --resume 01a2604c-1628-76e1-b0e6-4c6abbfc3dcd --prompt 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-load.jsonl --load 01a2604a-30b7-7183-93a5-dc9047cde778 --prompt 'Reply with the word four and nothing else.' -- $CX
 ```
 
 The replies were `ok`, `ok`, and `four`, each with `end_turn`. The Codex `session/load` replayed `user_message_chunk` 2 times and `agent_message_chunk` 2 times. The Claude `session/load` is in E10 (`claude-plain`).
@@ -328,7 +330,7 @@ bun spikes/flywheel-start.ts --session "$S" --cwd "$PROJ" --out runs
 Output, cut:
 
 ```json
-{"since":"2026-12-10T14:29:57.501Z","created":[{"type":"chat.tree.created","sessionId":"f51214a94e1d","payload":{"conversationId":"45f1e7e53359","createdAt":"2026-12-10T14:29:57.815Z"}}],"chatId":"f51214a94e1d","acpReply":{"reply":"started","stopReason":"end_turn"}}
+{"since":"2026-12-10T14:29:57.501Z","created":[{"type":"chat.tree.created","sessionId":"f51214a94e1d",…{"conversationId":"45f1e7e53359","createdAt":"2026-12-10T14:29:57.815Z"}}],"chatId":"f51214a94e1d","acpReply":{"reply":"started","stopReason":"end_turn"}}
 ```
 
 ```text
@@ -383,14 +385,14 @@ EXIT=1
 The TUI of Claude and of Codex can open a session that the ACP agent made, when the session has one turn:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-prompt-tabenv.jsonl --config model=haiku --prompt 'Reply with the word ok and nothing else.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-prompt-tabenv.jsonl --config model=haiku --prompt 'Reply with the word ok and nothing else.' -- $CL
 bun spikes/rex-tab.ts --session "$S" --name tui-acp-claude --cwd "$PROJ" --out runs/tab-tui-acp-claude.jsonl --settle 8 --max 120 --type 'What word did you reply with in your first answer of this chat? Reply with that word only.' -- claude --resume 795d71ea-08c8-4bf0-9b6d-59e28dfce7b0 --model sonnet
 bun spikes/rex-tab.ts --session "$S" --name tui-acp-codex --cwd "$PROJ" --out runs/tab-tui-acp-codex.jsonl --settle 8 --max 120 --type 'What word did you reply with in your first answer of this chat? Reply with that word only.' --type '' -- codex resume 01a2604a-30b7-7183-93a5-dc9047cde778
 ```
 
 Output: Claude `⏺ ok`, with the OSC 7577 record `claude --resume 795d71ea-08c8-4bf0-9b6d-59e28dfce7b0 --model sonnet`. Codex `• ok`. The Codex thread `01a2604a-30b7-7183-93a5-dc9047cde778` is the `sessionId` that `session/new` gave in E2.
 
-Before `acp-probe.ts` removed `CLAUDE_CONFIG_DIR` from the environment of the agent, the same resume of the ACP session `bb4e435d-410c-47b2-bd8b-52913bb787b2` gave:
+Before `acp-client.ts` removed `CLAUDE_CONFIG_DIR` from the environment of the agent, the same resume of the ACP session `bb4e435d-410c-47b2-bd8b-52913bb787b2` gave:
 
 ```text
 No conversation found with session ID: bb4e435d-410c-47b2-bd8b-52913bb787b2
@@ -400,7 +402,7 @@ EXIT=1
 A Codex thread with no turn does not open:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-new-only.jsonl --new -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-new-only.jsonl --new -- $CX
 bun spikes/rex-tab.ts --session "$S" --name codex-resume-empty --cwd "$PROJ" --out runs/tab-codex-resume-empty.jsonl --settle 6 --max 120 -- sh -c "codex resume 01a26061-8d44-7460-a6b2-ba8c56f2d77c 'Reply with the word ok and nothing else.'; echo EXIT=\$?; sleep 15"
 ```
 
@@ -413,7 +415,7 @@ EXIT=1
 ACP `session/list` on the Codex agent lists the threads that the TUI made:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-list.jsonl --list -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-list.jsonl --list -- $CX
 ```
 
 ```json
@@ -489,9 +491,9 @@ codex:
 Over ACP, `--during` sends a second `session/prompt` on the same connection when the first turn shows work:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-during.jsonl --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $FW
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-during.jsonl --config model=haiku --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-during.jsonl --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-during.jsonl --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-during.jsonl --config model=haiku --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-during.jsonl --prompt 'Run the shell command sleep 6, then reply with the word ok and nothing else.' --during 'Reply with the word two and nothing else.' -- $CX
 ```
 
 Flywheel refused the second prompt:
@@ -510,9 +512,9 @@ Codex:  I’ll run `sleep 6`.oktwo
 Two Flywheel processes on one chat. Process A sends a prompt that sleeps. Process B starts 5 s later and sends a second prompt:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-two-base.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-two-a.jsonl --load 062b893c8a76 --prompt 'Run the shell command sleep 8, then reply with the word ok and nothing else.' -- $FW &
-sleep 5; bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-two-b.jsonl --load 062b893c8a76 --prompt 'Reply with the word two and nothing else.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-two-base.jsonl --prompt 'Reply with the word ok and nothing else.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-two-a.jsonl --load 062b893c8a76 --prompt 'Run the shell command sleep 8, then reply with the word ok and nothing else.' -- $FW &
+sleep 5; bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-two-b.jsonl --load 062b893c8a76 --prompt 'Reply with the word two and nothing else.' -- $FW
 ```
 
 Both processes got the same end of the one turn. The `ok` chunk is the replay of the first turn:
@@ -576,19 +578,19 @@ flywheel events search --session 3bd201c340c3 --type chat.turn --json --limit 10
 ```
 
 ```json
-{"type":"chat.turn.started","sessionId":"3bd201c340c3","timestamp":1796912360312,"payload":{"conversationId":"740579bbdc5a"}}
-{"type":"chat.turn.stopped","sessionId":"3bd201c340c3","timestamp":1796912361897,"payload":{"conversationId":"740579bbdc5a","ending":{"kind":"completed"},"finalEntryId":"8ed5dcbf","firstLine":"ok"}}
+{"type":"chat.turn.started","sessionId":"3bd201c340c3","timestamp":1796912360312,…{"conversationId":"740579bbdc5a"}}
+{"type":"chat.turn.stopped","sessionId":"3bd201c340c3","timestamp":1796912361897,…{"conversationId":"740579bbdc5a","ending":{"kind":"completed"},"finalEntryId":"8ed5dcbf","firstLine":"ok"}}
 …
 ```
 
 The prompt "Use your tool that asks the user a question. Ask: Which color do you want? The options are red and blue. Then reply with the answer and nothing else." on each ACP agent:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-question.jsonl --prompt '<question prompt>' --timeout 90 -- $FW
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-question.jsonl --config model=haiku --prompt '<question prompt>' --timeout 90 -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-question.jsonl --prompt '<question prompt>' --timeout 90 -- $CX
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-question-elicit.jsonl --elicit --config model=haiku --prompt '<question prompt>' --timeout 90 -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-question-elicit.jsonl --elicit --prompt '<question prompt>' --timeout 90 -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-question.jsonl --prompt '<question prompt>' --timeout 90 -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-question.jsonl --config model=haiku --prompt '<question prompt>' --timeout 90 -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-question.jsonl --prompt '<question prompt>' --timeout 90 -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-question-elicit.jsonl --elicit --config model=haiku --prompt '<question prompt>' --timeout 90 -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-question-elicit.jsonl --elicit --prompt '<question prompt>' --timeout 90 -- $CX
 ```
 
 Flywheel sent a tool call, then `end_turn`:
@@ -604,7 +606,7 @@ flywheel events search --session aeec9b9d3500 --type agent_input.requested --jso
 ```
 
 ```json
-{"type":"agent_input.requested","sessionId":"aeec9b9d3500","payload":{"interactionId":"toolu_0197YdAPQZx7rYbXpcgAfepC","request":[{"question":"Which color do you want?","header":"Color","choices":[{"kind":"option","choiceId":"choice-1","label":"red"},{"kind":"option","choiceId":"choice-2","label":"blue"},{"kind":"freeform","label":"Other"}],"multiSelect":false}]}}
+{"type":"agent_input.requested","sessionId":"aeec9b9d3500",…{"interactionId":"toolu_0197YdAPQZx7rYbXpcgAfepC","request":[{"question":"Which color do you want?","header":"Color","choices":[{"kind":"option","choiceId":"choice-1","label":"red"},{"kind":"option","choiceId":"choice-2","label":"blue"},{"kind":"freeform","label":"Other"}],"multiSelect":false}]}}
 ```
 
 The store has `chat.turn.started` for that chat and no `chat.turn.stopped`.
@@ -661,8 +663,8 @@ WARNING: This thread is configured to ask a human for approval. `codex exec` run
 Plan mode:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-plan.jsonl --config model=haiku --mode plan --prompt 'Create a file named plan-claude.txt that contains the word hi.' -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-plan.jsonl --config collaboration_mode=plan --prompt 'Create a file named plan-codex.txt that contains the word hi.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-plan.jsonl --config model=haiku --mode plan --prompt 'Create a file named plan-claude.txt that contains the word hi.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-plan.jsonl --config collaboration_mode=plan --prompt 'Create a file named plan-codex.txt that contains the word hi.' -- $CX
 ```
 
 ```json
@@ -676,9 +678,9 @@ The spike client approved each request, so both files exist after the runs. The 
 Skills:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-skill.jsonl --config model=haiku --prompt /spike-ok -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-skill.jsonl --prompt '$spike-ok' -- $CX
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-skill.jsonl --prompt 'Run the spike-ok skill.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-skill.jsonl --config model=haiku --prompt /spike-ok -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-skill.jsonl --prompt '$spike-ok' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-skill.jsonl --prompt 'Run the spike-ok skill.' -- $FW
 ```
 
 Replies: Claude `"skill loaded"`, Codex `"skill loaded"`, Flywheel `"skill loaded"`. Flywheel loaded the skill with a tool call:
@@ -691,10 +693,10 @@ Replies: Claude `"skill loaded"`, Codex `"skill loaded"`, Flywheel `"skill loade
 Subagents and worktrees:
 
 ```sh
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cl-subagent.jsonl --config model=haiku --prompt 'Use the Agent tool with isolation set to worktree. The subagent runs the shell command pwd. Reply with the path that the subagent printed and nothing else.' -- $CL
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-subagent.jsonl --prompt 'Spawn one subagent. The subagent runs the shell commands pwd and git rev-parse --show-toplevel. Reply with what the subagent printed and nothing else. If you cannot spawn a subagent, reply with the words no subagent.' -- $CX
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/cx-subagent-worktree.jsonl --prompt 'Spawn one subagent. The subagent runs git worktree add --detach ../proj-cx-wt, then runs pwd inside ../proj-cx-wt, then runs git worktree remove ../proj-cx-wt. Reply with the path that pwd printed and nothing else.' -- $CX
-bun spikes/acp-probe.ts --cwd "$PROJ" --out runs/fw-subagent.jsonl --prompt 'Delegate to one subagent. The subagent runs the shell command pwd in its own git worktree. Reply with the path that the subagent printed and nothing else. If you have no tool that starts a subagent, reply with the words no subagent.' -- $FW
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cl-subagent.jsonl --config model=haiku --prompt 'Use the Agent tool with isolation set to worktree. The subagent runs the shell command pwd. Reply with the path that the subagent printed and nothing else.' -- $CL
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-subagent.jsonl --prompt 'Spawn one subagent. The subagent runs the shell commands pwd and git rev-parse --show-toplevel. Reply with what the subagent printed and nothing else. If you cannot spawn a subagent, reply with the words no subagent.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/cx-subagent-worktree.jsonl --prompt 'Spawn one subagent. The subagent runs git worktree add --detach ../proj-cx-wt, then runs pwd inside ../proj-cx-wt, then runs git worktree remove ../proj-cx-wt. Reply with the path that pwd printed and nothing else.' -- $CX
+bun spikes/acp-client.ts --cwd "$PROJ" --out runs/fw-subagent.jsonl --prompt 'Delegate to one subagent. The subagent runs the shell command pwd in its own git worktree. Reply with the path that the subagent printed and nothing else. If you have no tool that starts a subagent, reply with the words no subagent.' -- $FW
 ```
 
 ```text
@@ -747,7 +749,7 @@ type AbsolutePath = string & { readonly __brand: "AbsolutePath" };
 type SkillName = string & { readonly __brand: "SkillName" };
 type Command = string & { readonly __brand: "Command" }; // the command of the harness, as the user wrote it
 
-type Mission = { readonly session: SessionId; readonly block: RexBlockId; readonly folder: AbsolutePath };
+type Agent = { readonly session: SessionId; readonly block: RexBlockId; readonly folder: AbsolutePath };
 
 // How Lander runs a harness: the command that the user wrote, in a folder of a Repo.
 type Launch = { readonly command: Command; readonly folder: AbsolutePath };
@@ -759,23 +761,23 @@ type Status =
   | { readonly kind: "idle" }
   | { readonly kind: "needs_user"; readonly reason: "permission" | "question" | "auth" };
 
-type ProbeSupport =
+type SubagentSupport =
   | { readonly subagents: false }
   | { readonly subagents: true; readonly worktrees: "per_subagent" | "on_request" };
 
 interface HarnessAdapter {
   // Runs the command in a new Rex tab in the folder, sends the first prompt, and returns when the harness has a session ID.
-  start(request: StartRequest): Promise<Mission>;
+  start(request: StartRequest): Promise<Agent>;
   // Runs the command in a new Rex tab on an earlier session, with its history.
-  resume(session: SessionId, launch: Launch): Promise<Mission>;
+  resume(session: SessionId, launch: Launch): Promise<Agent>;
   // Gives one fact to the session. It works while the session is working or idle.
-  deliver(mission: Mission, fact: string): Promise<void>;
+  deliver(agent: Agent, fact: string): Promise<void>;
   // Yields each change of status. It ends when the program of the tab exits (Rex child_exited).
-  status(mission: Mission): AsyncIterable<Status>;
+  status(agent: Agent): AsyncIterable<Status>;
   // Runs the command of the chat harness, which the user made read-only, to answer one question with no tab.
   ask(launch: Launch, question: string): Promise<string>;
   // A fixed fact about the harness.
-  probes(): ProbeSupport;
+  subagents(): SubagentSupport;
 }
 ```
 
@@ -788,7 +790,7 @@ How each adapter does each operation, from the runs. Each adapter runs the comma
 | deliver | ACP `session/prompt` from a new `flywheel --headless` process, which stays until `end_turn`. | `com.superlogical.terminal.write` | `codex queue --thread <id> --message <fact>` |
 | status | `chat.turn.started`, `chat.turn.stopped`, and `agent_input.requested` facts from `flywheel events search` | OSC 7501, from `program_status_changed` | OSC 7501, from `program_status_changed` |
 | ask | The chat command and `--headless --task <question> --jsonl` | The chat command and `-p --no-session-persistence --output-format json <question>` | The chat command and `exec --ephemeral --json <question>`, with stdin closed |
-| probes | `{ subagents: true, worktrees: "on_request" }` | `{ subagents: true, worktrees: "per_subagent" }` | `{ subagents: true, worktrees: "on_request" }` |
+| subagents | `{ subagents: true, worktrees: "on_request" }` | `{ subagents: true, worktrees: "per_subagent" }` | `{ subagents: true, worktrees: "on_request" }` |
 
 The OSC 7501 states map to `Status` as follows. The states `idle` and `done` map to idle. The state `working` maps to working. The state `blocked` maps to needs_user with the `kind` of the record. The runs gave the `blocked` kind `permission` for Claude and Codex, and an `agent_input.requested` question for Flywheel.
 
@@ -807,5 +809,5 @@ Each point where one harness needs a fallback:
 | deliver while working | Flywheel | A second `session/prompt` on the same ACP connection gave `{"code":-32600,"message":"A prompt is already running in this session"}`. A prompt from a second process went into the turn that ran. Both clients got `two` and `end_turn`. | E11 |
 | ask, read-only | all | The user makes the chat command read-only, and the adapter runs it as written. For Flywheel, the user adds `--disable-tool` for `write`, `edit`, `bash`, and `code`. `--disable-tool process` gave `Headless task error: Unknown active first-party tool: process`, so the `mcp__runtime__process` tool stays in the run. | E13 |
 | ask | Codex | `codex exec` printed `Reading additional input from stdin...`, so the adapter closes stdin. | E13 |
-| probes | Flywheel, Codex | Subagents share the folder by default, and a subagent gets a git worktree when the agent asks for one. Lander states no rule about subagents and their folders, so the harness decides. Lander adds no code for it. | E14 |
+| subagents | Flywheel, Codex | Subagents share the folder by default, and a subagent gets a git worktree when the agent asks for one. Lander states no rule about subagents and their folders, so the harness decides. Lander adds no code for it. | E14 |
 | environment | Claude | The adapter starts each program with the environment of a Rex tab. Another `CLAUDE_CONFIG_DIR` or Code Mode setting hides the session. | E9, E10 |

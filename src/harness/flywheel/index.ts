@@ -10,7 +10,7 @@ import { chatsMade, tookPrompt } from "./facts.ts";
 const pollMs = 500;
 const chatWaitMs = 60_000;
 
-/** The chat that the TUI in a new tab makes when it starts. Each mission has its own folder, so the first chat in the folder after the tab opened is the chat of the tab. */
+/** The chat that the TUI in a new tab makes when it starts. Each agent has its own folder, so the first chat in the folder after the tab opened is the chat of the tab. */
 async function chatOfTab(folder: AbsolutePath, since: number): Promise<SessionId> {
   let failure: unknown;
   for (const deadline = Date.now() + chatWaitMs; Date.now() < deadline; await Bun.sleep(pollMs)) {
@@ -83,7 +83,7 @@ const adapter: HarnessAdapter = {
   },
   deliver: ({ session, folder }, fact) => send(folder, session, fact),
   status: ({ block }) => programStatuses(block),
-  probes: () => ({ subagents: true, worktrees: "on_request" }),
+  subagents: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
 /**

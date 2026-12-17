@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import schema from "./schema.sql" with { type: "text" };
 
@@ -16,6 +16,22 @@ export function connectDatabase(path: string): Database {
   return db;
 }
 
+/** The next migration that the database does not have yet, or undefined when it has each one. */
+function nextMigration(db: Database): string | undefined {
+  return migrations[db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0];
+}
+
+/** Whether the database file exists and does not have each migration of this build yet. Reads the file, and runs no migration. */
+export function lacksMigration(path: string): boolean {
+  if (!existsSync(path)) return false;
+  const db = connectDatabase(path);
+  try {
+    return nextMigration(db) !== undefined;
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Opens the database, and runs each migration that the database does not have yet. A migration can rebuild a table that other tables
  * reference, and SQLite drops such a table only with the foreign keys off. So each migration runs with the foreign keys off, and it
@@ -28,8 +44,7 @@ export function connectDatabase(path: string): Database {
  */
 export function openDatabase(path: string): Database {
   const db = connectDatabase(path);
-  const version = db.query<{ user_version: number }, []>("PRAGMA user_version");
-  const next = () => migrations[version.get()?.user_version ?? 0];
+  const next = () => nextMigration(db);
   const broken = db.query<{ table: string; parent: string }, []>("PRAGMA foreign_key_check");
   while (next() !== undefined) {
     db.exec("BEGIN IMMEDIATE");
@@ -48,7 +63,7 @@ export function openDatabase(path: string): Database {
   return db;
 }
 
-/** The folder of the data of Lander in the home folder: the database, and the worktree of each mission. */
+/** The folder of the data of Lander in the home folder: the database, and the worktree of each agent. */
 export function dataFolder(home: string): string {
   return join(home, ".local", "share", "lander");
 }
