@@ -1,0 +1,19 @@
+AGENTS.md
+  s_20d2df5d0bb890::t_9d2ac434083450 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d36a7fad7d9ccc54491c63b5b38f3cf83bf7c4b8",
+  "prompts": {},
+  "sessions": {
+    "s_20d2df5d0bb890": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "8a183e5d9d17",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
