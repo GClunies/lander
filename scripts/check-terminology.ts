@@ -5,11 +5,16 @@ const heading = "## Words to avoid";
 const row = /^\| *(?<word>[a-z]+) *\| *(?<write>.+?) *\|$/;
 const flag = /--[a-z][a-z-]*/gi;
 const codeSpan = /`[^`]*`/g;
-const patterns = ["*.md", "{src,scripts,tests,docs}/**/*.{ts,tsx,md}"];
+const patterns = ["*.md", "{src,scripts,tests,docs}/**/*.{ts,tsx,md}", "skills/**/*.md"];
+// Historical records, and the tests of old migrations, which write rows with the SQL of old versions.
+const skipped = [new Bun.Glob("docs/audits/**"), new Bun.Glob("docs/proof.md"), new Bun.Glob("tests/core/database.test.ts")];
+// A line that names a word of another program, or an old config key that an error names, holds this marker with its reason.
+const keep = "terminology: keep";
 
 function quotedLines(file: string, text: string): string[] {
   let fenced = false;
   return text.split("\n").map((line) => {
+    if (line.includes(keep)) return "";
     if (!file.endsWith(".md")) return line.replace(flag, " ");
     if (line.trimStart().startsWith("```")) fenced = !fenced;
     return fenced ? "" : line.replace(codeSpan, " ").replace(flag, " ");
@@ -36,7 +41,7 @@ if (avoid.length === 0) {
 
 const files = (await Promise.all(patterns.map((pattern) => Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: root })))))
   .flat()
-  .filter((file) => file !== glossary);
+  .filter((file) => file !== glossary && !skipped.some((glob) => glob.match(file)));
 const texts = await Promise.all(files.map(async (file) => ({ file, text: await Bun.file(join(root, file)).text() })));
 const hits = texts.flatMap(({ file, text }) =>
   quotedLines(file, text).flatMap((line, index) =>

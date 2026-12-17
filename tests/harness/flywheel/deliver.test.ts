@@ -18,8 +18,8 @@ const fact = [
 async function deliverWith(transcript: string, facts: string | undefined): Promise<string> {
   const script = `
     import { registration } from ${JSON.stringify(adapter)};
-    const mission = { block: "block", folder: process.cwd(), session: "04f6829ec2fe" };
-    console.log(await registration.adapter.deliver(mission, ${JSON.stringify(fact)}).then(() => "delivered", (error) => error.message));
+    const agent = { block: "block", folder: process.cwd(), session: "04f6829ec2fe" };
+    console.log(await registration.adapter.deliver(agent, ${JSON.stringify(fact)}).then(() => "delivered", (error) => error.message));
     process.exit(0);
   `;
   const fixtures = `${import.meta.dir}/fixtures`;

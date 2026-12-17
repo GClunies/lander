@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../src/board/board.tsx";
 import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
-import { readMissions } from "../../src/core/mission.ts";
+import { readAgents } from "../../src/core/agent.ts";
 import { scene, noTelemetry } from "../telemetry/scene.ts";
 
 const width = 100;
 
-test("p starts a plan mission for the selected Project and Issue, their lines show planning and the status, and a new Issue shows after telemetry writes it", async () => {
+test("p starts a plan agent for the selected Project and Issue, their lines show planning and the status, and a new Issue shows after telemetry writes it", async () => {
   const world = await scene();
   // The board and telemetry share the database file, so the board draws each commit of telemetry.
   const db = openUserDatabase(world.home);
@@ -15,7 +15,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p3', 'Billing', 'https://github.com/users/acme/projects/3');
     INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, NULL, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open'),
+      (1, 1, NULL, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open'),
       (2, 1, 1, 'github', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open');
   `);
   const focused: string[] = [];
@@ -39,7 +39,7 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
   setup.mockInput.pressKey("p");
   const project = await waitFor((lines) => lines[4]?.includes("idle") === true);
   expect(project[4]).toBe(" ›   Billing     ━━━━━━━━━━  0/1 done · planning  ○ idle");
-  expect(project[15]).toStartWith(" ── Plan mission 1 runs for Billing. ──");
+  expect(project[15]).toStartWith(" ── Plan agent 1 runs for Billing. ──");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -54,17 +54,17 @@ test("p starts a plan mission for the selected Project and Issue, their lines sh
     "     Billing     ━━━━━━━━━━  0/1 done · planning  ○ idle",
     "       #15  Invoices                                               ○ planned",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    " ›     #14  Mission for one payload                                ○ planned  planning  ○ idle",
+    " ›     #14  One agent for one Issue                                ○ planned  planning  ○ idle",
   ]);
   // The preview of the selected line shows the whole reason of its stage.
   expect(issue[13]).toBe("   data · No Project · ○ planned · ○ idle · planning");
-  expect(issue[15]).toStartWith(" ── Plan mission 2 runs for #14. ──");
+  expect(issue[15]).toStartWith(" ── Plan agent 2 runs for #14. ──");
 
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
-  expect(focused).toEqual([readMissions(db, control.config).find(({ id }) => id === 2)?.block ?? ""]);
+  expect(focused).toEqual([readAgents(db, control.config).find(({ id }) => id === 2)?.block ?? ""]);
 
-  // The plan mission writes a new Issue to the Tracker, telemetry reads it in another process, and the board draws it with no key.
+  // The plan agent writes a new Issue to the Tracker, telemetry reads it in another process, and the board draws it with no key.
   const telemetry = openDatabase(userDatabaseFile(world.home));
   telemetry.run(
     "INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (3, 1, 1, 'github', 'i16', '#16', 'Refunds', '', 'https://github.com/acme/data/issues/16', 'open')",

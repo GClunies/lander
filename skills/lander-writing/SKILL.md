@@ -1,6 +1,6 @@
 ---
 name: lander-writing
-description: Write the text that a mission posts in the name of the user, for example a PR title, a PR body, a thread reply, a review draft, or Issue text. Use it before you write such text.
+description: Write the text that an agent posts in the name of the user, for example a PR title, a PR body, a thread reply, a review draft, or Issue text. Use it before you write such text.
 ---
 
 # Writing in the name of the user

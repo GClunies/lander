@@ -6,28 +6,28 @@ import { scene } from "../scene.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 
 /**
- * The Repo data of the scene, with dev as its one rung, and the payloads of the GitHub Issue #14 and the Linear Issue DATA-7. Each one
- * merged as its commit, and passed QA on dev, so it landed. The payloads of #15 and DATA-8 merged, and their commits are live on dev.
+ * The Repo data of the scene, with dev as its one rung, and the GitHub Issue #14 and the Linear Issue DATA-7. Each one
+ * merged as its commit, and passed QA on dev, so it landed. #15 and DATA-8 merged, and their commits are live on dev.
  */
 async function writing(status = "") {
   const { db, control } = await scene("", `[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\nstatus = "${status}"\n`);
   db.exec(`
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev');
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
     DELETE FROM issue;
     INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES
       (1, 1, 'github', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'open'),
       (2, 1, 'linear', 'lin-7', 'DATA-7', 'Import', '', 'https://linear.app/acme/issue/DATA-7', 'open'),
       (3, 1, 'github', 'i15', '#15', 'Report', '', 'https://github.com/acme/data/issues/15', 'closed'),
       (4, 1, 'linear', 'lin-8', 'DATA-8', 'Sync', '', 'https://linear.app/acme/issue/DATA-8', 'open');
-    INSERT INTO payload (id, mission_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 1, 4);
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (4, 1, 4);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
       (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1'),
       (2, 'acme/data', 13, 'change', 2, 0, 'h2', 0, 'merged', 'm2'),
       (3, 'acme/data', 16, 'change', 3, 0, 'h3', 0, 'merged', 'm3'),
       (4, 'acme/data', 17, 'change', 4, 0, 'h4', 0, 'merged', 'm4');
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (1, 'm2'), (1, 'm3'), (1, 'm4');
-    INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
+    INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
   `);
   const writes: string[] = [];
   const warnings: string[] = [];
@@ -67,10 +67,10 @@ test("Lander closes each landed Issue that its Tracker did not close one time, a
   expect(writes).toEqual(["linear close lin-7", "github close i14"]);
 });
 
-test("Lander closes no Issue that its Tracker closed, and no Issue whose payload is not landed", async () => {
+test("Lander closes no Issue that its Tracker closed, and no Issue that is not landed", async () => {
   const { db, writes, write, facts } = await writing();
   db.run("UPDATE issue SET state = 'closed' WHERE key = '#14'");
-  db.run("DELETE FROM qa_run WHERE payload_id = 2");
+  db.run("DELETE FROM qa_run WHERE work_id = 2");
   await write();
   expect(writes).toEqual([]);
   expect(facts()).toEqual([]);
@@ -102,11 +102,11 @@ test("Lander sets the status of the rung one time on each Issue whose merge comm
   ]);
 });
 
-test("when a payload lands, Lander sets the status Done one time on each GitHub Issue that got the status of a rung, also on a closed Issue, and on no Linear Issue", async () => {
+test("when an Issue lands, Lander sets the status Done one time on each GitHub Issue that got the status of a rung, also on a closed Issue, and on no Linear Issue", async () => {
   const { db, writes, write, facts } = await writing("In QA (dev)");
   db.run("DELETE FROM qa_run");
   await write();
-  db.run("INSERT INTO qa_run (payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0), (3, 1, 'm3', 'pass', 0), (4, 1, 'm4', 'pass', 0)");
+  db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0), (3, 1, 'm3', 'pass', 0), (4, 1, 'm4', 'pass', 0)");
   await write();
   await write();
   expect(writes.slice(4)).toEqual(["github close i14", "github status i14 Done", "linear close lin-7", "github status i15 Done", "linear close lin-8"]);

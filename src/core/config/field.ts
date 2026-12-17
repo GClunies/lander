@@ -68,8 +68,11 @@ export function list<F extends Field<unknown>>(item: F, form: string, min = 0): 
   };
 }
 
-/** A table with a fixed set of keys. An absent table is an empty table, so each key gets its default. */
-export function table<F extends Fields>(fields: F): Field<{ [K in keyof F]: Parsed<F[K]> }> & { fields: F } {
+/**
+ * A table with a fixed set of keys. An absent table is an empty table, so each key gets its default. `renamed` maps each old key of the
+ * table to its new key, so that a file with an old key fails with the name of the new key.
+ */
+export function table<F extends Fields>(fields: F, renamed: Readonly<Record<string, keyof F & string>> = {}): Field<{ [K in keyof F]: Parsed<F[K]> }> & { fields: F } {
   const keys = quoted(Object.keys(fields));
   const form = `a table with the keys ${keys}`;
   return {
@@ -78,7 +81,10 @@ export function table<F extends Fields>(fields: F): Field<{ [K in keyof F]: Pars
     parse(value, at) {
       const raw = value === undefined ? {} : isTable(value) ? value : fail(at, form);
       const unknown = Object.keys(raw).find((key) => !Object.hasOwn(fields, key));
-      if (unknown !== undefined) fail(child(at, unknown), `one of the keys ${keys}`);
+      if (unknown !== undefined) {
+        const next = Object.hasOwn(renamed, unknown) ? renamed[unknown] : undefined;
+        fail(child(at, unknown), next === undefined ? `one of the keys ${keys}` : `renamed to ${child(at, next).key}`);
+      }
       const parsed = Object.entries(fields).map(([key, field]) => [key, field.parse(raw[key], child(at, key))]);
       return Object.fromEntries(parsed) as { [K in keyof F]: Parsed<F[K]> };
     },

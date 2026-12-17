@@ -1,17 +1,17 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import { readPayloadRows, type RungName } from "./rows.ts";
+import { readWorkRows, type RungName } from "./rows.ts";
 import { type Climb, isFinal, stage } from "./stage.ts";
 
 type Repo = Config["repos"][number];
 /** The settings of one rung in the `.lander.toml` of its Repo. */
 export type RungSettings = Repo["rungs"][number];
 
-/** The PR of a merge commit that climbs, the Repo of its payload, and the settings of the rung that the commit climbs to. */
+/** The PR of a merge commit that climbs, the Repo of its Issue or request, and the settings of the rung that the commit climbs to. */
 export type ClimbSettings = { pullRequest: { github_repo: string; number: number; url: string }; repo: Repo; rung: RungSettings };
 
-/** A payload whose merge commit waits for its next rung, with the settings of that rung. */
-export type Climbing = ClimbSettings & { payload_id: number; next: Climb };
+/** An Issue or request whose merge commit waits for its next rung, with the settings of that rung. */
+export type Climbing = ClimbSettings & { work_id: number; next: Climb };
 
 /** Writes a `repo` row for each Repo, and one `rung` row for each rung of its `.lander.toml`. A Repo with `rungs = []` has no rung row. */
 export function recordRungs(db: Database, repos: readonly Pick<Repo, "name" | "rungs">[]): void {
@@ -39,35 +39,35 @@ export function settingsOf(db: Database, config: Config, next: Climb): ClimbSett
   return { pullRequest: { github_repo, number, url: `https://github.com/${github_repo}/pull/${number}` }, repo, rung };
 }
 
-/** A merged change PR or fix PR of a payload. */
-export type MergedPullRequest = { id: number; payload_id: number; github_repo: string; number: number; merge_sha: string };
+/** A merged change PR or fix PR of an Issue or request. */
+export type MergedPullRequest = { id: number; work_id: number; github_repo: string; number: number; merge_sha: string };
 
 /** The ID of the row of the rung of the Repo. `recordRungs` wrote it. */
 export function rungId(db: Database, repo: string, rung: RungName): number | undefined {
   return db.query<{ id: number }, [string, RungName]>("SELECT rung.id FROM rung JOIN repo ON repo.id = rung.repo_id WHERE repo.name = ? AND rung.name = ?").get(repo, rung)?.id;
 }
 
-/** The merged change PRs and fix PRs of the payloads of the Repo that are not in a final stage, oldest first. */
+/** The merged change PRs and fix PRs of the Issues and requests of the Repo that are not in a final stage, oldest first. */
 export function readMergedPullRequests(db: Database, repo: string): MergedPullRequest[] {
   return db
     .query<MergedPullRequest, [string]>(
-      `SELECT pull_request.id, pull_request.payload_id, pull_request.github_repo, pull_request.number, pull_request.merge_sha FROM pull_request
-        JOIN payload ON payload.id = pull_request.payload_id JOIN mission ON mission.id = payload.mission_id JOIN repo ON repo.id = mission.repo_id
+      `SELECT pull_request.id, pull_request.work_id, pull_request.github_repo, pull_request.number, pull_request.merge_sha FROM pull_request
+        JOIN work ON work.id = pull_request.work_id JOIN agent ON agent.id = work.agent_id JOIN repo ON repo.id = agent.repo_id
       WHERE repo.name = ? AND pull_request.state = 'merged' ORDER BY pull_request.id`,
     )
     .all(repo)
-    .filter(({ payload_id }) => !isFinal(stage(readPayloadRows(db, payload_id))));
+    .filter(({ work_id }) => !isFinal(stage(readWorkRows(db, work_id))));
 }
 
-/** Each payload whose merge commit waits for a rung of a Repo of the config, with the settings of that rung, oldest payload first. */
+/** Each Issue or request whose merge commit waits for a rung of a Repo of the config, with the settings of that rung, oldest first. */
 export function readClimbs(db: Database, config: Config): Climbing[] {
   return db
-    .query<{ id: number }, []>("SELECT id FROM payload ORDER BY id")
+    .query<{ id: number }, []>("SELECT id FROM work ORDER BY id")
     .all()
     .flatMap(({ id }) => {
-      const result = stage(readPayloadRows(db, id));
+      const result = stage(readWorkRows(db, id));
       if (result.kind !== "merged" && result.kind !== "qa-passed") return [];
       const settings = settingsOf(db, config, result.next);
-      return settings === undefined ? [] : [{ ...settings, payload_id: id, next: result.next }];
+      return settings === undefined ? [] : [{ ...settings, work_id: id, next: result.next }];
     });
 }

@@ -1,12 +1,12 @@
 import type { Stage } from "../core/stage.ts";
 import type { Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/mission.ts";
+import type { Contact } from "../telemetry/agent.ts";
 import { addsToStage, ago, contactOf, contactParts, contactText, contactWord, fit, type Line, line, type Part, plain, stageParts, stageWord, widthOf, wrapParts } from "./lines.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
- * The width of each column of the list. A column of width 0 does not show: the reason column on a narrow screen, and the status column with no mission.
- * `project` is the width of the titles of the Project lines, and `plan` the width of the status of their plan missions.
+ * The width of each column of the list. A column of width 0 does not show: the reason column on a narrow screen, and the status column with no agent.
+ * `project` is the width of the titles of the Project lines, and `plan` the width of the status of their plan agents.
  */
 type Columns = { key: number; stage: number; reason: number; contact: number; project: number; plan: number };
 
@@ -37,7 +37,7 @@ function doneText({ done, total }: { done: number; total: number }): string {
 /**
  * The width of each column, from the lines of the list. The reason column takes a share of the room of the title, and a narrow screen
  * drops it first. Then the status column narrows to the glyph and the word of each status. The titles of the Projects are cut so that
- * the bar and the tail of each Project fit, after the status of each plan mission narrows to its glyph and its word.
+ * the bar and the tail of each Project fit, after the status of each plan agent narrows to its glyph and its word.
  */
 export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
   const rows = items.flatMap((item) => rowOf(item) ?? []);
@@ -99,7 +99,7 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
   );
 }
 
-/** The line of the review queue, with the count of its PRs, or of a review by hand: then the PR, its title, its author, and the status of its review mission. */
+/** The line of the review queue, with the count of its PRs, or of a review by hand: then the PR, its title, its author, and the status of its review agent. */
 function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
   const head: Part[] = [{ text: "◇", color: "accent" }, { text: item.kind === "review" ? " Review queue" : " Review" }, ...(item.kind === "review" ? [{ text: ` ${item.count}`, color: "muted" as const }] : [])];
   const pr: Part[] = [{ text: "  " }, { text: `${plain(item.pr.github_repo)}#${item.pr.number}`, color: "muted" }, { text: "  " }];
@@ -114,7 +114,7 @@ function bar(done: number, total: number): Part[] {
   return [{ text: "━".repeat(filled), color: "good" }, { text: "━".repeat(barWidth - filled), color: "line" }];
 }
 
-/** The parts of a Project line after its bar: the count, the plan mission with its status at most `width` wide, and the mark of a closed group. */
+/** The parts of a Project line after its bar: the count, the plan agent with its status at most `width` wide, and the mark of a closed group. */
 function projectTail(item: Extract<Item, { kind: "project" }>, contact: Contact | undefined, width: number): Part[] {
   const status = contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact, width)];
   const plan = item.plan === null ? [] : [{ text: " · planning", color: "muted" as const }, ...status];
@@ -169,7 +169,7 @@ export function spaced(items: Item[]): (Item | undefined)[] {
 }
 
 /**
- * The lines of the preview of the selected line, on the raised band: its name, where it is with its stage, the status of its mission, and
+ * The lines of the preview of the selected line, on the raised band: its name, where it is with its stage, the status of its agent, and
  * the whole reason of the stage, and its URL. A part that is wider than the screen wraps onto the next lines.
  */
 export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<number, Contact>, size: number): Line[] {
@@ -202,6 +202,6 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
   return [
     ...shown([...(row.key === "" ? [] : [{ text: `${plain(row.key)}  `, color: "muted" as const, bold: true }]), { text: plain(row.title), bold: true }]),
     ...shown([{ text: `${plain(item.repo)} · ${plain(project)} · `, color: "muted" }, ...stageParts(row.stage, "muted"), ...status, dot, { text: plain(row.stage.reason), color: "muted" }]),
-    ...shown([{ text: item.kind === "issue" ? plain(item.issue.url) : `a payload with no Issue, in mission ${item.request.mission_id}`, color: "faint" }]),
+    ...shown([{ text: item.kind === "issue" ? plain(item.issue.url) : `a request of agent ${item.request.agent_id}`, color: "faint" }]),
   ];
 }

@@ -19,15 +19,15 @@ export function signedIn(viewer: string, recordings: Recording): (request: strin
   };
 }
 
-/** A database with one payload of a Repo with the given rungs, and one change PR of that payload. */
+/** A database with one request of a Repo with the given rungs, and one change PR of that request. */
 export function seed(githubRepo: string, number: number, rungs: RungName[] = []): Database {
   const db = openDatabase(":memory:");
   db.run("INSERT INTO repo (id, name) VALUES (1, 'test')");
   for (const name of rungs) db.run("INSERT INTO rung (repo_id, name) VALUES (1, ?)", [name]);
-  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
-  db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'test')");
+  db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
+  db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'test')");
   db.run(
-    "INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES (1, ?, ?, 'change', 1, 0, '', 0, 'open')",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, ?, ?, 'change', 1, 0, '', 0, 'open')",
     [githubRepo, number],
   );
   return db;

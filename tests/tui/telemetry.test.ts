@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openDatabase, userDatabaseFile } from "../../src/core/database.ts";
+import { connectDatabase, openDatabase, userDatabaseFile } from "../../src/core/database.ts";
+import schema from "../../src/core/schema.sql" with { type: "text" };
 import { connectTelemetry } from "../../src/telemetry/process/socket.ts";
 import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
@@ -175,26 +176,26 @@ test("the build stops with an error, and makes no binary, when a file that the b
 }, { timeout: 30_000 });
 
 const flywheel = join(import.meta.dir, "..", "harness", "flywheel");
-/** The line of the signal of #14, as the mission gets it, and the same line with the mark of a fact that can be a repeat. */
+/** The line of the signal of #14, as the agent gets it, and the same line with the mark of a fact that can be a repeat. */
 const signalLine = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/pull/12";
 const markedLine = `${signalLine} (can be a repeat: telemetry stopped during its delivery)`;
 /** The delivery row of the signal of #14 while its send runs, and after the harness has the fact. */
-const sending = [{ signal_id: 1, mission_id: 1, finished: 0 }];
-const delivered = [{ signal_id: 1, mission_id: 1, finished: 1 }];
+const sending = [{ signal_id: 1, agent_id: 1, finished: 0 }];
+const delivered = [{ signal_id: 1, agent_id: 1, finished: 1 }];
 
 /**
- * A home folder with the Repo `data`, and a Flywheel mission for #14 with one signal that the mission did not get. `variables` give a
+ * A home folder with the Repo `data`, and a Flywheel agent for #14 with one signal that the agent did not get. `variables` give a
  * PATH with a fake rex, whose tabs run until the process that asks exits and whose OSC 7501 root record of each tab is idle, and the
  * recorded Flywheel. Its ACP agent writes each prompt to a file, and it holds its answer until `release`, so the delivery of the signal
  * runs until then.
  */
-async function missionHome() {
+async function agentHome() {
   const folder = home();
   const repo = join(folder, "data");
   await Bun.$`git init -q ${repo}`;
   writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
   mkdirSync(join(folder, ".config", "lander"), { recursive: true });
-  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\n`);
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[agent]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\n`);
   const bin = join(folder, "bin");
   mkdirSync(bin);
   const rex = [
@@ -214,9 +215,9 @@ async function missionHome() {
   const db = openDatabase(userDatabaseFile(folder));
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', '04f6829ec2fe', 'block-14', '${repo}', 1000);
-    INSERT INTO payload (mission_id, issue_id) VALUES (1, 1);
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', '04f6829ec2fe', 'block-14', '${repo}', 1000);
+    INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
   `);
   db.close();
@@ -231,7 +232,7 @@ async function missionHome() {
   const deliveries = () => {
     const read = openDatabase(userDatabaseFile(folder));
     try {
-      return read.query("SELECT signal_id, mission_id, finished FROM delivery").all();
+      return read.query("SELECT signal_id, agent_id, finished FROM delivery").all();
     } finally {
       read.close();
     }
@@ -272,14 +273,14 @@ test("on SIGTERM and on SIGINT with no delivery, telemetry exits with 0", async 
 }, { timeout: 20_000 });
 
 test("lander telemetry stop prints the delivery that the stop waits for, and telemetry exits with 0 after the delivery finishes, so no delivery stays in the middle", async () => {
-  const world = await missionHome();
+  const world = await agentHome();
   const { telemetry, line } = await start(world.folder, lander, world.variables);
   try {
     expect(line).toBe(started);
     await until(() => (world.prompts().length === 1 ? true : undefined), "the delivery runs");
     const stop = Bun.spawn([lander, "telemetry", "stop"], { env: { ...process.env, HOME: world.folder }, stdout: "pipe" });
     const next = linesOf(stop.stdout);
-    expect(await next()).toBe("Telemetry waits for the delivery to mission 1.");
+    expect(await next()).toBe("Telemetry waits for the delivery to agent 1.");
     expect(telemetry.exitCode).toBeNull();
     expect(world.deliveries()).toEqual(sending);
 
@@ -297,13 +298,13 @@ test("lander telemetry stop prints the delivery that the stop waits for, and tel
 }, { timeout: 30_000 });
 
 test("a second SIGTERM during a delivery stops telemetry at once with 1, and the next telemetry delivers the signal again with the mark of a repeat", async () => {
-  const world = await missionHome();
+  const world = await agentHome();
   const first = await start(world.folder, lander, world.variables);
   try {
     await until(() => (world.prompts().length === 1 ? true : undefined), "the delivery runs");
     const connection = await connectTelemetry(userDatabaseFile(world.folder));
     first.telemetry.kill("SIGTERM");
-    expect(await connection?.waits).toEqual([{ kind: "delivery", mission: 1 }]);
+    expect(await connection?.waits).toEqual([{ kind: "delivery", agent: 1 }]);
     first.telemetry.kill("SIGTERM");
     expect(await first.telemetry.exited).toBe(1);
     expect(world.deliveries()).toEqual(sending);
@@ -312,7 +313,7 @@ test("a second SIGTERM during a delivery stops telemetry at once with 1, and the
     await first.telemetry.exited;
   }
 
-  // Flywheel had the fact of the delivery that the stop ended, so the mission gets it one more time, with the mark.
+  // Flywheel had the fact of the delivery that the stop ended, so the agent gets it one more time, with the mark.
   world.release();
   const second = await start(world.folder, lander, world.variables);
   try {
@@ -327,7 +328,7 @@ test("a second SIGTERM during a delivery stops telemetry at once with 1, and the
 }, { timeout: 30_000 });
 
 test("a board beside telemetry of another build stops it cleanly, ends with telemetry of its own build, and the signal in delivery at the stop arrives one time", async () => {
-  const world = await missionHome();
+  const world = await agentHome();
   const { binary } = await buildBinary(await copy(changeOneSource));
   const [ours, theirs] = await Promise.all([buildOf(lander), buildOf(binary)]);
   expect(theirs).not.toBe(ours);
@@ -387,6 +388,61 @@ test("when the board cannot stop telemetry of another build, the header keeps th
   } finally {
     older.kill();
     await older.exited;
+  }
+}, { timeout: 30_000 });
+
+test("before a command migrates the database, it stops telemetry of another build cleanly, and with each migration done it leaves that telemetry running", async () => {
+  const folder = home();
+  mkdirSync(dataOf(folder), { recursive: true });
+  const file = userDatabaseFile(folder);
+  const version = () => {
+    const db = connectDatabase(file);
+    try {
+      return db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version;
+    } finally {
+      db.close();
+    }
+  };
+  const old = connectDatabase(file);
+  old.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 13;\n") + "PRAGMA user_version = 13;\n".length));
+  old.close();
+  // Telemetry of another build gives its process ID. On SIGTERM, its last step reads the database a little later, as a delivery that finishes would.
+  const seen = join(folder, "seen");
+  const older = [
+    'const { Database } = require("bun:sqlite");',
+    `Bun.listen({ unix: ${JSON.stringify(join(dataOf(folder), "telemetry.sock"))}, socket: { open(client) { client.write(JSON.stringify({ pid: process.pid, build: "older" }) + "\\n"); }, data() {} } });`,
+    `process.on("SIGTERM", () => setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(seen)}, String(new Database(${JSON.stringify(file)}).query("PRAGMA user_version").get().user_version)); process.exit(0); }, 500));`,
+    'console.log("listens");',
+  ].join("\n");
+  const startOlder = async () => {
+    const child = Bun.spawn([process.execPath, "-e", older], { stdout: "pipe" });
+    await child.stdout.getReader().read();
+    return child;
+  };
+  const status = () => {
+    const run = Bun.spawnSync([lander, "status"], { env: { ...process.env, HOME: folder } });
+    return { exitCode: run.exitCode, stderr: run.stderr.toString() };
+  };
+
+  const first = await startOlder();
+  try {
+    expect(status()).toEqual({ exitCode: 0, stderr: "Telemetry of another build stops before the database migrates.\n" });
+    expect(await first.exited).toBe(0);
+    // The other build finished its last step on the schema of its own version, and only then the database migrated.
+    expect(readFileSync(seen, "utf8")).toBe("13");
+    expect(version()).toBe(14);
+  } finally {
+    first.kill("SIGKILL");
+    await first.exited;
+  }
+
+  const second = await startOlder();
+  try {
+    expect(status()).toEqual({ exitCode: 0, stderr: "" });
+    expect(second.exitCode).toBeNull();
+  } finally {
+    second.kill("SIGKILL");
+    await second.exited;
   }
 }, { timeout: 30_000 });
 

@@ -6,8 +6,8 @@ import { scratchFolder } from "../scratch.ts";
 import { openScreen } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
-const usage =
-  'Usage: lander mission start <issue>\n       lander mission start --repo <repo> "<text>"\n       lander mission start --project <project>\n       lander mission plan <issue or project>\n';
+const startUsage = 'Usage: lander start <issue>\n       lander start --repo <repo> "<text>"\n       lander start --project <project>\n       lander start --pr <PR>\n';
+const planUsage = "Usage: lander plan <issue or project>\n";
 
 const each = [
   "Usage: lander",
@@ -18,10 +18,11 @@ const each = [
   "       lander telemetry",
   "       lander telemetry status",
   "       lander telemetry stop",
-  "       lander mission start <issue>",
-  '       lander mission start --repo <repo> "<text>"',
-  "       lander mission start --project <project>",
-  "       lander mission plan <issue or project>",
+  "       lander start <issue>",
+  '       lander start --repo <repo> "<text>"',
+  "       lander start --project <project>",
+  "       lander start --pr <PR>",
+  "       lander plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   "",
@@ -50,12 +51,16 @@ test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander
 const glossary = readFileSync(join(import.meta.dir, "..", "..", "GLOSSARY.md"), "utf8");
 const configuration = readFileSync(join(import.meta.dir, "..", "..", "docs", "configuration.md"), "utf8");
 
-test("lander guide prints what Lander is, the glossary, the usage of each command, and the next setup step, with no config and no database", async () => {
+test("lander guide prints what Lander is, the glossary with no word to avoid, the usage of each command, and the next setup step, with no config and no database", async () => {
   const { exitCode, stdout, stderr, data } = await bare("guide");
   expect({ exitCode, stderr, data }).toEqual({ exitCode: 0, stderr: "", data: false });
   expect(stdout).toStartWith("# Lander\n");
   expect(stdout).toContain("`lander status`");
-  expect(stdout).toContain(glossary.trimEnd());
+  const [words = "", avoid = ""] = glossary.split("\n## Words to avoid\n");
+  expect(stdout).toContain(words.trimEnd());
+  const avoided = [...avoid.matchAll(/^\| ([a-z]+) \|/gm)].map(([, word]) => word);
+  expect(avoided.length).toBeGreaterThan(0);
+  for (const word of avoided) expect(stdout).not.toMatch(new RegExp(`\\b${word}s?\\b`, "i"));
   expect(stdout).toContain(`## Commands\n\n${each}`);
   expect(stdout).toEndWith("## Setup\n\nNext: add your first Repo. Ask your agent to set up Lander.\n");
 });
@@ -67,17 +72,17 @@ test("lander guide config prints the reference of the config files, and a bad co
   mkdirSync(join(home, ".config", "lander"), { recursive: true });
   writeFileSync(join(home, ".config", "lander", "config.toml"), "[chat]\nheight_percent = 40\n");
   const guide = () => Bun.spawnSync([lander, "guide"], { env: { ...process.env, HOME: home } }).stdout.toString();
-  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".config", "lander", "config.toml")}: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".\n`);
+  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".config", "lander", "config.toml")}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".\n`);
   // The Repo folder has no .lander.toml.
   writeFileSync(join(home, ".config", "lander", "config.toml"), `[[repos]]\npath = "${home}"\n`);
   expect(guide()).toEndWith(`Repair the config first: ${join(home, ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.\n`);
 });
 
-test("lander status with no mission prints the board and exits at once, with no wait for a status", async () => {
+test("lander status with no agent prints the board and exits at once, with no wait for a status", async () => {
   const started = Date.now();
   const { exitCode, stdout, stderr } = await bare("status");
   expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "No Repos yet.\n", stderr: "" });
-  // The wait for the status of the missions is 2 seconds.
+  // The wait for the status of the agents is 2 seconds.
   expect(Date.now() - started).toBeLessThan(1_500);
 });
 
@@ -86,34 +91,47 @@ async function run(...args: string[]) {
 }
 
 function runIn(home: string, input: string, ...args: string[]) {
-  const result = Bun.spawnSync([lander, "mission", ...args], { env: { ...process.env, HOME: home }, stdin: new Blob([input]) });
+  const result = Bun.spawnSync([lander, ...args], { env: { ...process.env, HOME: home }, stdin: new Blob([input]) });
   return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }
 
-test.each([
-  [],
-  ["start"],
-  ["stop", "#14"],
-  ["start", "#14", "#15"],
-  ["start", "--repo", "data"],
-  ["start", "--repo", "data", " "],
-  ["start", "--project"],
-  ["start", "--project", "Billing", "data"],
-  ["plan"],
-  ["plan", "#14", "#15"],
+test.each<[string, ...string[]]>([
+  [startUsage, "start"],
+  [startUsage, "start", "#14", "#15"],
+  [startUsage, "start", "--repo", "data"],
+  [startUsage, "start", "--repo", "data", " "],
+  [startUsage, "start", "--project"],
+  [startUsage, "start", "--project", "Billing", "data"],
+  [startUsage, "start", "--pr"],
+  [startUsage, "start", "--pr", "acme/data#7", "acme/data#8"],
+  [planUsage, "plan"],
+  [planUsage, "plan", "#14", "#15"],
 ])(
-  "lander mission %p gives the usage and exits with 1",
-  async (...args) => {
-    expect(await run(...args)).toEqual({ exitCode: 1, stdout: "", stderr: usage });
+  "lander %p %p gives the usage of the command and exits with 1",
+  async (expected, ...args) => {
+    expect(await run(...args)).toEqual({ exitCode: 1, stdout: "", stderr: expected });
   },
 );
 
-test("lander mission start fails with the reason for an Issue or a Project that is not in the database", async () => {
+test("lander start fails with the reason for an Issue or a Project that is not in the database", async () => {
   expect(await run("start", "#99")).toEqual({ exitCode: 1, stdout: "", stderr: "No Issue has the key or the URL #99.\n" });
   expect(await run("start", "--project", "Billing")).toEqual({ exitCode: 1, stdout: "", stderr: "No Project has the title or the URL Billing.\n" });
 });
 
-test("lander mission start --project asks for a yes that states the count of Issues, and a no starts nothing", async () => {
+test("lander start --pr fails with the reason for a text that is not a PR and for a PR of a GitHub repository that no Repo has, and starts nothing", async () => {
+  const home = scratchFolder("lander-home-");
+  expect(runIn(home, "", "start", "--pr", "the export PR")).toEqual({ exitCode: 1, stdout: "", stderr: "the export PR is not a PR. Give a URL of a PR, or owner/name#12.\n" });
+  expect(runIn(home, "", "start", "--pr", "https://github.com/acme/data/pull/7")).toEqual({
+    exitCode: 1,
+    stdout: "",
+    stderr: "No Repo of config.toml has the GitHub repository acme/data. An agent works in the folder of a Repo.\n",
+  });
+  const db = openUserDatabase(home);
+  expect(db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 0 });
+  db.close();
+});
+
+test("lander start --project asks for a yes that states the count of Issues, and a no starts nothing", async () => {
   const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
@@ -128,21 +146,21 @@ test("lander mission start --project asks for a yes that states the count of Iss
   `);
   expect(runIn(home, "n\n", "start", "--project", "Billing")).toEqual({
     exitCode: 1,
-    stdout: "Start one mission for 2 Issues of Billing in data? [y/N] ",
-    stderr: "The mission did not start.\n",
+    stdout: "Start one agent for 2 Issues of Billing in data? [y/N] ",
+    stderr: "The agent did not start.\n",
   });
-  expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
+  expect(db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 0 });
   db.close();
 });
 
-test("lander mission plan fails with the reason for an Issue or a Project that is not in the database", async () => {
+test("lander plan fails with the reason for an Issue or a Project that is not in the database", async () => {
   expect(await run("plan", "#99")).toEqual({ exitCode: 1, stdout: "", stderr: "No Issue has the key or the URL #99, and no Project has the URL or the title #99.\n" });
 });
 
 const merge = "a".repeat(40);
 const qaUsage = "Usage: lander qa report <issue> <rung> pass|fail, with the evidence on stdin\n";
 
-/** A home folder whose database has the mission of #14, and its PR 12, whose merge commit is live on dev and waits for its QA report. */
+/** A home folder whose database has the agent of #14, and its PR 12, whose merge commit is live on dev and waits for its QA report. */
 async function liveOnDev() {
   const home = scratchFolder("lander-home-");
   const db = openUserDatabase(home);
@@ -150,9 +168,9 @@ async function liveOnDev() {
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev'), (2, 1, 'prod');
     INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'flywheel');
-    INSERT INTO payload (id, mission_id, issue_id) VALUES (1, 1, 1);
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', '${merge}');
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', '${merge}');
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, '${merge}');
   `);
   return { home, db };
@@ -209,7 +227,7 @@ test("lander qa report writes one qa_run row for the live commit, with one evide
     stdout: "QA failed on dev for the merge commit aaaaaaa of #14, with the evidence of 2 commands.\n",
     stderr: "",
   });
-  expect(db.query("SELECT payload_id, rung_id, commit_sha, result FROM qa_run").all()).toEqual([{ payload_id: 1, rung_id: 1, commit_sha: merge, result: "fail" }]);
+  expect(db.query("SELECT work_id, rung_id, commit_sha, result FROM qa_run").all()).toEqual([{ work_id: 1, rung_id: 1, commit_sha: merge, result: "fail" }]);
   expect(db.query("SELECT qa_run_id, command, output FROM evidence ORDER BY id").all()).toEqual([
     { qa_run_id: 1, command: "curl -fsS https://dev.example.com/health", output: "ok" },
     { qa_run_id: 1, command: "bun run qa", output: "3 checks\n0 warnings" },
@@ -235,10 +253,10 @@ test("lander review refuses a text that is not a PR, a bare number, and a PR of 
   expect(review(home, "https://github.com/acme/data/pull/12")).toEqual({
     exitCode: 1,
     stdout: "",
-    stderr: "No Repo of config.toml has the GitHub repository acme/data. The review mission of a PR runs in the folder of its Repo.\n",
+    stderr: "No Repo of config.toml has the GitHub repository acme/data. The review agent of a PR runs in the folder of its Repo.\n",
   });
   const db = openUserDatabase(home);
-  expect(db.query("SELECT count(*) AS n FROM mission").get()).toEqual({ n: 0 });
+  expect(db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 0 });
   db.close();
 });
 
@@ -246,7 +264,7 @@ test("lander review refuses a text that is not a PR, a bare number, and a PR of 
 const filesIn = (temp: string) => readdirSync(temp, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory());
 
 /** The commands that draw no board. `lander telemetry` runs until it gets a signal. */
-const commands = ["--help", "doctor", "telemetry", "telemetry status", "telemetry stop", "mission start #99", "qa report", "review acme/data#12"];
+const commands = ["--help", "doctor", "telemetry", "telemetry status", "telemetry stop", "start #99", "qa report", "review acme/data#12"];
 
 /** Runs a command of the binary in a new home folder with the temp folder, and stops `lander telemetry` after its first line. */
 async function runCommand(temp: string, command: string) {
@@ -328,16 +346,16 @@ type Harness = "flywheel" | "claude" | "openai";
 const harnesses: Harness[] = ["flywheel", "claude", "openai"];
 
 /**
- * A home folder with the Repo `data` of the GitHub repositories `github`, and one mission of the harness for #14. Its `bin` folder holds
+ * A home folder with the Repo `data` of the GitHub repositories `github`, and one agent of the harness for #14. Its `bin` folder holds
  * the fake rex and a link to the recorded Flywheel, so the command line of each process of a fake program holds the path of that folder.
  */
-function missionHome(harness: Harness, github: string[] = []) {
+function agentHome(harness: Harness, github: string[] = []) {
   const folder = scratchFolder("lander-home-");
   const repo = join(folder, "data");
   mkdirSync(repo);
   writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
   mkdirSync(join(folder, ".config", "lander"), { recursive: true });
-  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[mission]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`);
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[agent]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`);
   const bin = join(folder, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "rex"), rex);
@@ -347,9 +365,9 @@ function missionHome(harness: Harness, github: string[] = []) {
   const db = openDatabase(userDatabaseFile(folder));
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Mission for one payload', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
-    INSERT INTO payload (mission_id, issue_id) VALUES (1, 1);
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
+    INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
   `);
   db.close();
   /** The process ID of each process of a fake program. */
@@ -378,12 +396,12 @@ async function exitAfter(process: { exited: Promise<number> }, end: () => void) 
 }
 
 test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as const)))(
-  "a board that watches a %s mission exits with 0 in 2 seconds after %s, and leaves no process",
+  "a board that watches a %s agent exits with 0 in 2 seconds after %s, and leaves no process",
   async (harness, end) => {
-    const world = missionHome(harness);
+    const world = agentHome(harness);
     await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
     try {
-      // The row of #14 shows the status of its mission.
+      // The row of #14 shows the status of its agent.
       await screen.waitFor((lines) => lines[5]?.includes("○ idle") === true);
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
@@ -398,13 +416,13 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
 );
 
 test.each(harnesses)(
-  "telemetry that watches a %s mission exits with 0 in 2 seconds after SIGTERM, and leaves no process",
+  "telemetry that watches a %s agent exits with 0 in 2 seconds after SIGTERM, and leaves no process",
   async (harness) => {
-    const world = missionHome(harness);
+    const world = agentHome(harness);
     const telemetry = Bun.spawn([lander, "telemetry"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe" });
     try {
       await telemetry.stdout.getReader().read();
-      // Telemetry starts the watch of the mission after its first line.
+      // Telemetry starts the watch of the agent after its first line.
       for (const deadline = Date.now() + 10_000; world.processes().length === 0 && Date.now() < deadline; ) await Bun.sleep(50);
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(telemetry, () => telemetry.kill("SIGTERM"))).toEqual({ code: 0, fast: true });
@@ -418,21 +436,21 @@ test.each(harnesses)(
 );
 
 test(
-  "lander review of a PR whose review mission runs in a Flywheel tab with no session goes to that tab at once",
+  "lander review of a PR whose review agent runs in a Flywheel tab with no session goes to that tab at once",
   async () => {
-    const world = missionHome("flywheel", ["acme/data"]);
+    const world = agentHome("flywheel", ["acme/data"]);
     const db = openDatabase(userDatabaseFile(world.folder));
     db.exec(`
       INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths)
         VALUES ('acme/data', 12, 'Export', 'mona', 'https://github.com/acme/data/pull/12', 0, 0, 0, NULL, '[]', '[]');
-      INSERT INTO mission (id, repo_id, harness, start, block, folder, started_at) VALUES (2, 1, 'flywheel', 'manual', 'block-12', '${join(world.folder, "data")}', 2000);
-      INSERT INTO review_mission (mission_id, github_repo, number, by_hand) VALUES (2, 'acme/data', 12, 1);
+      INSERT INTO agent (id, repo_id, harness, start, block, folder, started_at) VALUES (2, 1, 'flywheel', 'manual', 'block-12', '${join(world.folder, "data")}', 2000);
+      INSERT INTO review_agent (agent_id, github_repo, number, by_hand) VALUES (2, 'acme/data', 12, 1);
     `);
     db.close();
     const review = Bun.spawn([lander, "review", "acme/data#12"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe", stderr: "pipe" });
     try {
       expect(await exitAfter(review, () => undefined)).toEqual({ code: 0, fast: true });
-      expect(await review.stdout.text()).toBe("acme/data#12 has the review mission 2 already, in the Rex tab block-12.\n");
+      expect(await review.stdout.text()).toBe("acme/data#12 has the review agent 2 already, in the Rex tab block-12.\n");
       expect(readFileSync(join(world.bin, "focused"), "utf8")).toBe("block-12\nsession.select session_id=session-data window_id=window-12\n");
       expect(await world.left()).toEqual([]);
     } finally {

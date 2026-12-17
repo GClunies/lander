@@ -49,7 +49,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect<unknown>(await config).toEqual({
-    mission: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_missions: 3 },
+    agent: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_agents: 3 },
     harness: {
       flywheel: {
         command: "flywheel",
@@ -82,7 +82,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = scratchFolder("lander-config-");
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
-    mission: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_missions: undefined },
+    agent: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_agents: undefined },
     harness: defaultHarnesses,
     notifications: { channel: "macos", quiet_time: undefined },
     gates: defaultGates,
@@ -98,9 +98,9 @@ test("the loader keeps each command as the user wrote it", async () => {
   expect<string>(config.harness.claude.command).toBe(written);
 });
 
-test("max_auto_missions can have a value with no auto_start_label, and then no mission starts by itself", async () => {
-  const config = await load({ config: "[mission]\nmax_auto_missions = 2\nauto_resume = false\n" }).then((loaded) => loaded.config);
-  expect(config.mission).toEqual({ harness: "flywheel", auto_resume: false, auto_start_label: undefined, max_auto_missions: 2 });
+test("max_auto_agents can have a value with no auto_start_label, and then no agent starts by itself", async () => {
+  const config = await load({ config: "[agent]\nmax_auto_agents = 2\nauto_resume = false\n" }).then((loaded) => loaded.config);
+  expect(config.agent).toEqual({ harness: "flywheel", auto_resume: false, auto_start_label: undefined, max_auto_agents: 2 });
 });
 
 test("enabled = false turns off the review queue", async () => {
@@ -219,11 +219,19 @@ const devToml = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "d
 test.each([
   {
     config: '[chat]\nharness = "claude"\n',
-    message: '<root>/config.toml: chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
+    message: '<root>/config.toml: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
   },
   {
-    config: '[mission]\nharness = "codex"\n',
-    message: '<root>/config.toml: mission.harness must be one of "flywheel", "claude", "openai".',
+    config: '[mission]\nharness = "claude"\n', // terminology: keep, the old key that the error names
+    message: "<root>/config.toml: mission must be renamed to agent.", // terminology: keep, the old key that the error names
+  },
+  {
+    config: '[agent]\nauto_start_label = "lander"\nmax_auto_missions = 2\n', // terminology: keep, the old key that the error names
+    message: "<root>/config.toml: agent.max_auto_missions must be renamed to agent.max_auto_agents.", // terminology: keep, the old key that the error names
+  },
+  {
+    config: '[agent]\nharness = "codex"\n',
+    message: '<root>/config.toml: agent.harness must be one of "flywheel", "claude", "openai".',
   },
   {
     config: '[harness.flywhel]\nwork_skill = "x"\n',
@@ -285,19 +293,19 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
+    message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
   },
   {
-    config: '[mission]\nauto_start_label = "lander"\n',
-    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+    config: '[agent]\nauto_start_label = "lander"\n',
+    message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100, because agent.auto_start_label has a value.",
   },
   {
-    config: "[mission]\nmax_auto_missions = 0\n",
-    message: "<root>/config.toml: mission.max_auto_missions must be an integer from 1 to 100.",
+    config: "[agent]\nmax_auto_agents = 0\n",
+    message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100.",
   },
   {
-    config: '[mission]\nauto_resume = "no"\n',
-    message: "<root>/config.toml: mission.auto_resume must be true or false.",
+    config: '[agent]\nauto_resume = "no"\n',
+    message: "<root>/config.toml: agent.auto_resume must be true or false.",
   },
   {
     config: '[notifications]\nchannel = "slack"\n',
@@ -329,7 +337,7 @@ test.each([
     message: '<root>/config.toml: gates."Crexi/*" must be a key that no other table of [gates] has, because Lander matches the names of Repos in any case.',
   },
   {
-    config: "[mission]\nauto_resume = = true\n",
+    config: "[agent]\nauto_resume = = true\n",
     message: '<root>/config.toml: line 2 must be valid TOML, but the TOML parser says "Unexpected =".',
   },
   {
@@ -433,8 +441,8 @@ test("a process that follows the config gets a new Repo and a new rung with no r
 
   await Bun.write(join(root, "web", ".lander.toml"), "");
   expect(await configNow()).toBe(rung);
-  await Bun.write(file, '[mission]\nharness = "codex"\n');
+  await Bun.write(file, '[agent]\nharness = "codex"\n');
   expect(await configNow()).toBe(rung);
   expect(await configNow()).toBe(rung);
-  expect(refused).toEqual([`${join(root, "web", ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.`, `${file}: mission.harness must be one of "flywheel", "claude", "openai".`]);
+  expect(refused).toEqual([`${join(root, "web", ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.`, `${file}: agent.harness must be one of "flywheel", "claude", "openai".`]);
 });

@@ -3,7 +3,7 @@ import { defineKind } from "../../kind.ts";
 
 declare module "../../kind.ts" {
   interface PromoteKinds {
-    /** The mission runs the command. */
+    /** The agent runs the command. */
     command: { command: string };
   }
 }

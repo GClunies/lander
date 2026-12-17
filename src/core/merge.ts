@@ -1,27 +1,27 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { gatesOf } from "./config/gates.ts";
-import { readPayloadRows } from "./rows.ts";
+import { readWorkRows } from "./rows.ts";
 import { recordSignal } from "./signal.ts";
 import { stage, type Stage } from "./stage.ts";
 
-/** What decides the merge of a PR: its GitHub repository, the Repo of its mission, and whether the user said yes. */
+/** What decides the merge of a PR: its GitHub repository, the Repo of its agent, and whether the user said yes. */
 type MergeRow = { id: number; github_repo: string; number: number; head_sha: string; repo: string; yes: 0 | 1 };
 
 /** A Repo that is not in the config any more sets no gate. */
 const noAsks = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 
-/** The merge row of a change PR or a fix PR, which has a payload and a mission. */
+/** The merge row of a change PR or a fix PR, which has an Issue or request and an agent. */
 function mergeRow(db: Database, pullRequestId: number): MergeRow {
   const row = db
     .query<MergeRow, [number]>(
       `SELECT pull_request.id, pull_request.github_repo, pull_request.number, pull_request.head_sha, repo.name AS repo, merge_yes.pull_request_id IS NOT NULL AS yes
-      FROM pull_request JOIN payload ON payload.id = pull_request.payload_id JOIN mission ON mission.id = payload.mission_id JOIN repo ON repo.id = mission.repo_id
+      FROM pull_request JOIN work ON work.id = pull_request.work_id JOIN agent ON agent.id = work.agent_id JOIN repo ON repo.id = agent.repo_id
         LEFT JOIN merge_yes ON merge_yes.pull_request_id = pull_request.id
       WHERE pull_request.id = ?`,
     )
     .get(pullRequestId);
-  if (row === null) throw new Error(`The PR ${pullRequestId} has no payload.`);
+  if (row === null) throw new Error(`The PR ${pullRequestId} has no Issue or request.`);
   return row;
 }
 
@@ -59,12 +59,12 @@ export function recordMergeableFact(db: Database, row: Pick<MergeRow, "id" | "gi
 }
 
 /**
- * Writes the fact that a PR is mergeable, for each payload whose stage is mergeable, when the merge gate of its Repo permits the
+ * Writes the fact that a PR is mergeable, for each Issue or request whose stage is mergeable, when the merge gate of its Repo permits the
  * merge: "auto", or "ask" after the yes of the user.
  */
 export function recordMergeableFacts(db: Database, config: Config, now: () => number): void {
-  for (const { id } of db.query<{ id: number }, []>("SELECT id FROM payload ORDER BY id").all()) {
-    const result = stage(readPayloadRows(db, id));
+  for (const { id } of db.query<{ id: number }, []>("SELECT id FROM work ORDER BY id").all()) {
+    const result = stage(readWorkRows(db, id));
     if (result.kind !== "mergeable") continue;
     const row = mergeRow(db, result.pull_request_id);
     if (!waitsForYes(config, row)) recordMergeableFact(db, row, now);

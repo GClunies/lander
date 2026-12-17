@@ -53,11 +53,11 @@ const closedBlockers = [...new Set(open.flatMap((issue) => issue.blockers))].fil
 const blockers = closedBlockers.length === 0 ? [] : await reads.current(closedBlockers);
 
 if (tracker === "github") {
-  // The read of a PR writes its row, so each PR goes to a payload in a database in memory.
+  // The read of a PR writes its row, so each PR goes to a request in a database in memory.
   const db = openDatabase(":memory:");
   db.run("INSERT INTO repo (id, name) VALUES (1, 'recording')");
-  db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'recording')");
-  db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'recording')");
+  db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'recording')");
+  db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'recording')");
   for (const ref of [...open, ...blockers].flatMap((issue) => issue.pullRequests)) await linkPullRequest(db, recordingGitHub, Date.now, () => 1, ref);
 }
 

@@ -4,8 +4,8 @@ import fc from "fast-check";
 import type { Config } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { recordMission, recordSession } from "../../src/core/mission.ts";
-import { claimReview, lastReviewMission, readReviewQueue, releaseReview, reviewMissionOf, skipPullRequest } from "../../src/core/review-queue.ts";
+import { recordAgent, recordSession } from "../../src/core/agent.ts";
+import { claimReview, lastReviewAgent, readReviewQueue, releaseReview, reviewAgentOf, skipPullRequest } from "../../src/core/review-queue.ts";
 
 type Settings = Pick<Config["review_queue"], "enabled" | "rules" | "only_matching">;
 type Rule = Settings["rules"][number];
@@ -105,13 +105,13 @@ test("a skip moves the PR to the end of the queue, and each later skip goes afte
   expect(numbers(db, all)).toEqual([4, 1, 5, 8, 2, 3]);
 });
 
-test("the queue leaves out each PR of a mission", () => {
+test("the queue leaves out each PR of an agent", () => {
   const db = examples();
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
-    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'fix it');
-    INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('Acme/Data', 2, 'change', 1, 0, '', 0, 'open');
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'fix it');
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('Acme/Data', 2, 'change', 1, 0, '', 0, 'open');
   `);
   expect(numbers(db, all)).toEqual([3, 4, 1, 5, 8]);
 });
@@ -120,20 +120,20 @@ const tab = { repo: "data", harness: "flywheel", start: "manual", block: "block-
 const review = (number: number, by_hand = false) => ({ kind: "review", github_repo: "acme/data", number, by_hand }) as const;
 const name = (number: number) => ({ github_repo: "acme/data", number });
 
-test("the PR of a review mission stays first until the user skips it, so a new PR with a better rule does not take its place", () => {
+test("the PR of a review agent stays first until the user skips it, so a new PR with a better rule does not take its place", () => {
   const db = openDatabase(":memory:");
   add(db, { number: 4, author: "octocat" });
-  const id = recordMission(db, { ...tab, started_at: 1_000 }, review(4));
+  const id = recordAgent(db, { ...tab, started_at: 1_000 }, review(4));
   recordSession(db, id, "session-1");
   add(db, { number: 20, title: "hotfix: urgent" });
   const queue = readReviewQueue(db, all, repos);
   expect(queue.pullRequests.map((pr) => pr.number)).toEqual([4, 20]);
-  expect(queue.mission).toMatchObject({ id, session: "session-1", block: "block-1", label: "Review of acme/data#4" });
+  expect(queue.agent).toMatchObject({ id, session: "session-1", block: "block-1", label: "Review of acme/data#4" });
 
   skipPullRequest(db, name(4), 2_000);
   const next = readReviewQueue(db, all, repos);
   expect(next.pullRequests.map((pr) => pr.number)).toEqual([20, 4]);
-  expect(next.mission).toBeUndefined();
+  expect(next.agent).toBeUndefined();
 });
 
 test("a review that starts after the skip of its PR keeps that PR first", () => {
@@ -141,12 +141,12 @@ test("a review that starts after the skip of its PR keeps that PR first", () => 
   add(db, { number: 4, author: "octocat" });
   add(db, { number: 20, title: "hotfix: urgent" });
   skipPullRequest(db, name(20), 1_000);
-  recordMission(db, { ...tab, started_at: 2_000 }, review(20));
+  recordAgent(db, { ...tab, started_at: 2_000 }, review(20));
   expect(numbers(db, all)).toEqual([20, 4]);
 });
 
 /** Starts a review by hand of the PR at the time. */
-const byHand = (db: Database, number: number, started_at: number) => recordMission(db, { ...tab, block: `block-${number}`, started_at }, review(number, true));
+const byHand = (db: Database, number: number, started_at: number) => recordAgent(db, { ...tab, block: `block-${number}`, started_at }, review(number, true));
 const handNumbers = (db: Database, settings: Settings = all) => readReviewQueue(db, settings, repos).byHand.map(({ pr }) => pr.number);
 
 test("a review by hand takes its PR out of the queue, no filter of the queue applies to it, and it runs with enabled = false", () => {
@@ -155,11 +155,11 @@ test("a review by hand takes its PR out of the queue, no filter of the queue app
   add(db, { number: 11, requested: true });
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
-    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'fix it');
-    INSERT INTO pull_request (github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 11, 'change', 1, 0, '', 0, 'open');
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'fix it');
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 11, 'change', 1, 0, '', 0, 'open');
   `);
-  // A PR of the queue, a PR that the user opened, a PR of a mission, a PR that asks for no review and matches no rule, and a PR that the user reviewed before.
+  // A PR of the queue, a PR that the user opened, a PR of an agent, a PR that asks for no review and matches no rule, and a PR that the user reviewed before.
   for (const number of [2, 10, 11, 6, 7]) byHand(db, number, 1_000);
   expect(handNumbers(db, { ...all, only_matching: true })).toEqual([2, 10, 11, 6, 7]);
   expect(numbers(db, all)).toEqual([3, 4, 1, 5, 8]);
@@ -185,18 +185,18 @@ test("a review by hand changes neither the review of the queue nor the PR on its
   add(db, { number: 4, author: "octocat" });
   add(db, { number: 20, title: "hotfix: urgent" });
   add(db, { number: 21 });
-  const queued = recordMission(db, { ...tab, started_at: 1_000 }, review(4));
+  const queued = recordAgent(db, { ...tab, started_at: 1_000 }, review(4));
   const first = byHand(db, 20, 2_000);
   const second = byHand(db, 21, 3_000);
   const queue = readReviewQueue(db, all, repos);
   expect(queue.pullRequests.map((pr) => pr.number)).toEqual([4]);
-  expect(queue.mission?.id).toBe(queued);
-  expect(lastReviewMission(db)?.id).toBe(queued);
-  expect(queue.byHand.map(({ pr, mission }) => [pr.number, mission.id, mission.label])).toEqual([
+  expect(queue.agent?.id).toBe(queued);
+  expect(lastReviewAgent(db)?.id).toBe(queued);
+  expect(queue.byHand.map(({ pr, agent }) => [pr.number, agent.id, agent.label])).toEqual([
     [20, first, "Review of acme/data#20"],
     [21, second, "Review of acme/data#21"],
   ]);
-  expect([reviewMissionOf(queue, name(4))?.id, reviewMissionOf(queue, { github_repo: "Acme/Data", number: 21 })?.id, reviewMissionOf(queue, name(5))]).toEqual([queued, second, undefined]);
+  expect([reviewAgentOf(queue, name(4))?.id, reviewAgentOf(queue, { github_repo: "Acme/Data", number: 21 })?.id, reviewAgentOf(queue, name(5))]).toEqual([queued, second, undefined]);
 });
 
 test("a claim of a review start holds the PR for a process that runs, a stopped process loses it, and a PR whose review runs gets no claim", () => {
@@ -213,7 +213,7 @@ test("a claim of a review start holds the PR for a process that runs, a stopped 
   releaseReview(db, name(5), 2);
   expect(db.query("SELECT count(*) AS n FROM review_claim").get()).toEqual({ n: 0 });
   byHand(db, 6, 1_000);
-  expect(claimReview(db, all, repos, name(6), 2, () => true)).toMatchObject({ kind: "running", mission: { label: "Review of acme/data#6" } });
+  expect(claimReview(db, all, repos, name(6), 2, () => true)).toMatchObject({ kind: "running", agent: { label: "Review of acme/data#6" } });
 });
 
 // An oracle for the rules of the property test, with string methods in place of the regular expressions and the globs.

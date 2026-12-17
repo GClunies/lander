@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { openDatabase } from "../../../src/core/database.ts";
-import { recordMission } from "../../../src/core/mission.ts";
+import { recordAgent } from "../../../src/core/agent.ts";
 import { readReviewQueue } from "../../../src/core/review-queue.ts";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
@@ -57,7 +57,7 @@ test("a PR that asks the signed-in user for a review is in the queue, and a PR t
     url: "https://github.com/tc39/proposal-temporal/pull/1367",
     opened_at: Date.parse("2021-02-17T16:53:05Z"),
     mine: false,
-    of_mission: false,
+    of_agent: false,
     requested: true,
     reviewed_at: null,
     teams: [],
@@ -99,7 +99,7 @@ test("with enabled = false, telemetry reads only each repository with a review b
   expect(fake.requests).toEqual([]);
   await pollReviewQueue(db, fake.github, { enabled: true }, both, () => undefined);
   const tab = { repo: "temporal", harness: "flywheel", start: "manual", block: "block-1", folder: "/tmp/review" as AbsolutePath, started_at: 1_000, branch: null } as const;
-  recordMission(db, tab, { kind: "review", github_repo: "tc39/proposal-temporal", number: 2894, by_hand: true });
+  recordAgent(db, tab, { kind: "review", github_repo: "tc39/proposal-temporal", number: 2894, by_hand: true });
   const before = fake.requests.length;
 
   await pollReviewQueue(db, fake.github, { enabled: false }, both, () => undefined);

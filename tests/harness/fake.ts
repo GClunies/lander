@@ -84,13 +84,13 @@ export function fakeHarness(): FakeHarness {
       if (!prompts.has(session)) throw new Error(`The fake harness has no session ${session}.`);
       return { ...open(folder).tab, session };
     },
-    async deliver(mission, fact) {
-      const { state, status } = current(mission);
-      prompts.get(mission.session)?.push(fact);
+    async deliver(agent, fact) {
+      const { state, status } = current(agent);
+      prompts.get(agent.session)?.push(fact);
       if (status.kind !== "working") turn(state);
     },
     status: (tab) => stoppable((stopped) => statuses(tabs.get(tab.block), stopped)),
-    probes: () => ({ subagents: false }),
+    subagents: () => ({ subagents: false }),
     distrust(folder) {
       distrusted.add(folder);
     },

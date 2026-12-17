@@ -137,10 +137,10 @@ function skillFindings(harness: HarnessName, key: string, skill: SkillName | und
   return { faults, notes: [] };
 }
 
-/** The findings of the skills of the mission harness, with one note for each folder, also when the folder holds more than one of the skills. */
-async function skillFindingsOf({ mission, harness, repos }: UserConfig, env: Environment): Promise<Findings> {
+/** The findings of the skills of the agent harness, with one note for each folder, also when the folder holds more than one of the skills. */
+async function skillFindingsOf({ agent, harness, repos }: UserConfig, env: Environment): Promise<Findings> {
   const shared = await sharedSkills(env.home, repos);
-  const found = skillKeys.map((key) => skillFindings(mission.harness, `harness.${mission.harness}.${key}`, harness[mission.harness][key], shared));
+  const found = skillKeys.map((key) => skillFindings(agent.harness, `harness.${agent.harness}.${key}`, harness[agent.harness][key], shared));
   const notes = new Map(found.flatMap(({ notes }) => notes).map((note) => [note.note, note]));
   return { faults: found.flatMap(({ faults }) => faults), notes: [...notes.values()] };
 }
@@ -164,7 +164,7 @@ async function rungStatuses(entry: RepoEntry): Promise<{ status: string; key: st
 
 /**
  * The faults of the `status` of each rung of the Repo: each status that no place of the statuses of a source of the Repo has, and each
- * place with a status of a rung that does not have the status that Lander sets there when a payload lands. A Tracker that is not signed
+ * place with a status of a rung that does not have the status that Lander sets there when an Issue lands. A Tracker that is not signed
  * in has a fault of its own, so the check reads none of its sources.
  */
 async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: ReadonlyMap<TrackerName, Fault>): Promise<Fault[]> {
@@ -183,7 +183,7 @@ async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: Rea
         const noLanded = places.flatMap(({ place, statuses: names, landed }) =>
           landed === undefined || names.includes(landed.status) || !statuses.some(({ status }) => names.includes(status))
             ? []
-            : [{ fault: `${place} has no status "${landed.status}", which Lander sets when a payload whose Issue got the status of a rung lands.`, repair: landed.repair }],
+            : [{ fault: `${place} has no status "${landed.status}", which Lander sets when an Issue that got the status of a rung lands.`, repair: landed.repair }],
         );
         return [...missing, ...noLanded];
       } catch (error) {
@@ -195,20 +195,20 @@ async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: Rea
   return found.flat();
 }
 
-/** The keys of the config that give the harness of a mission and its command. */
-type MissionHarness = Pick<UserConfig, "mission" | "harness">;
+/** The keys of the config that give the harness of an agent and its command. */
+type AgentHarness = Pick<UserConfig, "agent" | "harness">;
 
-function missionCommand({ mission, harness }: MissionHarness): HarnessCommand {
-  return { key: `harness.${mission.harness}.command`, command: harness[mission.harness].command };
+function agentCommand({ agent, harness }: AgentHarness): HarnessCommand {
+  return { key: `harness.${agent.harness}.command`, command: harness[agent.harness].command };
 }
 
-/** The faults that stop a mission in the Repo: the checks of `lander doctor` for the harness and the Repo of the mission. A mission starts only with no fault. */
-export function missionFaults(config: MissionHarness, repo: RepoEntry, env = userEnvironment()): Promise<Fault[]> {
-  return faultsOf([missionCommand(config)], [repo], env);
+/** The faults that stop an agent in the Repo: the checks of `lander doctor` for the harness and the Repo of the agent. An agent starts only with no fault. */
+export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnvironment()): Promise<Fault[]> {
+  return faultsOf([agentCommand(config)], [repo], env);
 }
 
 /**
- * The findings of each harness command, each Repo with the `status` of each of its rungs, and each skill of the mission harness of
+ * The findings of each harness command, each Repo with the `status` of each of its rungs, and each skill of the agent harness of
  * `config.toml`. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers.
  */
 export async function doctorFindings(env = userEnvironment(), reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now))): Promise<Findings> {
@@ -220,7 +220,7 @@ export async function doctorFindings(env = userEnvironment(), reads = connectSta
   }
   const signedOut = signInFaults(config.repos, env);
   const [faults, statuses, skills] = await Promise.all([
-    faultsOf([missionCommand(config)], config.repos, env, signedOut),
+    faultsOf([agentCommand(config)], config.repos, env, signedOut),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut))),
     skillFindingsOf(config, env),
   ]);

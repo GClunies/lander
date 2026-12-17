@@ -6,7 +6,7 @@ import { afterEvent, type ProgramRecords, recordsOf, statusOf } from "../../src/
 const fixture = async (name: string) => (await Bun.file(`${import.meta.dir}/fixtures/${name}`).text()).trim().split("\n");
 const codexTab = "block:01a26116-8a6a-7ab6-bddf-3bde1db572a4" as RexBlockId;
 const trustTab = "block:01a26112-6af9-737e-9fdd-39e3ac0719f8" as RexBlockId;
-const probeTab = "block:01a2611f-e5be-7dbb-8ec3-12835c539f23" as RexBlockId;
+const programTab = "block:01a2611f-e5be-7dbb-8ec3-12835c539f23" as RexBlockId;
 const treeTab = "block:01a26158-a300-730d-bac0-bc6c48a3cff5" as RexBlockId;
 const none: ProgramRecords = new Map();
 
@@ -38,7 +38,7 @@ test("the trust dialog of Codex makes the tab need the user for a permission", a
 });
 
 test("a record that the program clears no longer counts, and a question makes the tab need the user", async () => {
-  expect(statuses(probeTab, await fixture("rex-clear.jsonl"))).toEqual([
+  expect(statuses(programTab, await fixture("rex-clear.jsonl"))).toEqual([
     { kind: "needs_user", reason: "permission" },
     { kind: "idle" },
     { kind: "working" },

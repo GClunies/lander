@@ -34,7 +34,7 @@ const adapter: HarnessAdapter = {
     await typeInto(block, "\r");
   },
   status: ({ block }) => programStatuses(block),
-  probes: () => ({ subagents: true, worktrees: "per_subagent" }),
+  subagents: () => ({ subagents: true, worktrees: "per_subagent" }),
 };
 
 /**

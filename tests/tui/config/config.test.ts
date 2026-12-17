@@ -23,10 +23,10 @@ function run(binary: string, homeFolder: string) {
 const oneRepo = '[[repos]]\npath = "<home>/repo"\n';
 
 test.each([
-  { config: "[chat]\nheight_percent = 40\n", error: 'chat must be one of the keys "mission", "harness", "notifications", "gates", "review_queue", "repos", "theme".' },
+  { config: "[chat]\nheight_percent = 40\n", error: 'chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".' },
   {
-    config: '[mission]\nauto_start_label = "lander"\n',
-    error: "mission.max_auto_missions must be an integer from 1 to 100, because mission.auto_start_label has a value.",
+    config: '[agent]\nauto_start_label = "lander"\n',
+    error: "agent.max_auto_agents must be an integer from 1 to 100, because agent.auto_start_label has a value.",
   },
 ])("lander does not start with a bad config.toml, and it starts no telemetry: $error", async ({ config, error }) => {
   const folder = await home({ config });

@@ -2,14 +2,14 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
-import { readIssueRows, readPayloadRows, type PayloadRows, type PullRequestRow, type UnstartedRows } from "../../src/core/rows.ts";
+import { readIssueRows, readWorkRows, type WorkRows, type PullRequestRow, type UnstartedRows } from "../../src/core/rows.ts";
 import { stage, type Stage } from "../../src/core/stage.ts";
-import { payloadRows, seed } from "./fixtures.ts";
+import { workRows, seed } from "./fixtures.ts";
 
 const stages = ["planned", "working", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
 const afterTheMerge = ["merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
 
-const none: PayloadRows = {
+const none: WorkRows = {
   rungs: [],
   pullRequests: [],
   checkRuns: [],
@@ -27,27 +27,27 @@ const prod = { id: 2, name: "prod" } as const;
 const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null };
 const mergeable = (reason: string, pull_request_id = 1): Stage => ({ kind: "mergeable", pull_request_id, reason });
 const passed = (name: string) => ({ pull_request_id: 1, commit_sha: "h1", name, state: "passed" as const });
-/** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the mission at the given times. */
-const botThread = (...mission: number[]): Pick<PayloadRows, "threads" | "threadComments"> => ({
+/** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the agent at the given times. */
+const botThread = (...agent: number[]): Pick<WorkRows, "threads" | "threadComments"> => ({
   threads: [{ id: 1, pull_request_id: 1, resolved: 0 }],
   threadComments: [
-    { thread_id: 1, author: "greptile-apps[bot]", mission_id: null, posted_at: 20 },
-    ...mission.map((posted_at) => ({ thread_id: 1, author: "GClunies", mission_id: 1, posted_at })),
+    { thread_id: 1, author: "greptile-apps[bot]", agent_id: null, posted_at: 20 },
+    ...agent.map((posted_at) => ({ thread_id: 1, author: "GClunies", agent_id: 1, posted_at })),
   ],
 });
 const merged: PullRequestRow = { ...open, state: "merged", merge_sha: "m1" };
-const climbing: PayloadRows = { ...none, rungs: [dev, prod], pullRequests: [merged] };
-const liveOnDev: PayloadRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
-const passedOnDev: PayloadRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
-const liveOnProd: PayloadRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
+const climbing: WorkRows = { ...none, rungs: [dev, prod], pullRequests: [merged] };
+const liveOnDev: WorkRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
+const passedOnDev: WorkRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
+const liveOnProd: WorkRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
 /** The merge commit of PR 12 climbs to the rung next. */
 const toDev = { pull_request_id: 1, commit: "m1", rung: dev };
 const toProd = { pull_request_id: 1, commit: "m1", rung: prod };
 
-const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
-  ["an Issue that no mission has", { blockers: [] }, { kind: "planned", waits: "mission", reason: "no mission yet" }],
+const examples: [string, WorkRows | UnstartedRows, Stage][] = [
+  ["an Issue that no agent has", { blockers: [] }, { kind: "planned", waits: "agent", reason: "no agent yet" }],
   [
-    "an Issue that no mission has, with an open blocker",
+    "an Issue that no agent has, with an open blocker",
     { blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [] }] },
     { kind: "planned", waits: "blockers", reason: "blocked by #2" },
   ],
@@ -115,10 +115,10 @@ const examples: [string, PayloadRows | UnstartedRows, Stage][] = [
     { kind: "ci", failed: false, reason: "waiting for CI: workflow `.github/workflows/ci.yml` is queued" },
   ],
   ["a thread of a bot with no answer", { ...none, pullRequests: [open], ...botThread() }, { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" }],
-  ["a thread of a bot that the mission replied to", { ...none, pullRequests: [open], ...botThread(21) }, mergeable("waiting for a review")],
+  ["a thread of a bot that the agent replied to", { ...none, pullRequests: [open], ...botThread(21) }, mergeable("waiting for a review")],
   ["a thread of a bot with a push after it", { ...none, pullRequests: [{ ...open, head_committed_at: 30 }], ...botThread() }, mergeable("waiting for a review")],
   [
-    "a thread of a bot with a reply of the mission before its last comment",
+    "a thread of a bot with a reply of the agent before its last comment",
     { ...none, pullRequests: [open], ...botThread(15) },
     { kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" },
   ],
@@ -205,9 +205,9 @@ describe("stage", () => {
     expect(stage(rows)).toEqual(expected);
   });
 
-  test("only a merge from GitHub moves a payload to merged: an open newest PR gives CI, in review, or mergeable", () => {
+  test("only a merge from GitHub moves an Issue or request to merged: an open newest PR gives CI, in review, or mergeable", () => {
     fc.assert(
-      fc.property(payloadRows, (rows) => {
+      fc.property(workRows, (rows) => {
         const newest = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0];
         const result = stage(rows);
         if (afterTheMerge.includes(result.kind)) expect(newest?.state).toBe("merged");
@@ -217,20 +217,20 @@ describe("stage", () => {
     );
   });
 
-  test("a new comment of a bot in a thread of a mergeable PR stops the merge, and a reply of the mission or a push clears it", () => {
+  test("a new comment of a bot in a thread of a mergeable PR stops the merge, and a reply of the agent or a push clears it", () => {
     fc.assert(
       fc.property(
-        payloadRows.filter((rows) => stage(rows).kind === "mergeable"),
+        workRows.filter((rows) => stage(rows).kind === "mergeable"),
         (rows) => {
           const before = stage(rows);
           if (before.kind !== "mergeable") throw new Error("the filter gives only mergeable rows");
           const id = before.pull_request_id;
           const later = 1 + Math.max(...rows.pullRequests.map((p) => p.head_committed_at), ...rows.threadComments.map((c) => c.posted_at));
           const thread = { id: 99, pull_request_id: id, resolved: 0 as const };
-          const bot = { thread_id: 99, author: "copilot[bot]", mission_id: null, posted_at: later };
+          const bot = { thread_id: 99, author: "copilot[bot]", agent_id: null, posted_at: later };
           const commented = { ...rows, threads: [...rows.threads, thread], threadComments: [...rows.threadComments, bot] };
           expect(stage(commented)).toEqual({ kind: "in-review", reason: "waiting for an answer to copilot[bot]" });
-          const reply = { thread_id: 99, author: "GClunies", mission_id: 1, posted_at: later + 1 };
+          const reply = { thread_id: 99, author: "GClunies", agent_id: 1, posted_at: later + 1 };
           expect(stage({ ...commented, threadComments: [...commented.threadComments, reply] })).toEqual(before);
           const pushed = commented.pullRequests.map((p) => (p.id === id ? { ...p, head_committed_at: later + 1 } : p));
           expect(stage({ ...commented, pullRequests: pushed })).toEqual(before);
@@ -246,7 +246,7 @@ describe("stage", () => {
 
   test("the function is total: each set of rows gives a stage and a reason", () => {
     fc.assert(
-      fc.property(payloadRows, (rows) => {
+      fc.property(workRows, (rows) => {
         const result = stage(rows);
         expect(stages).toContain(result.kind);
         expect(result.reason).not.toBe("");
@@ -255,13 +255,13 @@ describe("stage", () => {
     );
   });
 
-  test("an Issue that no mission has is planned, and its blockers give the reason that they give a payload with no PR", () => {
+  test("an Issue that no agent has is planned, and its blockers give the reason that they give an Issue that has an agent and no PR", () => {
     fc.assert(
-      fc.property(payloadRows, ({ blockers }) => {
+      fc.property(workRows, ({ blockers }) => {
         const unstarted = stage({ blockers });
         const withNoPullRequest = stage({ ...none, blockers });
         expect(unstarted.kind).toBe("planned");
-        expect(unstarted.reason).toBe(withNoPullRequest.kind === "planned" ? withNoPullRequest.reason : "no mission yet");
+        expect(unstarted.reason).toBe(withNoPullRequest.kind === "planned" ? withNoPullRequest.reason : "no agent yet");
       }),
       { numRuns: 1000 },
     );
@@ -269,7 +269,7 @@ describe("stage", () => {
 
   test("the same rows, in any order, give the same stage", () => {
     const permutation = <T>(list: T[]) => fc.shuffledSubarray(list, { minLength: list.length });
-    const shuffled = payloadRows.chain((rows) =>
+    const shuffled = workRows.chain((rows) =>
       fc.record({
         rows: fc.constant(rows),
         again: fc.record({
@@ -295,14 +295,14 @@ describe("stage", () => {
     );
   });
 
-  test("a payload is landed only if QA passed on each rung, the last one included, for the commit that is live there", () => {
+  test("an Issue or request is landed only if QA passed on each rung, the last one included, for the commit that is live there", () => {
     let landed = 0;
     fc.assert(
-      fc.property(payloadRows, (rows) => {
+      fc.property(workRows, (rows) => {
         if (stage(rows).kind !== "landed") return;
         landed++;
         const commit = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0]?.merge_sha;
-        if (typeof commit !== "string") throw new Error("a payload landed, and its newest PR has no merge commit");
+        if (typeof commit !== "string") throw new Error("an Issue or request landed, and its newest PR has no merge commit");
         expect(rows.rungs.length).toBeGreaterThan(0);
         for (const rung of rows.rungs) {
           expect(rows.deployments).toContainEqual({ rung_id: rung.id, commit_sha: commit });
@@ -314,7 +314,7 @@ describe("stage", () => {
     expect(landed).toBeGreaterThan(0);
   });
 
-  test("a new fix PR moves the payload back before the first rung", () => {
+  test("a new fix PR moves the Issue or request back before the first rung", () => {
     const fix = fc.oneof(
       fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
       fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
@@ -322,7 +322,7 @@ describe("stage", () => {
     const beforeTheFirstRung = ["working", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
     fc.assert(
       fc.property(
-        payloadRows.filter((rows) => rows.pullRequests.length > 0),
+        workRows.filter((rows) => rows.pullRequests.length > 0),
         fix,
         (rows, state) => {
           const id = Math.max(...rows.pullRequests.map((p) => p.id)) + 1;
@@ -346,34 +346,34 @@ function inEmptyDatabase(db: Database, run: () => void): void {
   }
 }
 
-describe("readPayloadRows", () => {
-  test("the rows of a payload in SQLite give the same stage as the rows themselves", () => {
+describe("readWorkRows", () => {
+  test("the rows that SQLite holds for a work row give the same stage as the rows themselves", () => {
     const db = openDatabase(":memory:");
     fc.assert(
-      fc.property(payloadRows, (rows) =>
+      fc.property(workRows, (rows) =>
         inEmptyDatabase(db, () => {
           seed(db, rows);
-          expect(stage(readPayloadRows(db, 1))).toEqual(stage(rows));
+          expect(stage(readWorkRows(db, 1))).toEqual(stage(rows));
         }),
       ),
       { numRuns: 300 },
     );
   });
 
-  test("a payload with no Issue has a stage", () => {
+  test("a request has a stage", () => {
     const db = openDatabase(":memory:");
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
-    db.run("INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake')");
-    db.run("INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo in the README')");
-    expect(stage(readPayloadRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
+    db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
+    db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'Fix the typo in the README')");
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
   });
 });
 
 describe("readIssueRows", () => {
-  test("the rows of an Issue with a payload give the stage of its payload", () => {
+  test("the rows of an Issue that has an agent give the stage of its work row", () => {
     const db = openDatabase(":memory:");
     fc.assert(
-      fc.property(payloadRows, (rows) =>
+      fc.property(workRows, (rows) =>
         inEmptyDatabase(db, () => {
           seed(db, rows);
           expect(stage(readIssueRows(db, 1))).toEqual(stage(rows));
@@ -383,7 +383,7 @@ describe("readIssueRows", () => {
     );
   });
 
-  test("an Issue that no mission has is planned, with its open blockers as the reason", () => {
+  test("an Issue that no agent has is planned, with its open blockers as the reason", () => {
     const db = openDatabase(":memory:");
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
     db.run(
@@ -391,6 +391,6 @@ describe("readIssueRows", () => {
     );
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
     expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", waits: "blockers", reason: "blocked by #2" });
-    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", waits: "mission", reason: "no mission yet" });
+    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", waits: "agent", reason: "no agent yet" });
   });
 });

@@ -14,7 +14,7 @@ export const statusField = {
 };
 
 /**
- * The status that Lander sets on the Issue of each Tracker when its payload lands, if Lander set the status of a rung on the Issue. A
+ * The status that Lander sets on the Issue of each Tracker when it lands, if Lander set the status of a rung on the Issue. A
  * Linear Issue closes in a done state of its team, which is its status. A GitHub Issue that closes keeps the Status of its Project items,
  * so Lander sets "Done", the default option of the Status field of a GitHub Project.
  */
@@ -31,7 +31,7 @@ const named = z.object({ workflowStates: z.object({ nodes: z.array(z.object({ na
 
 /**
  * A place of the statuses that Lander can set on an Issue of a source, for example `The GitHub Project "Lander" of GClunies/lander`, with
- * the names of its statuses, and the status that Lander sets there when a payload lands, with the command that opens the place to add it.
+ * the names of its statuses, and the status that Lander sets there when an Issue lands, with the command that opens the place to add it.
  */
 type StatusPlace = { place: string; statuses: string[]; landed?: { status: string; repair: string } };
 

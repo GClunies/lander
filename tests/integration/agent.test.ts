@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { readMissions } from "../../src/core/mission.ts";
+import { readAgents } from "../../src/core/agent.ts";
 import { recordSignal } from "../../src/core/signal.ts";
 import { registration } from "../../src/harness/flywheel/index.ts";
-import { type Contact, type Control, watchContact } from "../../src/telemetry/mission.ts";
-import { superviseMissions } from "../../src/telemetry/supervise.ts";
-import { scene, startMission } from "../telemetry/scene.ts";
+import { type Contact, type Control, watchContact } from "../../src/telemetry/agent.ts";
+import { superviseAgents } from "../../src/telemetry/supervise.ts";
+import { scene, startAgent } from "../telemetry/scene.ts";
 import { rexSessionId } from "./rex-session.ts";
 
-// A mission with the installed flywheel. Run `bun run test:flywheel` while no other program opens a tab in the Rex session `data`: the tab of the mission opens in that session, which has the name of its Repo.
+// An agent with the installed flywheel. Run `bun run test:flywheel` while no other program opens a tab in the Rex session `data`: the tab of the agent opens in that session, which has the name of its Repo.
 
 const timeout = 300_000;
 const session = await rexSessionId("data");
@@ -24,7 +24,7 @@ async function until(done: () => boolean): Promise<void> {
 }
 
 test(
-  "a mission with Flywheel opens one tab, takes a signal while it is idle, and resumes in a new tab after its tab closes",
+  "an agent with Flywheel opens one tab, takes a signal while it is idle, and resumes in a new tab after its tab closes",
   async () => {
     const world = await scene();
     world.db.run(
@@ -32,16 +32,16 @@ test(
     );
     const control: Control = { ...world.control, adapterFor: () => registration.adapter, now: Date.now };
     const before = await blocks();
-    const { id, mission } = await startMission(control, { kind: "issue", reference: "#40" }, "manual");
-    expect((await blocks()).filter((block) => !before.includes(block))).toEqual([mission.block]);
+    const { id, agent } = await startAgent(control, { kind: "issue", reference: "#40" }, "manual");
+    expect((await blocks()).filter((block) => !before.includes(block))).toEqual([agent.block]);
 
     const contacts: Contact[] = [];
     const errors: Error[] = [];
-    const stop = watchContact(registration.adapter, mission, (contact) => contacts.push(contact), (error) => errors.push(error));
+    const stop = watchContact(registration.adapter, agent, (contact) => contacts.push(contact), (error) => errors.push(error));
     await until(() => contacts.at(-1)?.kind === "idle");
 
     const warnings: string[] = [];
-    const telemetry = superviseMissions(control, (message) => warnings.push(message), undefined);
+    const telemetry = superviseAgents(control, (message) => warnings.push(message), undefined);
     const turns = contacts.length;
     recordSignal(world.db, {
       source_id: "comment:1",
@@ -53,13 +53,13 @@ test(
     });
     telemetry.reconcile();
     await until(() => contacts.slice(turns).some(({ kind }) => kind === "working") && contacts.at(-1)?.kind === "idle");
-    expect(world.db.query("SELECT signal_id, mission_id FROM delivery").all()).toEqual([{ signal_id: 1, mission_id: id }]);
+    expect(world.db.query("SELECT signal_id, agent_id FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: id }]);
     stop();
 
-    await Bun.$`rex block close -s ${mission.block} ${mission.block}`.quiet();
-    await until(() => readMissions(world.db, world.control.config).some((row) => row.id === id && row.block !== mission.block));
-    const [resumed] = readMissions(world.db, world.control.config);
-    expect(resumed?.session).toBe(mission.session);
+    await Bun.$`rex block close -s ${agent.block} ${agent.block}`.quiet();
+    await until(() => readAgents(world.db, world.control.config).some((row) => row.id === id && row.block !== agent.block));
+    const [resumed] = readAgents(world.db, world.control.config);
+    expect(resumed?.session).toBe(agent.session);
     expect((await blocks()).filter((block) => !before.includes(block))).toEqual([resumed?.block ?? ""]);
     expect({ errors, warnings }).toEqual({ errors: [], warnings: [] });
     telemetry.stop();

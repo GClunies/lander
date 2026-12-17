@@ -3,10 +3,10 @@ import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 
-/** The default config, with no Repo and no auto missions. */
+/** The default config, with no Repo and no auto agents. */
 const config = await checkConfig("config.toml", "");
 
-/** One Repo with one Project. Issue 1 has a payload with two PRs. Issue 2 has no mission, and issue 1 blocks it. */
+/** One Repo with one Project. Issue 1 has an agent and two PRs. Issue 2 has no agent, and issue 1 blocks it. */
 function seeded() {
   const db = openDatabase(":memory:");
   db.exec(`
@@ -16,9 +16,9 @@ function seeded() {
       (1, 1, 1, 'github', 'i1', '#9', 'Board: the repo view', 'The board shows each Repo.', 'https://github.com/GClunies/lander/issues/9', 'open'),
       (2, 1, NULL, 'github', 'i2', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open');
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 1);
-    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
-    INSERT INTO payload (id, mission_id, issue_id) VALUES (1, 1, 1);
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
       (1, 'GClunies/lander', 12, 'change', 1, 10, 'h1', 10, 'closed', NULL),
       (2, 'GClunies/lander', 13, 'fix', 1, 20, 'h2', 20, 'open', NULL);
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'h2', 'test', 'running');
@@ -46,7 +46,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
         changed_at: 300,
-        mission_id: 1,
+        agent_id: 1,
         plan_id: null,
       },
       {
@@ -59,40 +59,40 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "planned", waits: "blockers", reason: "blocked by #9" },
         changed_at: 900,
-        mission_id: null,
+        agent_id: null,
         plan_id: null,
       },
     ],
     requests: [],
     blockedBy: [{ issue_id: 2, blocker_id: 1 }],
-    missions: [],
+    agents: [],
     plans: [],
   });
 });
 
-test("the work has each payload with no Issue, with its stage and its mission, and each mission that runs", () => {
+test("the work has each request, with its stage and its agent, and each agent that runs", () => {
   const db = seeded();
   db.exec(`
-    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES
+    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES
       (2, 1, 'flywheel', 's2', 'block:2', '/tmp/lander/2', 1),
       (3, 1, 'flywheel', 's3', 'block:3', '/tmp/lander/3', 1);
-    INSERT INTO payload (id, mission_id, request) VALUES (2, 2, 'Fix the typo in the README'), (3, 3, 'Bump the version');
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+    INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Fix the typo in the README'), (3, 3, 'Bump the version');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
       (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3');
     INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
   `);
   const work = readWork(db, config);
   expect(work.requests).toEqual([
-    { id: 2, repo_id: 1, request: "Fix the typo in the README", stage: { kind: "working", reason: "no PR yet" }, changed_at: null, mission_id: 2 },
-    { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, mission_id: 3 },
+    { id: 2, repo_id: 1, request: "Fix the typo in the README", stage: { kind: "working", reason: "no PR yet" }, changed_at: null, agent_id: 2 },
+    { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, agent_id: 3 },
   ]);
-  // Mission 1 has no tab, as a mission from before migration 4, and the payload of mission 3 is in a final stage.
-  expect<unknown>(work.missions).toEqual([
+  // Agent 1 has no tab, as an agent from before migration 4, and the request of agent 3 is in a final stage.
+  expect<unknown>(work.agents).toEqual([
     { id: 2, repo: "lander", harness: "flywheel", start: "manual", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README" },
   ]);
 });
 
-test("a closed Issue shows only while it has a payload, and a link to a closed Issue that does not show leaves the work", () => {
+test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", () => {
   const db = seeded();
   db.exec(`
     INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
@@ -117,9 +117,9 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
   const url14 = "https://github.com/GClunies/lander/pull/14";
   db.exec(`
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev'), (2, 1, 'prod');
-    INSERT INTO mission (id, repo_id, harness) VALUES (2, 1, 'fake');
-    INSERT INTO payload (id, mission_id, request) VALUES (2, 2, 'Bump the version');
-    INSERT INTO pull_request (id, github_repo, number, role, payload_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+    INSERT INTO agent (id, repo_id, harness) VALUES (2, 1, 'fake');
+    INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Bump the version');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
       (3, 'GClunies/lander', 14, 'change', 2, 30, 'h3', 30, 'merged', 'm3');
     INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES
       ('s5', 400, 3, NULL, 'PR 14 merged as m3', '${url14}', NULL),

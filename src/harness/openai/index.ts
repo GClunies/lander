@@ -32,7 +32,7 @@ const adapter: HarnessAdapter = {
     if (code !== 0) throw new Error(`codex queue for the thread ${session} exited with code ${code}: ${errors.trim()}`);
   },
   status: ({ block }) => programStatuses(block),
-  probes: () => ({ subagents: true, worktrees: "on_request" }),
+  subagents: () => ({ subagents: true, worktrees: "on_request" }),
 };
 
 /** Codex reads both shared skill folders. A test with the installed codex confirms this: tests/integration/skills.test.ts. */

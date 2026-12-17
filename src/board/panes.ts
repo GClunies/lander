@@ -1,6 +1,6 @@
 import { isFinal } from "../core/stage.ts";
-import type { IssueDetail, IssueWork, MissionText, Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/mission.ts";
+import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
+import type { Contact } from "../telemetry/agent.ts";
 import { ago, contactParts, fit, type Line, line, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 
@@ -17,7 +17,7 @@ function heading(text: string, size: number): Line {
 
 const blank = (size: number) => line([], size);
 
-/** The detail pane of an Issue: its title and place, a block of its stage, reason, mission, PRs, and age, then its signals and its body. */
+/** The detail pane of an Issue: its title and place, a block of its stage, reason, agent, PRs, and age, then its signals and its body. */
 export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, contact: Contact | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
   const project = projectTitle(work, issue.project_id);
@@ -32,7 +32,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, co
     blank(size),
     ...field("stage", stageParts(issue.stage), size),
     ...field("reason", [{ text: plain(issue.stage.reason) }], size),
-    ...field("mission", contact === undefined ? [{ text: issue.mission_id === null ? "no mission" : `mission ${issue.mission_id}`, color: "faint" }] : contactParts(contact), size),
+    ...field("agent", contact === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : contactParts(contact), size),
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
     ...field("age", [{ text: ago(issue.changed_at, now) || "no signal yet", ...(issue.changed_at === null ? { color: "faint" as const } : {}) }], size),
@@ -45,13 +45,13 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, co
   ];
 }
 
-/** The last texts that a mission posted, newest first: where each text is, its age, and its body. */
-export function textsLines(missionId: number, texts: MissionText[], now: number, size: number): Line[] {
+/** The last texts that an agent posted, newest first: where each text is, its age, and its body. */
+export function textsLines(agentId: number, texts: AgentText[], now: number, size: number): Line[] {
   const shown = texts.flatMap((text) => [
     line([{ text: ` ${ago(text.posted_at, now).padStart(4)}  `, color: "faint" }, { text: plain(text.place) }], size),
     ...wrap(text.body, size - 8).map((body) => textLine(`       ${body}`, size)),
   ]);
-  return [textLine(`Texts of mission ${missionId}, newest first`, size, "text", true), blank(size), ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown)];
+  return [textLine(`Texts of agent ${agentId}, newest first`, size, "text", true), blank(size), ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown)];
 }
 
 /** The detail pane of a Project: each of its Issues, with its stage and the Issues that block it. */

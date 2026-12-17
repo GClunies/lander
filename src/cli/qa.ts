@@ -26,7 +26,7 @@ function parseEvidence(text: string): QaReport["evidence"] {
 }
 
 /**
- * `lander qa report <issue> <rung> pass|fail`: the QA report of the merge commit of the payload of the Issue that is live on the rung,
+ * `lander qa report <issue> <rung> pass|fail`: the QA report of the merge commit of the Issue that is live on the rung,
  * with the evidence on stdin. It gives the exit code.
  */
 export async function qaReport(db: Database, args: string[]): Promise<number> {
