@@ -13,10 +13,7 @@ import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { fakeGitHub, recording } from "./fake-github.ts";
 import { billing, scene, startAgent, withSubagents } from "./scene.ts";
 
-/** The rules after the lines of the work, from the plan that the user approved, for example "The Issue is the plan". */
-const rules = (plan: string) => [
-  `${plan} that the user approved, so you need no approval of the user for a design or a change that it asks for. Build it, make each choice that it leaves open, and name each choice in the body of its PR. Ask the user only for a thing that only the user can give, for example access.`,
-  "",
+const rules = [
   "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
@@ -54,7 +51,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "The Issue is done when the change meets each of its acceptance criteria.",
     closing,
     "",
-    ...rules("The Issue is the plan"),
+    ...rules,
     "",
     "For the work, the user prefers the skill `pstack:poteto-mode`.",
     ...landerWriting,
@@ -81,7 +78,7 @@ test("a start for a request with no Issue gives the request in the first prompt,
         "The request is done when the change does what it asks.",
         "Lander follows a PR only when its head branch is `lander/fix-the-typo-in-the-readme-rs`, the branch of your worktree. Open each PR of the request from that branch.",
         "",
-        ...rules("The request is the plan"),
+        ...rules,
         "",
         ...landerWriting,
       ].join("\n"),
@@ -197,7 +194,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
       "",
       "An Issue is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another Issue is ready.",
       "",
-      ...rules("Each Issue is a plan"),
+      ...rules,
       "Open no Rex tab for a subagent.",
       "",
       ...landerWriting,
@@ -212,7 +209,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
   ]);
 });
 
-test("with no blocked-by links, the first prompt asks the agent to help the user define them, and a harness with no subagents executes the Issues one at a time", async () => {
+test("with no blocked-by links, each Issue is ready, and a harness with no subagents executes the Issues one at a time", async () => {
   const { starts, control } = await billing("", false);
   await startAgent(control, project, "manual");
   const prompt = starts[0]?.prompt ?? "";
@@ -221,9 +218,7 @@ test("with no blocked-by links, the first prompt asks the agent to help the user
     "",
     "An Issue is ready when no Issue blocks it. Ready now: #21, #22, #23. Lander tells you when another Issue is ready.",
     "",
-    "The Issues have no blocked-by links. Before the work starts, help the user define them in the Tracker.",
-    "",
-    ...rules("Each Issue is a plan"),
+    ...rules,
     "The harness has no subagents, so execute the Issues one at a time.",
     "Open no Rex tab for a subagent.",
   ];

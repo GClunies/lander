@@ -7,7 +7,6 @@
 - `PROD-PROJECT-005` The agent has one `work` row for each of its Issues, and the line of each Issue shows its own stage and the status of the one agent.
 - `PROD-PROJECT-006` The first prompt gives each Issue with its body and its blocked-by links, states that each Issue is done when its change meets each acceptance criterion of the Issue, and fixes two results: one PR for each Issue, and no Rex tab for a subagent.
 - `PROD-PROJECT-007` The first prompt names the ready Issues, which are its Issues that no open Issue with no merged PR blocks.
-- `PROD-PROJECT-008` When no Issue of the agent has a blocked-by link, the first prompt tells the agent to help the user define the links in the Tracker before the work starts.
 - `PROD-PROJECT-009` When the `subagents` of the harness state that it has no subagents, the first prompt says to execute the Issues one at a time, and Lander has no code that divides the work or that starts a subagent.
 - `PROD-PROJECT-010` When a PR merges, telemetry writes one signal for each Issue of an agent with no PR that the Issue of the PR blocks and that no Issue blocks now, and it delivers the signal to the agent of that Issue as the fact that the Issue is ready.
 - `PROD-PROJECT-011` A Project start fails with the reason and opens no tab when no Project or two Projects have the title, when the Project has no open Issue with no agent in the Repo, or when its Issues are in more than one Repo and the start names no Repo.

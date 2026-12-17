@@ -5,7 +5,7 @@ Lander is a terminal program that plans and executes software work with agents. 
 ## Before a change
 
 - Read `GLOSSARY.md`. Use each word of it with its one meaning.
-- Read the files of `docs/product-intent` and `docs/architecture-intent` that your change touches. A conflict with a rule is a bug. A behavior that no rule covers is a question for the user.
+- Read the files of `docs/product-intent` and `docs/architecture-intent` that your change touches. A conflict with a rule is a bug.
 
 ## Before a PR
 
@@ -66,7 +66,6 @@ The anti-slop lint checks each whole file that changed. The message of each find
 - The first prompt of each agent tells it to split the work into as many parallel parts as possible. Lander states no rule about when an agent uses subagents (`PROD-AGENT-003`, `PROD-AGENT-005`).
 - Add no code for a state that only a test can create.
 - A moved module leaves no re-export and no shim.
-- A change to the schema needs the yes of the user (`ARCH-DATA-MODEL-005`). So does a change to the harness contract in `src/harness/contract.ts`. An Issue, a request, or a PR that an agent takes over is that yes for each such change that it asks for. A change beyond what it asks for needs the yes of the user.
 
 ## A PR that the user rejects
 

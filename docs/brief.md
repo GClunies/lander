@@ -179,7 +179,7 @@ Lander does these things:
 - Each feature has tests. The stage function has property tests.
 - Maximize elegance. Do not minimize churn. If the design is wrong, fix the design, however large the refactor. Do not patch around it.
 - `docs/elegance.md` is the rubric of each architecture audit.
-- `docs/product-intent` and `docs/architecture-intent` hold the rules of Lander, each with a stable ID. Read the relevant file before a change. A conflict with a rule is a bug. A behavior that no rule covers is a question for the user.
+- `docs/product-intent` and `docs/architecture-intent` hold the rules of Lander, each with a stable ID. Read the relevant file before a change. A conflict with a rule is a bug.
 - Each value has one source of truth. Add no status field and no second store.
 - Parse data from GitHub, Linear, Rex, and a harness one time, at the boundary, into typed shapes. Be strict inside.
 - The first prompt of each agent tells it to split the work into as many parallel parts as possible, for speed and for a small context in each part. Lander states no rule about when an agent uses subagents.
