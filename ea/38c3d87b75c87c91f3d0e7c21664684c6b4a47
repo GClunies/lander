@@ -1,0 +1,53 @@
+tests/telemetry/agent.test.ts
+  s_2e34d0fab8b1c2::t_3ce988f3852850 348-365,393-396,405,434,461
+src/cli/main.ts
+  s_33cfa039cd1977::t_1290077611b814 65
+src/board/README.md
+  s_2e34d0fab8b1c2::t_f3fbe4f02aaa57 9
+src/telemetry/agent.ts
+  s_2e34d0fab8b1c2::t_26b190888894f5 7-8,237,242-246,251,263-275
+src/telemetry/README.md
+  s_33cfa039cd1977::t_851b0bea69ac6b 59
+src/core/agent.ts
+  s_33cfa039cd1977::t_0cb6acf8d7389e 6,117
+src/core/stage.ts
+  s_33cfa039cd1977::t_d1e33184785b71 52-57,60-62
+docs/configuration.md
+  s_2e34d0fab8b1c2::t_9cd74b3a5b148c 124
+tests/telemetry/auto.test.ts
+  s_2e34d0fab8b1c2::t_07e197ca1afab0 7,10,183-204
+tests/tui/board-project.test.tsx
+  s_2e34d0fab8b1c2::t_a7ffd01ae300a1 63-86
+src/core/project.ts
+  s_33cfa039cd1977::t_dabb7c86faafe1 4,32,52
+src/board/board.tsx
+  s_33cfa039cd1977::t_2a837566eda266 221
+docs/product-intent/hands-off.md
+  s_33cfa039cd1977::t_f3109fd8dd6f6b 10,17
+src/cli/README.md
+  s_2e34d0fab8b1c2::t_a3ba3e84d920d6 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea38c3d87b75c87c91f3d0e7c21664684c6b4a47",
+  "prompts": {},
+  "sessions": {
+    "s_2e34d0fab8b1c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75c5f3ca-0ed5-4baf-a4df-87eebda11261",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_33cfa039cd1977": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0d7d7b45-d4ee-408e-8865-8dbf9d5a56d4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
