@@ -242,4 +242,4 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 
 ## Work on Lander
 
-Read `AGENTS.md` first. It gives the rules and the commands to run before a PR. `GLOSSARY.md` defines the words of the product. `docs/proof.md` holds the evidence that Lander does what the Brief asks.
+Read `AGENTS.md` first. It gives the rules and the commands to run before a PR. `GLOSSARY.md` defines the words of the product. `docs/brief.md` is the Brief: the goal, the decisions, and the constraints of Lander. `docs/proof.md` holds the evidence that Lander does what the Brief asks.
