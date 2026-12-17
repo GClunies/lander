@@ -4,7 +4,7 @@
 - `ARCH-DATA-MODEL-002` Each table is `STRICT`, and each column that holds the ID of another row is a foreign key.
 - `ARCH-DATA-MODEL-003` No column stores a stage, or a status that other rows can give.
 - `ARCH-DATA-MODEL-004` A `signal` row has a unique `source_id`, and a second write of the same signal changes nothing.
-- `ARCH-DATA-MODEL-005` A change to the schema needs the approval of the user, and it is a new migration that raises `PRAGMA user_version`.
+- `ARCH-DATA-MODEL-005` A change to the schema needs the approval of the user, which an Issue, a request, or a PR that an agent takes over gives for each change to the schema that it asks for, and it is a new migration that raises `PRAGMA user_version`.
 - `ARCH-DATA-MODEL-006` The stage of an Issue or request comes only from the pure function `stage` in `src/core/stage.ts`, which reads its `work` row and the rows that belong to it.
 - `ARCH-DATA-MODEL-007` The function `stage` gives a stage and a reason for each set of rows, and the same rows give the same stage.
 - `ARCH-DATA-MODEL-008` An Issue or request is landed only if QA passed on the last rung of its Repo, for the commit that is live there.
