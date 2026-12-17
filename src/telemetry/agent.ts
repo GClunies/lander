@@ -4,6 +4,8 @@ import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import { findIssue, type AgentRow, moveAgent, type NewWork, type Start } from "../core/agent.ts";
 import { findProjects, projectIssues } from "../core/project.ts";
+import { readIssueRows } from "../core/rows.ts";
+import { openBlockers } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
@@ -232,21 +234,21 @@ export function watchAgents(
   };
 }
 
-/** A start of an agent: the question that Lander asks first when a gate waits for the yes of the user, and the start. */
+/** A start of an agent: the question that Lander asks first when the start waits for the yes of the user, and the start. */
 export type PreparedStart = { readonly question: string | undefined; start(): Promise<Launched> };
 
 /**
  * Prepares the start of an agent for the target. It reads the target one time, so the question and the start have the same Issues.
- * For a Project whose Repo has the gate `start_project` "ask", the question states the count of Issues, and the caller asks it before
- * the start. It fails with the reason when the target cannot start. The start makes a worktree on a new branch, opens one Rex tab with
- * the harness of the config, the first prompt, and the work skill of the harness when the config names one, and then writes one
- * `agent` row and one `work` row for each Issue or request, and for a PR target the `pull_request` row of its change PR with the facts of its head.
+ * The caller asks the question before the start. For an Issue with an open blocker, the question names each open blocker. For a Project
+ * whose Repo has the gate `start_project` "ask", the question states the count of Issues. It fails with the reason when the target cannot
+ * start. The start makes a worktree on a new branch, opens one Rex tab with the harness of the config, the first prompt, and the work
+ * skill of the harness when the config names one, and then writes one `agent` row and one `work` row for each Issue or request, and for
+ * a PR target the `pull_request` row of its change PR with the facts of its head.
  */
 export async function prepareAgent(control: Control, target: Target, start: Start): Promise<PreparedStart> {
   const { repo, assignment } = await assignmentOf(control, target);
-  const asks = assignment.kind === "project" && gateOf(control.config.gates, repo, "start_project") === "ask";
   return {
-    question: asks ? `Start one agent for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?` : undefined,
+    question: questionOf(control, repo, assignment),
     start: () => {
       const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
       return launch(control, repo, place, start, (settings, support) => ({
@@ -256,6 +258,19 @@ export async function prepareAgent(control: Control, target: Target, start: Star
       }));
     },
   };
+}
+
+/** The question before the start of the assignment, or undefined when it starts with no yes of the user. */
+function questionOf({ db, config }: Control, repo: Repo, assignment: Assignment): string | undefined {
+  if (assignment.kind === "issue") {
+    const { key, id } = assignment.issue;
+    const blockers = openBlockers(readIssueRows(db, id));
+    return blockers.length === 0 ? undefined : `${key} is blocked by ${blockers.join(", ")}. Start an agent for ${key} anyway?`;
+  }
+  if (assignment.kind === "project" && gateOf(config.gates, repo, "start_project") === "ask") {
+    return `Start one agent for ${issueCount(assignment.issues)} of ${assignment.project.title} in ${repo.name}?`;
+  }
+  return undefined;
 }
 
 /**

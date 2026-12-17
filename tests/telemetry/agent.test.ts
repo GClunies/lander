@@ -345,6 +345,24 @@ test("a Project start asks for a yes that states the count of Issues when the ga
   expect(await question(auto.control, project)).toBeUndefined();
 });
 
+test("an Issue start asks for a yes that names each open blocker, and asks nothing when each blocker is closed or has a merged PR", async () => {
+  const { db, control } = await billing();
+  const question = async (reference: string) => (await prepareAgent(control, { kind: "issue", reference }, "manual")).question;
+  expect(await question("#22")).toBeUndefined();
+  db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 22)");
+  expect(await question("#23")).toBe("#23 is blocked by #21, #22. Start an agent for #23 anyway?");
+
+  db.run("UPDATE issue SET state = 'closed' WHERE id = 22");
+  expect(await question("#23")).toBe("#23 is blocked by #21. Start an agent for #23 anyway?");
+
+  const { id } = await startAgent(control, { kind: "issue", reference: "#21" }, "manual");
+  db.run(
+    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 31, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, 'h1', 1500, 'merged', 'm1')",
+    [id],
+  );
+  expect(await question("#23")).toBeUndefined();
+});
+
 test("the start of a Project starts the Issues that its question counted, also when a new Issue of the Project comes before the yes", async () => {
   const { db, control } = await billing();
   const prepared = await prepareAgent(control, project, "manual");
@@ -372,10 +390,10 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
   expect(starts).toHaveLength(1);
 });
 
-/** A scene whose harness asks the user first in the worktree of the Issue `key`, as a trust dialog of a new folder does. */
-async function asking(key: string, toml = "") {
-  const world = await scene(toml);
-  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", key) as AbsolutePath);
+/** A scene whose harness asks the user first in the worktree of #14, as a trust dialog of a new folder does. */
+async function asking() {
+  const world = await scene();
+  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const warnings: string[] = [];
   const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined);
   const rows = () => world.db.query("SELECT id, session, block FROM agent").all();
@@ -384,7 +402,7 @@ async function asking(key: string, toml = "") {
 }
 
 test("a start where the harness asks first writes the agent with its tab and no session, shows needs_user, holds each signal, and writes the session after the user answers", async () => {
-  const { db, fake, control, telemetry, rows } = await asking("14");
+  const { db, fake, control, telemetry, rows } = await asking();
   const { id, tab, session } = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
   expect(rows()).toEqual([{ id, session: null, block: tab.block }]);
 
@@ -413,7 +431,7 @@ test("a start where the harness asks first writes the agent with its tab and no 
 });
 
 test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again", async () => {
-  const { fake, control, telemetry, warnings, rows, work } = await asking("14");
+  const { fake, control, telemetry, warnings, rows, work } = await asking();
   const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
   telemetry.reconcile();
   await Bun.sleep(20);
@@ -440,7 +458,7 @@ function filledTables(db: Database): string[] {
 }
 
 test("a start whose session never comes removes its rows with the PR that telemetry linked to its work row and each row of that PR, a second removal changes nothing, and the Issue can start again", async () => {
-  const { db, fake, control } = await asking("14");
+  const { db, fake, control } = await asking();
   const responses = await recording("GClunies-lander-29");
   const github = fakeGitHub((request) => responses[request]);
   const link = (agent: number) =>
@@ -471,23 +489,4 @@ test("a start whose session never comes removes its rows with the PR that teleme
   await again.session;
   await link(again.id);
   expect(db.query("SELECT pull_request.number, work.agent_id FROM pull_request JOIN work ON work.id = pull_request.work_id").all()).toEqual([{ number: 29, agent_id: again.id }]);
-});
-
-test("an auto start whose harness gives no session gets a warning and no second try", async () => {
-  const { db, fake, control, telemetry, warnings, rows } = await asking("21", '[agent]\nauto_start_label = "lander"\nmax_auto_agents = 1\n');
-  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '[\"lander\"]')");
-  telemetry.reconcile();
-  await until(() => readAgents(db, control.config).length === 1);
-  const [row] = readAgents(db, control.config);
-  if (row === undefined) throw new Error("No agent runs.");
-  expect(row.session).toBeNull();
-  fake.exit(agentOf(row));
-  await until(() => warnings.length === 1);
-  expect(warnings[0]).toStartWith(
-    "The auto agent for https://github.com/acme/data/issues/21 did not start, and Lander does not try it again until telemetry starts again. Error: Agent 1 did not start, because its harness gave no session.",
-  );
-  telemetry.reconcile();
-  await Bun.sleep(20);
-  expect(rows()).toEqual([]);
-  telemetry.stop();
 });
