@@ -1,0 +1,21 @@
+AGENTS.md
+  s_d9505788aff7c4::t_8cd5bc23042e5d 54
+docs/brief.md
+  s_d9505788aff7c4::t_8cd5bc23042e5d 3,171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba89f9a82256c6817c547e8e92a7a2f76c1e5053",
+  "prompts": {},
+  "sessions": {
+    "s_d9505788aff7c4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "f9d7701041cb",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
