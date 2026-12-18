@@ -406,10 +406,10 @@ async function agentHome() {
 /**
  * The telemetry process of the home folder, with a fake GitHub and a fake harness. Each call to them prints one line: `github`, `deliver`,
  * `start`, or `resume`. The process prints `SIGTERM` when it gets the signal, before the stop of telemetry. GitHub asks for a retry after
- * one second, so telemetry polls one time each second. The harness reports idle, and each delivery runs until the file `release` exists.
- * `lines` holds each line of the output so far.
+ * one second, so telemetry polls one time each second, and no poll is complete. The harness reports idle, and each delivery runs until
+ * the file `release` exists, or fails at once when `delivery` is "fail". `lines` holds each line of the output so far, with each warning.
  */
-function telemetryOf(home: string) {
+function telemetryOf(home: string, delivery: "release" | "fail" = "release") {
   const script = `
     import { existsSync } from "node:fs";
     import { loadConfig, userConfigFile } from ${JSON.stringify(join(src, "core", "config", "load.ts"))};
@@ -421,10 +421,12 @@ function telemetryOf(home: string) {
     process.on("SIGTERM", () => console.log("SIGTERM"));
     const never = new Promise(() => undefined);
     const released = new Promise((resolve) => setInterval(() => existsSync(${JSON.stringify(join(home, "release"))}) && resolve(), 20));
+    // Each warning goes to stdout, so its line is in order with the lines of the fake harness.
+    console.warn = console.log;
     const adapter = {
       start: async () => (console.log("start"), never),
       resume: async () => (console.log("resume"), never),
-      deliver: async () => (console.log("deliver"), released),
+      deliver: async () => (console.log("deliver"), ${delivery === "fail" ? 'Promise.reject(new Error("The harness refused the prompt."))' : "released"}),
       status: () =>
         stoppable(async function* (stopped) {
           yield { kind: "idle" };
@@ -472,6 +474,24 @@ test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new a
     expect(exit).toBe(0);
     expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
     expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
+  } finally {
+    child.kill("SIGKILL");
+    await child.exited;
+  }
+}, { timeout: 20_000 });
+
+test("a delivery that fails on each read of the agents writes its warning one time", async () => {
+  const { home, db } = await agentHome();
+  const { child, lines } = telemetryOf(home, "fail");
+  const tries = () => lines.filter((line) => line === "deliver").length;
+  try {
+    await until(() => tries() === 1);
+    // Each commit of another process makes telemetry try the delivery again, and the warning of a try comes before the next try.
+    for (const [index, source] of ["c2", "c3", "c4"].entries()) {
+      db.run("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES (?, 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')", [source]);
+      await until(() => tries() >= index + 2);
+    }
+    expect(lines.filter((line) => line.startsWith("warning: The delivery"))).toEqual(["warning: The delivery to agent 1 failed, and the next status of the agent tries again. Error: The harness refused the prompt."]);
   } finally {
     child.kill("SIGKILL");
     await child.exited;

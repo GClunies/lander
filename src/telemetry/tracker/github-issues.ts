@@ -48,8 +48,8 @@ const openIssues = z.object({
   }),
 });
 
-/** A deleted Issue gives null. */
-const currentIssues = z.object({ nodes: z.array(issue.nullable()) });
+/** The nodes of `count` IDs, in the order of the IDs. A deleted Issue gives null. */
+const currentIssues = (count: number) => z.object({ nodes: z.array(issue.nullable()).length(count) });
 
 function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
   const project = node.projectItems.nodes[0]?.project;
@@ -78,9 +78,18 @@ export function githubIssues(github: GitHub): Tracker {
       const nodes = await allPages(async (after) => (await github.graphql(openQuery, { owner, name, after }, openIssues)).repository.issues);
       return nodes.map(fromGitHub);
     },
-    async current(ids) {
-      const nodes = await inHundreds(ids, async (hundred) => (await github.graphql(currentQuery, { ids: hundred }, currentIssues)).nodes);
-      return nodes.flatMap((node) => (node === null ? [] : [fromGitHub(node)]));
+    current(ids) {
+      // GitHub gives the node of a transferred Issue for its old ID, with another ID, so each node pairs with its ID by its
+      // place. The shape has one node for each ID. GitHub hides no Issue from the read of open Issues.
+      return inHundreds(ids, async (hundred) => {
+        const { nodes } = await github.graphql(currentQuery, { ids: hundred }, currentIssues(hundred.length), { nullWhenNotFound: true });
+        return new Map(
+          hundred.map((id, index) => {
+            const node = nodes[index] ?? null;
+            return [id, node === null ? null : { issue: fromGitHub(node), hidden: null }];
+          }),
+        );
+      });
     },
   };
 }

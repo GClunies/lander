@@ -9,12 +9,24 @@ import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
-import type { Tracker, TrackerIssue } from "./tracker.ts";
+import type { Current, Tracker, TrackerIssue } from "./tracker.ts";
 
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
 /** The row of an Issue. `labels` is the JSON array of the names of its labels. */
 type IssueRow = { id: number; repo_id: number; project_id: number | null; key: string; title: string; body: string; url: string; state: "open" | "closed"; labels: string };
+
+/** An Issue that a poll writes, with the ID of the row of its Repo, and the fact of its signal when the row is new or its state changes. */
+type Written = { issue: TrackerIssue; repo_id: number; stateFact: string };
+/** A row that a poll reads again by ID: it was open, or it has a work row whose stage is not final. */
+type Gone = { id: number; repo_id: number; source_id: string; key: string; url: string; state: "open" | "closed" };
+/** What a poll does with a row that no open read gives: write the Issue as the Tracker gives it, close the row with this signal, or nothing. */
+type Verdict = { write: Written } | { close: { source_id: string; fact: string } } | null;
+/**
+ * The open reads of one poll of a Tracker: the ID of the Repo of each source whose read gave its Issues, each source
+ * whose read failed, and the ID of each Repo with a source whose read failed. A source is in lower case.
+ */
+type Reads = { read: Map<string, number>; failed: Set<string>; unread: Set<number> };
 
 const issueColumns = ["repo_id", "project_id", "key", "title", "body", "url", "state", "labels"] as const;
 
@@ -64,7 +76,7 @@ function writeProject(poll: Poll, tracker: TrackerName, project: NonNullable<Tra
 }
 
 /** Writes an Issue and its Project, and gives the ID of the row of the Issue. A new or a changed Issue gets a signal. */
-function writeIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repo_id: number): number {
+function writeIssue(poll: Poll, tracker: TrackerName, { issue, repo_id, stateFact }: Written): number {
   const row = {
     repo_id,
     project_id: issue.project === null ? null : writeProject(poll, tracker, issue.project),
@@ -83,19 +95,22 @@ function writeIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repo_
   signal(poll, {
     source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, row)}`,
     issue_id: id,
-    fact: old === null || old.state !== row.state ? `${issue.key} is ${issue.state}` : `${issue.key} changed`,
+    fact: old === null || old.state !== row.state ? stateFact : `${issue.key} changed`,
     url: issue.url,
   });
   return id;
 }
 
 /**
- * Writes the blocked-by links of an Issue to each of its blockers that has a row. A blocker with no row is in no source
- * of the config, or it closed before telemetry saw it, so it blocks nothing. A new link and a removed link get a signal.
+ * Writes the blocked-by links of an Issue to each of its blockers that has a row in a Repo of the config, `repoIds`. A
+ * blocker with no row is in no source of the config, or it closed before telemetry saw it, and a blocker in a Repo that
+ * the config does not name is not on the board, so it blocks nothing. A new link and a removed link get a signal.
  */
-function writeBlockers(poll: Poll, tracker: TrackerName, issue: TrackerIssue, id: number): void {
-  const rowOf = poll.db.query<{ id: number; key: string; source_id: string }, [string, string]>("SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ?");
-  const wanted = [...new Set(issue.blockers)].flatMap((blocker) => rowOf.get(tracker, blocker) ?? []);
+function writeBlockers(poll: Poll, tracker: TrackerName, issue: TrackerIssue, id: number, repoIds: string): void {
+  const rowOf = poll.db.query<{ id: number; key: string; source_id: string }, [string, string, string]>(
+    "SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))",
+  );
+  const wanted = [...new Set(issue.blockers)].flatMap((blocker) => rowOf.get(tracker, blocker, repoIds) ?? []);
   const linked = poll.db
     .query<{ id: number; key: string; source_id: string }, [number]>(
       "SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?",
@@ -138,30 +153,87 @@ async function linkPullRequests(poll: Poll, tracker: TrackerName, issues: Tracke
   }
 }
 
-async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[]): Promise<void> {
-  const repoOf = new Map(sources.map(({ source, repo_id }) => [source.toLowerCase(), repo_id]));
-  const open: TrackerIssue[] = [];
-  for (const { source } of sources) open.push(...((await attempt(poll, () => tracker.open(source))) ?? []));
-  // An Issue that was open, and that the Tracker no longer gives as open, closed or moved. Its read tells which. A closed Issue whose
+/**
+ * What to do with a row that no open read of this poll gives, from the answer of the read by ID, or undefined when that
+ * read failed. The answer ties the row to a source: an Issue in a source whose open read failed changes nothing, the
+ * Issue with the same ID in a source whose open read gave its Issues is written as the Tracker gives it, closed, and an
+ * Issue with another ID or in a source that the config does not name closes the row. A row with no answer has no
+ * source, so it closes only when each source of its Repo gave its open Issues. A closed row changes only by a write.
+ */
+function closeGone(poll: Poll, tracker: TrackerName, row: Gone, answer: Current | undefined, reads: Reads): Verdict {
+  const id = `issue:${tracker}:${row.source_id}`;
+  if (answer === undefined || answer === null) {
+    if (row.state === "closed" || reads.unread.has(row.repo_id)) return null;
+    // A failed read gives no time of the Tracker, so the time of the poll keeps a later close of the Issue, after it
+    // opens again, from the ID of this signal. A deleted Issue never comes back.
+    return answer === undefined
+      ? { close: { source_id: `${id}:gone:${poll.now()}`, fact: `${row.key} is no longer open` } }
+      : { close: { source_id: `${id}:deleted`, fact: `${row.key} was deleted` } };
+  }
+  const { issue, hidden } = answer;
+  const source = issue.source.toLowerCase();
+  if (reads.failed.has(source)) return null;
+  const repo_id = reads.read.get(source);
+  if (issue.source_id === row.source_id && repo_id !== undefined) {
+    // The Tracker can give the Issue as open when it opened again after the open read.
+    const fact = hidden !== null ? `${issue.key} was ${hidden}` : issue.state === "closed" ? `${issue.key} is closed` : `${issue.key} is no longer open`;
+    return { write: { issue: { ...issue, state: "closed" }, repo_id, stateFact: fact } };
+  }
+  if (row.state === "closed") return null;
+  const values = { state: "closed", source: issue.source, key: issue.key };
+  const fact =
+    issue.source_id === row.source_id && issue.key === row.key
+      ? `${row.key} is in ${issue.source}, which the config does not name`
+      : `${row.key} moved to ${issue.source} as ${issue.key}`;
+  return { close: { source_id: `${id}:${version(issue.updated_at, values)}`, fact } };
+}
+
+/**
+ * Reads the open Issues of each source of the Tracker, and reads again by ID each row of the Tracker in a Repo of the
+ * config, `repoIds`, that the open reads no longer give, so that it closes. A row whose Repo names no source of the
+ * Tracker is read too, so the rows of a source that left the config close.
+ */
+async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[], repoIds: number[]): Promise<void> {
+  const reads: Reads = { read: new Map(), failed: new Set(), unread: new Set() };
+  const open: Written[] = [];
+  for (const { source, repo_id } of sources) {
+    const issues = await attempt(poll, () => tracker.open(source));
+    if (issues === undefined) {
+      reads.failed.add(source.toLowerCase());
+      reads.unread.add(repo_id);
+    } else {
+      reads.read.set(source.toLowerCase(), repo_id);
+      open.push(...issues.map((issue) => ({ issue, repo_id, stateFact: `${issue.key} is ${issue.state}` })));
+    }
+  }
+  // An Issue that was open, and that the Tracker no longer gives as open, closed, moved, or was deleted. Its read tells which. A closed Issue whose
   // stage is not final is read too, because its next PR, for example a fix PR after a QA failure, links to it.
-  const seen = new Set(open.map((issue) => issue.source_id));
+  const seen = new Set(open.map(({ issue }) => issue.source_id));
+  const configured = JSON.stringify(repoIds);
   const gone = poll.db
-    .query<{ source_id: string; state: "open" | "closed"; work_id: number | null }, [string, string]>(
-      "SELECT issue.source_id, issue.state, work.id AS work_id FROM issue LEFT JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR work.id IS NOT NULL)",
+    .query<Gone & { work_id: number | null }, [string, string]>(
+      "SELECT issue.id, issue.repo_id, issue.source_id, issue.key, issue.url, issue.state, work.id AS work_id FROM issue LEFT JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR work.id IS NOT NULL) ORDER BY issue.id",
     )
-    .all(tracker.name, JSON.stringify([...new Set(repoOf.values())]))
-    .filter(({ source_id, state, work_id }) => !seen.has(source_id) && (state === "open" || (work_id !== null && !isFinal(stage(readWorkRows(poll.db, work_id))))))
-    .map((row) => row.source_id);
-  const current = gone.length === 0 ? [] : ((await attempt(poll, () => tracker.current(gone))) ?? []);
-  const issues = [...open, ...current].flatMap((issue) => {
-    const repo_id = repoOf.get(issue.source.toLowerCase());
-    return repo_id === undefined ? [] : [{ issue, repo_id }];
-  });
-  poll.db.transaction(() => {
-    const written = issues.map(({ issue, repo_id }) => ({ issue, id: writeIssue(poll, tracker.name, issue, repo_id) }));
-    for (const { issue, id } of written) writeBlockers(poll, tracker.name, issue, id);
+    .all(tracker.name, configured)
+    .filter(({ source_id, state, work_id }) => !seen.has(source_id) && (state === "open" || (work_id !== null && !isFinal(stage(readWorkRows(poll.db, work_id))))));
+  const answers = gone.length === 0 ? new Map<string, Current>() : await attempt(poll, () => tracker.current(gone.map((row) => row.source_id)));
+  const written = poll.db.transaction(() => {
+    const writes = [...open];
+    for (const row of gone) {
+      const verdict = closeGone(poll, tracker.name, row, answers?.get(row.source_id), reads);
+      if (verdict === null) continue;
+      if ("write" in verdict) writes.push(verdict.write);
+      else {
+        // Only the state changes, so the row keeps its history.
+        poll.db.run("UPDATE issue SET state = 'closed' WHERE id = ?", [row.id]);
+        signal(poll, { ...verdict.close, issue_id: row.id, url: row.url });
+      }
+    }
+    const issues = writes.map((write) => ({ issue: write.issue, id: writeIssue(poll, tracker.name, write) }));
+    for (const { issue, id } of issues) writeBlockers(poll, tracker.name, issue, id, configured);
+    return issues;
   }).immediate();
-  await linkPullRequests(poll, tracker.name, issues.map(({ issue }) => issue));
+  await linkPullRequests(poll, tracker.name, written.map(({ issue }) => issue));
 }
 
 /**
@@ -180,6 +252,7 @@ export async function pollIssues(
   const rows = repos.map((repo) => ({ repo, id: writeRepo(db, repo.name) }));
   for (const tracker of [githubIssues(clients.github), linearIssues(clients.linear)]) {
     const sources = rows.flatMap(({ repo, id }) => repo[tracker.name].map((source) => ({ source, repo_id: id })));
-    if (sources.length > 0) await pollTracker(poll, tracker, sources);
+    // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
+    await pollTracker(poll, tracker, sources, rows.map(({ id }) => id));
   }
 }

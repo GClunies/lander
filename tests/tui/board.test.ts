@@ -1,16 +1,27 @@
 import { expect, test } from "bun:test";
 import { openUserDatabase } from "../../src/core/database.ts";
-import { openScreen } from "./screen.ts";
+import { configureRepos, openScreen } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
 
 const minute = 60_000;
 
 /**
+ * The Repos of `config.toml`: data, whose rungs the database has, and lander, whose rung dev has no QA skill, so the next setup step is to
+ * name one. The database has no rung of lander, so the rung changes no row of the board.
+ */
+const bothRepos = {
+  data: "rungs = []\n",
+  lander: '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n',
+};
+
+/**
  * A home folder with a database of two Repos: each stage of an Issue or request, and two Issues that no agent has. `opened` is the time of the
  * signal of #11. The default keeps the age of #11 at 59m for one minute after `now`, so a slow start of the board shows the same ages.
+ * `config.toml` names the Repos of `configured`.
  */
-async function seededHome(now: number, opened = now - 59 * minute): Promise<string> {
+async function seededHome(now: number, opened = now - 59 * minute, configured: Readonly<Record<string, string>> = bothRepos): Promise<string> {
   const home = scratchFolder("lander-home-");
+  await configureRepos(home, configured);
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data'), (2, 'lander');
@@ -97,6 +108,20 @@ test(
     const moved = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
     expect(moved.slice(3, 5)).toEqual([`   data  5 Issues  ${"─".repeat(80)}`, " ›   Billing     ━━━━━━━━━━  1/4 done"]);
     expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 done", "   https://linear.app/acme/project/billing"]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "a Repo that config.toml does not name leaves the board with its Issues and its Project group, and the Repo that it names stays",
+  async () => {
+    const home = await seededHome(Date.now(), undefined, { data: bothRepos.data });
+    await using screen = await openScreen(home, { cols, rows });
+    const frame = trimmed(await screen.waitFor((l) => l[9]?.includes("DATA-9") === true));
+    expect(frame[1]).toBe(" 5 Issues  ○ 1 planned  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
+    expect(frame.slice(3, 10)).toEqual(list.slice(3, 10));
+    // The rows of the Repo lander stay in the database, and the board shows none of them: no Repo line, no group Lander, no #9 or #11.
+    expect(frame.slice(1).filter((line) => /lander|#9 |#11 /i.test(line))).toEqual([]);
   },
   { timeout: 20_000 },
 );
@@ -231,8 +256,8 @@ test(
     ]);
     expect(help.filter((line) => /^ {3}(wheel|click) /.test(line))).toEqual(["   wheel   scroll the list, the detail pane, or the help", "   click   select a line, and do what enter does on it"]);
     expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
-    // The home folder has no config.toml, so the next setup step is to add the first Repo, pinned above the rule.
-    expect(help.slice(rows - 2)).toEqual([" Next: add your first Repo. Ask your agent to set up Lander.", bottom("j k scroll  other key close  q quit")]);
+    // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
+    expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k scroll  other key close  q quit")]);
     screen.press("x");
     await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
@@ -264,7 +289,7 @@ test(
       "   w       show the last texts that the agent of the selected line wrote",
       "   wheel   scroll the list, the detail pane, or the help",
       "   click   select a line, and do what enter does on it",
-      " Next: add your first Repo. Ask your agent to set up Lander.",
+      " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
       hints,
     ]);
 

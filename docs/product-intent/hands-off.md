@@ -8,7 +8,7 @@
 - `PROD-HANDS-OFF-007` A gate table matches the owner and the name of a Repo in any case, as GitHub does.
 - `PROD-HANDS-OFF-008` A gate set to `ask` in the `.lander.toml` of a Repo wins over each table of `config.toml`, and a gate set to `auto` in `.lander.toml` stops Lander with an error that names the file and the key.
 - `PROD-HANDS-OFF-009` A manual agent is an agent that the user starts with a key on the board or with `lander start`, and no limit of auto agents blocks it or counts it.
-- `PROD-HANDS-OFF-010` An Issue with the label of `auto_start_label` starts an auto agent when no Issue blocks it and fewer than `max_auto_agents` auto agents run.
+- `PROD-HANDS-OFF-010` An Issue of a Repo of `config.toml` with the label of `auto_start_label` starts an auto agent when no Issue blocks it and fewer than `max_auto_agents` auto agents run.
 - `PROD-HANDS-OFF-011` An Issue that waits for an auto slot shows the reason on the board, for example `waiting for an auto slot (3/3)`.
 - `PROD-HANDS-OFF-012` With no value for `auto_start_label`, no agent starts by itself.
 - `PROD-HANDS-OFF-013` If `auto_start_label` has a value and `max_auto_agents` has none, Lander does not start, and its one error names both keys.

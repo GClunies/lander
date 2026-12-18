@@ -32,8 +32,8 @@ const recordingGitHub: GitHub = {
     recording[`GET ${path}`] = body;
     return body;
   },
-  async graphql(query, variables, shape) {
-    const data = await github.graphql(query, variables, shape);
+  async graphql(query, variables, shape, options) {
+    const data = await github.graphql(query, variables, shape, options);
     recording[`POST /graphql ${JSON.stringify(variables)}`] = { data };
     return data;
   },
@@ -50,7 +50,7 @@ const reads = tracker === "github" ? githubIssues(recordingGitHub) : linearIssue
 const open = await reads.open(source);
 const openIds = new Set(open.map((issue) => issue.source_id));
 const closedBlockers = [...new Set(open.flatMap((issue) => issue.blockers))].filter((id) => !openIds.has(id));
-const blockers = closedBlockers.length === 0 ? [] : await reads.current(closedBlockers);
+const blockers = closedBlockers.length === 0 ? [] : [...(await reads.current(closedBlockers)).values()].flatMap((answer) => (answer === null ? [] : [answer.issue]));
 
 if (tracker === "github") {
   // The read of a PR writes its row, so each PR goes to a request in a database in memory.

@@ -1,6 +1,6 @@
 # Board
 
-- `PROD-BOARD-001` The board shows each Repo, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`.
+- `PROD-BOARD-001` The board shows each Repo of `config.toml`, under it each Project that has Issues in that Repo, and under each Project its Issues, with the Issues that have no Project last in `No Project`, so a Repo that leaves `config.toml` leaves the board with its Issues, requests, and agents, but an agent of an Issue that the board shows stays.
 - `PROD-BOARD-002` A Repo line shows the name of the Repo and its count of Issues, for example `data 5 Issues`, and a blank line comes before each Repo that has a line above it.
 - `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are done, that is landed or merged in a Repo with no QA rungs, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 done`.
 - `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its agent, and the age, which is the time since the newest signal of a change of the Issue or of its PRs, so a fact that a merge commit is still not live on a rung does not reset the age, and the age of a deploy that does not happen keeps growing.

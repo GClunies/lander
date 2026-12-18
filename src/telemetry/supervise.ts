@@ -49,7 +49,7 @@ export function superviseAgents(
   function startAutoAgents(): void {
     const { agent } = current.config;
     if (stopped || agent.auto_start_label === undefined || runs(({ kind }) => kind === "start")) return;
-    const { ready, running: count } = autoQueue(db, agent.auto_start_label);
+    const { ready, running: count } = autoQueue(db, agent.auto_start_label, current.config.repos);
     const issue = ready.find(({ id }) => !failed.has(id));
     if (issue === undefined || count >= agent.max_auto_agents) return;
     void track({ kind: "start", issue: issue.url }, startAuto(issue)).then(reconcile);

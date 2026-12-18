@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
-import { allPages, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
+import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of Linear, with their labels, the blocking relations of Linear, the Project of each Issue, and the GitHub
 // PRs that Linear attaches to each Issue. The fields come from the schema of the Linear SDK.
@@ -23,10 +23,12 @@ const openQuery = `query ($team: String!, $closed: [String!]!, $after: String) {
   }
 }`;
 
+// The read of open Issues gives no archived Issue, and a trashed Issue is archived too, so only the read by ID asks why
+// Linear hides an Issue.
 const currentQuery = `query ($ids: [ID!]!, $after: String) {
   issues(first: 100, after: $after, includeArchived: true, filter: { id: { in: $ids } }) {
     pageInfo { hasNextPage endCursor }
-    nodes { ${issueFields} }
+    nodes { ${issueFields} trashed archivedAt }
   }
 }`;
 
@@ -58,6 +60,13 @@ const issues = z.object({
   issues: z.object({ pageInfo, nodes: z.array(issue) }),
 });
 
+/** An Issue of a read by ID. `trashed` is true for an Issue in the trash. */
+const currentIssue = issue.extend({ trashed: z.boolean().nullable(), archivedAt: time.nullable() });
+
+const currentIssues = z.object({
+  issues: z.object({ pageInfo, nodes: z.array(currentIssue) }),
+});
+
 /** The PRs that close the Issue. A PR that only mentions the Issue, or contributes to it, is not a PR of the Issue. */
 function closingPullRequests(attachments: z.output<typeof issue>["attachments"]["nodes"]): PullRequestRef[] {
   return attachments.flatMap((attachment) =>
@@ -85,6 +94,12 @@ function fromLinear(node: z.output<typeof issue>): TrackerIssue {
   };
 }
 
+/** The answer for an Issue of a read by ID. Linear hides each Issue in the trash and each archived Issue from the read of open Issues. */
+function current(node: z.output<typeof currentIssue> | undefined): Current {
+  if (node === undefined) return null;
+  return { issue: fromLinear(node), hidden: node.trashed === true ? "trashed" : node.archivedAt === null ? null : "archived" };
+}
+
 /** The Tracker of Linear Issues. A source is the key of a Linear team. */
 export function linearIssues(linear: Linear): Tracker {
   return {
@@ -93,9 +108,13 @@ export function linearIssues(linear: Linear): Tracker {
       const nodes = await allPages(async (after) => (await linear.graphql(openQuery, { team, closed: closedStates, after }, issues)).issues);
       return nodes.map(fromLinear);
     },
-    async current(ids) {
-      const nodes = await inHundreds(ids, (hundred) => allPages(async (after) => (await linear.graphql(currentQuery, { ids: hundred, after }, issues)).issues));
-      return nodes.map(fromLinear);
+    current(ids) {
+      // Linear leaves out a purged Issue, so an ID with no node has no Issue.
+      return inHundreds(ids, async (hundred) => {
+        const nodes = await allPages(async (after) => (await linear.graphql(currentQuery, { ids: hundred, after }, currentIssues)).issues);
+        const byId = new Map(nodes.map((node) => [node.id, node]));
+        return new Map(hundred.map((id) => [id, current(byId.get(id))]));
+      });
     },
   };
 }

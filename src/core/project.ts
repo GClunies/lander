@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { IssueRow } from "./agent.ts";
+import { type ConfigRepos, type IssueRow, repoNames } from "./agent.ts";
 import { readIssueRows } from "./rows.ts";
 import { openBlockers } from "./stage.ts";
 
@@ -14,18 +14,26 @@ export type ProjectIssue = Omit<IssueRow, "agent_id"> & { blockers: string[]; re
 
 type ReadyIssue = { id: number; key: string; url: string };
 
-/** The Projects whose title or URL is the reference. */
-export function findProjects(db: Database, reference: string): ProjectRow[] {
-  return db.query<ProjectRow, [string]>("SELECT id, title, url FROM project WHERE title = ?1 OR url = ?1 ORDER BY id").all(reference);
+/** The Projects whose title or URL is the reference and that have an Issue in one of the Repos. */
+export function findProjects(db: Database, reference: string, repos: ConfigRepos): ProjectRow[] {
+  return db
+    .query<ProjectRow, [string, string]>(
+      `SELECT id, title, url FROM project WHERE (title = ?1 OR url = ?1)
+        AND EXISTS (SELECT 1 FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.project_id = project.id AND repo.name IN (SELECT value FROM json_each(?2)))
+      ORDER BY id`,
+    )
+    .all(reference, repoNames(repos));
 }
 
-/** The open Issues of the Project that no agent has, oldest first. */
-export function projectIssues(db: Database, projectId: number): ProjectIssue[] {
+/** The open Issues of the Project in the Repos of the config that no agent has, oldest first. */
+export function projectIssues(db: Database, projectId: number, repos: ConfigRepos): ProjectIssue[] {
   return db
-    .query<Omit<ProjectIssue, "blockers" | "ready">, [number]>(
-      "SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.project_id = ? AND issue.state = 'open' AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id) ORDER BY issue.id",
+    .query<Omit<ProjectIssue, "blockers" | "ready">, [number, string]>(
+      `SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
+      WHERE issue.project_id = ? AND issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+      ORDER BY issue.id`,
     )
-    .all(projectId)
+    .all(projectId, repoNames(repos))
     .map((issue) => {
       const { blockers } = readIssueRows(db, issue.id);
       const keys = blockers.toSorted((a, b) => a.issue.id - b.issue.id).map((blocker) => blocker.issue.key);

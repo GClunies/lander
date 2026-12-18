@@ -7,6 +7,9 @@ import { readWorkRows, type RungName, rungNames } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { workRows, seed } from "./fixtures.ts";
 
+/** The Repos of the config: the Repo of the seed. */
+const repos = [{ name: "lander" }];
+
 /** Runs one property run in a transaction that rolls back, so each run starts from the empty database. */
 function inEmptyDatabase(db: Database, run: () => void): void {
   db.exec("BEGIN");
@@ -25,7 +28,7 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
       inEmptyDatabase(db, () => {
         seed(db, rows);
         const before = stage(readWorkRows(db, 1));
-        const report = () => recordQaReport(db, { reference: "#1", rung, result, evidence: [{ command: "make qa", output: "ok" }] }, 7_000);
+        const report = () => recordQaReport(db, { reference: "#1", rung, result, evidence: [{ command: "make qa", output: "ok" }] }, repos, 7_000);
         if (before.kind !== "qa" || before.rung !== rung) {
           expect(report).toThrow(`Lander takes a QA report for ${rung} only while the merge commit of #1 is live there and has no report.`);
           expect(stage(readWorkRows(db, 1))).toEqual(before);

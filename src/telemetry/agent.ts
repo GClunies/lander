@@ -89,12 +89,12 @@ async function pullRequestOf({ db, config, github }: Control, reference: string)
 
 /** The open Issues of the Project that no agent has. An agent works in one Repo, so the Issues must be in one Repo. */
 function projectOf({ db, config }: Control, target: Extract<Target, { kind: "project" }>): { repo: Repo; assignment: Extract<Assignment, { kind: "project" }> } {
-  const [project, ...others] = findProjects(db, target.reference);
+  const [project, ...others] = findProjects(db, target.reference, config.repos);
   if (project === undefined) throw new Error(`No Project has the title or the URL ${target.reference}.`);
   if (others.length > 0) {
     throw new Error(`${others.length + 1} Projects have the title ${target.reference}. Give the URL of one: ${[project, ...others].map((p) => p.url).join(", ")}.`);
   }
-  const issues = projectIssues(db, project.id).filter((issue) => target.repo === undefined || issue.repo === target.repo);
+  const issues = projectIssues(db, project.id, config.repos).filter((issue) => target.repo === undefined || issue.repo === target.repo);
   const repos = [...new Set(issues.map((issue) => issue.repo))];
   if (repos[0] === undefined) throw new Error(`The Project ${project.title} has no open Issue with no agent${target.repo === undefined ? "" : ` in the Repo ${target.repo}`}.`);
   if (repos.length > 1) {
@@ -108,7 +108,7 @@ async function assignmentOf(control: Control, target: Target): Promise<{ repo: R
   if (target.kind === "pull_request") return pullRequestOf(control, target.reference);
   if (target.kind === "project") return projectOf(control, target);
   if (target.kind === "request") return { repo: repoNamed(config, target.repo), assignment: { kind: "request", request: target.text } };
-  const issue = findIssue(db, target.reference);
+  const issue = findIssue(db, target.reference, config.repos);
   if (issue.agent_id !== null) throw new Error(`The Issue ${issue.key} has the agent ${issue.agent_id} already.`);
   return { repo: repoNamed(config, issue.repo), assignment: { kind: "issue", issue } };
 }

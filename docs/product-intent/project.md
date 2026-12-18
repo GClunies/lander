@@ -1,6 +1,6 @@
 # Project
 
-- `PROD-PROJECT-001` `shift+enter` on a Project line of the board starts one agent for the open Issues of the Project in that Repo that have no agent, and `lander start --project <project>` does the same for the Project with that title or URL.
+- `PROD-PROJECT-001` `shift+enter` on a Project line of the board starts one agent for the open Issues of the Project in that Repo that have no agent, and `lander start --project <project>` does the same for the Project with that title or URL, with the Issues of the Repos of `config.toml` only.
 - `PROD-PROJECT-002` When the gate `start_project` of the Repo is `ask`, the start first asks a question that states the count of Issues, and only `y` on the board or at the prompt of `lander start` starts the agent.
 - `PROD-PROJECT-003` When the gate `start_project` of the Repo is `auto`, the start asks no question.
 - `PROD-PROJECT-004` A gate of a Repo whose `github` list names more than one GitHub repository is `ask` when the tables of one of them give `ask`, and a Repo with no GitHub repository gets the gate of `[gates]` and of its `.lander.toml`.
