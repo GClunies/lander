@@ -1,6 +1,6 @@
 # Audit 3
 
-This is the final audit of Issue #23. It checks the code on `main` at commit `f6047ab`, and the fix of this PR. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2).
+This is the final audit of Issue #23. It checks the code on `main` at commit `f6047ab`, and the fix of this PR. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in `docs/brief.md`.
 
 Audit 2 is `docs/audits/audit-2.md`. It checked `2a6a4fd` and `f69bae9`. After it, one PR merged: #59 (QA) at `f6047ab`.
 

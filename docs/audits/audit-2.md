@@ -1,6 +1,6 @@
 # Audit 2
 
-This audit checks the code on `main` at commit `2a6a4fd` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Each finding names its files, the rule that it breaks, and the fix.
+This audit checks the code on `main` at commit `2a6a4fd` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in `docs/brief.md`. Each finding names its files, the rule that it breaks, and the fix.
 
 Issue #20 merged the rungs at commit `f69bae9` during this audit. This PR merges that commit and keeps each fix, and the checks below ran again at the head of this PR.
 
