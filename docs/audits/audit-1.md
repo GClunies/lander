@@ -1,6 +1,6 @@
 # Audit 1
 
-This audit checks the code on `main` at commit `51cf97b` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in the readme of [GitHub Project 2](https://github.com/users/GClunies/projects/2). Each finding names its files, the rule that it breaks, and the fix.
+This audit checks the code on `main` at commit `51cf97b` for slop and for poor architecture. The rubric is `docs/elegance.md` (E1 to E5) and the Brief in `docs/brief.md`. Each finding names its files, the rule that it breaks, and the fix.
 
 Issue #9 merged the board at commit `cd8a325` during this audit. This PR merges that commit and keeps each fix. The rows of "The checks that Issue #10 names" were run again at the head of this PR. Audit 2 (Issue #21) audits the board.
 
