@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { isQuiet } from "../../src/telemetry/notify.ts";
+import { pollWarnings } from "../../src/telemetry/process/background.ts";
 import { scratchFolder } from "../scratch.ts";
 
 const time = (hour: number, minute: number) => new Date(2026, 11, 10, hour, minute).getTime();
@@ -40,4 +41,36 @@ test("a macOS notification runs osascript with the title and the message as argu
     '#14 "quoted" & end tell. The harness reports: permission.',
     "",
   ]);
+});
+
+/** Runs one poll for each list of messages, and gives each line that the polls write. */
+function linesOf(polls: readonly (readonly string[])[]): string[] {
+  const lines: string[] = [];
+  const warnings = pollWarnings((line) => lines.push(line));
+  for (const messages of polls) {
+    for (const message of messages) warnings.warn(message);
+    warnings.endPoll();
+  }
+  return lines;
+}
+
+test("a warning that each poll repeats is written once, at its first poll", () => {
+  expect(linesOf([["GitHub is down."], ["GitHub is down."], ["GitHub is down.", "GitHub is down."]])).toEqual(["GitHub is down."]);
+});
+
+test("a new warning is written at once, while an older warning repeats", () => {
+  expect(linesOf([["GitHub is down."], ["GitHub is down.", "Linear is down."]])).toEqual(["GitHub is down.", "Linear is down."]);
+});
+
+test("a repeated warning that a poll does not give gets one line with the number of polls that repeated it", () => {
+  expect(linesOf([["GitHub is down."], ["GitHub is down."], ["GitHub is down."], [], [], ["GitHub is down."], ["GitHub is down."], []])).toEqual([
+    "GitHub is down.",
+    "stopped after 2 more polls: GitHub is down.",
+    "GitHub is down.",
+    "stopped after 1 more poll: GitHub is down.",
+  ]);
+});
+
+test("a warning of one poll only gets no stop line", () => {
+  expect(linesOf([["GitHub is down."], [], []])).toEqual(["GitHub is down."]);
 });

@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { join } from "node:path";
 import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import { scratchFolder } from "../scratch.ts";
-import { openScreen } from "./screen.ts";
+import { configureRepos, openScreen } from "./screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 const startUsage = 'Usage: lander start <issue>\n       lander start --repo <repo> "<text>"\n       lander start --project <project>\n       lander start --pr <PR>\n';
@@ -160,9 +160,10 @@ test("lander plan fails with the reason for an Issue or a Project that is not in
 const merge = "a".repeat(40);
 const qaUsage = "Usage: lander qa report <issue> <rung> pass|fail, with the evidence on stdin\n";
 
-/** A home folder whose database has the agent of #14, and its PR 12, whose merge commit is live on dev and waits for its QA report. */
+/** A home folder whose config.toml names the Repo data, and whose database has the agent of #14, and its PR 12, whose merge commit is live on dev and waits for its QA report. */
 async function liveOnDev() {
   const home = scratchFolder("lander-home-");
+  await configureRepos(home, { data: "rungs = []\n" });
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');

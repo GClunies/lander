@@ -12,7 +12,7 @@ import { superviseAgents } from "../supervise.ts";
 import { pollIssues } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
 import { connectWriters, writeTrackers } from "../tracker/write.ts";
-import { logOf, trimLog } from "./background.ts";
+import { logOf, pollWarnings, trimLog } from "./background.ts";
 import { claim } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
 
@@ -31,6 +31,8 @@ const stopLimit = 30_000;
  * process, for example an agent start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
+ * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
+ * written once, and once more when it stops.
  * First it ends each auto start that the stop of the process before it interrupted. On SIGTERM or SIGINT, it starts no new poll, no new
  * delivery, and no new agent start, tells each connection to the socket what it waits for, and exits when each step that runs ends.
  */
@@ -44,7 +46,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   const { github } = start;
   const linear = connectLinear(linearToken, Date.now);
   const writers = connectWriters(github, linear);
-  const warn = (message: string) => console.warn(`warning: ${message}`);
+  const { warn, endPoll } = pollWarnings((message) => console.warn(`warning: ${message}`));
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
@@ -75,6 +77,7 @@ export async function runTelemetry(start: Control): Promise<void> {
       await pollReviewQueue(db, github, config.review_queue, config.repos, warn);
       await pollRungs(db, github, config, warn, Date.now);
       await writeTrackers(db, writers, config, warn, Date.now);
+      endPoll();
       agents.reconcile();
       await Bun.sleep(interval);
     } catch (error) {

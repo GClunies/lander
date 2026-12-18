@@ -40,6 +40,31 @@ test("lander status prints each line of the board with its stage, and the status
   });
 });
 
+test("lander status shows no Repo that left the config, and no Issue or Project group of it, and the rows of that Repo stay", async () => {
+  const world = await billing();
+  world.db.exec(`
+    INSERT INTO repo (id, name) VALUES (2, 'web');
+    INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p2', 'Site', 'https://github.com/orgs/acme/projects/2');
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
+      (30, 2, 2, 'github', 'i30', '#30', 'Site header', '', 'https://github.com/acme/web/issues/30', 'open'),
+      (31, 2, 1, 'github', 'i31', '#31', 'Invoice page', '', 'https://github.com/acme/web/issues/31', 'open');
+  `);
+  expect(await statusOf(world.control)).toEqual({
+    code: 0,
+    out: [
+      "data · 4 Issues",
+      "  Billing · 0/3 done",
+      "    #21 Invoice table · planned · no agent yet",
+      "    #22 Invoice export · planned · no agent yet",
+      "    #23 Invoice email · planned · blocked by #21",
+      "  No Project · 0/1 done",
+      "    #14 One agent for one Issue · planned · no agent yet",
+    ].join("\n"),
+    err: "",
+  });
+  expect(world.db.query("SELECT count(*) AS n FROM issue WHERE repo_id = 2").get()).toEqual({ n: 2 });
+});
+
 test("lander status waits a short time for the status of an agent, and then names no status yet", async () => {
   const world = await billing();
   await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");

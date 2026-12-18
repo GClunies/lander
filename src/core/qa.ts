@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { findIssue } from "./agent.ts";
+import { type ConfigRepos, findIssue } from "./agent.ts";
 import { readWorkRows, type RungName } from "./rows.ts";
 import { stage } from "./stage.ts";
 
@@ -11,11 +11,12 @@ export type QaReport = { reference: string; rung: RungName; result: "pass" | "fa
 
 /**
  * Writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each command. Lander takes the
- * report only while the stage of the Issue is QA on that rung: a `deployment` row puts the merge commit there, and the commit has no
- * QA report there yet. Each other report throws the reason. `reportedAt` is the time of the report. It gives the key of the Issue and the commit.
+ * report only for an Issue of the Repos, and only while the stage of the Issue is QA on that rung: a `deployment` row puts the merge
+ * commit there, and the commit has no QA report there yet. Each other report throws the reason. `reportedAt` is the time of the report.
+ * It gives the key of the Issue and the commit.
  */
-export function recordQaReport(db: Database, { reference, rung, result, evidence }: QaReport, reportedAt: number): { key: string; commit: string } {
-  const issue = findIssue(db, reference);
+export function recordQaReport(db: Database, { reference, rung, result, evidence }: QaReport, repos: ConfigRepos, reportedAt: number): { key: string; commit: string } {
+  const issue = findIssue(db, reference, repos);
   const work = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE issue_id = ?").get(issue.id);
   if (work === null) throw new Error(`No agent has the Issue ${issue.key}, so no merge commit of it is live on ${rung}.`);
   const now = stage(readWorkRows(db, work.id));

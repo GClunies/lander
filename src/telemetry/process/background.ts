@@ -20,6 +20,33 @@ export function trimLog(log: string): void {
   writeFileSync(log, newer.subarray(newer.indexOf("\n") + 1));
 }
 
+/**
+ * Coalesces the warnings of telemetry by poll, so a failure that each poll repeats writes no line per poll to the log. `warn` gives a
+ * message to `write` at once, unless the poll before gave the same message. `endPoll` ends a poll: for each message that later polls
+ * repeated and that this poll did not give, it writes one line with the number of polls that repeated it. A warning between two polls,
+ * for example of a delivery to an agent, counts in the poll after it.
+ */
+export function pollWarnings(write: (message: string) => void): { readonly warn: (message: string) => void; readonly endPoll: () => void } {
+  /** The number of polls after its first that repeated each message, for the poll before and for the poll that runs. */
+  let before = new Map<string, number>();
+  let now = new Map<string, number>();
+  return {
+    warn(message) {
+      if (now.has(message)) return;
+      const repeats = before.get(message);
+      now.set(message, repeats === undefined ? 0 : repeats + 1);
+      if (repeats === undefined) write(message);
+    },
+    endPoll() {
+      for (const [message, repeats] of before) {
+        if (repeats > 0 && !now.has(message)) write(`stopped after ${repeats} more ${repeats === 1 ? "poll" : "polls"}: ${message}`);
+      }
+      before = now;
+      now = new Map();
+    },
+  };
+}
+
 /** Telemetry as the board sees it. */
 export type TelemetryState =
   /** The board has no answer from the socket yet: when it opens, and while a start of the board runs. */

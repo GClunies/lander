@@ -45,18 +45,28 @@ export type Subject =
   | { readonly kind: "plan"; readonly issue_id: null; readonly project_id: number }
   | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean };
 
-/** The Issues whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
-export function findIssues(db: Database, reference: string): IssueRow[] {
-  return db
-    .query<IssueRow, [string]>(
-      "SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url, work.agent_id FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN work ON work.issue_id = issue.id WHERE issue.key = ?1 OR issue.url = ?1 ORDER BY issue.id",
-    )
-    .all(reference);
+/** The Repos of the config, by name. A reader of open work reads only the rows of these Repos, and the rows of each other Repo stay. */
+export type ConfigRepos = readonly Pick<Config["repos"][number], "name">[];
+
+/** The names of the Repos as one JSON array, for `json_each` in a query. */
+export function repoNames(repos: ConfigRepos): string {
+  return JSON.stringify(repos.map(({ name }) => name));
 }
 
-/** The one Issue whose key or URL is the reference. No Issue, or two Issues with the key, throw the reason. */
-export function findIssue(db: Database, reference: string): IssueRow {
-  const [issue, ...others] = findIssues(db, reference);
+/** The Issues of the Repos whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
+export function findIssues(db: Database, reference: string, repos: ConfigRepos): IssueRow[] {
+  return db
+    .query<IssueRow, [string, string]>(
+      `SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url, work.agent_id
+      FROM issue JOIN repo ON repo.id = issue.repo_id LEFT JOIN work ON work.issue_id = issue.id
+      WHERE (issue.key = ?1 OR issue.url = ?1) AND repo.name IN (SELECT value FROM json_each(?2)) ORDER BY issue.id`,
+    )
+    .all(reference, repoNames(repos));
+}
+
+/** The one Issue of the Repos whose key or URL is the reference. No Issue, or two Issues with the key, throw the reason. */
+export function findIssue(db: Database, reference: string, repos: ConfigRepos): IssueRow {
+  const [issue, ...others] = findIssues(db, reference, repos);
   if (issue === undefined) throw new Error(`No Issue has the key or the URL ${reference}.`);
   if (others.length > 0) throw new Error(`${others.length + 1} Issues have the key ${reference}. Give the URL of one: ${[issue, ...others].map((i) => i.url).join(", ")}.`);
   return issue;
@@ -105,15 +115,19 @@ export function readAgents(db: Database, config: Pick<Config, "review_queue" | "
 }
 
 /**
- * The queue of auto agents: the open Issues with the label that no agent has and no Issue blocks, oldest first, and the count of the
- * auto agents that run. A lost auto agent runs until its Issue is in a final stage, so it counts.
+ * The queue of auto agents: the open Issues of the Repos of the config with the label that no agent has and no Issue blocks, oldest first,
+ * and the count of the auto agents that run. A lost auto agent runs until its Issue is in a final stage, so it counts, and so does an auto
+ * agent of a Repo that left the config, because its tab still runs.
  */
-export function autoQueue(db: Database, label: string): { ready: { id: number; url: string }[]; running: number } {
+export function autoQueue(db: Database, label: string, repos: ConfigRepos): { ready: { id: number; url: string }[]; running: number } {
   const ready = db
-    .query<{ id: number; url: string }, [string]>(
-      "SELECT id, url FROM issue WHERE state = 'open' AND EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE json_each.value = ?) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id) ORDER BY id",
+    .query<{ id: number; url: string }, [string, string]>(
+      `SELECT issue.id, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
+      WHERE issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?2))
+        AND EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE json_each.value = ?1) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+      ORDER BY issue.id`,
     )
-    .all(label)
+    .all(label, repoNames(repos))
     .filter(({ id }) => openBlockers(readIssueRows(db, id)).length === 0);
   return { ready, running: agentsWithWork(db).filter((agent) => agent.start === "auto").length };
 }

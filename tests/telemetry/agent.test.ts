@@ -100,11 +100,14 @@ test("the first prompt names the writing skill of the config, and gives no text 
   expect(prompt).not.toContain(writingSkill.trimEnd());
 });
 
-test("a start fails with a reason and opens no tab for an Issue that has an agent, an unknown Issue, or an unknown Repo", async () => {
-  const { starts, control } = await scene();
+test("a start fails with a reason and opens no tab for an Issue that has an agent, an unknown Issue, an Issue of a Repo that is not in the config, or an unknown Repo", async () => {
+  const { db, starts, control } = await scene();
   await startAgent(control, { kind: "issue", reference: "https://github.com/acme/data/issues/14" }, "manual");
   const failure = (target: Parameters<typeof startAgent>[1]) => startAgent(control, target, "manual").then(() => "started", (error: Error) => error.message);
+  // The Repo web is not in the config, so its #14 makes the key #14 name no second Issue.
+  db.exec("INSERT INTO repo (id, name) VALUES (2, 'web'); INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 2, 'github', 'w14', '#14', 'Site header', '', 'https://github.com/acme/web/issues/14', 'open')");
   expect(await failure({ kind: "issue", reference: "#14" })).toBe("The Issue #14 has the agent 1 already.");
+  expect(await failure({ kind: "issue", reference: "https://github.com/acme/web/issues/14" })).toBe("No Issue has the key or the URL https://github.com/acme/web/issues/14.");
   expect(await failure({ kind: "issue", reference: "#99" })).toBe("No Issue has the key or the URL #99.");
   expect(await failure({ kind: "request", repo: "web", text: "Fix it" })).toBe("config.toml has no Repo with the name web. The name of a Repo is the last part of its path.");
   expect(starts).toHaveLength(1);
@@ -370,20 +373,27 @@ test("the start of a Project starts the Issues that its question counted, also w
   expect(db.query("SELECT issue_id FROM work WHERE agent_id = ? ORDER BY issue_id").all(id)).toEqual([{ issue_id: 21 }, { issue_id: 22 }, { issue_id: 23 }]);
 });
 
-test("a Project start fails with the reason and opens no tab for an unknown Project, a title of two Projects, a Project with no open Issue that has no agent, and a Project in two Repos", async () => {
+test("a Project start fails with the reason and opens no tab for an unknown Project, a title of two Projects, a Project with no open Issue that has no agent in the Repos of the config, and a Project in two Repos", async () => {
   const { db, starts, control } = await billing();
-  const failure = (target: Target) => startAgent(control, target, "manual").then(() => "started", (error: Error) => error.message);
+  const failure = (target: Target, using = control) => startAgent(using, target, "manual").then(() => "started", (error: Error) => error.message);
   expect(await failure({ kind: "project", reference: "Payments", repo: undefined })).toBe("No Project has the title or the URL Payments.");
 
   db.exec(`
     INSERT INTO repo (id, name) VALUES (2, 'web');
     INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (31, 2, 1, 'github', 'i31', '#31', 'Invoice page', '', 'u31', 'open');
   `);
-  expect(await failure(project)).toBe("The Project Billing has Issues in the Repos data, web. An agent works in one Repo, so start it from the line of the Project under one Repo on the board.");
+  const withWeb = { ...control, config: { ...control.config, repos: control.config.repos.flatMap((repo) => [repo, { ...repo, name: "web" }]) } };
+  expect(await failure(project, withWeb)).toBe("The Project Billing has Issues in the Repos data, web. An agent works in one Repo, so start it from the line of the Project under one Repo on the board.");
   expect(await failure({ ...project, repo: "data" })).toBe("started");
   expect(await failure({ ...project, repo: "data" })).toBe("The Project Billing has no open Issue with no agent in the Repo data.");
+  // The Repo web is not in the config, so its Issue #31 is no open Issue of the Project.
+  expect(await failure(project)).toBe("The Project Billing has no open Issue with no agent.");
 
+  // A second Project Billing with Issues only in the Repo web is no second Project of the title, until it has an Issue in the Repo data.
   db.run("INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'linear', 'p2', 'Billing', 'https://linear.app/acme/project/billing')");
+  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (32, 2, 2, 'linear', 'i32', 'WEB-1', 'Refund page', '', 'u32', 'open')");
+  expect(await failure(project)).toBe("The Project Billing has no open Issue with no agent.");
+  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (33, 1, 2, 'linear', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed')");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
 });

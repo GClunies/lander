@@ -107,7 +107,6 @@ test("a plan agent runs until a later agent executes its Issue, or an Issue of i
     { key: "#14", stage: "planned · planning", agent_id: null, plan_id: 2 },
     { key: "#15", stage: "working · no PR yet", agent_id: 1, plan_id: null },
     { key: "#16", stage: "planned · no agent yet", agent_id: null, plan_id: null },
-    { key: "#30", stage: "planned · no agent yet", agent_id: null, plan_id: null },
   ]);
 
   // A later agent for an Issue of the Project in another Repo does not end it.
@@ -127,18 +126,22 @@ test("a plan agent runs until a later agent executes its Issue, or an Issue of i
   expect(readWork(db, control.config).plans).toEqual([]);
 });
 
-test("a plan start fails with the reason and opens no tab for work that has an agent or a plan agent, and for a reference that matches none or more than one", async () => {
+test("a plan start fails with the reason and opens no tab for work that has an agent or a plan agent, and for a reference that matches none or more than one in the Repos of the config", async () => {
   const { db, starts, control } = await scene();
   db.exec(billing);
   await startAgent(control, { kind: "issue", reference: "#15" }, "manual");
   await startPlan(control, { reference: "#14" });
   await startPlan(control, { reference: "https://github.com/users/acme/projects/3", repo: "data" });
-  const failure = (target: PlanTarget) => startPlan(control, target).then(() => "started", (error: Error) => error.message);
+  const withWeb = { ...control, config: { ...control.config, repos: control.config.repos.flatMap((repo) => [repo, { ...repo, name: "web" }]) } };
+  const failure = (target: PlanTarget, using = control) => startPlan(using, target).then(() => "started", (error: Error) => error.message);
   expect(await failure({ reference: "#15" })).toBe("The Issue #15 has the agent 1 already.");
   expect(await failure({ reference: "https://github.com/acme/data/issues/14" })).toBe("The Issue #14 has the plan agent 2 already.");
   expect(await failure({ reference: "Billing", repo: "data" })).toBe("The Project Billing in the Repo data has the plan agent 3 already.");
   expect(await failure({ reference: "#99" })).toBe("No Issue has the key or the URL #99, and no Project has the URL or the title #99.");
-  expect(await failure({ reference: "Billing" })).toBe(
+  // The Repo web is not in the config, so its #30 is no Issue to plan, and Billing matches only the Project in the Repo data.
+  expect(await failure({ reference: "#30" })).toBe("No Issue has the key or the URL #30, and no Project has the URL or the title #30.");
+  expect(await failure({ reference: "Billing" })).toBe("The Project Billing in the Repo data has the plan agent 3 already.");
+  expect(await failure({ reference: "Billing" }, withWeb)).toBe(
     "2 Issues or Projects match Billing: https://github.com/users/acme/projects/3 in data, https://github.com/users/acme/projects/3 in web. Give the URL of one, or start the plan agent on the board.",
   );
   expect(starts).toHaveLength(3);

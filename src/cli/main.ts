@@ -26,7 +26,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   telemetry: (control) => runTelemetry(control).then(() => 0),
   start: (control) => start(control, args),
   plan: (control) => plan(control, args),
-  qa: (control) => qaReport(control.db, args),
+  qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
 };
 

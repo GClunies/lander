@@ -1,10 +1,18 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { autoQueue } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
+import { scratchFolder } from "../scratch.ts";
 
-/** The default config, with no Repo and no auto agents. */
-const config = await checkConfig("config.toml", "");
+/** The config with the TOML of the test and the one Repo lander, whose `.lander.toml` has no rungs. */
+async function configOf(toml = "") {
+  const root = scratchFolder("lander-work-");
+  const repo = join(root, "lander");
+  await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
+  return checkConfig(join(root, "config.toml"), `${toml}\n[[repos]]\npath = "${repo}"\n`);
+}
 
 /** One Repo with one Project. Issue 1 has an agent and two PRs. Issue 2 has no agent, and issue 1 blocks it. */
 function seeded() {
@@ -31,8 +39,8 @@ function seeded() {
   return db;
 }
 
-test("the work has each Repo, Project, and Issue, the stage of each Issue, the time of its newest signal, and the blocked-by links", () => {
-  expect(readWork(seeded(), config)).toEqual({
+test("the work has each Repo, Project, and Issue, the stage of each Issue, the time of its newest signal, and the blocked-by links", async () => {
+  expect(readWork(seeded(), await configOf())).toEqual({
     repos: [{ id: 1, name: "lander" }],
     projects: [{ id: 1, title: "Board", url: "https://github.com/users/GClunies/projects/2" }],
     issues: [
@@ -70,7 +78,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
   });
 });
 
-test("the work has each request, with its stage and its agent, and each agent that runs", () => {
+test("the work has each request, with its stage and its agent, and each agent that runs", async () => {
   const db = seeded();
   db.exec(`
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES
@@ -81,7 +89,7 @@ test("the work has each request, with its stage and its agent, and each agent th
       (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3');
     INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
   `);
-  const work = readWork(db, config);
+  const work = readWork(db, await configOf());
   expect(work.requests).toEqual([
     { id: 2, repo_id: 1, request: "Fix the typo in the README", stage: { kind: "working", reason: "no PR yet" }, changed_at: null, agent_id: 2 },
     { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, agent_id: 3 },
@@ -92,7 +100,7 @@ test("the work has each request, with its stage and its agent, and each agent th
   ]);
 });
 
-test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", () => {
+test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", async () => {
   const db = seeded();
   db.exec(`
     INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
@@ -100,18 +108,58 @@ test("a closed Issue shows only while it has a work row, and a link to a closed 
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 3);
     UPDATE issue SET state = 'closed' WHERE id = 1;
   `);
-  const work = readWork(db, config);
+  const work = readWork(db, await configOf());
   expect(work.issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
   expect(work.blockedBy).toEqual([{ issue_id: 2, blocker_id: 1 }]);
 });
 
-test("an Issue with no signal has no time of change", () => {
+test("a Repo that left the config leaves the work with its Issues, requests, plans, and agents, an agent of an Issue that shows stays, and the rows stay", async () => {
   const db = seeded();
-  db.run("DELETE FROM signal");
-  expect(readWork(db, config).issues.map((issue) => issue.changed_at)).toEqual([null, null]);
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (2, 'web');
+    INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p3', 'Site', 'https://github.com/users/GClunies/projects/3');
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
+      (3, 2, 2, 'github', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open'),
+      (4, 2, 1, 'github', 'i31', '#31', 'Site board', '', 'https://github.com/GClunies/web/issues/31', 'closed');
+    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES
+      (2, 2, 'flywheel', 's2', 'block:2', '/tmp/web/2', 1),
+      (3, 2, 'flywheel', 's3', 'block:3', '/tmp/web/3', 1),
+      (4, 2, 'flywheel', 's4', 'block:4', '/tmp/web/4', 1);
+    INSERT INTO work (id, agent_id, issue_id, request) VALUES (2, 2, 4, NULL), (3, 2, NULL, 'Bump the version'), (4, 4, 2, NULL);
+    INSERT INTO plan (agent_id, issue_id, project_id) VALUES (3, NULL, 2);
+  `);
+  const work = readWork(db, await configOf());
+  expect(work.repos).toEqual([{ id: 1, name: "lander" }]);
+  expect(work.issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
+  expect(work.requests).toEqual([]);
+  // Agent 4 of the Repo web has #15 of the Repo lander, which shows, so the board watches it.
+  expect<unknown>(work.agents).toEqual([
+    { id: 4, repo: "web", harness: "flywheel", start: "manual", session: "s4", block: "block:4", folder: "/tmp/web/4", label: "#15 Board chat input" },
+  ]);
+  expect(work.plans).toEqual([]);
+  expect(db.query("SELECT (SELECT count(*) FROM repo) AS repos, (SELECT count(*) FROM issue) AS issues, (SELECT count(*) FROM work) AS work").get()).toEqual({ repos: 2, issues: 4, work: 4 });
 });
 
-test("a fact of a wait for a rung changes no age, and the detail of the Issue shows only the newest fact of each wait", () => {
+test("an open Issue of a Repo that left the config is not in the queue of auto agents, so it takes no auto slot on the board", async () => {
+  const db = seeded();
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (2, 'web');
+    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state, labels) VALUES
+      (3, 2, NULL, 'github', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open', '["auto"]'),
+      (4, 1, NULL, 'github', 'i40', '#40', 'Board footer', '', 'https://github.com/GClunies/lander/issues/40', 'open', '["auto"]');
+  `);
+  const config = await configOf('[agent]\nauto_start_label = "auto"\nmax_auto_agents = 1\n');
+  expect(autoQueue(db, "auto", config.repos)).toEqual({ ready: [{ id: 4, url: "https://github.com/GClunies/lander/issues/40" }], running: 0 });
+  expect(readWork(db, config).issues.find((issue) => issue.key === "#40")?.stage).toEqual({ kind: "planned", waits: "agent", reason: "no agent yet" });
+});
+
+test("an Issue with no signal has no time of change", async () => {
+  const db = seeded();
+  db.run("DELETE FROM signal");
+  expect(readWork(db, await configOf()).issues.map((issue) => issue.changed_at)).toEqual([null, null]);
+});
+
+test("a fact of a wait for a rung changes no age, and the detail of the Issue shows only the newest fact of each wait", async () => {
   const db = seeded();
   const url13 = "https://github.com/GClunies/lander/pull/13";
   const url14 = "https://github.com/GClunies/lander/pull/14";
@@ -128,7 +176,7 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
       ('w3', 3000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on prod after 30 minutes', '${url13}', 2),
       ('w4', 4000, 3, NULL, 'the merge commit m3 of PR 14 is still not live on dev after 30 minutes', '${url14}', 1);
   `);
-  const work = readWork(db, config);
+  const work = readWork(db, await configOf());
   expect(work.issues.find((issue) => issue.id === 1)?.changed_at).toBe(300);
   expect(work.requests.map((request) => request.changed_at)).toEqual([400]);
   expect(readIssueDetail(db, 1).signals).toEqual([

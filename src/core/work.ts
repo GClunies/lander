@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
-import { autoQueue, type AgentRow, type PlanRow, readAgents, readPlans } from "./agent.ts";
+import { autoQueue, type AgentRow, type PlanRow, readAgents, readPlans, repoNames } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
@@ -31,9 +31,10 @@ export type IssueWork = {
 export type RequestWork = { id: number; repo_id: number; request: string; stage: Stage; changed_at: number | null; agent_id: number };
 
 /**
- * The planned work: each Repo and Project, each Issue that is open or has an agent, so that a closed Issue that climbs its rungs
- * stays, the stage of each Issue, each request, the blocked-by links between these Issues, the agents that
- * run, and the plan agents that run.
+ * The planned work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
+ * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, and
+ * the agents and the plan agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
+ * of a Repo that left the config stay in the database, and the work has none of them.
  */
 export type Work = {
   repos: Repo[];
@@ -63,9 +64,9 @@ function gated(db: Database, config: Config, result: Stage): Stage {
 }
 
 /** The stage of each Issue that waits for an auto slot: each Issue of the queue after the free slots. */
-function waitingForSlots(db: Database, agent: Config["agent"]): Map<number, Stage> {
+function waitingForSlots(db: Database, { agent, repos }: Config): Map<number, Stage> {
   if (agent.auto_start_label === undefined) return new Map();
-  const { ready, running } = autoQueue(db, agent.auto_start_label);
+  const { ready, running } = autoQueue(db, agent.auto_start_label, repos);
   const waiting: Stage = { kind: "planned", waits: "slot", reason: `waiting for an auto slot (${running}/${agent.max_auto_agents})` };
   return new Map(ready.slice(Math.max(0, agent.max_auto_agents - running)).map(({ id }) => [id, waiting]));
 }
@@ -77,38 +78,41 @@ const planning: Stage = { kind: "planned", waits: "plan", reason: "planning" };
  * reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user.
  */
 export function readWork(db: Database, config: Config): Work {
-  const waiting = waitingForSlots(db, config.agent);
-  const plans = readPlans(db);
+  const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
+  const repoIds = JSON.stringify(repos.map(({ id }) => id));
+  const waiting = waitingForSlots(db, config);
+  const plans = readPlans(db).filter((plan) => repos.some(({ id }) => id === plan.repo_id));
   const planOf = new Map(plans.flatMap((plan) => (plan.issue_id === null ? [] : [[plan.issue_id, plan.agent_id]])));
   const issues = db
-    .query<Omit<IssueWork, "stage" | "plan_id">, []>(
+    .query<Omit<IssueWork, "stage" | "plan_id">, [string]>(
       `SELECT id, repo_id, project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id
-      FROM issue WHERE issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)`,
+      FROM issue WHERE issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id))`,
     )
-    .all();
+    .all(repoIds);
   const shown = new Set(issues.map((issue) => issue.id));
+  const shownAgents = new Set(issues.map((issue) => issue.agent_id));
   return {
-    repos: db.query<Repo, []>("SELECT id, name FROM repo").all(),
+    repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => {
       const plan_id = planOf.get(issue.id) ?? null;
       return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id)))) : planning };
     }),
     requests: db
-      .query<Omit<RequestWork, "stage">, []>(
+      .query<Omit<RequestWork, "stage">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
           (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.work_id = work.id)) AS changed_at
-        FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL ORDER BY work.id`,
+        FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL AND agent.repo_id IN (SELECT value FROM json_each(?)) ORDER BY work.id`,
       )
-      .all()
+      .all(repoIds)
       .map((request) => ({ ...request, stage: gated(db, config, stage(readWorkRows(db, request.id))) })),
     blockedBy: db
       .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
       .all()
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
-    agents: readAgents(db, config),
+    agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
     plans,
   };
 }

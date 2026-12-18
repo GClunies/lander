@@ -4,7 +4,7 @@ import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { githubBefore } from "../telemetry/tracker/before.ts";
 import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
 import { noLinear } from "../telemetry/tracker/fake-linear.ts";
-import { openScreen } from "./screen.ts";
+import { configureRepos, openScreen } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
 
 /** The row of the Issue, whose ID is right-aligned in the column that ends at the tenth cell. */
@@ -18,6 +18,7 @@ test(
     let view: "before" | "now" = "before";
     const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":') && view === "before" ? before : responses[request]));
     const home = scratchFolder("lander-home-");
+    await configureRepos(home, { lander: "rungs = []\n" });
     const db = openUserDatabase(home);
     const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), Date.now);
     await poll();

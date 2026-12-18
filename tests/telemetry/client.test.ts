@@ -92,6 +92,18 @@ describe("typed errors", () => {
     expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository."));
   });
 
+  test("a GraphQL response with errors and no data gives the message of its errors", async () => {
+    const ask = (errors: object[]) =>
+      connectGitHub(token, answers(Response.json({ errors })).fetch, () => 0)
+        .graphql("query { viewer { login }", { owner: "o" }, shape, { nullWhenNotFound: true })
+        .catch((caught: unknown) => caught);
+    // The answer of GitHub to a query that does not parse.
+    const parse = await ask([{ message: 'Expected NAME, actual: (none) ("") at [1, 24]', locations: [{ line: 1, column: 24 }] }]);
+    expect(parse).toEqual(new GitHubError('POST /graphql {"owner":"o"}', 'Expected NAME, actual: (none) ("") at [1, 24]'));
+    expect(parse).not.toBeInstanceOf(NotFound);
+    expect(await ask([{ type: "NOT_FOUND", message: "Could not resolve to a Repository." }])).toBeInstanceOf(NotFound);
+  });
+
   test("a GraphQL response whose errors each have the type NOT_FOUND gives NotFound, and other errors give a GitHubError", async () => {
     // The answer of GitHub for a PR number that no PR of the repository has.
     const missing = { type: "NOT_FOUND", path: ["repository", "pullRequest"], message: "Could not resolve to a PullRequest with the number of 99999." };
@@ -102,6 +114,19 @@ describe("typed errors", () => {
     expect(await ask([missing])).toEqual(new NotFound('POST /graphql {"number":99999}', "Could not resolve to a PullRequest with the number of 99999."));
     expect(await ask([missing])).toBeInstanceOf(NotFound);
     expect(await ask([missing, { type: "FORBIDDEN", message: "No access." }])).not.toBeInstanceOf(NotFound);
+  });
+
+  test("with nullWhenNotFound, a response whose errors each have the type NOT_FOUND gives its data, and other errors give a GitHubError", async () => {
+    // The answer of GitHub to nodes(ids:) for a deleted Issue between two Issues.
+    const data = { nodes: [{ number: 11 }, null, { number: 116 }] };
+    const missing = { type: "NOT_FOUND", path: ["nodes", 1], message: "Could not resolve to a node with the global id of 'I_kwDOWNlZO88AAAABoiAxxg'." };
+    const nodes = z.object({ nodes: z.array(shape.nullable()) });
+    const ask = (errors: object[]) =>
+      connectGitHub(token, answers(Response.json({ data, errors })).fetch, () => 0)
+        .graphql("query { viewer { login } }", { ids: ["a", "b", "c"] }, nodes, { nullWhenNotFound: true })
+        .catch((caught: unknown) => caught);
+    expect(await ask([missing])).toEqual(data);
+    expect(await ask([missing, { type: "FORBIDDEN", message: "No access." }])).toBeInstanceOf(GitHubError);
   });
 
   test("a failed request gives a GitHubError", async () => {

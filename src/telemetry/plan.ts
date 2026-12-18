@@ -12,8 +12,8 @@ const trackerNames = { github: "GitHub", linear: "Linear" } as const;
 
 const planRule = "The agent changes no code and opens no PR.";
 
-function plannedOf({ db }: Control, { reference, repo }: PlanTarget): Planned {
-  const found = findPlanTargets(db, reference, repo);
+function plannedOf({ db, config }: Control, { reference, repo }: PlanTarget): Planned {
+  const found = findPlanTargets(db, reference, repo, config.repos);
   const [planned, ...others] = found;
   if (planned === undefined) throw new Error(`No Issue has the key or the URL ${reference}, and no Project has the URL or the title ${reference}.`);
   if (others.length > 0) {

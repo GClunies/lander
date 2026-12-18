@@ -27,7 +27,17 @@ export class RateLimited extends Error {
 /** The REST API and the GraphQL API of GitHub. Each call parses the response into its shape, or throws a GitHubError. */
 export type GitHub = {
   get<S extends z.ZodType>(path: string, shape: S): Promise<z.output<S>>;
-  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number | string[] | null>, shape: S): Promise<z.output<S>>;
+  /**
+   * With `nullWhenNotFound`, a response with data whose errors each have the type NOT_FOUND gives its data, with null in
+   * place of each object that GitHub did not find, for example a deleted Issue in `nodes(ids:)`. Without it, or with no
+   * data, such a response throws NotFound.
+   */
+  graphql<S extends z.ZodType>(
+    query: string,
+    variables: Record<string, string | number | string[] | null>,
+    shape: S,
+    options?: { nullWhenNotFound?: boolean },
+  ): Promise<z.output<S>>;
 };
 
 type Init = { method: "GET" | "POST"; headers: Record<string, string>; body?: string };
@@ -35,7 +45,8 @@ type Fetch = (url: string, init: Init) => Promise<Response>;
 
 const api = "https://api.github.com";
 const minute = 60_000;
-const graphqlBody = z.union([z.object({ errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).min(1) }), z.object({ data: z.unknown() })]);
+// GitHub leaves out `data` when an error stops the whole request, for example a query that does not parse.
+const graphqlBody = z.object({ data: z.unknown().optional(), errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).default([]) });
 
 /** Whether the gh that the PATH finds is signed in to github.com. `--no-refresh` keeps gh from writing a new token. */
 export async function ghSignedIn(PATH: string): Promise<boolean> {
@@ -131,15 +142,17 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
       const request = `GET ${path}`;
       return send(request, `${api}${path}`, { method: "GET" }, (body) => fit(request, shape, body));
     },
-    graphql(query, variables, shape) {
+    graphql(query, variables, shape, options = {}) {
       const request = `POST /graphql ${JSON.stringify(variables)}`;
       return send(request, `${api}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }, (body) => {
-        const result = fit(request, graphqlBody, body);
-        if ("errors" in result) {
-          const problem = result.errors.map((error) => error.message).join(" ");
-          throw result.errors.every((error) => error.type === "NOT_FOUND") ? new NotFound(request, problem) : new GitHubError(request, problem);
+        const { data, errors } = fit(request, graphqlBody, body);
+        const notFound = errors.every((error) => error.type === "NOT_FOUND");
+        const partial = notFound && options.nullWhenNotFound === true && data !== undefined && data !== null;
+        if (errors.length > 0 && !partial) {
+          const problem = errors.map((error) => error.message).join(" ");
+          throw notFound ? new NotFound(request, problem) : new GitHubError(request, problem);
         }
-        return fit(request, shape, result.data);
+        return fit(request, shape, data);
       });
     },
   };

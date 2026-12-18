@@ -25,13 +25,22 @@ export type TrackerIssue = {
   pullRequests: PullRequestRef[];
 };
 
+/**
+ * The answer of a Tracker for one ID of a read by ID: the Issue as it is now, with the reason that the Tracker hides it
+ * from the read of open Issues, or null when the Tracker has no Issue with the ID, because it was deleted. The state of
+ * a hidden Issue is the state that the Tracker gives it, for example open for a trashed Linear Issue in a backlog state.
+ * The Issue of a moved Issue can have another ID and another source, for example a GitHub Issue that moved to another
+ * repository.
+ */
+export type Current = { issue: TrackerIssue; hidden: "trashed" | "archived" | null } | null;
+
 /** The reads of one Tracker. The name of the Tracker is also its key in each Repo of the config. */
 export type Tracker = {
   name: TrackerName;
   /** The open Issues of a source: a GitHub repository, or a Linear team. */
   open(source: string): Promise<TrackerIssue[]>;
-  /** The Issues with these IDs, as they are now. */
-  current(ids: string[]): Promise<TrackerIssue[]>;
+  /** The answer for each of these IDs, by the ID. */
+  current(ids: string[]): Promise<Map<string, Current>>;
 };
 
 /** The page info of a connection of the GraphQL APIs of GitHub and Linear. */
@@ -51,10 +60,10 @@ export async function allPages<T>(read: (after: string | null) => Promise<Page<T
   }
 }
 
-/** Reads the items for each 100 IDs, one request at a time. The IDs are sorted, so the same IDs give the same requests. */
-export async function inHundreds<T>(ids: string[], read: (hundred: string[]) => Promise<T[]>): Promise<T[]> {
+/** Reads the answers for each 100 IDs, one request at a time. The IDs are sorted, so the same IDs give the same requests. */
+export async function inHundreds<T>(ids: string[], read: (hundred: string[]) => Promise<Map<string, T>>): Promise<Map<string, T>> {
   const sorted = ids.toSorted();
-  const items: T[] = [];
-  for (let start = 0; start < sorted.length; start += 100) items.push(...(await read(sorted.slice(start, start + 100))));
-  return items;
+  const answers = new Map<string, T>();
+  for (let start = 0; start < sorted.length; start += 100) for (const [id, answer] of await read(sorted.slice(start, start + 100))) answers.set(id, answer);
+  return answers;
 }

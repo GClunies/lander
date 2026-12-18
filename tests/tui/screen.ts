@@ -1,10 +1,21 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
+import { userConfigFile } from "../../src/core/config/load.ts";
 import { scratchFolder } from "../scratch.ts";
 
 const repo = join(import.meta.dir, "..", "..");
 const lander = join(repo, "dist", "lander");
+
+/**
+ * Writes the `config.toml` of the home folder with one Repo for each name of `repos`, in the folder `repos/<name>` of the home folder with
+ * the text of its `.lander.toml`, so the board shows the rows of these Repos.
+ */
+export async function configureRepos(home: string, repos: Readonly<Record<string, string>>): Promise<void> {
+  const folders = Object.entries(repos).map(([name, landerToml]) => ({ folder: join(home, "repos", name), landerToml }));
+  for (const { folder, landerToml } of folders) await Bun.write(join(folder, ".lander.toml"), landerToml);
+  await Bun.write(userConfigFile(home), folders.map(({ folder }) => `[[repos]]\npath = "${folder}"\n`).join("\n"));
+}
 
 /** Runs `lander telemetry status` or `lander telemetry stop` of the binary in the home folder. */
 export function telemetryOf(home: string, verb: "status" | "stop", binary = lander) {
