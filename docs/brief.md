@@ -1,6 +1,6 @@
 # Brief
 
-Lander is the second generation of lineup. It has a simpler architecture: Rex gives the tabs, each harness gives the agent, and Lander gives the board, the state, and the signals.
+Lander has a simple architecture: Rex gives the tabs, each harness gives the agent, and Lander gives the board, the state, and the signals.
 
 ## Goal
 
@@ -27,7 +27,6 @@ Lander does these things:
 
 ## Non-goals
 
-- A migration of lineup data or configuration. Lander starts with an empty database.
 - Webhooks, and any hosted service. Lander runs on the Mac of the user and polls.
 - Trackers other than GitHub and Linear. Lander has no Local Tracker.
 - Windows and Linux. Lander needs macOS and Rex.
@@ -50,7 +49,6 @@ Lander does these things:
 
 - TypeScript on Bun. `bun build --compile` makes one binary.
 - OpenTUI with Solid draws the board. Pin the exact version of each OpenTUI package.
-- Lander copies no code from lineup. It reuses the design of the lineup repo view.
 
 ### Harnesses
 
@@ -170,7 +168,7 @@ Lander does these things:
 - Lander organizes and observes. The harness does the work. Lander states what the user prefers for each phase, and what done means. It never states how the harness must do the work.
 - Let each harness and each model do its best work. If a harness has its own way to plan, to work in parallel, to review, or to check, Lander uses that way.
 - Use Rex primitives and the built-in features of each harness. Do not build a harness feature in Lander.
-- One Rex tab for each agent, and one for the board. The user must do more work with fewer tabs than with lineup.
+- One Rex tab for each agent, and one for the board.
 - Only the adapter of a harness imports that harness. `bun run check:boundaries` enforces this rule.
 - The core, the board, and telemetry never branch on the name of a harness.
 - No code parses free text to find state.
