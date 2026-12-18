@@ -21,10 +21,11 @@ async function detachedAtHead(folder: string, repo: string): Promise<boolean> {
 const billing = `
   INSERT INTO repo (id, name) VALUES (2, 'web');
   INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p3', 'Billing', 'https://github.com/users/acme/projects/3');
-  INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-    (2, 1, 1, 'github', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open'),
-    (3, 1, 1, 'github', 'i16', '#16', 'Refunds', '', 'https://github.com/acme/data/issues/16', 'open'),
-    (4, 2, 1, 'github', 'i30', '#30', 'Billing page', '', 'https://github.com/acme/web/issues/30', 'open');
+  INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+    (2, 1, 'github', 'acme/data', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open'),
+    (3, 1, 'github', 'acme/data', 'i16', '#16', 'Refunds', '', 'https://github.com/acme/data/issues/16', 'open'),
+    (4, 2, 'github', 'acme/web', 'i30', '#30', 'Billing page', '', 'https://github.com/acme/web/issues/30', 'open');
+  INSERT INTO issue_project (issue_id, project_id, position) VALUES (2, 1, 0), (3, 1, 0), (4, 1, 0);
 `;
 
 test("a plan start opens one tab in a new worktree of the Repo at its HEAD with no branch, with the plan skill, and writes one agent row, one plan row, and no work row", async () => {

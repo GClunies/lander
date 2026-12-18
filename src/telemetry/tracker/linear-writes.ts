@@ -1,0 +1,135 @@
+import { z } from "zod";
+import type { Linear } from "./linear.ts";
+import { closedStates, linearIssues } from "./linear-issues.ts";
+import { type FieldChange, type Writer, WriteRefused } from "./send.ts";
+import type { TrackerIssue } from "./tracker.ts";
+
+// The mutations come from the schema of the Linear SDK. `issueUpdate` takes no expected value or version. A blocked-by link of an Issue
+// is a relation "blocks" from the blocker to the Issue.
+
+/** The update of one input field of the Issue `$id` to `$value` of the GraphQL type. */
+function update(input: string, type: string): string {
+  return `mutation ($id: String!, $value: ${type}) { issueUpdate(id: $id, input: { ${input}: $value }) { success } }`;
+}
+
+const updates = {
+  title: update("title", "String!"),
+  body: update("description", "String!"),
+  state: update("stateId", "String!"),
+  projects: update("projectId", "String"),
+  assignees: update("assigneeId", "String"),
+  milestone: update("projectMilestoneId", "String"),
+  priority: update("priority", "Int!"),
+  due_date: update("dueDate", "TimelessDate"),
+  addLabel: update("addedLabelIds", "[String!]!"),
+  removeLabel: update("removedLabelIds", "[String!]!"),
+};
+const addBlocker = "mutation ($id: String!, $value: String!) { issueRelationCreate(input: { type: blocks, issueId: $value, relatedIssueId: $id }) { success } }";
+const removeRelation = "mutation ($relation: String!) { issueRelationDelete(id: $relation) { success } }";
+const create = `mutation ($id: String!, $team: String!, $title: String!, $description: String!, $state: String, $assignee: String, $priority: Int, $dueDate: TimelessDate,
+  $project: String, $milestone: String, $labels: [String!]!) { issueCreate(input: { id: $id, teamId: $team, title: $title, description: $description, stateId: $state,
+  assigneeId: $assignee, priority: $priority, dueDate: $dueDate, projectId: $project, projectMilestoneId: $milestone, labelIds: $labels }) { success } }`;
+
+/** The answer of each mutation: whether Linear took it. */
+const answered = z.record(z.string(), z.object({ success: z.boolean() }));
+
+const state = z.object({ id: z.string(), name: z.string(), type: z.string(), position: z.number() });
+const teamStates = "query ($id: String!) { issue(id: $id) { state { id name } team { key states(first: 100) { nodes { id name type position } } } } }";
+const issueStates = z.object({ issue: z.object({ state: z.object({ id: z.string(), name: z.string() }), team: z.object({ key: z.string(), states: z.object({ nodes: z.array(state) }) }) }) });
+const relations = "query ($id: String!) { issue(id: $id) { inverseRelations(first: 50) { nodes { id type issue { id } } } } }";
+const inverse = z.object({ issue: z.object({ inverseRelations: z.object({ nodes: z.array(z.object({ id: z.string(), type: z.string(), issue: z.object({ id: z.string() }) })) }) }) });
+const byId = "query ($id: ID!) { issues(includeArchived: true, filter: { id: { eq: $id } }) { nodes { id } } }";
+const found = z.object({ issues: z.object({ nodes: z.array(z.object({ id: z.string() })) }) });
+const team = "query ($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id states(first: 100) { nodes { id name } } } } }";
+const teams = z.object({ teams: z.object({ nodes: z.array(z.object({ id: z.string(), states: z.object({ nodes: z.array(z.object({ id: z.string(), name: z.string() })) }) })) }) });
+
+/** The variables of an update of the change, or undefined for a change that needs a read first or that Linear does not take. */
+function updateOf(change: FieldChange): { query: string; value: string | number | string[] | null } | undefined {
+  switch (change.field) {
+    case "title":
+    case "body":
+    case "priority":
+    case "due_date":
+      return { query: updates[change.field], value: change.value };
+    case "milestone":
+      return { query: updates.milestone, value: change.value?.id ?? null };
+    case "projects":
+    case "assignees":
+      return change.kind === "set" ? { query: updates[change.field], value: change.value?.id ?? null } : undefined;
+    case "labels":
+      return { query: change.kind === "add" ? updates.addLabel : updates.removeLabel, value: [change.value.id] };
+    default:
+      return undefined;
+  }
+}
+
+/** The writes of Lander to Linear Issues. A source is the key of a Linear team. */
+export function linearWriter(linear: Linear): Writer {
+  async function mutate(query: string, variables: Record<string, string | number | string[] | null>): Promise<void> {
+    const answer = await linear.graphql(query, variables, answered);
+    if (Object.values(answer).some(({ success }) => !success)) throw new WriteRefused("Linear did not take the change.");
+  }
+  const statesOf = async (issue: TrackerIssue) => (await linear.graphql(teamStates, { id: issue.source_id }, issueStates)).issue;
+
+  /** Sends the change. A Linear Issue opens and closes only by its workflow state, which is its status. */
+  async function send(issue: TrackerIssue, change: FieldChange): Promise<void> {
+    const id = issue.source_id;
+    const plain = updateOf(change);
+    if (plain !== undefined) return mutate(plain.query, { id, value: plain.value });
+    if (change.field === "blockers" && change.kind === "add") return mutate(addBlocker, { id, value: change.value.id });
+    if (change.field === "blockers" && change.kind === "remove") {
+      const blocker = change.value.id;
+      const links = (await linear.graphql(relations, { id }, inverse)).issue.inverseRelations.nodes.filter((relation) => relation.type === "blocks" && relation.issue.id === blocker);
+      for (const link of links) await mutate(removeRelation, { relation: link.id });
+      return;
+    }
+    throw new WriteRefused(`A Linear Issue takes no ${change.kind} of ${change.field}.`);
+  }
+
+  return {
+    current: linearIssues(linear).current,
+    send,
+    async statuses(issue) {
+      const { state: now, team } = await statesOf(issue);
+      const done = team.states.nodes.filter(({ type }) => type === "completed").toSorted((a, b) => a.position - b.position);
+      return [
+        {
+          project: null,
+          name: `the Linear team ${team.key}`,
+          option: now,
+          options: team.states.nodes.map(({ id, name }) => ({ id, name })),
+          closing: { ids: team.states.nodes.filter(({ type }) => closedStates.includes(type)).map(({ id }) => id), first: done[0] === undefined ? null : { id: done[0].id, name: done[0].name } },
+          set: (option) => mutate(updates.state, { id: issue.source_id, value: option.id }),
+        },
+      ];
+    },
+    async made(_source, value) {
+      return (await linear.graphql(byId, { id: value.id }, found)).issues.nodes.map(({ id }) => id);
+    },
+    async create(source, value) {
+      // `addCreate` gives each Linear create the ID of its Issue.
+      const { id } = value;
+      if (id === null) throw new WriteRefused("A Linear create needs the ID of its Issue.");
+      const [match] = (await linear.graphql(team, { key: source }, teams)).teams.nodes;
+      if (match === undefined) throw new WriteRefused(`Linear has no team ${source}.`);
+      const status = value.status === null ? undefined : match.states.nodes.find(({ name }) => name === value.status);
+      if (status === undefined && value.status !== null) throw new WriteRefused(`The Linear team ${source} has no status "${value.status}".`);
+      const variables = {
+        id,
+        team: match.id,
+        title: value.title,
+        description: value.body,
+        state: status?.id ?? null,
+        assignee: value.assignees[0]?.id ?? null,
+        priority: value.priority,
+        dueDate: value.due_date,
+        project: value.projects[0]?.id ?? null,
+        milestone: value.milestone?.id ?? null,
+        labels: value.labels.map(({ id }) => id),
+      };
+      // A variable that is not given leaves its field of the input out, so Linear gives the field its default.
+      await mutate(create, Object.fromEntries(Object.entries(variables).filter(([, given]) => given !== null)));
+      return id;
+    },
+  };
+}

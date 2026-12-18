@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { recordQaReport } from "../../src/core/qa.ts";
-import { readIssueDetail, readWork } from "../../src/core/work.ts";
+import { readWrites } from "../../src/core/sync/write.ts";
+import { readWork } from "../../src/core/work.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
-import { type Writers, writeTrackers } from "../../src/telemetry/tracker/write.ts";
+import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
@@ -56,8 +57,17 @@ function mergeSignal(db: Database, pullRequestId: number, number: number, commit
   ]);
 }
 
-/** An Issue of acme/data as the GraphQL API of GitHub gives it, with the numbers of the PRs that close it. */
-function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
+/** The options of the Status field of the Project Board of #14. */
+const statusOptions = ["Todo", "In QA (dev)", "In QA (staging)", "Done"].map((name, index) => ({ id: `option-${index}`, name }));
+
+/** The value of the Status field of the item of #14 in the Project Board, as GitHub gives it. */
+function statusValue(status: string | null) {
+  const option = statusOptions.find(({ name }) => name === status);
+  return option === undefined ? null : { name: option.name, optionId: option.id };
+}
+
+/** An Issue of acme/data as the GraphQL API of GitHub gives it, with the numbers of the PRs that close it, in the Project Board with its status. */
+function issueNode(state: "OPEN" | "CLOSED", pulls: number[], status: string | null) {
   return {
     id: "i14",
     number: 14,
@@ -68,7 +78,9 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
     updatedAt: "2026-12-10T12:00:00Z",
     repository: { nameWithOwner: "acme/data" },
     labels: { nodes: [] },
-    projectItems: { nodes: [] },
+    assignees: { nodes: [] },
+    milestone: null,
+    projectItems: { nodes: [{ id: "PVTI_1", project: { id: "PVT_1", title: "Board", url: "https://github.com/orgs/acme/projects/1", updatedAt: "2026-12-10T12:00:00Z" }, fieldValueByName: statusValue(status) }] },
     blockedBy: { nodes: [] },
     closedByPullRequestsReferences: { nodes: pulls.map((number) => ({ number, repository: { nameWithOwner: "acme/data" } })) },
   };
@@ -76,7 +88,8 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[]) {
 
 /**
  * The Repo data with the three rungs, the agent of #14, its PR 12, which merged as the commit `merge`, and a made-up GitHub for
- * acme/data. Each branch is its history. The Issue is open, or GitHub closed it, and it gives the numbers of the PRs that close it.
+ * acme/data. Each branch is its history. The Issue is open, or GitHub closed it, it gives the numbers of the PRs that close it, and it
+ * has a status in the Project Board. `writes` holds each write of Lander to the Issue.
  */
 async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywheel]\nqa_skill = "qa"\n') {
   const scenery = await scene(toml, threeRungs);
@@ -89,10 +102,25 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   mergeSignal(scenery.db, 1, 12, merge);
   const world = {
     branches: { develop: [sha("0")], staging: [sha("0")], main: [sha("0")] } as Record<string, string[]>,
-    issue: { state: "OPEN" as "OPEN" | "CLOSED", pulls: [12] },
+    issue: { state: "OPEN" as "OPEN" | "CLOSED", pulls: [12], status: "Todo" as string | null },
     pulls: new Map<number, { head: string; created_at: string }>(),
   };
-  const github = fakeGitHub((request) => {
+  const writes: string[] = [];
+  const github = fakeGitHub((request, query) => {
+    if (query.includes("closeIssue(")) {
+      world.issue.state = "CLOSED";
+      writes.push("close i14");
+      return { data: { closeIssue: { clientMutationId: null } } };
+    }
+    if (query.includes("updateProjectV2ItemFieldValue(")) {
+      world.issue.status = statusOptions.find(({ id }) => request.includes(`"option":"${id}"`))?.name ?? null;
+      writes.push(`${world.issue.status} on i14`);
+      return { data: { updateProjectV2ItemFieldValue: { clientMutationId: null } } };
+    }
+    if (query.includes("fieldValueByName") && request === 'POST /graphql {"id":"i14"}') {
+      const project = { id: "PVT_1", title: "Board", closed: false, field: { id: "PVTSSF_1", options: statusOptions } };
+      return { data: { node: { projectItems: { nodes: [{ id: "PVTI_1", project, fieldValueByName: statusValue(world.issue.status) }] } } } };
+    }
     const compare = /^GET \/repos\/acme\/data\/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/.exec(request);
     if (compare !== null) {
       const [, commit = "", branch = ""] = compare;
@@ -100,10 +128,10 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
       return { status: history.at(-1) === commit ? "identical" : history.includes(commit) ? "ahead" : "diverged" };
     }
     if (request === 'POST /graphql {"owner":"acme","name":"data","after":null}') {
-      const nodes = world.issue.state === "OPEN" ? [issueNode("OPEN", world.issue.pulls)] : [];
+      const nodes = world.issue.state === "OPEN" ? [issueNode("OPEN", world.issue.pulls, world.issue.status)] : [];
       return { data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } };
     }
-    if (request === 'POST /graphql {"ids":["i14"]}') return { data: { nodes: [issueNode(world.issue.state, world.issue.pulls)] } };
+    if (request === 'POST /graphql {"ids":["i14"]}') return { data: { nodes: [issueNode(world.issue.state, world.issue.pulls, world.issue.status)] } };
     const pull = /^GET \/repos\/acme\/data\/pulls\/(\d+)$/.exec(request)?.[1];
     const open = pull === undefined ? undefined : world.pulls.get(Number(pull));
     if (open !== undefined) {
@@ -116,24 +144,12 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const warn = (message: string) => warnings.push(message);
   const telemetry = superviseAgents(scenery.control, warn, undefined);
   const repos = [{ name: "data", github: ["acme/data"], linear: [] }];
-  /** Each write of Lander to the Tracker of #14. */
-  const writes: string[] = [];
-  const noLinearIssue = () => Promise.reject(new Error("The Repo has no Linear team."));
-  const writers: Writers = {
-    github: {
-      close: async (id) => void writes.push(`close ${id}`),
-      setStatus: async (id, status) => {
-        writes.push(`${status} on ${id}`);
-        return true;
-      },
-    },
-    linear: { close: noLinearIssue, setStatus: noLinearIssue },
-  };
+  const writers = connectWriters(github.github, noLinear);
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
     await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, warn, () => 2_000);
     await pollRungs(scenery.db, github.github, scenery.control.config, warn, () => 2_000);
-    await writeTrackers(scenery.db, writers, scenery.control.config, warn, () => 3_000);
+    await writeTrackers({ db: scenery.db, github: github.github, warn, now: () => 3_000 }, writers, scenery.control.config);
     telemetry.reconcile();
     await Bun.sleep(30);
   };
@@ -180,8 +196,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: rung(1, "dev"), reason: "live on dev, waiting for the QA report" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
-  await until(() => facts().includes(`Lander set the status "In QA (dev)" on #14, because its merge commit is live on dev: ${issueUrl}`));
-  // A person moves the card after the write, and the next poll writes nothing.
+  // The status of each rung goes out one time, so the next poll writes nothing.
   await poll();
   expect(writes).toEqual(["In QA (dev) on i14"]);
 
@@ -216,9 +231,11 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   await poll();
   await poll();
   expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14", "close i14", "Done on i14"]);
-  expect(readIssueDetail(db, 1).signals.slice(0, 2)).toEqual([
-    { observed_at: 3_000, fact: 'Lander set the status "Done" on #14, because it landed', url: issueUrl },
-    { observed_at: 3_000, fact: "Lander closed #14, because it landed", url: issueUrl },
+  expect(readWrites(db, { issue: 1 }).map(({ source_id, outcome, settled_at }) => ({ source_id, outcome, settled_at }))).toEqual([
+    { source_id: `status:github:i14:1:${merge}`, outcome: "done", settled_at: 3_000 },
+    { source_id: `status:github:i14:2:${merge}`, outcome: "done", settled_at: 3_000 },
+    { source_id: "closed:github:i14", outcome: "done", settled_at: 3_000 },
+    { source_id: "landed_status:github:i14", outcome: "done", settled_at: 3_000 },
   ]);
   expect(warnings).toEqual([]);
   telemetry.stop();
@@ -286,7 +303,7 @@ test("Lander refuses a report for a commit that is not live on the rung, for ano
   expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev" });
   expect(db.query("SELECT count(*) AS n FROM qa_run").get()).toEqual({ n: 1 });
 
-  control.db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'No agent', '', 'https://github.com/acme/data/issues/15', 'open')");
+  control.db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'No agent', '', 'https://github.com/acme/data/issues/15', 'open')");
   expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, repos, 3_000)).toThrow("No agent has the Issue #15, so no merge commit of it is live on dev.");
   expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence }, repos, 3_000)).toThrow("No Issue has the key or the URL #99.");
   telemetry.stop();

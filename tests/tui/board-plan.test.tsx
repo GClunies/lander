@@ -14,9 +14,10 @@ test("p starts a plan agent for the selected Project and Issue, their lines show
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p3', 'Billing', 'https://github.com/users/acme/projects/3');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, NULL, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open'),
-      (2, 1, 1, 'github', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open'),
+      (2, 1, 'github', 'acme/data', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (2, 1, 0);
   `);
   const focused: string[] = [];
   const focus = async (block: string) => {
@@ -67,7 +68,7 @@ test("p starts a plan agent for the selected Project and Issue, their lines show
   // The plan agent writes a new Issue to the Tracker, telemetry reads it in another process, and the board draws it with no key.
   const telemetry = openDatabase(userDatabaseFile(world.home));
   telemetry.run(
-    "INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (3, 1, 1, 'github', 'i16', '#16', 'Refunds', '', 'https://github.com/acme/data/issues/16', 'open')",
+    "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (3, 1, 'github', 'acme/data', 'i16', '#16', 'Refunds', '', 'https://github.com/acme/data/issues/16', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 1, 0)",
   );
   telemetry.close();
   const next = await waitFor((lines) => lines.some((line) => line.includes("#16")));

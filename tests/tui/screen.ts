@@ -76,7 +76,7 @@ export function buildOf(binary: string): Promise<string> {
  * board starts no telemetry, and no process writes to the database while a test reads the board. It makes the data folder of the home
  * folder first, because the socket is in that folder.
  */
-async function quietTelemetry(home: string, binary: string) {
+export async function quietTelemetry(home: string, binary: string) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
   const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });

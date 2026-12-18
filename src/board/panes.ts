@@ -1,7 +1,8 @@
 import { isFinal } from "../core/stage.ts";
+import { type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
-import { ago, contactParts, fit, type Line, line, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
+import { ago, contactParts, fit, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 
 const labelWidth = 9;
@@ -17,13 +18,27 @@ function heading(text: string, size: number): Line {
 
 const blank = (size: number) => line([], size);
 
-/** The detail pane of an Issue: its title and place, a block of its stage, reason, agent, PRs, and age, then its signals and its body. */
-export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, contact: Contact | undefined, now: number, size: number): Line[] {
+/** The lines of a write: the age of its newest time, its outcome or pending, and its change, then the reason of a write that was skipped or failed. */
+function writeLines(write: Write, now: number, size: number): Line[] {
+  const [glyph, word] = outcomeParts(write.outcome ?? "pending");
+  const head = line([{ text: ` ${ago(write.settled_at ?? write.made_at, now).padStart(4)}  `, color: "faint" }, glyph, { ...word, text: word.text.padEnd(10) }, { text: plain(writeText(write)) }], size);
+  return [head, ...(write.reason === null ? [] : wrap(write.reason, size - 19).map((text) => textLine(`${" ".repeat(17)}${text}`, size, "muted")))];
+}
+
+/**
+ * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then its signals, the writes of
+ * Lander to it with the newest first, when it has one, and its body.
+ */
+export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], contact: Contact | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
   const project = projectTitle(work, issue.project_id);
   const none: Part[] = [{ text: "none", color: "faint" }];
   const prs = detail.pullRequests.map((p): Part[] => [{ text: `PR ${p.number}`, color: "accent" }, { text: ` ${p.state}  ` }, { text: p.url, color: "faint" }]);
   const [first = none, ...more] = prs;
+  // A GitHub Issue has a status in each of its Projects, and a Linear Issue has its workflow state, which is null until telemetry reads it.
+  const statuses = detail.status.flatMap(({ project, option }): Part[][] =>
+    project === null ? (option === null ? [] : [[{ text: plain(option.name) }]]) : [[{ text: `${plain(project.name)}: `, color: "muted" }, option === null ? { text: "no status", color: "faint" } : { text: plain(option.name) }]],
+  );
   const signals = detail.signals.map((s) => line([{ text: ` ${ago(s.observed_at, now).padStart(4)}  `, color: "faint" }, { text: plain(s.fact) }], size));
   return [
     line([{ text: " " }, { text: `${plain(issue.key)}  `, color: "muted", bold: true }, { text: plain(issue.title), bold: true }], size),
@@ -32,6 +47,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, co
     blank(size),
     ...field("stage", stageParts(issue.stage), size),
     ...field("reason", [{ text: plain(issue.stage.reason) }], size),
+    ...statuses.flatMap((status, at) => field(at === 0 ? "status" : "", status, size)),
     ...field("agent", contact === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : contactParts(contact), size),
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
@@ -39,6 +55,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, co
     blank(size),
     heading("Signals", size),
     ...(signals.length === 0 ? field("", none, size) : signals),
+    ...(writes.length === 0 ? [] : [blank(size), heading("Writes", size), ...writes.toReversed().flatMap((write) => writeLines(write, now, size))]),
     blank(size),
     heading("Body", size),
     ...wrap(issue.body, size - 3).map((text) => textLine(` ${text}`, size)),

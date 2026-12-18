@@ -34,8 +34,8 @@ export async function scene(toml = "", landerToml = "rungs = []\n", github: read
   const db = openDatabase(":memory:");
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '## Acceptance criteria\n\n- [ ] A start writes one agent row.', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '## Acceptance criteria\n\n- [ ] A start writes one agent row.', 'https://github.com/acme/data/issues/14', 'open');
   `);
   const fake = fakeHarness();
   const starts: StartRequest[] = [];
@@ -60,10 +60,11 @@ export async function billing(toml = "", links = true) {
   const world = await scene(toml);
   world.db.exec(`
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p1', 'Billing', 'https://github.com/orgs/acme/projects/1');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (21, 1, 1, 'github', 'i21', '#21', 'Invoice table', 'Add the invoice table.', 'https://github.com/acme/data/issues/21', 'open'),
-      (22, 1, 1, 'github', 'i22', '#22', 'Invoice export', 'Export the invoices.', 'https://github.com/acme/data/issues/22', 'open'),
-      (23, 1, 1, 'github', 'i23', '#23', 'Invoice email', 'Mail each invoice.', 'https://github.com/acme/data/issues/23', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (21, 1, 'github', 'acme/data', 'i21', '#21', 'Invoice table', 'Add the invoice table.', 'https://github.com/acme/data/issues/21', 'open'),
+      (22, 1, 'github', 'acme/data', 'i22', '#22', 'Invoice export', 'Export the invoices.', 'https://github.com/acme/data/issues/22', 'open'),
+      (23, 1, 'github', 'acme/data', 'i23', '#23', 'Invoice email', 'Mail each invoice.', 'https://github.com/acme/data/issues/23', 'open');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (21, 1, 0), (22, 1, 0), (23, 1, 0);
   `);
   if (links) world.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 21)");
   return world;

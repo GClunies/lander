@@ -60,7 +60,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
 
 test("telemetry delivers each new signal of the Issue one time, as a line with the ID of the signal, the fact, and a link, and finishes its delivery row", async () => {
   const { db, telemetry, signal, facts, delivered, finished } = await supervised();
-  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'Board chat input', '', 'u', 'open')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Board chat input', '', 'u', 'open')");
   signal("opened", 500, { issue_id: 1 }, "#14 opened");
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
@@ -395,7 +395,7 @@ async function agentHome() {
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
     INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', 's14', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
@@ -464,7 +464,7 @@ test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new a
     // A new signal of #14 and an Issue with the label of auto agents, written by another process, as a poll of a board writes them.
     db.exec(`
       INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14');
-      INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'Auto', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]');
+      INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'acme/data', 'i21', '#21', 'Auto', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]');
     `);
     // Two times the wait that GitHub asks for, and many reads of the database by telemetry.
     await Bun.sleep(2_500);

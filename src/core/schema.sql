@@ -363,3 +363,94 @@ ALTER TABLE review_agent RENAME COLUMN mission_id TO agent_id;
 PRAGMA legacy_alter_table = ON;
 
 PRAGMA user_version = 14;
+
+CREATE TABLE issue_new (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source TEXT NOT NULL COLLATE NOCASE,
+  source_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  url TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed')),
+  labels TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array'),
+  assignees TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(assignees) AND json_type(assignees) = 'array' AND (tracker = 'github' OR json_array_length(assignees) <= 1)),
+  milestone TEXT CHECK (milestone IS NULL OR (json_valid(milestone) AND json_type(milestone, '$.id') IS 'text' AND json_type(milestone, '$.name') IS 'text')),
+  workflow_state TEXT CHECK (workflow_state IS NULL OR (json_valid(workflow_state) AND json_type(workflow_state, '$.id') IS 'text' AND json_type(workflow_state, '$.name') IS 'text')),
+  priority INTEGER CHECK (priority BETWEEN 0 AND 4),
+  due_date TEXT CHECK (due_date IS date(due_date)),
+  CHECK (tracker = 'linear' OR (workflow_state IS NULL AND priority IS NULL AND due_date IS NULL)),
+  UNIQUE (tracker, source_id)
+) STRICT;
+
+INSERT INTO issue_new (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels)
+  SELECT id, repo_id, tracker,
+    CASE tracker WHEN 'github' THEN substr(url, 20, instr(substr(url, 20), '/issues/') - 1) ELSE substr(key, 1, instr(key, '-') - 1) END,
+    source_id, key, title, body, url, state, labels
+  FROM issue;
+
+CREATE TABLE issue_project (
+  issue_id INTEGER NOT NULL REFERENCES issue (id),
+  project_id INTEGER NOT NULL REFERENCES project (id),
+  position INTEGER NOT NULL CHECK (position >= 0),
+  status_option TEXT CHECK (status_option IS NULL OR (json_valid(status_option) AND json_type(status_option, '$.id') IS 'text' AND json_type(status_option, '$.name') IS 'text')),
+  PRIMARY KEY (issue_id, project_id),
+  UNIQUE (issue_id, position)
+) STRICT;
+
+INSERT INTO issue_project (issue_id, project_id, position) SELECT id, project_id, 0 FROM issue WHERE project_id IS NOT NULL;
+
+DROP TABLE issue;
+
+ALTER TABLE issue_new RENAME TO issue;
+
+CREATE TABLE option (
+  id INTEGER PRIMARY KEY,
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source TEXT NOT NULL COLLATE NOCASE,
+  kind TEXT NOT NULL CHECK (kind IN ('label', 'person', 'milestone', 'project', 'status')),
+  parent TEXT,
+  source_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  CHECK ((parent IS NOT NULL) = ((tracker = 'github' AND kind = 'status') OR (tracker = 'linear' AND kind = 'milestone')))
+) STRICT;
+
+CREATE UNIQUE INDEX option_value ON option (tracker, source, kind, coalesce(parent, ''), source_id);
+
+CREATE TABLE write (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  issue_id INTEGER REFERENCES issue (id),
+  repo_id INTEGER REFERENCES repo (id),
+  tracker TEXT CHECK (tracker IN ('github', 'linear')),
+  source TEXT COLLATE NOCASE,
+  field TEXT NOT NULL CHECK (field IN ('issue', 'title', 'body', 'state', 'status', 'labels', 'projects', 'blockers', 'assignees', 'milestone', 'priority', 'due_date')),
+  kind TEXT NOT NULL CHECK (kind IN ('create', 'set', 'add', 'remove')),
+  base TEXT CHECK (json_valid(base)),
+  value TEXT CHECK (json_valid(value)),
+  made_at INTEGER NOT NULL,
+  sent_at INTEGER,
+  settled_at INTEGER,
+  outcome TEXT CHECK (outcome IN ('done', 'skipped', 'failed')),
+  reason TEXT,
+  CHECK ((kind = 'create') = (field = 'issue')),
+  CHECK (kind NOT IN ('add', 'remove') OR field IN ('labels', 'projects', 'blockers', 'assignees')),
+  CHECK (kind <> 'set' OR field NOT IN ('labels', 'blockers')),
+  CHECK ((kind = 'create') = (repo_id IS NOT NULL) AND (repo_id IS NULL) = (tracker IS NULL) AND (tracker IS NULL) = (source IS NULL)),
+  CHECK (issue_id IS NOT NULL OR (kind = 'create' AND outcome IS NOT 'done')),
+  CHECK (sent_at IS NULL OR value IS NOT NULL),
+  CHECK (value IS NOT NULL OR outcome IS 'done'),
+  CHECK ((base IS NULL) = (kind = 'create' OR value IS NULL)),
+  CHECK ((settled_at IS NULL) = (outcome IS NULL)),
+  CHECK ((reason IS NULL) = (outcome IS NULL OR outcome = 'done'))
+) STRICT;
+
+INSERT INTO write (source_id, issue_id, field, kind, made_at, settled_at, outcome)
+  SELECT signal.source_id, signal.issue_id, CASE WHEN signal.source_id GLOB 'closed:*' THEN 'state' ELSE 'status' END, 'set', signal.observed_at, signal.observed_at, 'done'
+  FROM signal JOIN issue ON issue.id = signal.issue_id
+  WHERE signal.source_id GLOB 'status:*' OR signal.source_id GLOB 'closed:*' OR signal.source_id GLOB 'landed_status:*'
+  ORDER BY signal.id;
+
+PRAGMA user_version = 15;

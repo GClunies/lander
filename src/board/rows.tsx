@@ -1,7 +1,7 @@
 import { useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createContext, Index, useContext } from "solid-js";
+import type { PopupContent } from "./keys.ts";
 import type { Line, Part } from "./lines.ts";
-import { type Menu, menuLines, menuTitle } from "./menu.ts";
 import { landerTheme, type Theme, type Token } from "./theme.ts";
 
 /** The colors of the board, which the board gives to each row and to the popup. */
@@ -32,12 +32,12 @@ export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
   );
 }
 
-/** The config menu as a popup over the list: from the line `top`, under the header, and at most `height` lines high, above the rule. */
-export function MenuPopup(props: { menu: Menu; top: number; height: number }) {
+/** A popup over the list, the config menu or a form: from the line `top`, under the header, and at most `height` lines high, above the rule. */
+export function Popup(props: { content: PopupContent; top: number; height: number }) {
   const size = useTerminalDimensions();
   const theme = useContext(Colors);
   const width = () => Math.min(size().width - 4, 100);
-  const lines = () => menuLines(props.menu, width() - 4, props.height - 2);
+  const lines = () => props.content.lines(width() - 4, props.height - 2);
   return (
     <box
       position="absolute"
@@ -48,7 +48,7 @@ export function MenuPopup(props: { menu: Menu; top: number; height: number }) {
       border
       borderStyle="rounded"
       borderColor={theme().lineFocus}
-      title={menuTitle(props.menu)}
+      title={props.content.title}
       titleColor={theme().text}
       paddingX={1}
       flexDirection="column"

@@ -387,7 +387,7 @@ describe("readIssueRows", () => {
     const db = openDatabase(":memory:");
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
     db.run(
-      "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', '1', '#1', '', '', '', 'open'), (2, 1, 'github', '2', '#2', '', '', '', 'open')",
+      "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', '1', '#1', '', '', '', 'open'), (2, 1, 'github', 'acme/data', '2', '#2', '', '', '', 'open')",
     );
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
     expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", waits: "blockers", reason: "blocked by #2" });

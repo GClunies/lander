@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { autoQueue } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
+import { deriveWrite } from "../../src/core/sync/write.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -20,9 +21,10 @@ function seeded() {
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'lander');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p1', 'Board', 'https://github.com/users/GClunies/projects/2');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, 1, 'github', 'i1', '#9', 'Board: the repo view', 'The board shows each Repo.', 'https://github.com/GClunies/lander/issues/9', 'open'),
-      (2, 1, NULL, 'github', 'i2', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (1, 1, 'github', 'GClunies/lander', 'i1', '#9', 'Board: the repo view', 'The board shows each Repo.', 'https://github.com/GClunies/lander/issues/9', 'open'),
+      (2, 1, 'github', 'GClunies/lander', 'i2', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (1, 1, 0);
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 1);
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
@@ -56,6 +58,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         changed_at: 300,
         agent_id: 1,
         plan_id: null,
+        write: null,
       },
       {
         id: 2,
@@ -69,11 +72,13 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         changed_at: 900,
         agent_id: null,
         plan_id: null,
+        write: null,
       },
     ],
     requests: [],
     blockedBy: [{ issue_id: 2, blocker_id: 1 }],
     agents: [],
+    creates: [],
     plans: [],
   });
 });
@@ -100,11 +105,25 @@ test("the work has each request, with its stage and its agent, and each agent th
   ]);
 });
 
+test("the work of an Issue gives its newest write: pending until telemetry settles it, then its outcome", async () => {
+  const db = seeded();
+  const config = await configOf();
+  const marks = () => readWork(db, config).issues.map((issue) => issue.write);
+  expect(marks()).toEqual([null, null]);
+  deriveWrite(db, 1, "closed:github:i1", { field: "state", kind: "set", value: "closed" }, 10);
+  expect(marks()).toEqual(["pending", null]);
+  db.run("UPDATE write SET settled_at = 11, outcome = 'skipped', reason = 'The user opened #9 again.'");
+  deriveWrite(db, 2, "closed:github:i2", { field: "state", kind: "set", value: "closed" }, 12);
+  db.run("UPDATE write SET settled_at = 13, outcome = 'done' WHERE issue_id = 2");
+  expect(marks()).toEqual(["skipped", "done"]);
+});
+
 test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", async () => {
   const db = seeded();
   db.exec(`
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (3, 1, 1, 'github', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (3, 1, 'github', 'GClunies/lander', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 1, 0);
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 3);
     UPDATE issue SET state = 'closed' WHERE id = 1;
   `);
@@ -118,9 +137,10 @@ test("a Repo that left the config leaves the work with its Issues, requests, pla
   db.exec(`
     INSERT INTO repo (id, name) VALUES (2, 'web');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p3', 'Site', 'https://github.com/users/GClunies/projects/3');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (3, 2, 2, 'github', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open'),
-      (4, 2, 1, 'github', 'i31', '#31', 'Site board', '', 'https://github.com/GClunies/web/issues/31', 'closed');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (3, 2, 'github', 'GClunies/web', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open'),
+      (4, 2, 'github', 'GClunies/web', 'i31', '#31', 'Site board', '', 'https://github.com/GClunies/web/issues/31', 'closed');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 2, 0), (4, 1, 0);
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES
       (2, 2, 'flywheel', 's2', 'block:2', '/tmp/web/2', 1),
       (3, 2, 'flywheel', 's3', 'block:3', '/tmp/web/3', 1),
@@ -144,9 +164,9 @@ test("an open Issue of a Repo that left the config is not in the queue of auto a
   const db = seeded();
   db.exec(`
     INSERT INTO repo (id, name) VALUES (2, 'web');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state, labels) VALUES
-      (3, 2, NULL, 'github', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open', '["auto"]'),
-      (4, 1, NULL, 'github', 'i40', '#40', 'Board footer', '', 'https://github.com/GClunies/lander/issues/40', 'open', '["auto"]');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES
+      (3, 2, 'github', 'GClunies/web', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open', '["auto"]'),
+      (4, 1, 'github', 'GClunies/lander', 'i40', '#40', 'Board footer', '', 'https://github.com/GClunies/lander/issues/40', 'open', '["auto"]');
   `);
   const config = await configOf('[agent]\nauto_start_label = "auto"\nmax_auto_agents = 1\n');
   expect(autoQueue(db, "auto", config.repos)).toEqual({ ready: [{ id: 4, url: "https://github.com/GClunies/lander/issues/40" }], running: 0 });
@@ -188,7 +208,7 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
   ]);
 });
 
-test("the detail of an Issue has its PRs and its signals, newest first, and no signal of another Issue", () => {
+test("the detail of an Issue has its PRs and its signals, newest first, no signal of another Issue, and its status in each Project", () => {
   expect(readIssueDetail(seeded(), 1)).toEqual({
     pullRequests: [
       { number: 13, url: "https://github.com/GClunies/lander/pull/13", state: "open" },
@@ -199,5 +219,6 @@ test("the detail of an Issue has its PRs and its signals, newest first, and no s
       { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
       { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
     ],
+    status: [{ project: { id: "p1", name: "Board" }, option: null }],
   });
 });

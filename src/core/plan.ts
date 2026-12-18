@@ -24,11 +24,13 @@ export type PlannedProject = {
 export function findPlanTargets(db: Database, reference: string, repo: string | undefined, repos: ConfigRepos): (PlannedIssue | PlannedProject)[] {
   const plans = readPlans(db);
   const issues = findIssues(db, reference, repos).map((issue): PlannedIssue => ({ kind: "issue", ...issue, plan_id: plans.find((plan) => plan.issue_id === issue.id)?.agent_id ?? null }));
-  const issuesOf = db.query<PlannedProject["issues"][number], [number, number]>("SELECT key, title, url FROM issue WHERE project_id = ? AND repo_id = ? ORDER BY id");
+  const issuesOf = db.query<PlannedProject["issues"][number], [number, number]>(
+    "SELECT issue.key, issue.title, issue.url FROM issue JOIN issue_project ON issue_project.issue_id = issue.id WHERE issue_project.project_id = ? AND issue.repo_id = ? ORDER BY issue.id",
+  );
   const projects = db
     .query<Omit<PlannedProject, "kind" | "issues" | "plan_id"> & { repo_id: number }, [string, string | null, string]>(
       `SELECT DISTINCT project.id, repo.id AS repo_id, repo.name AS repo, project.tracker, project.title, project.url
-      FROM project JOIN issue ON issue.project_id = project.id JOIN repo ON repo.id = issue.repo_id
+      FROM project JOIN issue_project ON issue_project.project_id = project.id JOIN issue ON issue.id = issue_project.issue_id JOIN repo ON repo.id = issue.repo_id
       WHERE (project.url = ?1 OR project.title = ?1) AND (?2 IS NULL OR repo.name = ?2) AND repo.name IN (SELECT value FROM json_each(?3))
       ORDER BY project.id, repo.name`,
     )

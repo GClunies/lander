@@ -19,7 +19,7 @@ export function findProjects(db: Database, reference: string, repos: ConfigRepos
   return db
     .query<ProjectRow, [string, string]>(
       `SELECT id, title, url FROM project WHERE (title = ?1 OR url = ?1)
-        AND EXISTS (SELECT 1 FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.project_id = project.id AND repo.name IN (SELECT value FROM json_each(?2)))
+        AND EXISTS (SELECT 1 FROM issue_project JOIN issue ON issue.id = issue_project.issue_id JOIN repo ON repo.id = issue.repo_id WHERE issue_project.project_id = project.id AND repo.name IN (SELECT value FROM json_each(?2)))
       ORDER BY id`,
     )
     .all(reference, repoNames(repos));
@@ -30,7 +30,7 @@ export function projectIssues(db: Database, projectId: number, repos: ConfigRepo
   return db
     .query<Omit<ProjectIssue, "blockers" | "ready">, [number, string]>(
       `SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
-      WHERE issue.project_id = ? AND issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+      WHERE EXISTS (SELECT 1 FROM issue_project WHERE issue_project.issue_id = issue.id AND issue_project.project_id = ?) AND issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
       ORDER BY issue.id`,
     )
     .all(projectId, repoNames(repos))

@@ -2,7 +2,7 @@
 
 - `ARCH-DATA-MODEL-001` SQLite is the one source of state, and `src/core/schema.sql` is the one definition of its tables.
 - `ARCH-DATA-MODEL-002` Each table is `STRICT`, and each column that holds the ID of another row is a foreign key.
-- `ARCH-DATA-MODEL-003` No column stores a stage, or a status that other rows can give.
+- `ARCH-DATA-MODEL-003` No column stores a stage, or a status that other rows can give, and the outcome of a `write` row is a fact of the answer of the Tracker that no other row gives.
 - `ARCH-DATA-MODEL-004` A `signal` row has a unique `source_id`, and a second write of the same signal changes nothing.
 - `ARCH-DATA-MODEL-005` A change to the schema is a new migration that raises `PRAGMA user_version`.
 - `ARCH-DATA-MODEL-006` The stage of an Issue or request comes only from the pure function `stage` in `src/core/stage.ts`, which reads its `work` row and the rows that belong to it.
@@ -16,3 +16,8 @@
 - `ARCH-DATA-MODEL-014` `connectDatabase` in `src/core/database.ts` opens each connection to the database, also in a test, so each one has the busy timeout, and `bun run lint` makes sure of this.
 - `ARCH-DATA-MODEL-015` The rows of a Repo that leaves the config stay, and each reader of open work in `src/core`, the board, `lander status`, the queue of auto agents, the Issues of a Project start, and each lookup of an Issue or a Project by its key, URL, or title, reads only the Repos of the config by their names.
 - `ARCH-DATA-MODEL-016` The work of the board keeps each agent of an Issue that the work shows, also when the Repo of the agent left the config, so the board watches the agent of each Issue row.
+- `ARCH-DATA-MODEL-017` A `write` row has a unique `source_id`, `edit:<UUID>` or `create:<UUID>` for a write of the user and the ID that names the write for a write that telemetry derives, so a second derivation of the same write changes nothing.
+- `ARCH-DATA-MODEL-018` A `write` row holds its field, its kind, its base, which is the value of the field that Lander had stored when the write was made, its new value, and its outcome with the reason, so the check of the base and the board need no other store.
+- `ARCH-DATA-MODEL-019` An `issue_project` row links an Issue to each of its Projects in the order of the Tracker with the Status of its item, and the board shows the Issue under its first Project.
+- `ARCH-DATA-MODEL-020` An `option` row is one value that a user can pick for an Issue of a source, with its ID in the Tracker, and the order of the Tracker is the order of its `id`.
+- `ARCH-DATA-MODEL-021` Migration 15 turns each signal of a write of Lander, with a source ID that starts with `status:`, `closed:`, or `landed_status:`, into a done `write` row with the same source ID, so telemetry finds each write that it derives only in the `write` table.

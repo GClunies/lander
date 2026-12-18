@@ -7,7 +7,7 @@ import { openDatabase } from "../../../src/core/database.ts";
 import { autoQueue, forgetAgent } from "../../../src/core/agent.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
-import { githubBefore, githubLabeled, linearBefore } from "./before.ts";
+import { githubBefore, githubEdited, linearBefore } from "./before.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 import { scratchFolder } from "../../scratch.ts";
@@ -34,7 +34,7 @@ function startAgent(db: Database, key: string): void {
 
 describe("a poll of the Issues of GClunies/lander", async () => {
   const responses = await recording("github-GClunies-lander-issues");
-  const views = { before: githubBefore(responses), labeled: githubLabeled(responses, 15, "lander") };
+  const views = { before: githubBefore(responses), labeled: githubEdited(responses, 15, { labels: { nodes: [{ id: "LA_lander", name: "lander" }] } }) };
   let view: "before" | "now" | "labeled" = "before";
   const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":') && view !== "now" ? views[view] : responses[request]));
   const db = openDatabase(":memory:");
@@ -51,7 +51,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
       url: "https://github.com/GClunies/lander/issues/11",
       state: "open",
     });
-    expect(db.query("SELECT count(*) AS n FROM issue WHERE project_id IS NOT NULL").get()).toEqual({ n: 17 });
+    expect(db.query("SELECT count(DISTINCT issue_id) AS n FROM issue_project").get()).toEqual({ n: 17 });
     const blockersOf = (key: string) =>
       db
         .query<{ key: string }, [string]>("SELECT blocker.key FROM blocked_by JOIN issue ON issue.id = blocked_by.issue_id JOIN issue AS blocker ON blocker.id = blocked_by.blocker_id WHERE issue.key = ? ORDER BY blocker.key")
@@ -224,7 +224,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
 const githubNodes = z.object({ data: z.object({ nodes: z.array(z.record(z.string(), z.unknown())) }) });
 /** The IDs of a read by ID, from the request. */
 const askedIds = (request: string) => z.object({ ids: z.array(z.string()) }).parse(JSON.parse(request.slice("POST /graphql ".length))).ids;
-const rowColumns = "SELECT issue.key, issue.title, issue.body, issue.url, issue.state, issue.labels, project.title AS project FROM issue LEFT JOIN project ON project.id = issue.project_id";
+const rowColumns = "SELECT issue.key, issue.title, issue.body, issue.url, issue.state, issue.labels, project.title AS project FROM issue LEFT JOIN issue_project ON issue_project.issue_id = issue.id AND issue_project.position = 0 LEFT JOIN project ON project.id = issue_project.project_id";
 const givenNode = z.object({
   number: z.number(),
   title: z.string(),
@@ -248,7 +248,7 @@ function rowOfNode(node: unknown) {
   };
 }
 
-/** A GitHub Issue as GitHub gives it, with no label, Project, or PR. */
+/** A GitHub Issue as GitHub gives it, with no label, assignee, milestone, Project, or PR. */
 function githubNode(repo: string, number: number, fields: Record<string, unknown> = {}) {
   return {
     id: `I_${repo.replace("/", "_")}_${number}`,
@@ -260,6 +260,8 @@ function githubNode(repo: string, number: number, fields: Record<string, unknown
     updatedAt: "2026-12-17T00:00:00Z",
     repository: { nameWithOwner: repo },
     labels: { nodes: [] },
+    assignees: { nodes: [] },
+    milestone: null,
     projectItems: { nodes: [] },
     blockedBy: { nodes: [] },
     closedByPullRequestsReferences: { nodes: [] },

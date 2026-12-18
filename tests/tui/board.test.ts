@@ -29,16 +29,17 @@ async function seededHome(now: number, opened = now - 59 * minute, configured: R
     INSERT INTO project (id, tracker, source_id, title, url) VALUES
       (1, 'linear', 'p1', 'Billing', 'https://linear.app/acme/project/billing'),
       (2, 'github', 'p2', 'Lander', 'https://github.com/users/GClunies/projects/2');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (1, 1, 1, 'linear', 'i1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open'),
-      (2, 1, 1, 'linear', 'i2', 'DATA-2', 'Retry the export job', '', 'https://linear.app/acme/issue/DATA-2', 'open'),
-      (3, 1, 1, 'linear', 'i3', 'DATA-3', 'Show the invoice total', 'The invoice page shows the total of each line.
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (1, 1, 'linear', 'DATA', 'i1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open'),
+      (2, 1, 'linear', 'DATA', 'i2', 'DATA-2', 'Retry the export job', '', 'https://linear.app/acme/issue/DATA-2', 'open'),
+      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Show the invoice total', 'The invoice page shows the total of each line.
 It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open'),
-      (4, 1, 1, 'linear', 'i4', 'DATA-4', 'Email the invoice', '', 'https://linear.app/acme/issue/DATA-4', 'open'),
-      (5, 1, NULL, 'linear', 'i5', 'DATA-9', 'Fix the typo in the footer', '', 'https://linear.app/acme/issue/DATA-9', 'open'),
-      (6, 2, 2, 'github', 'i6', '#9', 'Board: the repo view', '', 'https://github.com/GClunies/lander/issues/9', 'open'),
-      (7, 2, 2, 'github', 'i7', '#11', 'Telemetry for Issues', '', 'https://github.com/GClunies/lander/issues/11', 'open'),
-      (8, 2, 2, 'github', 'i8', '#7', 'Telemetry for GitHub PRs', '', 'https://github.com/GClunies/lander/issues/7', 'closed');
+      (4, 1, 'linear', 'DATA', 'i4', 'DATA-4', 'Email the invoice', '', 'https://linear.app/acme/issue/DATA-4', 'open'),
+      (5, 1, 'linear', 'DATA', 'i5', 'DATA-9', 'Fix the typo in the footer', '', 'https://linear.app/acme/issue/DATA-9', 'open'),
+      (6, 2, 'github', 'GClunies/lander', 'i6', '#9', 'Board: the repo view', '', 'https://github.com/GClunies/lander/issues/9', 'open'),
+      (7, 2, 'github', 'GClunies/lander', 'i7', '#11', 'Telemetry for Issues', '', 'https://github.com/GClunies/lander/issues/11', 'open'),
+      (8, 2, 'github', 'GClunies/lander', 'i8', '#7', 'Telemetry for GitHub PRs', '', 'https://github.com/GClunies/lander/issues/7', 'closed');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (1, 1, 0), (2, 1, 0), (3, 1, 0), (4, 1, 0), (6, 2, 0), (7, 2, 0), (8, 2, 0);
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (4, 3), (7, 8);
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 2, 'fake');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (5, 1, 5), (6, 2, 6), (8, 2, 8);
@@ -254,7 +255,11 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    expect(help.filter((line) => /^ {3}(wheel|click) /.test(line))).toEqual(["   wheel   scroll the list, the detail pane, or the help", "   click   select a line, and do what enter does on it"]);
+    expect(help.filter((line) => /^ {3}(e|n|wheel) /.test(line))).toEqual([
+      "   e       edit a field of the selected Issue in its Tracker",
+      "   n       create an Issue in the selected Repo or Project",
+      "   wheel   scroll the list, the detail pane, or the help",
+    ]);
     expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
     expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k scroll  other key close  q quit")]);
@@ -282,11 +287,11 @@ test(
     expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
-    // The ninth j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(9));
+    // The eleventh j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(11));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(19)).toEqual([
-      "   w       show the last texts that the agent of the selected line wrote",
+      "   n       create an Issue in the selected Repo or Project",
       "   wheel   scroll the list, the detail pane, or the help",
       "   click   select a line, and do what enter does on it",
       " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
@@ -294,7 +299,7 @@ test(
     ]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   w ");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   n ");
 
     // The wheel scrolls the help as j and k do, and a turn past an end does not count.
     screen.press(wheel("down", 10).repeat(3));
@@ -418,7 +423,7 @@ test(
 
     const db = openUserDatabase(home);
     db.run("UPDATE check_run SET state = 'passed' WHERE pull_request_id = 3");
-    db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (9, 2, 2, 'github', 'i9', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open')");
+    db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (9, 2, 'github', 'GClunies/lander', 'i9', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (9, 2, 0)");
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 

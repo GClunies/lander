@@ -1,3 +1,46 @@
+import { type Change, editable, priorities, trackerWords } from "../core/sync/write.ts";
+
+/** A flag of `lander issue edit` and `lander issue new`: the field and the kind of the change that it makes, and its value as the usage shows it. */
+type ChangeFlag = { field: Change["field"]; kind: Change["kind"]; value: string };
+
+/** The flags of a change of an Issue. Each one makes one write. */
+export const changeFlags = {
+  "--title": { field: "title", kind: "set", value: "<title>" },
+  "--body-file": { field: "body", kind: "set", value: "<file>|-" },
+  "--state": { field: "state", kind: "set", value: "open|closed" },
+  "--status": { field: "status", kind: "set", value: "<status> [--status-project <project>]" },
+  "--add-label": { field: "labels", kind: "add", value: "<label>" },
+  "--remove-label": { field: "labels", kind: "remove", value: "<label>" },
+  "--add-project": { field: "projects", kind: "add", value: "<project>" },
+  "--remove-project": { field: "projects", kind: "remove", value: "<project>" },
+  "--project": { field: "projects", kind: "set", value: "<project>|none" },
+  "--add-blocker": { field: "blockers", kind: "add", value: "<issue>" },
+  "--remove-blocker": { field: "blockers", kind: "remove", value: "<issue>" },
+  "--add-assignee": { field: "assignees", kind: "add", value: "<person>" },
+  "--remove-assignee": { field: "assignees", kind: "remove", value: "<person>" },
+  "--assignee": { field: "assignees", kind: "set", value: "<person>|none" },
+  "--milestone": { field: "milestone", kind: "set", value: "<milestone>|none" },
+  "--priority": { field: "priority", kind: "set", value: priorities.join("|") },
+  "--due": { field: "due_date", kind: "set", value: "<YYYY-MM-DD>|none" },
+} as const satisfies Record<string, ChangeFlag>;
+
+export type ChangeFlagName = keyof typeof changeFlags;
+
+/** The Trackers whose Issues take the change of the flag. */
+export function trackersOf(flag: ChangeFlagName): (keyof typeof editable)[] {
+  const { field, kind } = changeFlags[flag];
+  return (["github", "linear"] as const).filter((tracker) => {
+    const kinds: Partial<Record<Change["field"], readonly Change["kind"][]>> = editable[tracker];
+    return kinds[field]?.includes(kind) === true;
+  });
+}
+
+/** The line of the usage of each flag, with the Tracker that it is for when only one Tracker takes it. */
+const flagLines = Object.entries(changeFlags).map(([flag, { value }]) => {
+  const trackers = trackersOf(flag as ChangeFlagName);
+  return `  ${flag} ${value}${trackers.length === 1 ? ` (${trackers.map((tracker) => trackerWords[tracker]).join("")})` : ""}`;
+});
+
 /** The forms of each command of the `lander` binary. */
 const forms = {
   board: ["lander"],
@@ -9,6 +52,13 @@ const forms = {
   plan: ["lander plan <issue or project>"],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   review: ["lander review <PR>"],
+  issue: [
+    "lander issue edit <issue> <change>...",
+    "lander issue new --repo <repo> [--source <GitHub repository or Linear team>] --title <title> [<change>...]",
+    "  where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:",
+    ...flagLines,
+    "  An add or a remove can repeat. lander issue new takes no --state, no remove, and no blocker.",
+  ],
 };
 
 /** The usage of one command, or of each command with no name. */

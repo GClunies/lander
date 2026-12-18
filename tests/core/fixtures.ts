@@ -130,7 +130,7 @@ export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] })
   db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
   db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
   const issue = db.query(
-    "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES ($id, 1, 'github', $key, $key, '', '', '', $state)",
+    "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES ($id, 1, 'github', 'acme/data', $key, $key, '', '', '', $state)",
   );
   const work = db.query("INSERT INTO work (id, agent_id, issue_id) VALUES ($id, 1, $issue_id)");
   const pullRequest = db.query(

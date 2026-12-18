@@ -216,7 +216,7 @@ async function agentHome() {
   // #14 is closed: the Repo names no GitHub repository, so telemetry would close an open #14 and deliver that signal too.
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'closed');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'closed');
     INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', '04f6829ec2fe', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
@@ -431,7 +431,7 @@ test("before a command migrates the database, it stops telemetry of another buil
     expect(await first.exited).toBe(0);
     // The other build finished its last step on the schema of its own version, and only then the database migrated.
     expect(readFileSync(seen, "utf8")).toBe("13");
-    expect(version()).toBe(14);
+    expect(version()).toBe(15);
   } finally {
     first.kill("SIGKILL");
     await first.exited;

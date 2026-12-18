@@ -136,7 +136,7 @@ Open the board in a second Rex tab. Before you start it, run `echo $REX_BLOCK` i
 | 9 | Nothing. | `QA passed · waiting for an approval of promotion PR <promotion>` | The mission opens the promotion PR from `develop` to `main`, or joins the open one. Signal: `promotion PR <promotion> to prod carries PR <pr>`. |
 | 10 | Approve the promotion PR on GitHub. This approval is the yes of the gate `promote_prod`. | `QA passed · QA passed on dev, waiting for prod` | Signal: `<login> approved PR <promotion>`. When CI passes and each thread has an answer, telemetry delivers `PR <promotion> is mergeable`. The mission runs `gh pr merge --auto`. |
 | 11 | Nothing. | `QA · live on prod, waiting for the QA report` | GitHub merges the promotion PR with a merge commit. `main` contains the merge commit, and the deploy workflow on `main` passed. Signal: `the merge commit <sha> of PR <pr> is live on prod`. |
-| 12 | Nothing. | `landed · QA passed on prod`. Press `d` to show landed Issues. The mission shows no status, because it ended. | The mission runs `lander qa report DATA-<n> prod pass`. If Linear did not close the Issue, telemetry closes it. Signal: `Lander closed DATA-<n>, because it landed`. |
+| 12 | Nothing. | `landed · QA passed on prod`. Press `d` to show landed Issues. The mission shows no status, because it ended. | The mission runs `lander qa report DATA-<n> prod pass`. If Linear did not close the Issue, telemetry closes it. The Writes of the detail pane show `✓ done   state closed`. |
 
 If the board shows `needs you`, the harness asks you something in the mission tab. Press `t` to go there. Lander never answers a trust dialog or a permission prompt.
 

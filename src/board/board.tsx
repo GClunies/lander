@@ -9,6 +9,7 @@ import { sayYes } from "../core/merge.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
+import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
@@ -20,11 +21,12 @@ import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
-import { Colors, MenuPopup, Row } from "./rows.tsx";
-import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice } from "./keys.ts";
+import { Colors, Popup, Row } from "./rows.tsx";
+import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent } from "./keys.ts";
 import { followTheme } from "./follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { groupOf, issueAgentId, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
+import { boardWrites } from "./writes.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
@@ -125,11 +127,12 @@ export function Board(props: BoardProps) {
     const issue = work.issues.find((i) => i.id === shown.target.id);
     if (issue === undefined) return [];
     const agentId = issueAgentId(issue);
-    return issueLines(issue, work, readIssueDetail(db, issue.id), agentId === null ? undefined : contacts().get(agentId), now, size().width);
+    return issueLines(issue, work, readIssueDetail(db, issue.id), readWrites(db, { issue: issue.id }), agentId === null ? undefined : contacts().get(agentId), now, size().width);
   });
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
+  const writes = boardWrites({ db, renderer, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
@@ -285,13 +288,13 @@ export function Board(props: BoardProps) {
   const closeGroup = () => {
     const item = selected();
     if (item === undefined) return;
-    const id = item.kind === "issue" ? groupOf(item.issue) : item.id;
+    const id = item.kind === "issue" ? groupOf(item.issue) : item.kind === "create" ? `repo:${item.write.repo_id}` : item.id;
     setClosed(new Set([...closed(), id]));
     select(id);
   };
   const openGroup = () => {
     const item = selected();
-    if (item !== undefined && item.kind !== "issue") setClosed(new Set([...closed()].filter((id) => id !== item.id)));
+    if (item !== undefined && item.kind !== "issue" && item.kind !== "create") setClosed(new Set([...closed()].filter((id) => id !== item.id)));
   };
   /** Closes or opens the selected Repo, or opens the selected Project or Issue in the detail pane. */
   const enter = () => {
@@ -371,6 +374,8 @@ export function Board(props: BoardProps) {
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
+    { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },
+    { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: [], label: "wheel", does: "scroll the list, the detail pane, or the help" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
@@ -396,6 +401,7 @@ export function Board(props: BoardProps) {
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
+    else if (pane.kind === "edit") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
       if (nameOf(key) === "y") pane.yes();
@@ -425,10 +431,6 @@ export function Board(props: BoardProps) {
       .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), columns, data().now, width, item === chosen)));
   };
 
-  const menu = () => {
-    const pane = mode();
-    return pane.kind === "config" ? pane.menu : undefined;
-  };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
   const tip = (): Line[] => {
@@ -479,7 +481,7 @@ export function Board(props: BoardProps) {
           <Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
-        <Show when={menu()}>{(shown: Accessor<Menu>) => <MenuPopup menu={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
+        <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
       </box>
     </Colors.Provider>
   );

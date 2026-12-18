@@ -1,6 +1,7 @@
 import type { useKeyboard } from "@opentui/solid";
 import { hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
-import { type Menu, menuKeys } from "./menu.ts";
+import { type Form, formKeys, formLines, formTitle } from "./edit.ts";
+import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme.ts";
 import type { Item } from "./tree.ts";
 
@@ -9,14 +10,27 @@ export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
-/** What the board shows and how it reads keys. The help, the config menu, and a question go back to the pane under them. `y` answers yes to the question. */
+/**
+ * What the board shows and how it reads keys. The help, the config menu, the form of an edit or of a new Issue, and a question go back
+ * to the pane under them. `y` answers yes to the question.
+ */
 export type Mode =
   | Pane
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
+  | { kind: "edit"; under: Pane; form: Form }
   | { kind: "question"; under: Pane; text: string; yes: () => void };
 /** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
+
+/** The lines of a popup with its title. `lines` gives the lines at most `width` cells wide and `height` lines high. */
+export type PopupContent = { title: string; lines: (width: number, height: number) => Line[] };
+
+/** The popup of the mode: the config menu, or the form of an edit or of a new Issue. */
+export function popupOf(mode: Mode): PopupContent | undefined {
+  if (mode.kind === "config") return { title: menuTitle(mode.menu), lines: (width, height) => menuLines(mode.menu, width, height) };
+  return mode.kind === "edit" ? { title: formTitle(mode.form), lines: (width, height) => formLines(mode.form, width, height) } : undefined;
+}
 
 /** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */
 export function nameOf(key: Key): string {
@@ -42,10 +56,10 @@ type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly sh
 
 const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 
-/** The last line of the mode: the notice until the next key, and else the keys. The filter, the config menu, and a question keep their keys. */
+/** The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. */
 export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
-  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
+  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "edit" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   switch (mode.kind) {
     case "filter":
       return keys([{ text: `/${filter}▏`, color: "accent" }, { text: "  " }, ...hintParts([["enter", "keep"], ["esc", "clear"]])]);
@@ -53,6 +67,8 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
       return keys(hintParts([["j k", "scroll"], ["other key", "close"], ["q", "quit"]]));
     case "config":
       return keys(hintParts(menuKeys(mode.menu)));
+    case "edit":
+      return keys(hintParts(formKeys(mode.form)));
     case "question":
       return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([["y", "yes"], ["other key", "no"]])]);
     case "detail":

@@ -4,15 +4,21 @@ import type { PullRequestName } from "../core/review-queue.ts";
 /** A request to GitHub that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
 export class GitHubError extends Error {
   readonly request: string;
+  /** What went wrong, with no part of the request, so a warning or the reason of a write holds no text of an Issue. */
+  readonly problem: string;
 
   constructor(request: string, problem: string) {
     super(`${request}: ${problem}`);
     this.request = request;
+    this.problem = problem;
   }
 }
 
+/** GitHub answered the request with GraphQL errors, for example a value that a mutation does not accept, or a missing permission. Another send gets the same answer. */
+export class Refused extends GitHubError {}
+
 /** GitHub has no object for a request: each error of a GraphQL response has the type NOT_FOUND, for example a PR number that no PR has. */
-export class NotFound extends GitHubError {}
+export class NotFound extends Refused {}
 
 /** GitHub accepts no request before `until`, in milliseconds since the Unix epoch. */
 export class RateLimited extends Error {
@@ -150,7 +156,9 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
         const partial = notFound && options.nullWhenNotFound === true && data !== undefined && data !== null;
         if (errors.length > 0 && !partial) {
           const problem = errors.map((error) => error.message).join(" ");
-          throw notFound ? new NotFound(request, problem) : new GitHubError(request, problem);
+          // A rate limit can come as a GraphQL error, and it ends.
+          if (notFound) throw new NotFound(request, problem);
+          throw errors.some((error) => error.type === "RATE_LIMITED") ? new GitHubError(request, problem) : new Refused(request, problem);
         }
         return fit(request, shape, data);
       });

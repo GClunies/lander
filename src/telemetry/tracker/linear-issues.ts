@@ -2,16 +2,19 @@ import { z } from "zod";
 import type { Linear } from "./linear.ts";
 import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of Linear, with their labels, the blocking relations of Linear, the Project of each Issue, and the GitHub
-// PRs that Linear attaches to each Issue. The fields come from the schema of the Linear SDK.
+// The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, and due date, the blocking
+// relations of Linear, the Project of each Issue, and the GitHub PRs that Linear attaches to each Issue. The fields come from
+// the schema of the Linear SDK.
 
-/** The types of workflow state of an Issue that is done. Each other type is open. */
-const closedStates = ["completed", "canceled", "duplicate"];
+/** The types of the workflow states of a closed Linear Issue. */
+export const closedStates = ["completed", "canceled", "duplicate"];
 
-const issueFields = `id identifier title description url updatedAt
-  state { type }
+const issueFields = `id identifier title description url updatedAt priority dueDate
+  state { id name type }
   team { key }
-  labels(first: 100) { nodes { name } }
+  labels(first: 100) { nodes { id name } }
+  assignee { id name }
+  projectMilestone { id name }
   project { id name url updatedAt }
   inverseRelations(first: 50) { nodes { type issue { id } } }
   attachments(first: 20, filter: { sourceType: { eq: "github" } }) { nodes { url metadata } }`;
@@ -33,6 +36,7 @@ const currentQuery = `query ($ids: [ID!]!, $after: String) {
 }`;
 
 const time = z.iso.datetime();
+const named = z.object({ id: z.string(), name: z.string() });
 
 /** The attachment of a GitHub PR. Its metadata says how the PR links to the Issue, for example "closes". */
 const pullAttachment = z.object({
@@ -47,9 +51,14 @@ const issue = z.object({
   description: z.string().nullable(),
   url: z.string(),
   updatedAt: time,
-  state: z.object({ type: z.enum(["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"]) }),
+  /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. The schema gives a Float. */
+  priority: z.number().int().min(0).max(4),
+  dueDate: z.iso.date().nullable(),
+  state: named.extend({ type: z.enum(["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"]) }),
   team: z.object({ key: z.string() }),
-  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+  labels: z.object({ nodes: z.array(named) }),
+  assignee: named.nullable(),
+  projectMilestone: named.nullable(),
   project: z.object({ id: z.string(), name: z.string(), url: z.string(), updatedAt: time }).nullable(),
   inverseRelations: z.object({ nodes: z.array(z.object({ type: z.enum(["blocks", "duplicate", "related", "similar"]), issue: z.object({ id: z.string() }) })) }),
   /** Another GitHub attachment, for example of a GitHub Issue, keeps none of its fields. */
@@ -86,10 +95,15 @@ function fromLinear(node: z.output<typeof issue>): TrackerIssue {
     url: node.url,
     state: closedStates.includes(node.state.type) ? "closed" : "open",
     updated_at: node.updatedAt,
-    labels: node.labels.nodes.map((label) => label.name),
-    project: node.project === null ? null : { source_id: node.project.id, title: node.project.name, url: node.project.url, updated_at: node.project.updatedAt },
+    labels: node.labels.nodes,
+    projects: node.project === null ? [] : [{ source_id: node.project.id, title: node.project.name, url: node.project.url, updated_at: node.project.updatedAt, item_id: null, status: null }],
     // A relation "A blocks B" is an inverse relation of B, so the issue of each inverse relation blocks this Issue.
     blockers: node.inverseRelations.nodes.filter((relation) => relation.type === "blocks").map((relation) => relation.issue.id),
+    assignees: node.assignee === null ? [] : [node.assignee],
+    milestone: node.projectMilestone,
+    workflow_state: { id: node.state.id, name: node.state.name },
+    priority: node.priority,
+    due_date: node.dueDate,
     pullRequests: closingPullRequests(node.attachments.nodes),
   };
 }

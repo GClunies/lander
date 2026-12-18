@@ -4,17 +4,19 @@ import type { TrackerName } from "../../core/config/user-file.ts";
 import { readWorkRows } from "../../core/rows.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
+import type { Named } from "../../core/sync/values.ts";
 import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
-import type { Current, Tracker, TrackerIssue } from "./tracker.ts";
+import type { Current, Tracker, TrackerIssue, TrackerProject } from "./tracker.ts";
 
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
-/** The row of an Issue. `labels` is the JSON array of the names of its labels. */
-type IssueRow = { id: number; repo_id: number; project_id: number | null; key: string; title: string; body: string; url: string; state: "open" | "closed"; labels: string };
+const issueColumns = ["repo_id", "source", "key", "title", "body", "url", "state", "labels", "assignees", "milestone", "workflow_state", "priority", "due_date"] as const;
+/** The row of an Issue. `labels` is the JSON array of the names of its labels, and each other value of a Tracker with its ID is JSON. */
+type IssueRow = { id: number } & Record<(typeof issueColumns)[number], string | number | null>;
 
 /** An Issue that a poll writes, with the ID of the row of its Repo, and the fact of its signal when the row is new or its state changes. */
 type Written = { issue: TrackerIssue; repo_id: number; stateFact: string };
@@ -27,8 +29,6 @@ type Verdict = { write: Written } | { close: { source_id: string; fact: string }
  * whose read failed, and the ID of each Repo with a source whose read failed. A source is in lower case.
  */
 type Reads = { read: Map<string, number>; failed: Set<string>; unread: Set<number> };
-
-const issueColumns = ["repo_id", "project_id", "key", "title", "body", "url", "state", "labels"] as const;
 
 /**
  * The part of the ID of a signal that names the new values of a row: the time of the change in the Tracker, and a
@@ -58,8 +58,13 @@ function signal(poll: Poll, change: Omit<Signal, "observed_at" | "pull_request_i
   recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: null });
 }
 
+/** The JSON of a value of a Tracker with its ID, or null. */
+function json(value: Named | null): string | null {
+  return value === null ? null : JSON.stringify(value);
+}
+
 /** Writes a Project, and gives the ID of its row. A new or a changed Project gets a signal. */
-function writeProject(poll: Poll, tracker: TrackerName, project: NonNullable<TrackerIssue["project"]>): number {
+function writeProject(poll: Poll, tracker: TrackerName, project: TrackerProject): number {
   const old = poll.db
     .query<{ id: number; title: string; url: string }, [string, string]>("SELECT id, title, url FROM project WHERE tracker = ? AND source_id = ?")
     .get(tracker, project.source_id);
@@ -75,25 +80,40 @@ function writeProject(poll: Poll, tracker: TrackerName, project: NonNullable<Tra
   return id;
 }
 
-/** Writes an Issue and its Project, and gives the ID of the row of the Issue. A new or a changed Issue gets a signal. */
+/**
+ * Writes an Issue and its Projects, each with the Status of its item, in the order of the Tracker, and gives the ID of the row of the
+ * Issue. A new or a changed Issue gets a signal.
+ */
 function writeIssue(poll: Poll, tracker: TrackerName, { issue, repo_id, stateFact }: Written): number {
   const row = {
     repo_id,
-    project_id: issue.project === null ? null : writeProject(poll, tracker, issue.project),
+    source: issue.source,
     key: issue.key,
     title: issue.title,
     body: issue.body,
     url: issue.url,
     state: issue.state,
-    labels: JSON.stringify(issue.labels),
+    labels: JSON.stringify(issue.labels.map(({ name }) => name)),
+    assignees: JSON.stringify(issue.assignees),
+    milestone: json(issue.milestone),
+    workflow_state: json(issue.workflow_state),
+    priority: issue.priority,
+    due_date: issue.due_date,
   };
-  const old = poll.db
-    .query<IssueRow, [string, string]>("SELECT id, repo_id, project_id, key, title, body, url, state, labels FROM issue WHERE tracker = ? AND source_id = ?")
-    .get(tracker, issue.source_id);
-  if (old !== null && issueColumns.every((column) => old[column] === row[column])) return old.id;
+  const links = issue.projects.map((project) => ({ project_id: writeProject(poll, tracker, project), status_option: json(project.status) }));
+  const old = poll.db.query<IssueRow, [string, string]>(`SELECT id, ${issueColumns.join(", ")} FROM issue WHERE tracker = ? AND source_id = ?`).get(tracker, issue.source_id);
+  const oldLinks = old === null ? [] : poll.db.query<(typeof links)[number], [number]>("SELECT project_id, status_option FROM issue_project WHERE issue_id = ? ORDER BY position").all(old.id);
+  const projects = JSON.stringify(links);
+  const linksChanged = JSON.stringify(oldLinks) !== projects;
+  if (old !== null && !linksChanged && issueColumns.every((column) => old[column] === row[column])) return old.id;
   const id = save(poll.db, "issue", old?.id ?? null, { ...row, tracker, source_id: issue.source_id });
+  if (linksChanged) {
+    poll.db.run("DELETE FROM issue_project WHERE issue_id = ?", [id]);
+    const insert = poll.db.query<never, [number, number, number, string | null]>("INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (?, ?, ?, ?)");
+    links.forEach((link, position) => insert.run(id, link.project_id, position, link.status_option));
+  }
   signal(poll, {
-    source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, row)}`,
+    source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, { ...row, projects })}`,
     issue_id: id,
     fact: old === null || old.state !== row.state ? stateFact : `${issue.key} changed`,
     url: issue.url,
@@ -255,4 +275,15 @@ export async function pollIssues(
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
     await pollTracker(poll, tracker, sources, rows.map(({ id }) => id));
   }
+}
+
+/**
+ * Writes one Issue as a read by ID gives it, with its Projects and its blocked-by links to the Issues of the Repos `repoIds`, in the
+ * transaction of the caller, and gives the ID of its row. A new or a changed Issue gets a signal. Telemetry writes the Issue that a
+ * write changed or made, so the next write of the same field has the new value as its base.
+ */
+export function recordIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[]): number {
+  const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` });
+  writeBlockers(poll, tracker, issue, id, JSON.stringify(repoIds));
+  return id;
 }

@@ -11,7 +11,8 @@ import { pollRungs } from "../rungs.ts";
 import { superviseAgents } from "../supervise.ts";
 import { pollIssues } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
-import { connectWriters, writeTrackers } from "../tracker/write.ts";
+import { connectOptionReads, pollOptions } from "../tracker/options.ts";
+import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../tracker/write.ts";
 import { logOf, pollWarnings, trimLog } from "./background.ts";
 import { claim } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
@@ -24,11 +25,11 @@ const stopLimit = 30_000;
 
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
- * first the Issues of each Repo of the config with their PRs, then the PRs of the branch of each request, then the facts
- * of each PR, and then the rungs of each merged Issue or request. Then it sets the `status` of each rung where a merge commit got live on its Issue,
- * and closes each landed Issue that its Tracker did not close.
- * It delivers each new signal to its agent, and it reads the agents again after each poll and after each commit of another
- * process, for example an agent start on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
+ * first the Issues of each Repo of the config with their PRs, then the values that a user can pick for each source of the config, then the PRs of the branch of each request, then the facts
+ * of each PR, and then the rungs of each merged Issue or request. Then it derives the writes of the stage, the `status` of each rung where
+ * a merge commit got live on its Issue and the close of each landed Issue, and sends each pending write.
+ * It delivers each new signal to its agent, and it reads the agents again and sends the pending writes after each poll and after each
+ * commit of another process, for example an agent start or a write of the user on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
  * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
@@ -46,6 +47,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   const { github } = start;
   const linear = connectLinear(linearToken, Date.now);
   const writers = connectWriters(github, linear);
+  const optionReads = connectOptionReads(github, linear);
   const { warn, endPoll } = pollWarnings((message) => console.warn(`warning: ${message}`));
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
@@ -61,8 +63,15 @@ export async function runTelemetry(start: Control): Promise<void> {
     return ended;
   }, stopLimit);
   console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
+  const poll = { db, github, warn, now: Date.now };
+  // The read of the Issues and the sends take turns, so an older read of an Issue never commits after a send confirmed a newer value.
+  const turns = inTurn();
+  const sendWrites = oneAtATime(() => turns(() => writeTrackers(poll, writers, config)));
   agents.reconcile();
-  watchDatabase(db, agents.reconcile);
+  watchDatabase(db, () => {
+    agents.reconcile();
+    if (!stopping) void sendWrites();
+  });
   while (!stopping) {
     try {
       trimLog(logOf(db.filename));
@@ -71,12 +80,13 @@ export async function runTelemetry(start: Control): Promise<void> {
         config = next;
         agents.configure(config);
       }
-      await pollIssues(db, { github, linear }, config.repos, warn, Date.now);
+      await turns(() => pollIssues(db, { github, linear }, config.repos, warn, Date.now));
+      await pollOptions(db, optionReads, config.repos, warn);
       await linkBranchPullRequests(db, github, config.repos, warn, Date.now);
       await pollPullRequests(db, github, warn, Date.now);
       await pollReviewQueue(db, github, config.review_queue, config.repos, warn);
       await pollRungs(db, github, config, warn, Date.now);
-      await writeTrackers(db, writers, config, warn, Date.now);
+      await sendWrites();
       endPoll();
       agents.reconcile();
       await Bun.sleep(interval);

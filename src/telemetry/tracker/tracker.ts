@@ -1,10 +1,17 @@
 import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
+import type { Named } from "../../core/sync/values.ts";
 
 /** A PR that a Tracker links to an Issue by typed data: the closing reference of GitHub, or the attachment of Linear. */
 export type PullRequestRef = { github_repo: string; number: number };
 
-/** One Issue as a Tracker gives it. Each Tracker parses its responses into this one shape. */
+/**
+ * A Project of an Issue. For a GitHub Project, `item_id` is the ID of the item of the Issue in the Project, which a write of its Status or
+ * of its removal names, and `status` is the option of the Status field of that item. A Linear Project has neither.
+ */
+export type TrackerProject = { source_id: string; title: string; url: string; updated_at: string; item_id: string | null; status: Named | null };
+
+/** One Issue as a Tracker gives it. Each Tracker parses its responses into this one shape. A field that a Tracker does not have is null. */
 export type TrackerIssue = {
   /** The ID of the Issue in the Tracker. */
   source_id: string;
@@ -17,11 +24,22 @@ export type TrackerIssue = {
   state: "open" | "closed";
   /** The time of the last change of the Issue in the Tracker. */
   updated_at: string;
-  /** The names of the labels of the Issue, in the order of the Tracker. */
-  labels: string[];
-  project: { source_id: string; title: string; url: string; updated_at: string } | null;
+  /** The labels of the Issue, in the order of the Tracker. */
+  labels: Named[];
+  /** Each Project of the Issue, in the order of the Tracker: the Project of each GitHub Project item, or the one Linear Project. */
+  projects: TrackerProject[];
   /** The IDs in the Tracker of the Issues that block this Issue. */
   blockers: string[];
+  /** The people assigned to the Issue. A Linear Issue has one at most. */
+  assignees: Named[];
+  /** The GitHub milestone, or the Linear project milestone. */
+  milestone: Named | null;
+  /** The Linear workflow state. */
+  workflow_state: Named | null;
+  /** The Linear priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
+  priority: number | null;
+  /** The Linear due date, as `YYYY-MM-DD`. */
+  due_date: string | null;
   pullRequests: PullRequestRef[];
 };
 
