@@ -51,7 +51,7 @@ The anti-slop lint checks each whole file that changed. The message of each find
 ## Constraints
 
 - Use Rex primitives and the built-in features of each harness. Do not build a harness feature in Lander.
-- Use one Rex tab for each agent, and one for the board. The user must do more work with fewer tabs than with lineup.
+- Use one Rex tab for each agent, and one for the board.
 - Only the adapter of a harness imports that harness. `bun run check:boundaries` enforces this rule.
 - The core, the board, and telemetry never branch on the name of a harness (`ARCH-HARNESS-016`, `ARCH-CONFIGURATION-004`).
 - No code parses free text to find state.
