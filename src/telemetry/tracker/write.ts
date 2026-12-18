@@ -1,159 +1,114 @@
 import type { Database } from "bun:sqlite";
-import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { readWorkRows } from "../../core/rows.ts";
 import { settingsOf } from "../../core/rungs.ts";
-import { recordSignal } from "../../core/signal.ts";
 import { type Stage, stage } from "../../core/stage.ts";
-import { type GitHub, GitHubError } from "../github.ts";
-import { type Linear, LinearRequestError } from "./linear.ts";
-import { landedStatuses, statusField } from "./statuses.ts";
+import { type Change, deriveWrite } from "../../core/sync/write.ts";
+import type { GitHub } from "../github.ts";
+import type { Poll } from "../pull-request.ts";
+import { githubWriter } from "./github-writes.ts";
+import type { Linear } from "./linear.ts";
+import { linearWriter } from "./linear-writes.ts";
+import { sendWrites, type Writers } from "./send.ts";
+import { landedStatuses } from "./statuses.ts";
 
-/** A Tracker has no status with the name of the `status` of a rung. `lander doctor` reports the name. */
-export class MissingStatus extends Error {}
-
-/** The writes of Lander to one Tracker, each by the ID of the Issue in the Tracker. */
-type Writer = {
-  /** Closes the Issue as done. */
-  close(sourceId: string): Promise<void>;
-  /** Sets the status with the name on the Issue, and gives false when the Issue has no place for a status: a GitHub Issue in no open Project. */
-  setStatus(sourceId: string, status: string): Promise<boolean>;
-};
-
-/** The writes of Lander to each Tracker. */
-export type Writers = Record<TrackerName, Writer>;
-
-// The fields come from https://docs.github.com/en/graphql/reference/mutations#closeissue and #updateprojectv2itemfieldvalue.
-const closeIssue = "mutation ($id: ID!) { closeIssue(input: { issueId: $id, stateReason: COMPLETED }) { issue { state } } }";
-const closed = z.object({ closeIssue: z.object({ issue: z.object({ state: z.literal("CLOSED") }) }) });
-/** The items of the Issue in its Projects, as many as `lander doctor` reads of a repository, with the Status field of each Project. */
-const projectItems = `query ($id: ID!) { node(id: $id) { ... on Issue { projectItems(first: 20, includeArchived: false) { nodes { id project { id title closed ${statusField.query} } } } } } }`;
-const items = z.object({
-  node: z.object({ projectItems: z.object({ nodes: z.array(z.object({ id: z.string(), project: z.object({ id: z.string(), title: z.string(), closed: z.boolean(), field: statusField.shape }) })) }) }),
-});
-const setField =
-  "mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { projectV2Item { id } } }";
-const fieldSet = z.object({ updateProjectV2ItemFieldValue: z.object({ projectV2Item: z.object({ id: z.string() }) }) });
-
-// The fields come from the schema of the Linear SDK. Each team has its own workflow states, and the done states have the type "completed", in an order.
-const doneStates = 'query ($id: String!) { issue(id: $id) { team { states(filter: { type: { eq: "completed" } }) { nodes { id position } } } } }';
-const state = z.object({ id: z.string(), position: z.number() });
-const states = z.object({ issue: z.object({ team: z.object({ states: z.object({ nodes: z.tuple([state], state) }) }) }) });
-const namedStates = "query ($id: String!, $name: String!) { issue(id: $id) { team { key states(filter: { name: { eq: $name } }) { nodes { id } } } } }";
-const named = z.object({ issue: z.object({ team: z.object({ key: z.string(), states: z.object({ nodes: z.array(z.object({ id: z.string() })) }) }) }) });
-const moveIssue = "mutation ($id: String!, $state: String!) { issueUpdate(id: $id, input: { stateId: $state }) { success } }";
-const moved = z.object({ issueUpdate: z.object({ success: z.literal(true) }) });
+/** The writes to GitHub and to Linear through their GraphQL APIs. */
+export function connectWriters(github: GitHub, linear: Linear): Writers {
+  return { github: githubWriter(github), linear: linearWriter(linear) };
+}
 
 /**
- * Writes to Issues through the GraphQL API of GitHub and of Linear. A Linear Issue closes in the first done state of its team. A status
- * is the workflow state of the team of a Linear Issue, or the option of the Status field with the exact name in each open Project of a
- * GitHub Issue that has the option, as `lander doctor` checks the open Projects of a repository.
+ * The change that closes a landed Issue in each Tracker. A Linear Issue closes by its workflow state, so its close is a write of the
+ * status to the first done state of its team, with the workflow state as its base, and a person who moves the Issue first keeps it.
  */
-export function connectWriters(github: GitHub, linear: Linear): Writers {
-  return {
-    github: {
-      async close(id) {
-        await github.graphql(closeIssue, { id }, closed);
-      },
-      async setStatus(id, status) {
-        const open = (await github.graphql(projectItems, { id }, items)).node.projectItems.nodes.filter(({ project }) => !project.closed);
-        if (open.length === 0) return false;
-        const sets = open.flatMap(({ id: item, project }) => {
-          const option = project.field.options.find(({ name }) => name === status);
-          return option === undefined ? [] : [{ project: project.id, item, field: project.field.id, option: option.id }];
-        });
-        if (sets.length === 0) throw new MissingStatus(`No open GitHub Project of the Issue has the status "${status}": ${open.map(({ project }) => `"${project.title}"`).join(", ")}.`);
-        for (const set of sets) await github.graphql(setField, set, fieldSet);
-        return true;
-      },
-    },
-    linear: {
-      async close(id) {
-        const [first, ...others] = (await linear.graphql(doneStates, { id }, states)).issue.team.states.nodes;
-        const done = others.reduce((a, b) => (b.position < a.position ? b : a), first);
-        await linear.graphql(moveIssue, { id, state: done.id }, moved);
-      },
-      async setStatus(id, status) {
-        const { team } = (await linear.graphql(namedStates, { id, name: status }, named)).issue;
-        const [found] = team.states.nodes;
-        if (found === undefined) throw new MissingStatus(`The Linear team ${team.key} has no status "${status}".`);
-        await linear.graphql(moveIssue, { id, state: found.id }, moved);
-        return true;
-      },
-    },
-  };
-}
+const closes = {
+  github: { field: "state", kind: "set", value: "closed" },
+  linear: { field: "status", kind: "set", value: { project: null, name: null } },
+} as const satisfies Record<TrackerName, Change>;
 
 /** An Issue of an agent, with the ID of the Issue in its Tracker. */
-type WorkIssue = { work_id: number; issue_id: number; repo: string; tracker: TrackerName; source_id: string; key: string; state: "open" | "closed"; url: string };
-
-/** One write to the Tracker of an Issue: the source ID of the signal that records it, what it does, and the write that gives the fact. */
-type Write = { source_id: string; action: string; run: (writer: Writer) => Promise<string> };
-
-/** The write of a status on the Issue, with the fact that it gives. */
-function statusWrite(issue: WorkIssue, source_id: string, status: string, because: string): Write {
-  return {
-    source_id,
-    action: `set the status "${status}" on ${issue.key}`,
-    run: async (writer) =>
-      (await writer.setStatus(issue.source_id, status)) ? `Lander set the status "${status}" on ${issue.key}, because ${because}` : `Lander set no status on ${issue.key}, because it is in no open Project`,
-  };
-}
+type WorkIssue = { work_id: number; issue_id: number; tracker: TrackerName; source_id: string; state: "open" | "closed" };
 
 /**
- * The writes that the stage of the Issue asks of its Tracker. A landed Issue that is open closes, and it sets the landed status of
- * its Tracker on the Issue, open or closed, when a rung of its Repo has a `status`. A merge commit that is live on a rung
- * with a `status` sets the status, one time for the commit and the rung, so a fix PR whose merge commit climbs again sets it again.
+ * The writes that the stage of the Issue asks of its Tracker, each with the source ID that names it. A landed Issue that is open
+ * closes, and a landed GitHub Issue gets the status "Done" when Lander set the status of a rung on it (`ARCH-TRACKER-008`). A merge
+ * commit that is live on a rung with a `status` sets the status, one time for the commit and the rung, so a fix PR whose merge commit
+ * climbs again sets it again. A status with no Project goes to each place of the Issue that has it.
  */
-function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage): Write[] {
+function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage): { source_id: string; change: Change }[] {
   if (current.kind === "landed") {
-    const close: Write = {
-      source_id: `closed:${issue.tracker}:${issue.source_id}`,
-      action: `close ${issue.key}`,
-      run: async (writer) => {
-        await writer.close(issue.source_id);
-        return `Lander closed ${issue.key}, because it landed`;
-      },
-    };
     const landed = landedStatuses[issue.tracker];
-    const setsStatuses = config.repos.find(({ name }) => name === issue.repo)?.rungs.some(({ status }) => status !== undefined) ?? false;
+    const statusDone = db.query<{ id: number }, [number]>("SELECT id FROM write WHERE issue_id = ? AND source_id GLOB 'status:*' AND outcome = 'done'").get(issue.issue_id) !== null;
     return [
-      ...(issue.state === "open" ? [close] : []),
-      ...(landed !== undefined && setsStatuses ? [statusWrite(issue, `landed_status:${issue.tracker}:${issue.source_id}`, landed, "it landed")] : []),
+      ...(issue.state === "open" ? [{ source_id: `closed:${issue.tracker}:${issue.source_id}`, change: closes[issue.tracker] }] : []),
+      ...(landed !== undefined && statusDone ? [{ source_id: `landed_status:${issue.tracker}:${issue.source_id}`, change: { field: "status", kind: "set", value: { project: null, name: landed } } as const }] : []),
     ];
   }
   if (current.kind !== "qa") return [];
   const status = settingsOf(db, config, current.climb)?.rung.status;
   if (status === undefined) return [];
-  return [statusWrite(issue, `status:${issue.tracker}:${issue.source_id}:${current.climb.rung.id}:${current.climb.commit}`, status, `its merge commit is live on ${current.rung}`)];
+  return [{ source_id: `status:${issue.tracker}:${issue.source_id}:${current.climb.rung.id}:${current.climb.commit}`, change: { field: "status", kind: "set", value: { project: null, name: status } } }];
 }
 
 /**
- * Writes to the Tracker of each Issue of an agent what the stage of the Issue asks, one time: a signal records each write, so an
- * Issue that the user opens again stays open, and a status that a person sets later stays. Lander reads the state of an Issue only as
- * open or closed, so a status that it sets moves no Issue. A write that fails gives a warning, and the next poll tries again.
- * RateLimited of GitHub stops the poll.
+ * Derives the writes that the stage of each Issue of an agent asks of its Tracker, each one time, and then sends each pending write,
+ * of the stage or of the user, with `sendWrites`. A write that a person changed in the Tracker after the last read of Lander is
+ * skipped, so an Issue that the user opens again stays open, and a status that a person sets stays. Lander reads the state of an Issue
+ * only as open or closed and reads no stage from a status, so a status that it sets moves no Issue.
  */
-export async function writeTrackers(db: Database, writers: Writers, config: Config, warn: (message: string) => void, now: () => number): Promise<void> {
+export async function writeTrackers(poll: Poll, writers: Writers, config: Config): Promise<void> {
+  const { db } = poll;
   const issues = db
-    .query<WorkIssue, []>(
-      "SELECT work.id AS work_id, issue.id AS issue_id, repo.name AS repo, issue.tracker, issue.source_id, issue.key, issue.state, issue.url FROM work JOIN issue ON issue.id = work.issue_id JOIN repo ON repo.id = issue.repo_id ORDER BY work.id",
-    )
+    .query<WorkIssue, []>("SELECT work.id AS work_id, issue.id AS issue_id, issue.tracker, issue.source_id, issue.state FROM work JOIN issue ON issue.id = work.issue_id ORDER BY work.id")
     .all();
-  const recorded = db.query<{ id: number }, [string]>("SELECT id FROM signal WHERE source_id = ?");
   for (const issue of issues) {
-    for (const write of writesOf(db, config, issue, stage(readWorkRows(db, issue.work_id)))) {
-      if (recorded.get(write.source_id) !== null) continue;
-      let fact: string;
-      try {
-        fact = await write.run(writers[issue.tracker]);
-      } catch (error) {
-        if (!(error instanceof GitHubError || error instanceof LinearRequestError || error instanceof MissingStatus)) throw error;
-        warn(`Lander could not ${write.action}, so the next poll tries again. ${error.message}`);
-        continue;
-      }
-      recordSignal(db, { source_id: write.source_id, observed_at: now(), pull_request_id: null, issue_id: issue.issue_id, fact, url: issue.url });
-    }
+    for (const { source_id, change } of writesOf(db, config, issue, stage(readWorkRows(db, issue.work_id)))) deriveWrite(db, issue.issue_id, source_id, change, poll.now());
   }
+  const repoIds = db
+    .query<{ id: number }, [string]>("SELECT id FROM repo WHERE name IN (SELECT value FROM json_each(?)) ORDER BY id")
+    .all(JSON.stringify(config.repos.map(({ name }) => name)))
+    .map(({ id }) => id);
+  await sendWrites(poll, writers, repoIds);
+}
+
+/**
+ * Gives a function that runs each job that it gets after each job that it got before has ended, failed or not. Telemetry runs the read
+ * of the Issues and the sends through one, so a read that started before a send cannot commit its older value of an Issue after the
+ * send confirmed the new one.
+ */
+export function inTurn(): <T>(job: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (job) => {
+    const next = last.then(job);
+    last = next.catch(() => undefined);
+    return next;
+  };
+}
+
+/**
+ * Gives a function that runs `run`, one run at a time, so two runs of the sends never send one write, or one create, at the same time.
+ * A call while a run goes on asks for one more run after it, and gives the promise that ends after that run, so a write that a commit
+ * adds during a run goes out in the next run.
+ */
+export function oneAtATime(run: () => Promise<void>): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  let again = false;
+  return () => {
+    if (running !== undefined) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      try {
+        do {
+          again = false;
+          await run();
+        } while (again);
+      } finally {
+        running = undefined;
+      }
+    })();
+    return running;
+  };
 }

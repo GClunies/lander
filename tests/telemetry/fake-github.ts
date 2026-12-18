@@ -34,16 +34,17 @@ export function seed(githubRepo: string, number: number, rungs: RungName[] = [])
 }
 
 /**
- * A fake GitHub that answers each request with the response that `respond` gives. It gives each body an ETag, and it
- * answers 304 to a request whose If-None-Match is that ETag. A request with no response gets 404.
+ * A fake GitHub that answers each request with the response that `respond` gives, from the request and the GraphQL query of a
+ * POST. It gives each body an ETag, and it answers 304 to a request whose If-None-Match is that ETag. A request with no
+ * response gets 404.
  */
-export function fakeGitHub(respond: (request: string) => unknown) {
+export function fakeGitHub(respond: (request: string, query: string) => unknown) {
   const requests: { request: string; headers: Record<string, string>; status: number }[] = [];
   const warnings: string[] = [];
   const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
     const { pathname, search } = new URL(url);
     const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
-    const answer = respond(request);
+    const answer = respond(request, init.body === undefined ? "" : String(JSON.parse(init.body).query));
     const body = JSON.stringify(answer);
     const etag = `"${Bun.hash(body).toString(16)}"`;
     const status = answer === undefined ? 404 : init.headers["If-None-Match"] === etag ? 304 : 200;

@@ -6,7 +6,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 
 - A `work` row ties one Issue or one request to its agent, so each Issue or request of an agent has its own PR and its own climb.
 - Each table is `STRICT`. Each column that holds the ID of another row is a foreign key.
-- No column stores a stage. Each `state` and `result` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it.
+- No column stores a stage. Each `state`, `result`, and `outcome` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it.
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
@@ -18,8 +18,15 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `qa_run` row is the QA report of an agent for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the Issue or request is QA on that rung, with one `evidence` row for each command that the QA ran. `qa_run.reported_at` is the time of the report. A QA pass starts the wait of the merge commit for the next rung, so telemetry counts the wait from this time. Migration 13 rebuilds the `qa_run` table for this column, because SQLite cannot add a column with no default and no null. Each report from before migration 13 has the time of the migration.
 - While a merge commit waits for a rung, telemetry writes a signal with the source ID `wait:<rung ID>:<commit>:<n>` after each 30 minutes of the wait, where `n` counts the intervals. The wait for the first rung starts at the `observed_at` of the signal of the merge. The wait for each other rung starts at the `reported_at` of the QA pass on the rung before it. A promotion that waits for the yes of the user waits from the later of that time and the yes: the `said_at` of its `promote_yes` row, or the `submitted_at` of the first approval of a promotion PR to the rung that carries the Issue or request. No column stores the wait: the rows give it.
 - `signal.wait_rung_id` is the rung of the wait for a signal of a wait, and null for a signal of a change. The age on the board counts only the signals of a change, and the detail pane shows only the newest signal of each wait of a PR for a rung. Each signal from before migration 13 is a change.
-- A signal with the source ID `closed:<tracker>:<ID of the Issue>` records that Lander closed a landed Issue, so Lander closes each Issue one time.
-- A signal with the source ID `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>` records that Lander set the `status` of the rung on the Issue, so Lander sets each status one time for a merge commit and a rung. A signal with the source ID `landed_status:<tracker>:<ID of the Issue>` records that Lander set the status "Done" on a GitHub Issue that is landed.
+- A `write` row is one write of Lander to an Issue in a Tracker. Its `source_id` is unique. A write of the user from the board or the CLI has `edit:<UUID>` or `create:<UUID>`. A write that telemetry derives from the stage has the ID that names it, so each poll derives it one time: `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>` for the `status` of a rung, `closed:<tracker>:<ID of the Issue>` for the close of a landed Issue, which is a write of the `state` of a GitHub Issue and of the `status` of a Linear Issue, the first done state of its team, and `landed_status:<tracker>:<ID of the Issue>` for the status "Done" of a landed GitHub Issue.
+- `write.base` is the value of the field that the user saw when the board or the CLI read the Issue for the write, or that Lander had stored when telemetry derived it, and `write.value` is the new value, each as JSON. A create has no base, and its value holds the fields of the new Issue. Before the send, telemetry reads the Issue from the Tracker: a current value that is not the base makes the write skipped, because a person changed the value after Lander read it. A write that adds or removes one element of a list compares only that element.
+- `write.outcome` is null while the write is pending, and then done, skipped, or failed. A skipped or failed write has a `reason`. The outcome is a fact of the answer of the Tracker, and no other row gives it.
+- A create has no `issue_id` until a read of the Tracker shows the new Issue. Its `repo_id`, `tracker`, and `source` name where it goes. Each other write takes them from its Issue. The value of a Linear create holds the UUID that the new Issue gets, from the time that the write is made, so a create that goes out again finds the Issue. A GitHub create takes no such ID, so telemetry records the ID that GitHub gives in the value as soon as the create returns.
+- `sent_at` holds the time that telemetry first sent the mutation or the create of a write, in a transaction of its own before the call. A later write of the same field takes the value of a done write as a base only when that write has `sent_at`, and a GitHub create with `sent_at` and no ID looks for its Issue before it goes out again.
+- Migration 15 turns each signal with a source ID that starts with `status:`, `closed:`, or `landed_status:` into a done write with the same source ID, the field `state` for a close and `status` for the others, with no base and no value. The signals stay. The board and the CLI do not list these writes.
+- An `issue_project` row links an Issue to one of its Projects, with `position`, the place of the Project in the order of the Tracker, and the Status option of the item of a GitHub Issue in that Project. A Linear Issue has one Project at most and no Status there, because its workflow state is in `issue.workflow_state`. The board shows an Issue under the Project with `position` 0. Migration 15 makes the table from `issue.project_id`, and the next poll reads the other Projects.
+- `issue.source` is the GitHub repository or the Linear team of the Issue. Migration 15 takes it from the URL of a GitHub Issue and from the key of a Linear Issue. `issue.assignees`, `issue.milestone`, and `issue.workflow_state` hold each value with its ID in the Tracker, as JSON. `issue.workflow_state`, `issue.priority`, and `issue.due_date` are null for a GitHub Issue.
+- An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker.
 - `agent.start` records how an agent started: `manual` with a key or with `lander start`, or `auto` with the label of `auto_start_label`. Each agent from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. An auto agent with a tab and no session when telemetry starts is a start that a stop of telemetry interrupted, because only telemetry starts an auto agent. Telemetry closes its tab and removes its rows, so the auto start runs again. `agent.started_at` is the time of the start. `block`, `folder`, and `started_at` each have a value, or each has none, and `session` has a value only with a tab. Each agent from before migration 4 has none. Migration 9 rebuilds the `agent` table for these rules, because SQLite cannot change the `CHECK` of a table.
 - `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A plan agent and a review agent work in a worktree at a detached HEAD, so they have no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
@@ -54,21 +61,6 @@ erDiagram
     TEXT title
     TEXT url
   }
-  issue {
-    INTEGER id PK
-    INTEGER repo_id FK
-    INTEGER project_id FK
-    TEXT tracker "github or linear"
-    TEXT source_id "the ID in the Tracker, unique with tracker"
-    TEXT key "the ID that the Tracker shows, for example DATA-123"
-    TEXT title
-    TEXT body
-    TEXT url
-    TEXT state "open or closed, from the Tracker"
-    TEXT labels "a JSON array of the label names, from the Tracker"
-  }
-  repo ||--o{ issue : "repo_id"
-  project |o--o{ issue : "project_id"
   blocked_by {
     INTEGER issue_id PK, FK
     INTEGER blocker_id PK, FK "the Issue that blocks issue_id"
@@ -272,6 +264,61 @@ erDiagram
   }
   work ||--o{ qa_run : "work_id"
   rung ||--o{ qa_run : "rung_id"
+  issue {
+    INTEGER id PK
+    INTEGER repo_id FK
+    TEXT tracker "github or linear"
+    TEXT source "the GitHub repository or the Linear team of the Issue"
+    TEXT source_id "the ID in the Tracker, unique with tracker"
+    TEXT key "the ID that the Tracker shows, for example DATA-123"
+    TEXT title
+    TEXT body
+    TEXT url
+    TEXT state "open or closed, from the Tracker"
+    TEXT labels "a JSON array of the label names, from the Tracker"
+    TEXT assignees "a JSON array of the people assigned, each with its ID and name, one at most for Linear"
+    TEXT milestone "the GitHub milestone or the Linear project milestone, as JSON with its ID and name, else null"
+    TEXT workflow_state "the Linear workflow state, as JSON with its ID and name, null for GitHub"
+    INTEGER priority "the Linear priority from 0 to 4, null for GitHub"
+    TEXT due_date "the Linear due date as YYYY-MM-DD, else null"
+  }
+  repo ||--o{ issue : "repo_id"
+  issue_project {
+    INTEGER issue_id PK, FK
+    INTEGER project_id PK, FK
+    INTEGER position "the place of the Project in the order of the Tracker, 0 for the first"
+    TEXT status_option "the option of the Status field of the GitHub Project item, as JSON with its ID and name, else null"
+  }
+  issue ||--o{ issue_project : "issue_id"
+  project ||--o{ issue_project : "project_id"
+  option {
+    INTEGER id PK
+    TEXT tracker "github or linear"
+    TEXT source "the GitHub repository or the Linear team"
+    TEXT kind "label, person, milestone, project, or status"
+    TEXT parent "the ID in the Tracker of the Project of a GitHub status or a Linear milestone, else null"
+    TEXT source_id "the ID of the value in the Tracker"
+    TEXT name
+  }
+  write {
+    INTEGER id PK
+    TEXT source_id UK "edit:<UUID>, create:<UUID>, or the ID of a write that telemetry derives from the stage"
+    INTEGER issue_id FK "the Issue of the write, null for a create that is not done"
+    INTEGER repo_id FK "the Repo of a create, else null"
+    TEXT tracker "the Tracker of a create, else null"
+    TEXT source "the source of a create, else null"
+    TEXT field "the field that the write changes, or issue for a create"
+    TEXT kind "set, add, remove, or create"
+    TEXT base "the stored value of the field when the write was made, as JSON"
+    TEXT value "the new value, or the fields of a create, as JSON"
+    INTEGER made_at
+    INTEGER sent_at "the time that telemetry first sent the write, else null"
+    INTEGER settled_at "the time of the outcome, null while the write is pending"
+    TEXT outcome "done, skipped, or failed, from the answer of the Tracker"
+    TEXT reason "why the write was skipped or failed"
+  }
+  issue |o--o{ write : "issue_id"
+  repo |o--o{ write : "repo_id"
 ```
 
 ## Stages

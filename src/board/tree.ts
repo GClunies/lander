@@ -1,16 +1,19 @@
 import type { AgentRow } from "../core/agent.ts";
 import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
-import { isFinal, type Stage } from "../core/stage.ts";
+import { isFinal } from "../core/stage.ts";
+import type { CreateWrite } from "../core/sync/write.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a Project group under its Repo with the plan agent that runs for it
- * there, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, a Repo, a create of an Issue in the Repo that links to no Issue yet, a
+ * Project group under its Repo with the plan agent that runs for it there, an Issue, or a request. `repo` is the name of the Repo of the
+ * line, or of the PR of a review line.
  */
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
   | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
   | { kind: "repo"; id: string; count: number; done: number; open: boolean }
+  | { kind: "create"; id: string; write: CreateWrite }
   | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; plan: number | null; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
   | { kind: "request"; id: string; request: RequestWork }
@@ -47,6 +50,7 @@ export function agentIdOf(item: Item): number | null {
     case "hand":
       return item.agent?.id ?? null;
     case "repo":
+    case "create":
       return null;
     case "project":
       return item.plan;
@@ -57,11 +61,11 @@ export function agentIdOf(item: Item): number | null {
   }
 }
 
-/** The work of a line of an Issue or of a request. A request has no Issue ID, and its text is its title. */
-export type Row = { key: string; title: string; stage: Stage; changed_at: number | null };
+/** The work of a line of an Issue or of a request. A request has no Issue ID and no write, and its text is its title. */
+export type Row = Pick<IssueWork, "key" | "title" | "stage" | "changed_at" | "write">;
 
 export function requestRow(request: RequestWork): Row {
-  return { ...request, key: "", title: request.request };
+  return { ...request, key: "", title: request.request, write: null };
 }
 
 /** The title of the Project of an Issue, or `No Project`. */
@@ -74,9 +78,9 @@ export function byKey(a: IssueWork, b: IssueWork): number {
 }
 
 /**
- * The lines of the list: each Repo, then each of its Projects, then the Issues of that Project. The requests are last in
- * `No Project`. A filter opens each group with a match. A line in a final stage is done, and it shows only with `done` or with a filter.
- * The Repo and the Project count their done Issues.
+ * The lines of the list: each Repo, then each create of an Issue in it that links to no Issue yet, then each of its Projects, then the
+ * Issues of that Project. The requests are last in `No Project`. A filter opens each group with a match. A line in a final stage is
+ * done, and it shows only with `done` or with a filter. The Repo and the Project count their done Issues.
  */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
@@ -89,7 +93,8 @@ export function itemsOf(work: Work, view: View): Item[] {
     .flatMap((repo): Item[] => {
       const issues = work.issues.filter((issue) => issue.repo_id === repo.id).toSorted(byKey);
       const requests = work.requests.filter((request) => request.repo_id === repo.id);
-      if (filter !== "" && !issues.some(matches) && !requests.some(matches)) return [];
+      const creates = work.creates.filter((write) => write.repo_id === repo.id && write.value.title.toLowerCase().includes(filter));
+      if (filter !== "" && !issues.some(matches) && !requests.some(matches) && creates.length === 0) return [];
       const id = `repo:${repo.id}`;
       const done = (group: IssueWork[]) => group.filter((issue) => isFinal(issue.stage)).length;
       const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, done: done(issues), open: isOpen(id) };
@@ -99,6 +104,7 @@ export function itemsOf(work: Work, view: View): Item[] {
       );
       return [
         line,
+        ...creates.map((write): Item => ({ kind: "create", id: `create:${write.id}`, repo: repo.name, write })),
         ...projectIds.flatMap((projectId): Item[] => {
           const group = issues.filter((issue) => issue.project_id === projectId);
           const shown = group.filter(shows);

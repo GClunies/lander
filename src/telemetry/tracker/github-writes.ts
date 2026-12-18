@@ -1,0 +1,165 @@
+import { z } from "zod";
+import { type GitHub, ownerAndName } from "../github.ts";
+import { githubIssues } from "./github-issues.ts";
+import { type FieldChange, type StatusPlace, type Writer, WriteRefused } from "./send.ts";
+import { statusField } from "./statuses.ts";
+import { pageInfo, type TrackerIssue } from "./tracker.ts";
+
+// The mutations come from https://docs.github.com/en/graphql/reference/mutations. None of them takes an expected value or a version.
+
+/** A mutation of the Issue `$id` with the value `$value` of the GraphQL type. */
+function mutation(type: string, call: string): string {
+  return `mutation ($id: ID!, $value: ${type}) { ${call} { clientMutationId } }`;
+}
+
+const mutations = {
+  title: mutation("String!", "updateIssue(input: { id: $id, title: $value })"),
+  body: mutation("String!", "updateIssue(input: { id: $id, body: $value })"),
+  milestone: mutation("ID", "updateIssue(input: { id: $id, milestoneId: $value })"),
+  close: "mutation ($id: ID!) { closeIssue(input: { issueId: $id, stateReason: COMPLETED }) { clientMutationId } }",
+  reopen: "mutation ($id: ID!) { reopenIssue(input: { issueId: $id }) { clientMutationId } }",
+  addLabel: mutation("ID!", "addLabelsToLabelable(input: { labelableId: $id, labelIds: [$value] })"),
+  removeLabel: mutation("ID!", "removeLabelsFromLabelable(input: { labelableId: $id, labelIds: [$value] })"),
+  addAssignee: mutation("ID!", "addAssigneesToAssignable(input: { assignableId: $id, assigneeIds: [$value] })"),
+  removeAssignee: mutation("ID!", "removeAssigneesFromAssignable(input: { assignableId: $id, assigneeIds: [$value] })"),
+  addBlocker: mutation("ID!", "addBlockedBy(input: { issueId: $id, blockingIssueId: $value })"),
+  removeBlocker: mutation("ID!", "removeBlockedBy(input: { issueId: $id, blockingIssueId: $value })"),
+  addProject: mutation("ID!", "addProjectV2ItemById(input: { projectId: $value, contentId: $id })"),
+  removeItem: "mutation ($project: ID!, $item: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $item }) { clientMutationId } }",
+  setStatus:
+    "mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { clientMutationId } }",
+  create:
+    "mutation ($repository: ID!, $title: String!, $body: String, $assignees: [ID!], $labels: [ID!], $milestone: ID, $projects: [ID!]) { createIssue(input: { repositoryId: $repository, title: $title, body: $body, assigneeIds: $assignees, labelIds: $labels, milestoneId: $milestone, projectV2Ids: $projects }) { issue { id } } }",
+};
+
+/** The answer of each mutation but the create: one object for the mutation. */
+const answered = z.record(z.string(), z.object({ clientMutationId: z.null() }));
+const created = z.object({ createIssue: z.object({ issue: z.object({ id: z.string() }) }) });
+
+/** The items of the Issue in its Projects, as many as `lander doctor` reads of a repository, with the Status field of each Project and the Status of each item. */
+const projectItems = `query ($id: ID!) { node(id: $id) { ... on Issue { projectItems(first: 20, includeArchived: false) { nodes {
+  id project { id title closed ${statusField.query} }
+  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId name } } } } } } }`;
+const items = z.object({
+  node: z.object({
+    projectItems: z.object({
+      nodes: z.array(
+        z.object({
+          id: z.string(),
+          project: z.object({ id: z.string(), title: z.string(), closed: z.boolean(), field: statusField.shape.nullable() }),
+          // A value of another type of field has no fields here.
+          fieldValueByName: z.union([z.object({ optionId: z.string(), name: z.string() }), z.object({})]).nullable(),
+        }),
+      ),
+    }),
+  }),
+});
+
+const viewer = z.object({ viewer: z.object({ login: z.string() }) });
+const repositoryId = z.object({ repository: z.object({ id: z.string() }) });
+const newest = `query ($owner: String!, $name: String!, $login: String!, $after: String) { repository(owner: $owner, name: $name) {
+  issues(first: 50, after: $after, filterBy: { createdBy: $login }, orderBy: { field: CREATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor } nodes { id createdAt title body } } } }`;
+const newestIssues = z.object({
+  repository: z.object({ issues: z.object({ pageInfo, nodes: z.array(z.object({ id: z.string(), createdAt: z.iso.datetime(), title: z.string(), body: z.string() })) }) }),
+});
+
+/** How long before the send time of a create a GitHub Issue of the create can be, because the clock of this Mac and the clock of GitHub differ. */
+const clockMargin = 10 * 60_000;
+
+/** The mutation of a change, with its `$value`, or with no value for a mutation that takes only the Issue. */
+function requestOf(change: FieldChange): { query: string; value?: string | null } {
+  const adds = change.kind === "add";
+  switch (change.field) {
+    case "title":
+    case "body":
+      return { query: mutations[change.field], value: change.value };
+    case "milestone":
+      return { query: mutations.milestone, value: change.value?.id ?? null };
+    case "state":
+      return { query: change.value === "closed" ? mutations.close : mutations.reopen };
+    case "labels":
+      return { query: adds ? mutations.addLabel : mutations.removeLabel, value: change.value.id };
+    case "blockers":
+      return { query: adds ? mutations.addBlocker : mutations.removeBlocker, value: change.value.id };
+    case "assignees":
+      if (change.kind !== "set") return { query: adds ? mutations.addAssignee : mutations.removeAssignee, value: change.value.id };
+      break;
+    case "projects":
+      if (change.kind === "add") return { query: mutations.addProject, value: change.value.id };
+      break;
+    case "priority":
+    case "due_date":
+      break;
+  }
+  throw new WriteRefused(`A GitHub Issue takes no ${change.kind} of ${change.field}.`);
+}
+
+/** The writes of Lander to GitHub Issues. A source is a GitHub repository as "owner/name". */
+export function githubWriter(github: GitHub): Writer {
+  const mutate = (query: string, variables: Record<string, string | null>) => github.graphql(query, variables, answered);
+  const itemsOf = async (issue: TrackerIssue) => (await github.graphql(projectItems, { id: issue.source_id }, items, { nullWhenNotFound: true })).node.projectItems.nodes;
+
+  /** Sends the change. A removed Project removes each item of the Issue in the Project. */
+  async function send(issue: TrackerIssue, change: FieldChange): Promise<void> {
+    if (change.field === "projects" && change.kind === "remove") {
+      const project = change.value.id;
+      for (const { item_id: item } of issue.projects.filter((each) => each.source_id === project)) await mutate(mutations.removeItem, { project, item });
+      return;
+    }
+    const { query, ...value } = requestOf(change);
+    await mutate(query, { id: issue.source_id, ...value });
+  }
+
+  return {
+    current: githubIssues(github).current,
+    send,
+    async statuses(issue) {
+      return (await itemsOf(issue)).flatMap(({ id: item, project, fieldValueByName: value }): StatusPlace[] => {
+        const { field } = project;
+        if (project.closed || field === null) return [];
+        return [
+          {
+            project: { id: project.id, name: project.title },
+            name: `the GitHub Project "${project.title}"`,
+            option: value !== null && "optionId" in value ? { id: value.optionId, name: value.name } : null,
+            options: field.options,
+            closing: { ids: [], first: null },
+            set: async (option) => void (await github.graphql(mutations.setStatus, { project: project.id, item, field: field.id, option: option.id }, answered)),
+          },
+        ];
+      });
+    },
+    async made(source, value, sentAt) {
+      // Telemetry records the ID that GitHub gives as soon as the create returns.
+      if (value.id !== null) return [value.id];
+      if (sentAt === null) return [];
+      const { login } = (await github.graphql("query { viewer { login } }", {}, viewer)).viewer;
+      const since = sentAt - clockMargin;
+      const found: { id: string; at: number }[] = [];
+      // The Issues come newest first, so the read ends at the first page that reaches an Issue from before the margin.
+      for (let after: string | null = null; ; ) {
+        const page: z.output<typeof newestIssues>["repository"]["issues"] = (await github.graphql(newest, { ...ownerAndName(source), login, after }, newestIssues)).repository.issues;
+        const recent = page.nodes.filter((node) => Date.parse(node.createdAt) >= since);
+        found.push(...recent.filter((node) => node.title === value.title && node.body === value.body).map((node) => ({ id: node.id, at: Date.parse(node.createdAt) })));
+        if (recent.length < page.nodes.length || !page.pageInfo.hasNextPage) break;
+        after = page.pageInfo.endCursor;
+      }
+      // The Issue closest after the send time is the likeliest one. An Issue before the send time is one only because the clocks differ.
+      const rank = ({ at }: { at: number }) => [Number(at < sentAt), Math.abs(at - sentAt)] as const;
+      return found.toSorted((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1]).map(({ id }) => id);
+    },
+    async create(source, value) {
+      const { repository } = await github.graphql("query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }", ownerAndName(source), repositoryId);
+      const variables = {
+        repository: repository.id,
+        title: value.title,
+        body: value.body,
+        assignees: value.assignees.map(({ id }) => id),
+        labels: value.labels.map(({ id }) => id),
+        milestone: value.milestone?.id ?? null,
+        projects: value.projects.map(({ id }) => id),
+      };
+      return (await github.graphql(mutations.create, variables, created)).createIssue.issue.id;
+    },
+  };
+}

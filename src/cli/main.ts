@@ -12,6 +12,7 @@ import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { printGuide } from "./guide.ts";
+import { issueCommand } from "./issue.ts";
 import { qaReport } from "./qa.ts";
 import { printStatus } from "./status.ts";
 import { stopBeforeMigration, telemetryCommand } from "./telemetry.ts";
@@ -19,6 +20,8 @@ import { usageOf } from "./usage.ts";
 
 const [command, ...args] = Bun.argv.slice(2);
 const home = homedir();
+// The board and `lander issue` start telemetry with this binary when it does not run, so no command needs a start of telemetry first.
+const telemetry = watchTelemetry(userDatabaseFile(home), [process.execPath, "telemetry"]);
 
 /** The commands that need the config and the database, by name. With no name, `lander` opens the board. */
 const commands: Record<string, (control: Control) => Promise<number>> = {
@@ -28,6 +31,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   plan: (control) => plan(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
+  issue: (control) => issueCommand(control, telemetry, args),
 };
 
 const configFile = userConfigFile(home);
@@ -142,7 +146,5 @@ if (run !== undefined) process.exitCode = await run(control);
 else {
   // Only the board loads OpenTUI, so a command that draws no board writes no copy of the OpenTUI library to the temp folder.
   const { openBoard } = await import("../board/board.tsx");
-  // The board starts telemetry with the same binary when it does not run, so `lander` is the one command that starts Lander.
-  const telemetry = watchTelemetry(db.filename, [process.execPath, "telemetry"]);
   await openBoard({ configFile, control, focus: focusTab, close: closeTab, telemetry });
 }

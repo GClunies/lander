@@ -319,7 +319,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
 
   // #15 merges to develop while PR 13 is open, so PR 13 carries its merge commit too.
   db.run(
-    "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'i15', '#15', 'Second Issue', '', 'https://github.com/acme/data/issues/15', 'open')",
+    "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Second Issue', '', 'https://github.com/acme/data/issues/15', 'open')",
   );
   const second = await startAgent(control, { kind: "issue", reference: "#15" }, "manual");
   const merge2 = sha("c");
@@ -334,7 +334,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
   );
   // #16 is a hotfix that merged to main, so no promotion PR carries it.
   db.run(
-    "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (3, 1, 'github', 'i16', '#16', 'Hotfix', '', 'https://github.com/acme/data/issues/16', 'open')",
+    "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (3, 1, 'github', 'acme/data', 'i16', '#16', 'Hotfix', '', 'https://github.com/acme/data/issues/16', 'open')",
   );
   const hotfix = await startAgent(control, { kind: "issue", reference: "#16" }, "manual");
   world.branches.main?.push(sha("d"));

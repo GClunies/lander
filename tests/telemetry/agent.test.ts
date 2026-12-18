@@ -105,7 +105,7 @@ test("a start fails with a reason and opens no tab for an Issue that has an agen
   await startAgent(control, { kind: "issue", reference: "https://github.com/acme/data/issues/14" }, "manual");
   const failure = (target: Parameters<typeof startAgent>[1]) => startAgent(control, target, "manual").then(() => "started", (error: Error) => error.message);
   // The Repo web is not in the config, so its #14 makes the key #14 name no second Issue.
-  db.exec("INSERT INTO repo (id, name) VALUES (2, 'web'); INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (2, 2, 'github', 'w14', '#14', 'Site header', '', 'https://github.com/acme/web/issues/14', 'open')");
+  db.exec("INSERT INTO repo (id, name) VALUES (2, 'web'); INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 2, 'github', 'acme/web', 'w14', '#14', 'Site header', '', 'https://github.com/acme/web/issues/14', 'open')");
   expect(await failure({ kind: "issue", reference: "#14" })).toBe("The Issue #14 has the agent 1 already.");
   expect(await failure({ kind: "issue", reference: "https://github.com/acme/web/issues/14" })).toBe("No Issue has the key or the URL https://github.com/acme/web/issues/14.");
   expect(await failure({ kind: "issue", reference: "#99" })).toBe("No Issue has the key or the URL #99.");
@@ -169,7 +169,7 @@ function mergedGitHub(numbers = [31]) {
 
 test("a Project start writes one agent row and one work row for each open Issue of the Project that has no agent, and the first prompt gives the Issues, the ready Issues, and the two results", async () => {
   const { db, starts, control } = await billing();
-  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (24, 1, 1, 'github', 'i24', '#24', 'Old invoices', '', 'u24', 'closed')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (24, 1, 'github', 'acme/data', 'i24', '#24', 'Old invoices', '', 'u24', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (24, 1, 0)");
   const { id } = await startAgent(withSubagents(control), project, "manual");
 
   expect(starts.map(({ prompt }) => prompt)).toEqual([
@@ -272,10 +272,10 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
 test("a Project of five Issues runs in one agent tab, from the start to the merge of its last Issue, so Lander needs two tabs with the board", async () => {
   const { db, fake, control } = await billing();
   db.exec(`
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (24, 1, 1, 'github', 'i24', '#24', 'Invoice archive', 'Archive the invoices.', 'https://github.com/acme/data/issues/24', 'open'),
-      (25, 1, 1, 'github', 'i25', '#25', 'Invoice report', 'Report the invoices.', 'https://github.com/acme/data/issues/25', 'open');
-    INSERT INTO blocked_by (issue_id, blocker_id) VALUES (24, 22), (25, 23), (25, 24);
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (24, 1, 'github', 'acme/data', 'i24', '#24', 'Invoice archive', 'Archive the invoices.', 'https://github.com/acme/data/issues/24', 'open'),
+      (25, 1, 'github', 'acme/data', 'i25', '#25', 'Invoice report', 'Report the invoices.', 'https://github.com/acme/data/issues/25', 'open');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (24, 1, 0), (25, 1, 0); INSERT INTO blocked_by (issue_id, blocker_id) VALUES (24, 22), (25, 23), (25, 24);
   `);
   // Lander opens a tab only with a start or a resume of the harness contract.
   const tabs: string[] = [];
@@ -368,7 +368,7 @@ test("the start of a Project starts the Issues that its question counted, also w
   const { db, control } = await billing();
   const prepared = await prepareAgent(control, project, "manual");
   expect(prepared.question).toBe("Start one agent for 3 Issues of Billing in data?");
-  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (24, 1, 1, 'github', 'i24', '#24', 'Invoice archive', '', 'u24', 'open')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (24, 1, 'github', 'acme/data', 'i24', '#24', 'Invoice archive', '', 'u24', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (24, 1, 0)");
   const { id } = await prepared.start();
   expect(db.query("SELECT issue_id FROM work WHERE agent_id = ? ORDER BY issue_id").all(id)).toEqual([{ issue_id: 21 }, { issue_id: 22 }, { issue_id: 23 }]);
 });
@@ -380,7 +380,7 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
 
   db.exec(`
     INSERT INTO repo (id, name) VALUES (2, 'web');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (31, 2, 1, 'github', 'i31', '#31', 'Invoice page', '', 'u31', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (31, 2, 'github', 'acme/data', 'i31', '#31', 'Invoice page', '', 'u31', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (31, 1, 0);
   `);
   const withWeb = { ...control, config: { ...control.config, repos: control.config.repos.flatMap((repo) => [repo, { ...repo, name: "web" }]) } };
   expect(await failure(project, withWeb)).toBe("The Project Billing has Issues in the Repos data, web. An agent works in one Repo, so start it from the line of the Project under one Repo on the board.");
@@ -391,9 +391,9 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
 
   // A second Project Billing with Issues only in the Repo web is no second Project of the title, until it has an Issue in the Repo data.
   db.run("INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'linear', 'p2', 'Billing', 'https://linear.app/acme/project/billing')");
-  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (32, 2, 2, 'linear', 'i32', 'WEB-1', 'Refund page', '', 'u32', 'open')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (32, 2, 'linear', 'WEB', 'i32', 'WEB-1', 'Refund page', '', 'u32', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (32, 2, 0)");
   expect(await failure(project)).toBe("The Project Billing has no open Issue with no agent.");
-  db.run("INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES (33, 1, 2, 'linear', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (33, 1, 'linear', 'DATA', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (33, 2, 0)");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
 });

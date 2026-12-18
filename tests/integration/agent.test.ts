@@ -28,7 +28,7 @@ test(
   async () => {
     const world = await scene();
     world.db.run(
-      "INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (40, 1, 'github', 'i40', '#40', 'Reply with ok', 'Reply with the word ok and nothing else. Change no file.', 'https://github.com/acme/data/issues/40', 'open')",
+      "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (40, 1, 'github', 'acme/data', 'i40', '#40', 'Reply with ok', 'Reply with the word ok and nothing else. Change no file.', 'https://github.com/acme/data/issues/40', 'open')",
     );
     const control: Control = { ...world.control, adapterFor: () => registration.adapter, now: Date.now };
     const before = await blocks();

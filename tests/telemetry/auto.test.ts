@@ -21,11 +21,11 @@ async function until(done: () => boolean): Promise<void> {
 /** Three Issues with the label `lander`, and a fourth with the label that #14 blocks. */
 function label(db: Database): void {
   db.exec(`
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES
-      (21, 1, 'github', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]'),
-      (22, 1, 'github', 'i22', '#22', 'Second', '', 'https://github.com/acme/data/issues/22', 'open', '["lander", "data"]'),
-      (23, 1, 'github', 'i23', '#23', 'Third', '', 'https://github.com/acme/data/issues/23', 'open', '["lander"]'),
-      (24, 1, 'github', 'i24', '#24', 'Blocked', '', 'https://github.com/acme/data/issues/24', 'open', '["lander"]');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES
+      (21, 1, 'github', 'acme/data', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]'),
+      (22, 1, 'github', 'acme/data', 'i22', '#22', 'Second', '', 'https://github.com/acme/data/issues/22', 'open', '["lander", "data"]'),
+      (23, 1, 'github', 'acme/data', 'i23', '#23', 'Third', '', 'https://github.com/acme/data/issues/23', 'open', '["lander"]'),
+      (24, 1, 'github', 'acme/data', 'i24', '#24', 'Blocked', '', 'https://github.com/acme/data/issues/24', 'open', '["lander"]');
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (24, 1);
   `);
 }
@@ -184,7 +184,7 @@ test("a tab that Rex cannot close keeps the rows of its interrupted start, with 
 test("an auto start whose harness gives no session gets a warning and no second try", async () => {
   const { db, fake, control, home } = await scene('[agent]\nauto_start_label = "lander"\nmax_auto_agents = 1\n');
   fake.distrust(join(dataFolder(home), "worktrees", "data", "21") as AbsolutePath);
-  db.run("INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '[\"lander\"]')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'acme/data', 'i21', '#21', 'First', '', 'https://github.com/acme/data/issues/21', 'open', '[\"lander\"]')");
   const warnings: string[] = [];
   const telemetry = superviseAgents(control, (message) => warnings.push(message), undefined);
   telemetry.reconcile();

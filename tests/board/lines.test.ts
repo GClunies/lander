@@ -11,7 +11,7 @@ const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
 
 function issue(id: number, title: string, stage: Stage): IssueWork {
-  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, plan_id: null };
+  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, plan_id: null, write: null };
 }
 
 const work: Work = {
@@ -26,6 +26,7 @@ const work: Work = {
   requests: [],
   blockedBy: [],
   agents: [],
+  creates: [],
   plans: [],
 };
 const items = itemsOf(work, { closed: new Set(), filter: "", done: true });
@@ -48,6 +49,32 @@ test("a row leaves out the reason that only repeats its stage, and the preview a
   expect(text(previewLines(first, work, new Map(), 100))[1]).toBe("   data · No Project · ○ planned · no agent yet");
   expect(text(previewLines(third, work, new Map(), 100))[1]).toBe("   data · No Project · ✓ no QA rungs · merged, and the Repo has no QA rungs");
   expect(itemText(first, new Map())).toBe("    #1 Add invoice export · planned · no agent yet");
+});
+
+test("a row whose newest write is pending, skipped, or failed shows the mark in a column of its own after the title, and the status text names it", () => {
+  const writing: Work = {
+    ...work,
+    issues: [
+      { ...issue(1, "Add invoice export", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "pending" },
+      { ...issue(2, "Backfill invoice totals", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "skipped" },
+      { ...issue(3, "Round each line to cents", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "failed" },
+      { ...issue(4, "Show the currency", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "done" },
+    ],
+  };
+  const lines = itemsOf(writing, { closed: new Set(), filter: "", done: true });
+  const columns = columnsOf(lines, new Map(), 80);
+  expect(text(lines.map((item) => itemLine(item, new Map(), columns, now, 80, false))).slice(2)).toEqual([
+    "       #1  Add invoice export                   ◌ write pending  ○ planned  now",
+    "       #2  Backfill invoice totals              ↷ write skipped  ○ planned  now",
+    "       #3  Round each line to cents             ✕ write failed   ○ planned  now",
+    "       #4  Show the currency                                     ○ planned  now",
+  ]);
+  expect(lines.slice(2).map((item) => itemText(item, new Map()))).toEqual([
+    "    #1 Add invoice export · planned · no agent yet · write pending",
+    "    #2 Backfill invoice totals · planned · no agent yet · write skipped",
+    "    #3 Round each line to cents · planned · no agent yet · write failed",
+    "    #4 Show the currency · planned · no agent yet",
+  ]);
 });
 
 test("the list hides each Issue and request in a final stage until d, and the Repo and the Project count both final stages as done", () => {
@@ -138,11 +165,24 @@ test("the preview shows the status of the agent before the reason, and wraps a l
   ]);
 });
 
-test("the detail pane wraps a long reason under its value, and the help wraps a long action under its column", () => {
+test("the detail pane wraps a long reason under its value, shows the status in each Project, and the help wraps a long action under its column", () => {
   const [first] = long.issues;
   if (first === undefined) throw new Error("The work has no Issue.");
-  const detail = text(issueLines(first, long, { pullRequests: [], signals: [] }, needsYou.get(7), now, 60));
-  expect(detail.slice(4, 8)).toEqual([" stage    ◑ CI failed", " reason   check `test` failed, check `lint` failed, check", "          `build` failed, check `e2e` waits", " agent    ◆ needs you · permission"]);
+  const status = [
+    { project: { id: "PVT_1", name: "Billing" }, option: { id: "o1", name: "In progress" } },
+    { project: { id: "PVT_2", name: "Roadmap" }, option: null },
+  ];
+  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status }, [], needsYou.get(7), now, 60));
+  expect(detail.slice(4, 10)).toEqual([
+    " stage    ◑ CI failed",
+    " reason   check `test` failed, check `lint` failed, check",
+    "          `build` failed, check `e2e` waits",
+    " status   Billing: In progress",
+    "          Roadmap: no status",
+    " agent    ◆ needs you · permission",
+  ]);
+  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }] }, [], undefined, now, 60));
+  expect(linear[7]).toBe(" status   In Review");
   expect(text(keyLines([{ label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue" }], 60))).toEqual([
     " Keys",
     "   ⇧enter  start an agent for the selected Issue or Project,",

@@ -2,13 +2,16 @@ import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
 import { allPages, inHundreds, pageInfo, type Tracker, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of GitHub, with their labels, the native blocked-by links of GitHub, the first Project of each Issue, and
-// the PRs that close each Issue. The fields come from https://docs.github.com/en/graphql/reference/objects#issue.
+// The Issues of GitHub, with their labels, assignees, and milestone, the native blocked-by links of GitHub, each Project
+// item of each Issue with its Status, and the PRs that close each Issue. The fields come from
+// https://docs.github.com/en/graphql/reference/objects#issue.
 
 const issueFields = `id number title body url state updatedAt
   repository { nameWithOwner }
-  labels(first: 100) { nodes { name } }
-  projectItems(first: 1, includeArchived: false) { nodes { project { id title url updatedAt } } }
+  labels(first: 100) { nodes { id name } }
+  assignees(first: 20) { nodes { id login } }
+  milestone { id title }
+  projectItems(first: 20, includeArchived: false) { nodes { id project { id title url updatedAt } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name optionId } } } }
   blockedBy(first: 50) { nodes { id } }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }`;
 
@@ -27,6 +30,9 @@ const currentQuery = `query ($ids: [ID!]!) {
 
 const time = z.iso.datetime();
 const repository = z.object({ nameWithOwner: z.string() });
+const named = z.object({ id: z.string(), name: z.string() });
+/** The value of the field Status of an item. A field of another type keeps none of its fields. */
+const statusValue = z.union([z.object({ name: z.string(), optionId: z.string() }), z.object({})]).nullable();
 const issue = z.object({
   id: z.string(),
   number: z.number(),
@@ -36,8 +42,12 @@ const issue = z.object({
   state: z.enum(["OPEN", "CLOSED"]),
   updatedAt: time,
   repository,
-  labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
-  projectItems: z.object({ nodes: z.array(z.object({ project: z.object({ id: z.string(), title: z.string(), url: z.string(), updatedAt: time }) })) }),
+  labels: z.object({ nodes: z.array(named) }),
+  assignees: z.object({ nodes: z.array(z.object({ id: z.string(), login: z.string() })) }),
+  milestone: z.object({ id: z.string(), title: z.string() }).nullable(),
+  projectItems: z.object({
+    nodes: z.array(z.object({ id: z.string(), project: z.object({ id: z.string(), title: z.string(), url: z.string(), updatedAt: time }), fieldValueByName: statusValue })),
+  }),
   blockedBy: z.object({ nodes: z.array(z.object({ id: z.string() })) }),
   closedByPullRequestsReferences: z.object({ nodes: z.array(z.object({ number: z.number(), repository })) }),
 });
@@ -52,7 +62,6 @@ const openIssues = z.object({
 const currentIssues = (count: number) => z.object({ nodes: z.array(issue.nullable()).length(count) });
 
 function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
-  const project = node.projectItems.nodes[0]?.project;
   return {
     source_id: node.id,
     source: node.repository.nameWithOwner,
@@ -62,9 +71,21 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
     url: node.url,
     state: node.state === "OPEN" ? "open" : "closed",
     updated_at: node.updatedAt,
-    labels: node.labels.nodes.map((label) => label.name),
-    project: project === undefined ? null : { source_id: project.id, title: project.title, url: project.url, updated_at: project.updatedAt },
+    labels: node.labels.nodes,
+    projects: node.projectItems.nodes.map(({ id, project, fieldValueByName: value }) => ({
+      source_id: project.id,
+      title: project.title,
+      url: project.url,
+      updated_at: project.updatedAt,
+      item_id: id,
+      status: value !== null && "optionId" in value ? { id: value.optionId, name: value.name } : null,
+    })),
     blockers: node.blockedBy.nodes.map((blocker) => blocker.id),
+    assignees: node.assignees.nodes.map(({ id, login }) => ({ id, name: login })),
+    milestone: node.milestone === null ? null : { id: node.milestone.id, name: node.milestone.title },
+    workflow_state: null,
+    priority: null,
+    due_date: null,
     pullRequests: node.closedByPullRequestsReferences.nodes.map((pr) => ({ github_repo: pr.repository.nameWithOwner, number: pr.number })),
   };
 }

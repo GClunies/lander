@@ -5,6 +5,8 @@ import { autoQueue, type AgentRow, type PlanRow, readAgents, readPlans, repoName
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
+import { type IssueValues, readIssueValues } from "./sync/values.ts";
+import { type CreateWrite, readWrites } from "./sync/write.ts";
 
 type Repo = { id: number; name: string };
 type Project = { id: number; title: string; url: string };
@@ -13,6 +15,7 @@ type Project = { id: number; title: string; url: string };
 export type IssueWork = {
   id: number;
   repo_id: number;
+  /** The first Project of the Issue, in the order of the Tracker, which the board shows the Issue under, or null when it has none. */
   project_id: number | null;
   key: string;
   title: string;
@@ -25,6 +28,8 @@ export type IssueWork = {
   agent_id: number | null;
   /** The plan agent that runs for the Issue, or null. An agent that executes the Issue ends its plan, so only one of the two has a value. */
   plan_id: number | null;
+  /** The newest write of Lander to the Issue: pending until telemetry settles it, then its outcome. Null when Lander made none. */
+  write: "pending" | "done" | "skipped" | "failed" | null;
 };
 
 /** One request: its text, its stage, the time of the newest signal of its PRs, and its agent. */
@@ -32,8 +37,8 @@ export type RequestWork = { id: number; repo_id: number; request: string; stage:
 
 /**
  * The planned work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
- * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, and
- * the agents and the plan agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
+ * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, each
+ * create of an Issue in these Repos that links to no Issue yet, and the agents and the plan agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
  * of a Repo that left the config stay in the database, and the work has none of them.
  */
 export type Work = {
@@ -42,14 +47,20 @@ export type Work = {
   issues: IssueWork[];
   requests: RequestWork[];
   blockedBy: { issue_id: number; blocker_id: number }[];
+  /** Each create of an Issue in these Repos that links to no Issue yet: pending, or failed or skipped with its reason. */
+  creates: CreateWrite[];
   agents: AgentRow[];
   plans: PlanRow[];
 };
 
-/** The PRs of one Issue with the promotion PRs that carry it, and the signals of the Issue and of these PRs. */
+/**
+ * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, and the status of the Issue in
+ * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it.
+ */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
+  status: IssueValues["status"];
 };
 
 /** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
@@ -85,9 +96,10 @@ export function readWork(db: Database, config: Config): Work {
   const planOf = new Map(plans.flatMap((plan) => (plan.issue_id === null ? [] : [[plan.issue_id, plan.agent_id]])));
   const issues = db
     .query<Omit<IssueWork, "stage" | "plan_id">, [string]>(
-      `SELECT id, repo_id, project_id, key, title, body, url,
+      `SELECT id, repo_id, (SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1) AS project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
-        (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id
+        (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
+        (SELECT coalesce(outcome, 'pending') FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1) AS write
       FROM issue WHERE issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id))`,
     )
     .all(repoIds);
@@ -112,6 +124,7 @@ export function readWork(db: Database, config: Config): Work {
       .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
       .all()
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
+    creates: readWrites(db, { unlinked: repos.map(({ id }) => id) }).flatMap((write) => (write.field === "issue" ? [write] : [])),
     agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
     plans,
   };
@@ -131,7 +144,7 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
     .all(agentId, limit);
 }
 
-/** The PRs and the signals of one Issue, newest first. Of the facts of the wait of a PR for one rung, only the newest one shows. */
+/** The PRs and the signals of one Issue, newest first, and its status. Of the facts of the wait of a PR for one rung, only the newest one shows. */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   return {
     pullRequests: db
@@ -146,5 +159,6 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
         ORDER BY observed_at DESC, id DESC`,
       )
       .all(issueId),
+    status: readIssueValues(db, issueId).values.status,
   };
 }

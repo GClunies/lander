@@ -1,13 +1,35 @@
 import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
-import { scratchFolder } from "../scratch.ts";
-import { configureRepos, openScreen } from "./screen.ts";
+import { openDatabase, openUserDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { scratchFolder } from "../../scratch.ts";
+import { configureRepos, openScreen } from "../screen.ts";
 
-const lander = join(import.meta.dir, "..", "..", "dist", "lander");
+const lander = join(import.meta.dir, "..", "..", "..", "dist", "lander");
 const startUsage = 'Usage: lander start <issue>\n       lander start --repo <repo> "<text>"\n       lander start --project <project>\n       lander start --pr <PR>\n';
 const planUsage = "Usage: lander plan <issue or project>\n";
+const issueUsage = `Usage: lander issue edit <issue> <change>...
+       lander issue new --repo <repo> [--source <GitHub repository or Linear team>] --title <title> [<change>...]
+         where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:
+         --title <title>
+         --body-file <file>|-
+         --state open|closed (GitHub)
+         --status <status> [--status-project <project>]
+         --add-label <label>
+         --remove-label <label>
+         --add-project <project> (GitHub)
+         --remove-project <project> (GitHub)
+         --project <project>|none (Linear)
+         --add-blocker <issue>
+         --remove-blocker <issue>
+         --add-assignee <person> (GitHub)
+         --remove-assignee <person> (GitHub)
+         --assignee <person>|none (Linear)
+         --milestone <milestone>|none
+         --priority none|urgent|high|medium|low (Linear)
+         --due <YYYY-MM-DD>|none (Linear)
+         An add or a remove can repeat. lander issue new takes no --state, no remove, and no blocker.
+`;
 
 const each = [
   "Usage: lander",
@@ -25,7 +47,7 @@ const each = [
   "       lander plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
-  "",
+  issueUsage.replace("Usage: ", "       "),
 ].join("\n");
 
 /** Runs the binary with the arguments in a new home folder, and gives the result and whether the binary made its data folder. */
@@ -48,8 +70,8 @@ test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander
   expect(await bare("telemetry", ...args)).toEqual({ exitCode: 1, stdout: "", stderr: telemetry, data: false });
 });
 
-const glossary = readFileSync(join(import.meta.dir, "..", "..", "GLOSSARY.md"), "utf8");
-const configuration = readFileSync(join(import.meta.dir, "..", "..", "docs", "configuration.md"), "utf8");
+const glossary = readFileSync(join(import.meta.dir, "..", "..", "..", "GLOSSARY.md"), "utf8");
+const configuration = readFileSync(join(import.meta.dir, "..", "..", "..", "docs", "configuration.md"), "utf8");
 
 test("lander guide prints what Lander is, the glossary with no word to avoid, the usage of each command, and the next setup step, with no config and no database", async () => {
   const { exitCode, stdout, stderr, data } = await bare("guide");
@@ -140,9 +162,10 @@ test("lander start --project asks for a yes that states the count of Issues, and
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p1', 'Billing', 'https://github.com/orgs/acme/projects/1');
-    INSERT INTO issue (id, repo_id, project_id, tracker, source_id, key, title, body, url, state) VALUES
-      (21, 1, 1, 'github', 'i21', '#21', 'Invoice table', '', 'u21', 'open'),
-      (22, 1, 1, 'github', 'i22', '#22', 'Invoice export', '', 'u22', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (21, 1, 'github', 'acme/data', 'i21', '#21', 'Invoice table', '', 'u21', 'open'),
+      (22, 1, 'github', 'acme/data', 'i22', '#22', 'Invoice export', '', 'u22', 'open');
+    INSERT INTO issue_project (issue_id, project_id, position) VALUES (21, 1, 0), (22, 1, 0);
   `);
   expect(runIn(home, "n\n", "start", "--project", "Billing")).toEqual({
     exitCode: 1,
@@ -168,7 +191,7 @@ async function liveOnDev() {
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev'), (2, 1, 'prod');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'open');
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', '${merge}');
@@ -318,7 +341,7 @@ test(
   { timeout: 120_000 },
 );
 
-const flywheel = join(import.meta.dir, "..", "harness", "flywheel", "bin", "flywheel");
+const flywheel = join(import.meta.dir, "..", "..", "harness", "flywheel", "bin", "flywheel");
 
 /**
  * A fake rex. As in the real Rex, the program of each tab runs until its tab closes, so `rex wait` and `rex events` run until the process
@@ -366,7 +389,7 @@ function agentHome(harness: Harness, github: string[] = []) {
   const db = openDatabase(userDatabaseFile(folder));
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
     INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
   `);

@@ -3,14 +3,21 @@ import { z } from "zod";
 
 /** A request to Linear that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
 export class LinearRequestError extends Error {
+  /** What went wrong, with no part of the request, so a warning or the reason of a write holds no text of an Issue. */
+  readonly problem: string;
+
   constructor(request: string, problem: string) {
     super(`${request}: ${problem}`);
+    this.problem = problem;
   }
 }
 
+/** Linear refused the request, for example an input that it does not accept, a missing permission, or a feature of another plan. Another send gets the same answer. */
+export class LinearRefused extends LinearRequestError {}
+
 /** The GraphQL API of Linear. Each call parses the response into its shape, or throws a LinearRequestError. */
 export type Linear = {
-  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | string[] | null>, shape: S): Promise<z.output<S>>;
+  graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number | string[] | null>, shape: S): Promise<z.output<S>>;
 };
 
 const minute = 60_000;
@@ -82,7 +89,9 @@ export function connectLinear(token: () => Promise<string>, now: () => number, a
       const response = await client.client.rawRequest(query, variables).catch((error: unknown) => {
         if (error instanceof sdk.RatelimitedLinearError) waitUntil = blockedUntil(error, now());
         if (error instanceof sdk.AuthenticationLinearError) connection = undefined;
-        throw new LinearRequestError(request, error instanceof Error ? error.message : String(error));
+        const problem = error instanceof Error ? error.message : String(error);
+        const refusals = [sdk.InvalidInputLinearError, sdk.ForbiddenLinearError, sdk.FeatureNotAccessibleLinearError, sdk.GraphqlLinearError, sdk.UserLinearError, sdk.UsageLimitExceededLinearError];
+        throw refusals.some((refusal) => error instanceof refusal) ? new LinearRefused(request, problem) : new LinearRequestError(request, problem);
       });
       const parsed = shape.safeParse(response.data);
       if (!parsed.success) throw new LinearRequestError(request, `the response does not fit its shape.\n${z.prettifyError(parsed.error)}`);

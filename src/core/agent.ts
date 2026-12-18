@@ -82,7 +82,7 @@ export function readPlans(db: Database): PlanRow[] {
       `SELECT plan.agent_id, agent.repo_id, plan.issue_id, plan.project_id FROM plan JOIN agent ON agent.id = plan.agent_id
       WHERE NOT EXISTS (
         SELECT 1 FROM work JOIN issue ON issue.id = work.issue_id
-        WHERE work.agent_id > plan.agent_id AND (issue.id = plan.issue_id OR (issue.project_id = plan.project_id AND issue.repo_id = agent.repo_id)))
+        WHERE work.agent_id > plan.agent_id AND (issue.id = plan.issue_id OR (issue.repo_id = agent.repo_id AND EXISTS (SELECT 1 FROM issue_project WHERE issue_project.issue_id = issue.id AND issue_project.project_id = plan.project_id))))
       ORDER BY plan.agent_id`,
     )
     .all();

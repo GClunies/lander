@@ -1,0 +1,104 @@
+import type { Database } from "bun:sqlite";
+import type { TrackerName } from "../config/user-file.ts";
+
+/** A value of a Tracker that a write can name, for example a label, a person, a milestone, a Project, or a status, with its ID in the Tracker. */
+export type Named = { id: string; name: string };
+
+/** An Issue that blocks another Issue: its ID in the Tracker, and its key. */
+export type Blocker = { id: string; key: string };
+
+/**
+ * The status of an Issue in one place: the option of the Status field of its item in one GitHub Project, or the workflow state of a
+ * Linear Issue, which has no Project here. The option is null when the item has no Status, or when Lander has not read the state yet.
+ */
+type Status = { project: Named | null; option: Named | null };
+
+/** The value of each field of an Issue, as Lander last read it from the Tracker. A write keeps the value of its field as its base. */
+export type IssueValues = {
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  /** GitHub: one for each Project of the Issue, in the order of `projects`. Linear: one, the workflow state. */
+  status: Status[];
+  /** The names of the labels. */
+  labels: string[];
+  /** The Projects of the Issue, in the order of the Tracker. The board shows the Issue under the first one. A Linear Issue has at most one. */
+  projects: Named[];
+  /** The blockers that have a row in a Repo of the config. */
+  blockers: Blocker[];
+  /** A Linear Issue has at most one. */
+  assignees: Named[];
+  /** The GitHub milestone, or the Linear project milestone. */
+  milestone: Named | null;
+  /** The Linear priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. Null for GitHub, and for a Linear Issue that Lander has not read since migration 15. */
+  priority: number | null;
+  /** The Linear due date, `YYYY-MM-DD`. Null for GitHub. */
+  due_date: string | null;
+};
+
+/** An Issue as Lander last read it, with its Tracker, its source (the GitHub repository or the Linear team), and its ID in the Tracker. */
+export type StoredIssue = { id: number; repo_id: number; tracker: TrackerName; source: string; source_id: string; key: string; values: IssueValues };
+
+/** The kinds of value that a user can pick for a write. A `status` is the option of the Status field of a GitHub Project, or a Linear workflow state. */
+export type OptionKind = "label" | "person" | "milestone" | "project" | "status";
+
+/**
+ * A value that a user can pick for an Issue of a source, as telemetry last read it. `parent` is the ID in the Tracker of the Project of a
+ * GitHub status option or of a Linear project milestone, and null for each other option.
+ */
+export type TrackerOption = Named & { kind: OptionKind; parent: string | null };
+
+type IssueRow = Omit<StoredIssue, "values"> &
+  Pick<IssueValues, "title" | "body" | "state" | "priority" | "due_date"> & { labels: string; assignees: string; milestone: string | null; workflow_state: string | null };
+
+/** A Named value of a JSON column, or null. */
+function named(json: string | null): Named | null {
+  return json === null ? null : JSON.parse(json);
+}
+
+/** The Issue with the ID as Lander last read it. An ID with no Issue throws. */
+export function readIssueValues(db: Database, issueId: number): StoredIssue {
+  const row = db
+    .query<IssueRow, [number]>(
+      "SELECT id, repo_id, tracker, source, source_id, key, title, body, state, labels, assignees, milestone, workflow_state, priority, due_date FROM issue WHERE id = ?",
+    )
+    .get(issueId);
+  if (row === null) throw new Error(`No Issue has the ID ${issueId}.`);
+  const items = db
+    .query<Named & { option: string | null }, [number]>(
+      "SELECT project.source_id AS id, project.title AS name, issue_project.status_option AS option FROM issue_project JOIN project ON project.id = issue_project.project_id WHERE issue_project.issue_id = ? ORDER BY issue_project.position",
+    )
+    .all(issueId);
+  const projects = items.map(({ id, name }) => ({ id, name }));
+  const { id, repo_id, tracker, source, source_id, key, title, body, state, priority, due_date } = row;
+  return {
+    id,
+    repo_id,
+    tracker,
+    source,
+    source_id,
+    key,
+    values: {
+      title,
+      body,
+      state,
+      status: tracker === "github" ? items.map(({ id, name, option }) => ({ project: { id, name }, option: named(option) })) : [{ project: null, option: named(row.workflow_state) }],
+      labels: JSON.parse(row.labels),
+      projects,
+      blockers: db
+        .query<Blocker, [number]>("SELECT issue.source_id AS id, issue.key FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ? ORDER BY issue.id")
+        .all(issueId),
+      assignees: JSON.parse(row.assignees),
+      milestone: named(row.milestone),
+      priority,
+      due_date,
+    },
+  };
+}
+
+/** The options of the source of the Tracker, in the order of the Tracker. */
+export function readOptions(db: Database, tracker: TrackerName, source: string): TrackerOption[] {
+  return db
+    .query<TrackerOption, [TrackerName, string]>("SELECT kind, parent, source_id AS id, name FROM option WHERE tracker = ? AND source = ? ORDER BY option.id")
+    .all(tracker, source);
+}
