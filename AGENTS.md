@@ -1,6 +1,6 @@
 # Agent rules for Lander
 
-Lander is a terminal program that plans and executes software work with agents. These rules come from the Brief in `docs/brief.md`. Read the Brief before you build an Issue. Its Decisions are binding.
+Lander is a terminal program that plans and executes software work with agents. These rules come from the Brief in `docs/brief.md`.
 
 ## Before a change
 
