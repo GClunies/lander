@@ -1,0 +1,19 @@
+tests/tui/telemetry.test.ts
+  s_88105816544261::t_56e21389304d80 407-409,437
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e0552b0c8de4cadcebf40dc1778459768d2c4fd",
+  "prompts": {},
+  "sessions": {
+    "s_88105816544261": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "e0cd7ffb7db5",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
