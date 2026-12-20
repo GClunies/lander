@@ -223,7 +223,7 @@ test("e on a Linear Issue offers its own fields, each adds its write, and a refu
   expect(readWrites(db, { issue: 3 })).toHaveLength(count);
 }, 20_000);
 
-test("a write of the board that telemetry settles as failed or skipped shows its reason one time, its mark on the row, and its outcome in the detail pane", async () => {
+test("a write of the board that telemetry settles as failed or skipped shows its reason one time, leaves no mark on the row, and shows its outcome in the detail pane", async () => {
   using shown = await board();
   const { setup, db, waitFor, home } = shown;
   select(shown, github);
@@ -242,8 +242,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(write.id, "failed", "GitHub refused the label: Resource not accessible by integration.");
   const failed = await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
   expect(failed.map((line) => line.trim()).join(" ")).toContain('Failed: add label "bug" on #14. GitHub refused the label: Resource not accessible by integration.');
-  // The mark of a write has a column of its own, so each glyph lines up.
-  expect(failed[5]).toBe(" ›        #14  One agent for one Issue                              ✕ write failed   ○ planned");
+  expect(failed[5]).toBe(" ›        #14  One agent for one Issue                                               ○ planned");
 
   // The notice leaves at the next key, and a later commit of telemetry does not show it again.
   setup.mockInput.pressKey("j");
@@ -264,7 +263,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(second.id, "skipped", 'The title on GitHub is "One agent per Issue", not the title that Lander read.');
   const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
   expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
-  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue                              ↷ write skipped  ○ planned");
+  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue                                               ○ planned");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");
@@ -331,7 +330,7 @@ test("the form says what enter does, offers a current value that the source no l
   await waitFor((lines) => !lines.some((line) => line.includes("Edit #15")));
 }, 20_000);
 
-test("a create that links to no Issue yet has a line under its Repo with its mark, and a failed one keeps its line and shows its reason in the preview", async () => {
+test("a pending create of an Issue has a line under its Repo with its mark and a preview, and a failed one leaves the list", async () => {
   using shown = await board();
   const { db, waitFor, home } = shown;
   // The CLI adds the create in its own process, and telemetry settles it there.
@@ -339,12 +338,12 @@ test("a create that links to no Issue yet has a line under its Repo with its mar
   const id = addCreate(other, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }], { repo: "data", tracker: "github", source: "acme/data" }, { title: "Refunds", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null }, Date.now());
   const pending = await waitFor((lines) => lines.some((line) => line.includes("Refunds")));
   expect(pending[4]).toMatch(/^ +Refunds +◌ write pending  \+ new +now$/);
-  other.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = 'GitHub refused the create: Resource not accessible by integration' WHERE id = ?", [Date.now(), id]);
-  const failed = await waitFor((lines) => lines[4]?.includes("✕ write failed") === true);
-  expect(failed[4]).toContain("Refunds");
   select(shown, 1);
-  const preview = await waitFor((lines) => lines.some((line) => line.includes("GitHub refused the create")));
-  expect(preview.map((line) => line.trim()).join(" ")).toContain("data · GitHub acme/data · ✕ failed GitHub refused the create: Resource not accessible by integration");
+  const preview = await waitFor((lines) => lines.some((line) => line.includes("Telemetry sends it")));
+  expect(preview.map((line) => line.trim()).join(" ")).toContain("data · GitHub acme/data · ◌ pending Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.");
+  other.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = 'GitHub refused the create: Resource not accessible by integration' WHERE id = ?", [Date.now(), id]);
+  const failed = await waitFor((lines) => !lines.some((line) => line.includes("Refunds")));
+  expect(failed.some((line) => line.includes("write pending") || line.includes("GitHub refused the create"))).toBe(false);
   expect(readWrites(db, { ids: [id] })[0]?.issue_id).toBeNull();
   other.close();
 }, 20_000);

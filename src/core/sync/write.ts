@@ -95,8 +95,7 @@ export type Write = {
   (Edit | Create);
 
 /** Which writes to read: the writes of one Issue, the writes with these IDs, or each pending write. */
-/** The writes to read: those of one Issue, those with the IDs, the pending ones, or the creates of the Repos that link to no Issue yet. */
-export type WriteSelection = { issue: number } | { ids: readonly number[] } | "pending" | { unlinked: readonly number[] };
+export type WriteSelection = { issue: number } | { ids: readonly number[] } | "pending";
 
 /** A create of an Issue. */
 export type CreateWrite = Extract<Write, { field: "issue" }>;
@@ -369,9 +368,7 @@ export function readWrites(db: Database, which: WriteSelection): Write[] {
       ? ["write.outcome IS NULL", []]
       : "issue" in which
         ? ["write.issue_id = ?", [which.issue]]
-        : "unlinked" in which
-          ? ["write.field = 'issue' AND write.issue_id IS NULL AND write.repo_id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.unlinked)]]
-          : ["write.id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.ids)]];
+        : ["write.id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.ids)]];
   return db
     .query<WriteRow, (number | string)[]>(
       `SELECT write.id, write.source_id, write.issue_id, coalesce(write.repo_id, issue.repo_id) AS repo_id, coalesce(write.tracker, issue.tracker) AS tracker,

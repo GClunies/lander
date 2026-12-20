@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { autoQueue } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
-import { deriveWrite } from "../../src/core/sync/write.ts";
+import { addCreate, deriveWrite } from "../../src/core/sync/write.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -58,7 +58,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         changed_at: 300,
         agent_id: 1,
         plan_id: null,
-        write: null,
+        write_pending: false,
       },
       {
         id: 2,
@@ -72,7 +72,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         changed_at: 900,
         agent_id: null,
         plan_id: null,
-        write: null,
+        write_pending: false,
       },
     ],
     requests: [],
@@ -105,17 +105,31 @@ test("the work has each request, with its stage and its agent, and each agent th
   ]);
 });
 
-test("the work of an Issue gives its newest write: pending until telemetry settles it, then its outcome", async () => {
+test("the newest write of an Issue is pending only until telemetry settles it, as done, skipped, or failed", async () => {
   const db = seeded();
   const config = await configOf();
-  const marks = () => readWork(db, config).issues.map((issue) => issue.write);
-  expect(marks()).toEqual([null, null]);
+  const pending = () => readWork(db, config).issues.map((issue) => issue.write_pending);
+  expect(pending()).toEqual([false, false]);
   deriveWrite(db, 1, "closed:github:i1", { field: "state", kind: "set", value: "closed" }, 10);
-  expect(marks()).toEqual(["pending", null]);
-  db.run("UPDATE write SET settled_at = 11, outcome = 'skipped', reason = 'The user opened #9 again.'");
-  deriveWrite(db, 2, "closed:github:i2", { field: "state", kind: "set", value: "closed" }, 12);
-  db.run("UPDATE write SET settled_at = 13, outcome = 'done' WHERE issue_id = 2");
-  expect(marks()).toEqual(["skipped", "done"]);
+  deriveWrite(db, 2, "closed:github:i2", { field: "state", kind: "set", value: "closed" }, 11);
+  expect(pending()).toEqual([true, true]);
+  db.run("UPDATE write SET settled_at = 12, outcome = 'skipped', reason = 'The user opened #9 again.' WHERE issue_id = 1");
+  db.run("UPDATE write SET settled_at = 13, outcome = 'failed', reason = 'GitHub refused the write: Resource not accessible by integration' WHERE issue_id = 2");
+  expect(pending()).toEqual([false, false]);
+});
+
+test("the work has each pending create of an Issue in its Repos, and no create that telemetry settled as skipped or failed", async () => {
+  const db = seeded();
+  const config = await configOf();
+  const repos = [{ name: "lander", github: ["GClunies/lander"], linear: [] }];
+  const create = (title: string) =>
+    addCreate(db, repos, { repo: "lander", tracker: "github", source: "GClunies/lander" }, { title, body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null }, 10);
+  create("Refunds");
+  const skipped = create("Credits");
+  const failed = create("Disputes");
+  db.run("UPDATE write SET settled_at = 11, outcome = 'skipped', reason = 'The Issue was made by hand.' WHERE id = ?", [skipped]);
+  db.run("UPDATE write SET settled_at = 12, outcome = 'failed', reason = 'GitHub refused the create: Resource not accessible by integration' WHERE id = ?", [failed]);
+  expect(readWork(db, config).creates.map((write) => write.value.title)).toEqual(["Refunds"]);
 });
 
 test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", async () => {
