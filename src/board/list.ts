@@ -1,21 +1,19 @@
 import type { Stage } from "../core/stage.ts";
 import { type CreateWrite, trackerWords } from "../core/sync/write.ts";
-import type { IssueWork, Work } from "../core/work.ts";
+import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
-import { addsToStage, ago, contactOf, contactParts, contactText, contactWord, createOutcome, fit, type Line, line, outcomeParts, type Part, plain, stageParts, stageWord, widthOf, wrapParts, writeParts } from "./lines.ts";
+import { addsToStage, ago, contactOf, contactParts, contactText, contactWord, fit, type Line, line, outcomeParts, type Part, pendingParts, plain, stageParts, stageWord, widthOf, wrapParts } from "./lines.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
  * The width of each column of the list. A column of width 0 does not show: the reason column on a narrow screen, the column of the mark
- * of a write with no such mark, and the status column with no agent. `project` is the width of the titles of the Project lines, and
+ * of a pending write with no pending write, and the status column with no agent. `project` is the width of the titles of the Project lines, and
  * `plan` the width of the status of their plan agents.
  */
 type Columns = { key: number; mark: number; stage: number; reason: number; contact: number; project: number; plan: number };
 
-/** The outcomes of a write that a line marks. */
-const marked = ["pending", "skipped", "failed"] as const satisfies NonNullable<IssueWork["write"]>[];
-/** The width of the column of the mark of a write: the widest mark, so that each glyph lines up. */
-const markWidth = Math.max(...marked.map((outcome) => widthOf(writeParts(outcome))));
+/** The width of the column of the mark of a pending write, so that a row with no mark keeps each column in line. */
+const markWidth = widthOf(pendingParts());
 
 
 
@@ -59,7 +57,7 @@ export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>,
   const titleRoom = (plan: number) => size - projectFixed - Math.max(0, ...projects.map((item) => widthOf(projectTail({ ...item, open: false }, contactOf(item, contacts), plan))));
   const full = widest(plans.map(contactText));
   const plan = titleRoom(full) >= Math.min(titles, least.title) ? full : widest(plans.map(contactWord));
-  const marks = items.some((item) => item.kind === "create") || rows.some((row) => writeParts(row.write).length > 0);
+  const marks = items.some((item) => item.kind === "create") || rows.some((row) => row.write_pending);
   const columns = {
     key: widest(rows.map((row) => plain(row.key))),
     mark: marks ? markWidth : 0,
@@ -93,7 +91,7 @@ function marker(selected: boolean): Part[] {
   return [{ text: " " }, selected ? { text: "›", color: "accent", bold: true } : { text: " " }, { text: " " }];
 }
 
-/** A line of an Issue or a request. The mark of a write that is pending, skipped, or failed has its own column after the title. */
+/** A line of an Issue or a request. The mark of a pending newest write has its own column after the title. */
 function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean): Line {
   const title = size - fixedWidth(columns);
   const reason = columns.reason === 0 ? [] : [{ text: "  " }, { text: fit(shownReason(row.stage), columns.reason), color: "muted" as const }];
@@ -105,7 +103,7 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
       { text: plain(row.key).padStart(columns.key), color: "muted" },
       { text: "  " },
       { text: fit(plain(row.title), Math.max(1, title)), bold: selected },
-      ...markColumn(writeParts(row.write), columns),
+      ...markColumn(row.write_pending ? pendingParts() : [], columns),
       { text: "  " },
       ...line(stageParts(row.stage), columns.stage).parts,
       ...reason,
@@ -117,7 +115,7 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
   );
 }
 
-/** A line of a create of an Issue that links to no Issue yet: its title, the mark of its outcome, `new` in the stage column, its source, and its age. */
+/** A line of a pending create of an Issue: its title, the mark of a pending write, `new` in the stage column, its source, and its age. */
 function createLine(write: CreateWrite, columns: Columns, now: number, size: number, selected: boolean): Line {
   const title = size - fixedWidth(columns);
   return line(
@@ -125,12 +123,12 @@ function createLine(write: CreateWrite, columns: Columns, now: number, size: num
       ...marker(selected),
       { text: `    ${" ".repeat(columns.key)}  ` },
       { text: fit(plain(write.value.title), Math.max(1, title)), bold: selected },
-      ...markColumn(writeParts(createOutcome(write)), columns),
+      ...markColumn(pendingParts(), columns),
       { text: "  " },
       { text: fit("+ new", columns.stage), color: "muted" },
       ...(columns.reason === 0 ? [] : [{ text: "  " }, { text: fit(plain(write.source), columns.reason), color: "muted" as const }]),
       ...(columns.contact === 0 ? [] : [{ text: `  ${" ".repeat(columns.contact)}` }]),
-      { text: `  ${ago(write.settled_at ?? write.made_at, now).padStart(ageWidth)}`, color: "faint" },
+      { text: `  ${ago(write.made_at, now).padStart(ageWidth)}`, color: "faint" },
     ],
     size,
     selected,
@@ -229,12 +227,10 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
   }
   if (item.kind === "create") {
     const { write } = item;
-    const [glyph, word] = outcomeParts(createOutcome(write));
-    const reason = write.reason ?? "Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.";
     return [
       ...shown([{ text: "new  ", color: "muted", bold: true }, { text: plain(write.value.title), bold: true }]),
-      ...shown([{ text: `${plain(item.repo)} · ${trackerWords[write.tracker]} ${plain(write.source)} · `, color: "muted" }, glyph, word]),
-      ...shown([{ text: plain(reason), color: write.reason === null ? "faint" : "muted" }]),
+      ...shown([{ text: `${plain(item.repo)} · ${trackerWords[write.tracker]} ${plain(write.source)} · `, color: "muted" }, ...outcomeParts("pending")]),
+      ...shown([{ text: "Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.", color: "faint" }]),
     ];
   }
   if (item.kind === "project") {
