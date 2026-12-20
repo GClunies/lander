@@ -1,0 +1,155 @@
+src/board/merge.ts
+  s_4ee7b905f7437b::t_f5fbcb326d8083 7-8,23,29-30
+  s_7e80aaee2bb39a::t_0d64a1d082bb29 5,11-13,15,24-25,32
+  s_4ee7b905f7437b::t_ff2a3c2830d3cc 1-4,6,9-10,14,16-22,26-28,31,33
+README.md
+  s_1858c53756d81f::t_6925501f2c0486 240
+tests/tui/board.test.ts
+  s_7e80aaee2bb39a::t_9c6f72ffd51c58 74,82,122,187,214,430-431
+  s_7e80aaee2bb39a::t_7c65136906ad4b 432
+  s_7e80aaee2bb39a::t_b95f12f3f29c77 433
+src/core/schema.sql
+  s_4ee7b905f7437b::t_a91198ef4b62a5 457,462-471
+docs/brief.md
+  s_7e80aaee2bb39a::t_79dc36fb11c36f 108
+  s_4ee7b905f7437b::t_864f2465c3f99b 110
+  s_4ee7b905f7437b::t_f640414fd921cb 154
+docs/configuration.md
+  s_4ee7b905f7437b::t_864f2465c3f99b 155
+  s_4ee7b905f7437b::t_cf5b48dbba2d3f 175
+tests/settings.test.ts
+  s_4ee7b905f7437b::t_6062ffe3acab07 52
+docs/product-intent/merge.md
+  s_7e80aaee2bb39a::t_79dc36fb11c36f 6-7,14,16-17
+  s_4ee7b905f7437b::t_f640414fd921cb 8,13
+  s_7e80aaee2bb39a::t_bb28800d030213 15
+src/telemetry/README.md
+  s_7e80aaee2bb39a::t_c5b1f51281575d 66
+src/board/keys.ts
+  s_4ee7b905f7437b::t_7da2d637a29cb3 23
+  s_4ee7b905f7437b::t_5b087a60706202 2,76
+  s_4ee7b905f7437b::t_e202a0c72b3f02 15-16,24-25
+  s_7e80aaee2bb39a::t_0d64a1d082bb29 12
+docs/product-intent/hands-off.md
+  s_4ee7b905f7437b::t_f640414fd921cb 6
+tests/board/lines.test.ts
+  s_4ee7b905f7437b::t_4d9af0417f9613 263-265,268-271
+  s_7e80aaee2bb39a::t_d29409d85adc50 149-150
+  s_7e80aaee2bb39a::t_bad3637690111a 137-148,151-155
+  s_4ee7b905f7437b::t_d9552eba92623a 272-273
+src/core/README.md
+  s_7e80aaee2bb39a::t_bb28800d030213 7
+skills/lander-setup/SKILL.md
+  s_1858c53756d81f::t_e9c1afe75ea006 41
+src/core/merge.ts
+  s_7e80aaee2bb39a::t_4c2118a47cc634 61-75
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 49
+  s_4ee7b905f7437b::t_f5fbcb326d8083 14-15,41,58
+  s_4ee7b905f7437b::t_503ea98fb18f69 8-13,24,26,34-39,44,46-48,50,53-54,57,59-60,109-110,117
+  s_7e80aaee2bb39a::t_1cd763cffc4636 91-108
+src/board/board.tsx
+  s_4ee7b905f7437b::t_7da2d637a29cb3 27
+  s_4ee7b905f7437b::t_710da05d8a5cff 234
+  s_7e80aaee2bb39a::t_0d64a1d082bb29 260-263,405
+  s_1858c53756d81f::t_5956e4563a4c89 373
+  s_7e80aaee2bb39a::t_6fa35af7226da1 406
+tests/core/data-model-doc.test.ts
+  s_7e80aaee2bb39a::t_49abca417637c7 25
+  s_7e80aaee2bb39a::t_f9e858758f6af8 26,35
+tests/tui/board-merge.test.tsx
+  s_4ee7b905f7437b::t_f5fbcb326d8083 58
+  s_4ee7b905f7437b::t_2c925029efac95 118,122-123,127-135
+  s_4ee7b905f7437b::t_ac95926e4bce4e 7-9,32-45,48-49,52,56,59-60,62,71-77,115-117,119-121,124-126
+  s_7e80aaee2bb39a::t_3c3641c115637e 50-51,53,55,61,63-68,96-99,101-114
+  s_7e80aaee2bb39a::t_4e982483de546b 100
+  s_4ee7b905f7437b::t_13c4b5def9a154 47,91-95
+tests/core/database.test.ts
+  s_4ee7b905f7437b::t_cf5b48dbba2d3f 38
+  s_4ee7b905f7437b::t_1b17dc755f424b 312-327,329-335
+tests/gates.test.ts
+  s_4ee7b905f7437b::t_cf5b48dbba2d3f 13,61
+tests/tui/board-agent.test.tsx
+  s_4ee7b905f7437b::t_ac95926e4bce4e 233
+docs/product-intent/board.md
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 8,27
+tests/telemetry/pull-request.test.ts
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 255
+  s_4ee7b905f7437b::t_435a3fce2973e0 346
+tests/tui/config/config-menu.test.ts
+  s_4ee7b905f7437b::t_478e24242de148 71
+tests/telemetry/stage.test.ts
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 49,54,59
+docs/architecture-intent/merge.md
+  s_4ee7b905f7437b::t_f640414fd921cb 3
+  s_7e80aaee2bb39a::t_4e982483de546b 6-7
+  s_7e80aaee2bb39a::t_79dc36fb11c36f 8
+tests/core/merge.test.ts
+  s_4ee7b905f7437b::t_0662c60ac86f3c 2,4-5,10,20-25,28-29,36-39,45,54,72-73,76,79-80,85,102-104,116-120,122-129,131-135,138-140,146-148,150-152,154-155
+  s_7e80aaee2bb39a::t_235513faff11bf 89,98,100-101
+  s_7e80aaee2bb39a::t_3b2f4e02bedd63 3,50-52,86-88,93-97,99,141
+  s_4ee7b905f7437b::t_d113043b93f07b 6,136-137,142-145,149
+  s_4ee7b905f7437b::t_f5fbcb326d8083 48
+  s_7e80aaee2bb39a::t_29cd1fcdffe887 105-112
+  s_7e80aaee2bb39a::t_4c2118a47cc634 90-92
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 64,75,84,121,130
+  s_57aa7c46c6fe05::t_4e159e0ff19dca 49
+tests/config.test.ts
+  s_4ee7b905f7437b::t_cf5b48dbba2d3f 40
+src/core/stage.ts
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 23-27,145
+src/board/README.md
+  s_7e80aaee2bb39a::t_c5b1f51281575d 9
+src/telemetry/supervise.ts
+  s_7e80aaee2bb39a::t_e58d5141c0c6a3 2
+  s_7e80aaee2bb39a::t_1cd763cffc4636 83-84
+tests/core/stage.test.ts
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 28
+src/board/lines.ts
+  s_7e80aaee2bb39a::t_6ad5a59f664b99 68-69,71,73-74,78
+docs/data-model.md
+  s_4ee7b905f7437b::t_e9aea0b3a08c2a 319-323,335
+  s_4ee7b905f7437b::t_864f2465c3f99b 37
+  s_7e80aaee2bb39a::t_79dc36fb11c36f 324
+src/core/config/gates.ts
+  s_4ee7b905f7437b::t_a91198ef4b62a5 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f9239dff1769e53fb4c94d00a8b3af44c0f9dae5",
+  "prompts": {},
+  "sessions": {
+    "s_1858c53756d81f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "5b08ed346ae0",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_4ee7b905f7437b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-99dad4e1-9d7a-4e7a-9387-b655e635937e",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_57aa7c46c6fe05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48bf24e4-73ba-4a1d-a864-a367358bc407",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_7e80aaee2bb39a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-e39eb5a9-f1b1-445d-ab7e-aa4769086cbe",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
