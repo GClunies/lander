@@ -10,6 +10,7 @@ tests/tui/board.test.ts
   s_7e80aaee2bb39a::t_b95f12f3f29c77 433
 src/core/schema.sql
   s_4ee7b905f7437b::t_a91198ef4b62a5 457,462-471
+  s_1858c53756d81f::t_aa5e013f3f9173 461,472
 docs/brief.md
   s_7e80aaee2bb39a::t_79dc36fb11c36f 108
   s_4ee7b905f7437b::t_864f2465c3f99b 110
@@ -66,6 +67,7 @@ tests/tui/board-merge.test.tsx
 tests/core/database.test.ts
   s_4ee7b905f7437b::t_cf5b48dbba2d3f 38
   s_4ee7b905f7437b::t_1b17dc755f424b 312-327,329-335
+  s_1858c53756d81f::t_2b71a621c023b2 67,78,95,147,242,291,328
 tests/gates.test.ts
   s_4ee7b905f7437b::t_cf5b48dbba2d3f 13,61
 tests/tui/board-agent.test.tsx
@@ -112,6 +114,8 @@ docs/data-model.md
   s_7e80aaee2bb39a::t_79dc36fb11c36f 324
 src/core/config/gates.ts
   s_4ee7b905f7437b::t_a91198ef4b62a5 8
+tests/tui/telemetry.test.ts
+  s_1858c53756d81f::t_2b71a621c023b2 434
 ---
 {
   "schema_version": "authorship/3.0.0",
