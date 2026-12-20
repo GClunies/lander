@@ -25,7 +25,7 @@ const none: WorkRows = {
 const dev = { id: 1, name: "dev" } as const;
 const prod = { id: 2, name: "prod" } as const;
 const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null };
-const mergeable = (reason: string, pull_request_id = 1): Stage => ({ kind: "mergeable", pull_request_id, reason });
+const mergeable = (reason: string, pull_request_id = 1): Stage => ({ kind: "mergeable", pull_request_id, asks: false, reason });
 const passed = (name: string) => ({ pull_request_id: 1, commit_sha: "h1", name, state: "passed" as const });
 /** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the agent at the given times. */
 const botThread = (...agent: number[]): Pick<WorkRows, "threads" | "threadComments"> => ({

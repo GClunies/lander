@@ -5,7 +5,7 @@
 - `PROD-BOARD-003` A Project line shows how many of its Issues in that Repo are done, that is landed or merged in a Repo with no QA rungs, with a bar of ten cells and the count, for example `Billing ━━━━━━━━━━ 3/10 done`.
 - `PROD-BOARD-004` Each Issue row shows the ID, the title, the stage, the reason when it adds to the stage, the status of its agent, and the age, which is the time since the newest signal of a change of the Issue or of its PRs, so a fact that a merge commit is still not live on a rung does not reset the age, and the age of a deploy that does not happen keeps growing.
 - `PROD-BOARD-005` An open Issue that no agent has shows the stage `planned`, with the reason `blocked by` and the IDs of its open blockers, or else `no agent yet`, which only the preview and the detail pane show because it repeats the stage, as does the reason of the stage `no QA rungs`.
-- `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb, with CI that has a failed check counted apart as `CI failed`, and leaves out the last counts that do not fit in the width.
+- `PROD-BOARD-006` The header shows the count of all Issues and the count of the Issues in each stage, in the order of the climb, with CI that has a failed check counted apart as `CI failed` and a mergeable PR that waits for the answer of the user counted apart as `merge?`, and leaves out the last counts that do not fit in the width.
 - `PROD-BOARD-007` The board reads its rows only from SQLite, and it draws them again after each commit of another process, with no restart.
 - `PROD-BOARD-008` The board makes no network call to draw its rows or to make a write, so the first frame and each key do not wait for the network.
 - `PROD-BOARD-009` The board has as few keys as possible, and each key is the natural key for its action.
@@ -24,7 +24,7 @@
 - `PROD-BOARD-022` After `q`, SIGTERM, or SIGHUP, which the board gets when its Rex tab closes, the board exits in 2 seconds or less, also while it watches an agent, and it leaves no process of a watch.
 - `PROD-BOARD-023` No key of the board waits for a status of a harness, so `t` goes to the tab of an agent at once, also when its harness gives no status yet.
 - `PROD-BOARD-024` The first line of the header shows the status of telemetry and the time since the last read of the database.
-- `PROD-BOARD-025` Each stage and each status of an agent shows a glyph and a word, so that no state shows by its color alone: CI with a failed check reads `◑ CI failed`, CI that waits reads `◑ CI`, and a line that wraps keeps each glyph on one line with its word.
+- `PROD-BOARD-025` Each stage and each status of an agent shows a glyph and a word, so that no state shows by its color alone: CI with a failed check reads `◑ CI failed`, CI that waits reads `◑ CI`, a mergeable PR that waits for the answer of the user to its merge question reads `● merge?`, and a line that wraps keeps each glyph on one line with its word.
 - `PROD-BOARD-026` The selected line shows a marker, a band, and a bold title, and a preview right above the rule shows it in full on three lines, with the status of its agent and the whole reason of its stage, and a long text wraps onto more lines.
 - `PROD-BOARD-027` On a narrow board the rows leave out the reason first, and the preview still shows it.
 - `PROD-BOARD-028` The last line of the board is a faint rule with the keys set into it at the right, and a notice set into it at the left takes the place of the keys until the next key.

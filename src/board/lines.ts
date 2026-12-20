@@ -65,14 +65,17 @@ export function pendingParts(): Part[] {
 
 /** CI with a failed check has its own word, so that it does not show by its color alone. */
 const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
+/** A mergeable PR that waits for the answer of the user has its own word, because a narrow board leaves out the reason that asks. */
+const asksMerge: Mark = { glyph: "●", word: "merge?", color: "warn" };
 
-/** The look of the stage: the mark of its kind, and for CI, whether a check failed. */
+/** The look of the stage: the mark of its kind, for CI whether a check failed, and for a mergeable PR whether it asks the user. */
 function markOf(stage: Stage): Mark {
-  return stage.kind === "ci" && stage.failed ? failedCi : stageMarks[stage.kind];
+  if (stage.kind === "ci" && stage.failed) return failedCi;
+  return stage.kind === "mergeable" && stage.asks ? asksMerge : stageMarks[stage.kind];
 }
 
 /** The marks in the order of the climb, as the header counts them. */
-const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => (kind === "ci" ? [stageMarks.ci, failedCi] : [stageMarks[kind]]));
+const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => [stageMarks[kind], ...(kind === "ci" ? [failedCi] : kind === "mergeable" ? [asksMerge] : [])]);
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
 export function plain(text: string): string {

@@ -1,5 +1,5 @@
 import type { Config } from "../core/config/load.ts";
-import { recordMergeableFacts } from "../core/merge.ts";
+import { recordMergeableFacts, withoutHeldFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { autoQueue, deliverSignals, type AgentRow, readAgents, undeliveredSignals } from "../core/agent.ts";
 import type { Agent } from "../harness/contract.ts";
@@ -80,7 +80,8 @@ export function superviseAgents(
   }
 
   async function deliverEach(row: AgentRow, agent: Agent): Promise<void> {
-    for (let signals = undeliveredSignals(db, row.id); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = undeliveredSignals(db, row.id)) {
+    const pending = () => withoutHeldFacts(db, current.config, undeliveredSignals(db, row.id));
+    for (let signals = pending(); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = pending()) {
       const message = signals.map(factLine).join("\n");
       try {
         await deliverSignals(db, row.id, signals, () => current.adapterFor(row.harness).deliver(agent, message));

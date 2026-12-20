@@ -10,7 +10,7 @@ type Mode = "ask" | "auto";
 type SomeGates = { [G in Gate]?: Mode };
 
 /** The defaults of the Brief, for a gate that no table sets. */
-const defaults = { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" } as const;
+const defaults = { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" } as const;
 
 const configAt = { file: "config.toml", key: "" };
 
@@ -58,7 +58,7 @@ function tableOf(tables: Record<string, SomeGates>, key: string): SomeGates | un
   return Object.entries(tables).find(([name]) => name.toLowerCase() === key)?.[1];
 }
 
-test("with no table, merge is auto and each other gate is ask", () => {
+test("with no table, each gate is ask", () => {
   expect(gatesOf(userFile.parse({}, configAt).gates, "crexi/data", noAsks)).toEqual(defaults);
 });
 

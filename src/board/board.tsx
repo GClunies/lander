@@ -5,7 +5,6 @@ import { followConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
-import { sayYes } from "../core/merge.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
@@ -25,6 +24,7 @@ import { Colors, Popup, Row } from "./rows.tsx";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent } from "./keys.ts";
 import { followTheme } from "./follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
+import { askMerge } from "./merge.ts";
 import { groupOf, issueAgentId, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
 
@@ -231,7 +231,7 @@ export function Board(props: BoardProps) {
     if (item === undefined || chosen === undefined || starting().has(item.id)) return;
     prepareAgent(control(), chosen.target, "manual").then((prepared) => {
       if (prepared.question === undefined) launch(item.id, chosen.name, prepared);
-      else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, yes: () => launch(item.id, chosen.name, prepared) });
+      else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(item.id, chosen.name, prepared) }], other: "no" });
     }, fail);
   };
   /** Moves the focus to the tab of the agent. The last contact of its watch tells if the agent is lost, so the key waits for no status. */
@@ -257,12 +257,10 @@ export function Board(props: BoardProps) {
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
   };
-  /** Writes the yes of the user to the merge of the mergeable PR of the selected line, when its Repo asks for the yes. Telemetry then tells the agent. */
-  const yes = () => {
-    const work = selectedWork();
-    const number = work === undefined ? undefined : sayYes(db, control().config, work.stage, Date.now());
-    setNotice(number === undefined ? { text: "The selected line waits for no yes to merge.", color: "muted" } : { text: `You said yes to the merge of PR ${number}.` });
-    reload();
+  /** Asks whether the mergeable PR of the selected line auto-merges, when its Repo asks, over the list or the detail pane. Telemetry tells the agent after a yes. */
+  const merge = () => {
+    const under = mode();
+    if (!("under" in under)) askMerge({ db, config: () => control().config, setMode, notify: setNotice, reload }, selectedWork()?.stage, under);
   };
   /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the agent. */
   const promote = () => {
@@ -372,7 +370,7 @@ export function Board(props: BoardProps) {
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
-    { keys: ["m"], label: "m", does: "say yes to the merge of a mergeable PR, when its Repo asks for the yes", list: yes },
+    { keys: ["m"], label: "m", does: 'say yes or no to an auto-merge. Each Repo asks by default: see merge in config.toml', list: merge, detail: merge },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
@@ -404,7 +402,8 @@ export function Board(props: BoardProps) {
     else if (pane.kind === "edit") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
-      if (nameOf(key) === "y") pane.yes();
+      // A key with ctrl or meta is another key, so a chord such as ctrl+n closes the question with no answer.
+      if (!key.ctrl && !key.meta) pane.answers.find((answer) => answer.key === nameOf(key))?.does();
     }
     else {
       const action = bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind];

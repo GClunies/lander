@@ -49,7 +49,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
     ...harness("openai", "codex"),
     { key: "notifications.channel", text: "macos", isDefault: true, options: ["macos", "none"] },
     { key: "notifications.quiet_time", text: "", isDefault: true, options: [] },
-    gate("merge", "auto"),
+    gate("merge", "ask"),
     gate("promote_prod", "ask"),
     gate("start_project", "ask"),
     gate("post_review", "ask"),

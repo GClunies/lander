@@ -22,6 +22,8 @@ function diagram(): string[] {
           .all(table)
           .map((c) => c.name),
       );
+      // A primary key of one column is unique too, and SQLite never stores a null in it, although the pragma gives notnull 0.
+      const whole = (c: Column) => c.pk > 0 && columns.filter((other) => other.pk > 0).length === 1;
       const keys = (c: Column) => [c.pk > 0 && "PK", parents.has(c.name) && "FK", unique.has(c.name) && "UK"].filter(Boolean).join(", ");
       return [
         `  ${table} {`,
@@ -30,7 +32,7 @@ function diagram(): string[] {
         ...columns.flatMap((c) => {
           const parent = parents.get(c.name);
           if (parent === undefined) return [];
-          return [`  ${parent} ${c.notnull ? "||" : "|o"}--${unique.has(c.name) ? "o|" : "o{"} ${table} : "${c.name}"`];
+          return [`  ${parent} ${c.notnull === 1 || whole(c) ? "||" : "|o"}--${unique.has(c.name) || whole(c) ? "o|" : "o{"} ${table} : "${c.name}"`];
         }),
       ];
     }),

@@ -20,8 +20,11 @@ export type Stage =
   | { kind: "planned"; waits: "agent" | "blockers" | "plan" | "slot"; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
-  /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
-  | { kind: "mergeable"; pull_request_id: number; reason: string }
+  /**
+   * The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. `asks` is true while the PR waits
+   * for the answer of the user to its merge question, which only the merge gate of its Repo adds (`withMergeGate`).
+   */
+  | { kind: "mergeable"; pull_request_id: number; asks: boolean; reason: string }
   /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
   | { kind: "merged"; next: Climb; reason: string }
   | { kind: "qa-passed"; rung: RungName; next: Climb; reason: string }
@@ -139,7 +142,7 @@ export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): S
   if (waiting.length > 0) return { kind: "ci", failed: false, reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
   const authors = unanswered(rows, pullRequest);
   if (authors.length > 0) return { kind: "in-review", reason: `waiting for an answer to ${authors.join(", ")}` };
-  return { kind: "mergeable", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
+  return { kind: "mergeable", pull_request_id: pullRequest.id, asks: false, reason: verdicts(rows.reviews, pullRequest) };
 }
 
 /** The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung before it. */

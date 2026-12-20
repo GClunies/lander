@@ -37,7 +37,7 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { plan_skill: undefined, work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
-const defaultGates = { each: { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
+const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
 const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 const defaultHarnesses = {
   flywheel: { command: "flywheel", ...noSkills },

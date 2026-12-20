@@ -152,7 +152,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, Lander w
 
 | Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
 |---|---|---|
-| `merge` | `"auto"` | merges a PR. With `"auto"`, GitHub decides the merge. |
+| `merge` | `"ask"` | lets the agent turn on auto-merge for a PR. The line of a mergeable PR asks: press `m`, then `y` for yes, or `n` for no, so that you merge the PR on GitHub. With `"auto"`, GitHub decides the merge. To stop the questions for a Repo, set `merge = "auto"` in its table, for example `[gates."crexi/data"]`. |
 | `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
 | `start_project` | `"ask"` | starts an agent for a Project. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. |
@@ -172,6 +172,7 @@ This example gives the Repos of work more stops than personal Repos:
 ```toml
 # Work gates and personal gates
 [gates]
+merge = "auto"
 promote_prod = "auto"
 start_project = "auto"
 
