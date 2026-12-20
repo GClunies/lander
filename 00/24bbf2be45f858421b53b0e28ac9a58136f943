@@ -1,0 +1,76 @@
+src/harness/contract.ts
+  s_06ef44fa05f9b6::t_34ce469ace86ca 8-13
+src/telemetry/agent.ts
+  s_06ef44fa05f9b6::t_fe686b4c34bcbf 12,139-151,271,311
+src/harness/rex.ts
+  s_06ef44fa05f9b6::t_367ea51869e6b2 31-38,42,44,46,51-52
+  s_06ef44fa05f9b6::t_5af419a48bc3e0 30
+tests/core/plan.test.ts
+  s_06ef44fa05f9b6::t_18fb889c487c8a 50,66,69
+tests/telemetry/review/agent.test.ts
+  s_06ef44fa05f9b6::t_b751c40bcf5b62 49-50
+src/core/review-queue.ts
+  s_06ef44fa05f9b6::t_c368ae44e9bfb4 134
+tests/tui/telemetry.test.ts
+  s_06ef44fa05f9b6::t_3814e2bdc6b0bd 434
+tests/core/review-queue.test.ts
+  s_06ef44fa05f9b6::t_dd276fb98970aa 119
+tests/core/work.test.ts
+  s_06ef44fa05f9b6::t_de1da5388cdc77 104,171
+tests/telemetry/pull-request.test.ts
+  s_06ef44fa05f9b6::t_f16a7e5326c7d5 349-350
+src/telemetry/review/agent.ts
+  s_06ef44fa05f9b6::t_1c0baf5c833bec 78
+tests/core/database.test.ts
+  s_06ef44fa05f9b6::t_dd276fb98970aa 67,78,95,147,242,291
+tests/telemetry/agent/start.test.ts
+  s_06ef44fa05f9b6::t_eec634c354f06e 4,6,9
+  s_06ef44fa05f9b6::t_9bca9b11cb3fdb 3,5,7-8,10,55,58-59,84-85,89,205-206,333-336,339-345
+  s_6e94181480168b::t_3edb90e8eedf67 332,337-338
+src/telemetry/launch.ts
+  s_06ef44fa05f9b6::t_85c304362845a7 25-37,115,117-125
+tests/telemetry/review/poll.test.ts
+  s_06ef44fa05f9b6::t_dd276fb98970aa 101
+src/core/schema.sql
+  s_06ef44fa05f9b6::t_0ee087f6bea7e9 457-460
+src/core/agent.ts
+  s_06ef44fa05f9b6::t_578222abe39a48 18-19,26-30,101,208
+  s_06ef44fa05f9b6::t_8d3d6ec12f080e 21
+tests/harness/rex.test.ts
+  s_06ef44fa05f9b6::t_8cadb0a09a5acb 59-79
+docs/data-model.md
+  s_06ef44fa05f9b6::t_b69a32a406c728 33
+  s_06ef44fa05f9b6::t_de1da5388cdc77 237
+docs/architecture-intent/harness.md
+  s_06ef44fa05f9b6::t_b69a32a406c728 27
+src/telemetry/plan.ts
+  s_06ef44fa05f9b6::t_045831b334062a 2,66-71
+docs/product-intent/agent.md
+  s_06ef44fa05f9b6::t_b69a32a406c728 29
+tests/telemetry/agent/session.test.ts
+  s_06ef44fa05f9b6::t_9bca9b11cb3fdb 1-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0024bbf2be45f858421b53b0e28ac9a58136f943",
+  "prompts": {},
+  "sessions": {
+    "s_06ef44fa05f9b6": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-32e83050-2fea-42cf-975f-4e0e155d7be3",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_6e94181480168b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-d71e9807-8b62-4066-8322-6bff736fbfa4",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
