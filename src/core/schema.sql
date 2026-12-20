@@ -458,3 +458,15 @@ PRAGMA user_version = 15;
 ALTER TABLE agent ADD COLUMN tab_name TEXT;
 
 PRAGMA user_version = 16;
+
+CREATE TABLE merge_answer (
+  pull_request_id INTEGER PRIMARY KEY REFERENCES pull_request (id),
+  answer TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+INSERT INTO merge_answer (pull_request_id, answer, said_at) SELECT pull_request_id, 'yes', said_at FROM merge_yes;
+
+DROP TABLE merge_yes;
+
+PRAGMA user_version = 17;

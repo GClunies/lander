@@ -1,5 +1,5 @@
 import type { useKeyboard } from "@opentui/solid";
-import { hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
+import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
 import { type Form, formKeys, formLines, formTitle } from "./edit.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme.ts";
@@ -9,17 +9,20 @@ import type { Item } from "./tree.ts";
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
-type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
+export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
 /**
  * What the board shows and how it reads keys. The help, the config menu, the form of an edit or of a new Issue, and a question go back
- * to the pane under them. `y` answers yes to the question.
+ * to the pane under them. The key of an answer of the question does what the answer does, and each other key closes the question with
+ * the label `other`, for example "no".
  */
 export type Mode =
   | Pane
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
   | { kind: "edit"; under: Pane; form: Form }
-  | { kind: "question"; under: Pane; text: string; yes: () => void };
+  | { kind: "question"; under: Pane; text: string; answers: readonly Answer[]; other: string };
+/** An answer to a question of the board: its key, its label, and what it does. */
+export type Answer = { key: string; label: string; does: () => void };
 /** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
 
@@ -70,7 +73,7 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "edit":
       return keys(hintParts(formKeys(mode.form)));
     case "question":
-      return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([["y", "yes"], ["other key", "no"]])]);
+      return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([...mode.answers.map(({ key, label }): Hint => [key, label]), ["other key", mode.other]])]);
     case "detail":
       return keys(hintParts([["j k", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
     case "list":

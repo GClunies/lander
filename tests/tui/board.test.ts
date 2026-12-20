@@ -71,7 +71,7 @@ const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 const list = [
   " ◆ Lander                                                                ● telemetry live  read now",
-  " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed",
+  " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 merge?  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs",
   "",
   ` › data  5 Issues  ${"─".repeat(80)}`,
   "     Billing     ━━━━━━━━━━  1/4 done",
@@ -79,7 +79,7 @@ const list = [
   "       DATA-3  Show the invoice total                   ◑ CI failed  check `test` failed         5m",
   "       DATA-4  Email the invoice                        ○ planned    blocked by DATA-3",
   "     No Project  ━━━━━━━━━━  0/1 done",
-  "       DATA-9  Fix the typo in the footer               ● mergeable  approved by alice           3h",
+  "       DATA-9  Fix the typo in the footer               ● merge?     press m: auto-merge?        3h",
   "",
   `   lander  3 Issues  ${"─".repeat(78)}`,
   "     Lander      ━━━━━━━━━━  1/3 done",
@@ -119,7 +119,7 @@ test(
     const home = await seededHome(Date.now(), undefined, { data: bothRepos.data });
     await using screen = await openScreen(home, { cols, rows });
     const frame = trimmed(await screen.waitFor((l) => l[9]?.includes("DATA-9") === true));
-    expect(frame[1]).toBe(" 5 Issues  ○ 1 planned  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
+    expect(frame[1]).toBe(" 5 Issues  ○ 1 planned  ◑ 1 CI failed  ● 1 merge?  ◆ 1 QA  ✓ 1 landed");
     expect(frame.slice(3, 10)).toEqual(list.slice(3, 10));
     // The rows of the Repo lander stay in the database, and the board shows none of them: no Repo line, no group Lander, no #9 or #11.
     expect(frame.slice(1).filter((line) => /lander|#9 |#11 /i.test(line))).toEqual([]);
@@ -184,7 +184,7 @@ test(
       `   data  5 Issues  ${"─".repeat(80)}`,
       " ›   Billing     ━━━━━━━━━━  1/4 done …",
       "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer                       ● mergeable  approved by alice   3h",
+      "       DATA-9  Fix the typo in the footer                      ● merge?   press m: auto-merge?   3h",
     ]);
     screen.press("l");
     expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 done", ...list.slice(5, 8)]);
@@ -211,7 +211,7 @@ test(
       "       DATA-3  Show the invoice total                  ◑ CI failed    check `test` failed        5m",
       "       DATA-4  Email the invoice                       ○ planned      blocked by DATA-3",
       "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer              ● mergeable    approved by alice          3h",
+      "       DATA-9  Fix the typo in the footer              ● merge?       press m: auto-merge?       3h",
       "",
       `   lander  3 Issues  ${"─".repeat(78)}`,
       "     Lander      ━━━━━━━━━━  1/3 done",
@@ -427,10 +427,10 @@ test(
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[6]?.includes("mergeable") === true));
-    expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
-    expect(frame[6]).toBe("       DATA-3  Show the invoice total                   ● mergeable  waiting for a review        5m");
-    expect(frame[15]).toBe("          #15  Board chat input                         ○ planned    blocked by #9");
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[6]?.includes("merge?") === true));
+    expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 merge?  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
+    expect(frame[6]).toBe("       DATA-3  Show the invoice total                    ● merge?   press m: auto-merge?         5m");
+    expect(frame[15]).toBe("          #15  Board chat input                          ○ planned  blocked by #9");
   },
   { timeout: 20_000 },
 );

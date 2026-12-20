@@ -230,7 +230,7 @@ test("each key of an agent acts in 1 second or less while its harness gives no s
   expect(issueAgent?.session).toBeNull();
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 1)).toBeLessThanOrEqual(1000);
   expect(focused).toEqual([issueAgent?.block ?? ""]);
-  expect(await timeOf(() => setup.mockInput.pressKey("m"), () => shows("The selected line waits for no yes to merge."))).toBeLessThanOrEqual(1000);
+  expect(await timeOf(() => setup.mockInput.pressKey("m"), () => shows("The selected line waits for no answer to merge."))).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => shows("The selected line waits for no yes to promote."))).toBeLessThanOrEqual(1000);
 
   setup.mockInput.pressKey("k");

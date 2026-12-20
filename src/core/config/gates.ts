@@ -5,7 +5,7 @@ type Mode = Parsed<typeof mode>;
 
 /** The gates of each Repo when `config.toml` sets none. A gate is a stop that Lander adds: "ask" waits for the yes of the user, and "auto" goes on. */
 const each = table({
-  merge: withDefault(mode, "auto"),
+  merge: withDefault(mode, "ask"),
   promote_prod: withDefault(mode, "ask"),
   start_project: withDefault(mode, "ask"),
   post_review: withDefault(mode, "ask"),

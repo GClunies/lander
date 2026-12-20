@@ -38,7 +38,7 @@ Lander moves an Issue or request only on a signal from GitHub or Linear, and the
 
 These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check with them that each one is on.
 
-Then offer stage 3: "Lander can follow each deploy, check QA, ask before a merge, start agents by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
+Then offer stage 3: "Lander can follow each deploy, check QA, auto-merge the PRs of the Repos that you choose, start agents by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
 
 ## Stage 3: tune
 

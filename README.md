@@ -237,7 +237,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
-| `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
+| `m` | Answer whether a mergeable PR auto-merges. Each Repo asks by default, and the line of such a PR reads `● merge?`: `y` yes, or `n` no, so that you merge it on GitHub. To stop the questions for a Repo, set `merge = "auto"` for it in `config.toml`. A Repo whose `.lander.toml` sets `merge = "ask"` always asks. |
 | `w` | Show the last texts that the agent of the selected line wrote. |
 
 ## Work on Lander

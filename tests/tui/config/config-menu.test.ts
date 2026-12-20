@@ -68,7 +68,7 @@ const secondPage = [
   ...[
     row("notifications.channel", "macos · default"),
     row("notifications.quiet_time", "default"),
-    row("gates.merge", "auto · default"),
+    row("gates.merge", "ask · default"),
     row("gates.promote_prod", "ask · default"),
     row("gates.start_project", "ask · default"),
     row("gates.post_review", "ask · default"),
