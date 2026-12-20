@@ -4,7 +4,7 @@ Lander is a terminal program that plans and executes software work with agents. 
 
 Lander runs on macOS. It needs these programs:
 
-- [Bun](https://bun.com) 1.3.12, to build Lander.
+- [Bun](https://bun.com) 1.4.5, to build Lander.
 - Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each agent. To go to the tab of an agent, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.

@@ -338,7 +338,7 @@ test.each([
   },
   {
     config: "[agent]\nauto_resume = = true\n",
-    message: '<root>/config.toml: line 2 must be valid TOML, but the TOML parser says "Unexpected =".',
+    message: '<root>/config.toml: the file must be valid TOML, but the TOML parser says "TOML Parse error: Expected a value but found \'=\'".',
   },
   {
     message: "<root>/repo/.lander.toml: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.",

@@ -92,7 +92,7 @@ function tomlValue(text: string): TomlValue | undefined {
     const value = isTable(parsed) ? parsed.value : undefined;
     return isTomlValue(value) ? value : undefined;
   } catch (error) {
-    if (!(error instanceof BuildMessage)) throw error;
+    if (!(error instanceof SyntaxError)) throw error;
     return undefined;
   }
 }
