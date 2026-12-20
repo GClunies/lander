@@ -49,7 +49,6 @@ const forms = {
   doctor: ["lander doctor"],
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
   start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
-  plan: ["lander plan <issue or project>"],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   review: ["lander review <PR>"],
   issue: [

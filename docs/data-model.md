@@ -29,8 +29,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker.
 - `agent.start` records how an agent started: `manual` with a key or with `lander start`, or `auto` with the label of `auto_start_label`. Each agent from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. An auto agent with a tab and no session when telemetry starts is a start that a stop of telemetry interrupted, because only telemetry starts an auto agent. Telemetry closes its tab and removes its rows, so the auto start runs again. `agent.started_at` is the time of the start. `block`, `folder`, and `started_at` each have a value, or each has none, and `session` has a value only with a tab. Each agent from before migration 4 has none. Migration 9 rebuilds the `agent` table for these rules, because SQLite cannot change the `CHECK` of a table.
-- `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A plan agent and a review agent work in a worktree at a detached HEAD, so they have no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
-- An agent with a `plan` row is a plan agent. It plans one Issue, or one Project in the Repo of the agent, and it has no `work` row. Its `folder` is a worktree of the Repo at its HEAD with no branch, one for each Issue and each Project. A plan agent runs until a later agent has a `work` row of its Issue, or of an Issue of its Project in its Repo. A later agent has a higher ID.
+- `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
+- Migration 16 removes the `plan` table, and the `agent` row of each of its rows with each row that names that agent.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.agent_id` names the agent that posted the text. A text is the text of an agent when the GitHub account of the user posted it on a change PR or a fix PR of an Issue or request of the agent, or on a promotion PR that carries an Issue or request of the agent, after the start of the agent. On a promotion PR, it is a text of the newest such agent. GitHub gives the account as `viewerDidAuthor`, because telemetry and each agent use the sign-in of the gh CLI.
 - A `merge_yes` row is the yes of the user to the merge of a PR, for a Repo with the merge gate `ask`.
@@ -187,14 +187,6 @@ erDiagram
     TEXT commit_sha
     TEXT state "the state of the newest status of the deployment, from GitHub"
   }
-  plan {
-    INTEGER agent_id FK, UK "the plan agent"
-    INTEGER issue_id FK "the Issue that the agent plans, else null"
-    INTEGER project_id FK "the Project that the agent plans in the Repo of the agent, else null"
-  }
-  agent ||--o| plan : "agent_id"
-  issue |o--o{ plan : "issue_id"
-  project |o--o{ plan : "project_id"
   required_check {
     INTEGER pull_request_id PK, FK
     TEXT name PK "the name of a check that GitHub requires before the merge of the PR"

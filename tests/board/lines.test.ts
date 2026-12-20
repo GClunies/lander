@@ -11,7 +11,7 @@ const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
 
 function issue(id: number, title: string, stage: Stage): IssueWork {
-  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, plan_id: null, write: null };
+  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, write: null };
 }
 
 const work: Work = {
@@ -27,7 +27,6 @@ const work: Work = {
   blockedBy: [],
   agents: [],
   creates: [],
-  plans: [],
 };
 const items = itemsOf(work, { closed: new Set(), filter: "", done: true });
 const rows = (size: number) => {
@@ -199,31 +198,6 @@ test("a long Project title is cut so that the bar and the count fit, and a narro
     "     Move every invoice of the old …  ━━━━━━━━━━  0/1 done",
     "       #1  Add invoice expo…  ◑ CI failed  ◆ needs you  now",
   ]);
-});
-
-test("a long Project title is cut so that the status of its plan agent fits too", () => {
-  const planning: Work = { ...long, plans: [{ agent_id: 8, repo_id: 1, issue_id: null, project_id: 3 }] };
-  const contacts = new Map([...needsYou, [8, { kind: "needs_user", reason: "permission" } as const]]);
-  const lines = itemsOf(planning, { closed: new Set(), filter: "", done: true });
-  const [, project] = lines;
-  if (project === undefined) throw new Error("The list has no Project line.");
-  expect(text([itemLine(project, contacts, columnsOf(lines, contacts, 80), now, 80, false)])).toEqual([
-    "     Move every invoice of the …  ━━━━━━━━━━  0/1 done · planning  ◆ needs you",
-  ]);
-});
-
-test("a narrow board narrows the status of a plan agent to its glyph and word before it cuts the Project titles", () => {
-  const planning: Work = {
-    ...long,
-    projects: [...long.projects, { id: 4, title: "Billing", url: "https://github.com/orgs/acme/projects/4" }],
-    issues: [...long.issues, { ...issue(2, "Show the currency", { kind: "planned", waits: "agent", reason: "no agent yet" }), project_id: 4 }],
-    plans: [{ agent_id: 8, repo_id: 1, issue_id: null, project_id: 3 }],
-  };
-  const contacts = new Map([...needsYou, [8, { kind: "needs_user", reason: "permission" } as const]]);
-  const lines = itemsOf(planning, { closed: new Set(), filter: "", done: true });
-  const projects = (size: number) => text(lines.flatMap((item) => (item.kind === "project" ? [itemLine(item, contacts, columnsOf(lines, contacts, size), now, size, false)] : [])));
-  expect(projects(70)).toEqual(["     Billing            ━━━━━━━━━━  0/1 done", "     Move every invoi…  ━━━━━━━━━━  0/1 done · planning  ◆ needs you"]);
-  expect(projects(60)).toEqual(["     Billing  ━━━━━━━━━━  0/1 done", "     Move e…  ━━━━━━━━━━  0/1 done · planning  ◆ needs you"]);
 });
 
 test("the status text of a line names the status of its agent and the ID of its tab, or no status yet", () => {

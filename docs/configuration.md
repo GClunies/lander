@@ -61,7 +61,6 @@ max_auto_agents = 3
 
 [harness.flywheel]
 command = "flywheel"
-plan_skill = "grilling"
 work_skill = "pstack:poteto-mode"
 qa_skill = "qa"
 review_skill = "pr-review"
@@ -97,7 +96,6 @@ linear = ["DATA"]
 | `agent.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto agent for an Issue. With no value, no agent starts by itself. |
 | `agent.max_auto_agents` | `max_auto_agents = 3` | No value | The most auto agents that run at one time. It is an integer from 1 to 100. It counts only auto agents. If `auto_start_label` has a value, this key is necessary. |
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of an agent. |
-| `harness.<name>.plan_skill` | `plan_skill = "grilling"` | No skill | The skill of a plan agent. With no skill, the harness plans in its own way. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review agent. |

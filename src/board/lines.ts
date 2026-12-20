@@ -329,7 +329,7 @@ export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): str
     const { write } = item;
     return [`    new ${plain(write.value.title)}`, `in ${plain(write.source)}`, `write ${outcomeMarks[createOutcome(write)].word}`, ...(write.reason === null ? [] : [plain(write.reason)])].join(" · ");
   }
-  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.done}/${item.total} done`, ...(item.plan === null ? [] : ["planning"]), ...agent].join(" · ");
+  if (item.kind === "project") return `  ${plain(item.title)} · ${item.done}/${item.total} done`;
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
   const write = writeWord(row.write);
   return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(write === undefined ? [] : [write]), ...agent].join(" · ");

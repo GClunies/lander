@@ -29,7 +29,7 @@ export function findProjects(db: Database, reference: string, repos: ConfigRepos
 export function projectIssues(db: Database, projectId: number, repos: ConfigRepos): ProjectIssue[] {
   return db
     .query<Omit<ProjectIssue, "blockers" | "ready">, [number, string]>(
-      `SELECT issue.id, repo.name AS repo, issue.tracker, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
+      `SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
       WHERE EXISTS (SELECT 1 FROM issue_project WHERE issue_project.issue_id = issue.id AND issue_project.project_id = ?) AND issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
       ORDER BY issue.id`,
     )

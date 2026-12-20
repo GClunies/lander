@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { withMergeGate } from "./merge.ts";
-import { autoQueue, type AgentRow, type PlanRow, readAgents, readPlans, repoNames } from "./agent.ts";
+import { autoQueue, type AgentRow, readAgents, repoNames } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
@@ -26,8 +26,6 @@ export type IssueWork = {
   changed_at: number | null;
   /** The agent of the Issue, or null when no agent has the Issue. */
   agent_id: number | null;
-  /** The plan agent that runs for the Issue, or null. An agent that executes the Issue ends its plan, so only one of the two has a value. */
-  plan_id: number | null;
   /** The newest write of Lander to the Issue: pending until telemetry settles it, then its outcome. Null when Lander made none. */
   write: "pending" | "done" | "skipped" | "failed" | null;
 };
@@ -38,7 +36,7 @@ export type RequestWork = { id: number; repo_id: number; request: string; stage:
 /**
  * The planned work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
  * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, each
- * create of an Issue in these Repos that links to no Issue yet, and the agents and the plan agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
+ * create of an Issue in these Repos that links to no Issue yet, and the agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
  * of a Repo that left the config stay in the database, and the work has none of them.
  */
 export type Work = {
@@ -50,7 +48,6 @@ export type Work = {
   /** Each create of an Issue in these Repos that links to no Issue yet: pending, or failed or skipped with its reason. */
   creates: CreateWrite[];
   agents: AgentRow[];
-  plans: PlanRow[];
 };
 
 /**
@@ -82,20 +79,13 @@ function waitingForSlots(db: Database, { agent, repos }: Config): Map<number, St
   return new Map(ready.slice(Math.max(0, agent.max_auto_agents - running)).map(({ id }) => [id, waiting]));
 }
 
-const planning: Stage = { kind: "planned", waits: "plan", reason: "planning" };
-
-/**
- * The planned work. An Issue that a plan agent plans shows the reason `planning`, an Issue that waits for an auto slot shows that
- * reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user.
- */
+/** The planned work. An Issue that waits for an auto slot shows that reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user. */
 export function readWork(db: Database, config: Config): Work {
   const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
   const waiting = waitingForSlots(db, config);
-  const plans = readPlans(db).filter((plan) => repos.some(({ id }) => id === plan.repo_id));
-  const planOf = new Map(plans.flatMap((plan) => (plan.issue_id === null ? [] : [[plan.issue_id, plan.agent_id]])));
   const issues = db
-    .query<Omit<IssueWork, "stage" | "plan_id">, [string]>(
+    .query<Omit<IssueWork, "stage">, [string]>(
       `SELECT id, repo_id, (SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1) AS project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
@@ -108,10 +98,7 @@ export function readWork(db: Database, config: Config): Work {
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => {
-      const plan_id = planOf.get(issue.id) ?? null;
-      return { ...issue, plan_id, stage: plan_id === null ? (waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id)))) : planning };
-    }),
+    issues: issues.map((issue) => ({ ...issue, stage: waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id))) })),
     requests: db
       .query<Omit<RequestWork, "stage">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
@@ -126,7 +113,6 @@ export function readWork(db: Database, config: Config): Work {
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
     creates: readWrites(db, { unlinked: repos.map(({ id }) => id) }).flatMap((write) => (write.field === "issue" ? [write] : [])),
     agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
-    plans,
   };
 }
 

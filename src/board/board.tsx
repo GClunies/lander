@@ -16,7 +16,6 @@ import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, agentOf, permits, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
 import { giveYes, startReview } from "../telemetry/review/agent.ts";
-import { type PlanTarget, startPlan } from "../telemetry/plan.ts";
 import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
@@ -25,7 +24,7 @@ import { Colors, Popup, Row } from "./rows.tsx";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent } from "./keys.ts";
 import { followTheme } from "./follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { groupOf, issueAgentId, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
+import { groupOf, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
@@ -126,8 +125,7 @@ export function Board(props: BoardProps) {
     if (shown.target.kind === "texts") return textsLines(shown.target.id, readAgentTexts(db, shown.target.id), now, size().width);
     const issue = work.issues.find((i) => i.id === shown.target.id);
     if (issue === undefined) return [];
-    const agentId = issueAgentId(issue);
-    return issueLines(issue, work, readIssueDetail(db, issue.id), readWrites(db, { issue: issue.id }), agentId === null ? undefined : contacts().get(agentId), now, size().width);
+    return issueLines(issue, work, readIssueDetail(db, issue.id), readWrites(db, { issue: issue.id }), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -197,24 +195,6 @@ export function Board(props: BoardProps) {
       .start()
       .then(started((id) => `Agent ${id} runs for ${name}.`), fail)
       .finally(() => startEnded(id));
-  };
-  /** What a plan agent of the line plans, with its name for the notice: the Issue, or the Project in the Repo of its group. */
-  const planOf = (item: Item | undefined): { target: PlanTarget; name: string } | undefined => {
-    if (item?.kind === "issue") return { target: { reference: item.issue.url }, name: item.issue.key };
-    if (item?.kind !== "project") return undefined;
-    const project = data().work.projects.find((p) => p.id === item.projectId);
-    return project === undefined ? undefined : { target: { reference: project.url, repo: item.repo }, name: project.title };
-  };
-  /** Starts a plan agent for the selected Issue or Project. A start that fails gives its reason in place of the keys. */
-  const plan = () => {
-    const item = selected();
-    const planned = planOf(item);
-    if (item === undefined || planned === undefined || starting().has(item.id)) return;
-    setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting a plan agent for ${planned.name}…`, color: "muted" });
-    startPlan(control(), planned.target)
-      .then(started((id) => `Plan agent ${id} runs for ${planned.name}.`), fail)
-      .finally(() => startEnded(item.id));
   };
   /** What `shift+enter` starts on the line, with its name for the notice: an Issue with no agent, or the Project in the Repo of its group. */
   const startOf = (item: Item): { name: string; target: Target } | undefined => {
@@ -368,7 +348,6 @@ export function Board(props: BoardProps) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue", list: start },
-    { keys: ["p"], label: "p", does: "start a plan agent for the selected Issue or Project", list: plan },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },

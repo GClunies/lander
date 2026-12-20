@@ -431,7 +431,7 @@ test("before a command migrates the database, it stops telemetry of another buil
     expect(await first.exited).toBe(0);
     // The other build finished its last step on the schema of its own version, and only then the database migrated.
     expect(readFileSync(seen, "utf8")).toBe("13");
-    expect(version()).toBe(15);
+    expect(version()).toBe(16);
   } finally {
     first.kill("SIGKILL");
     await first.exited;

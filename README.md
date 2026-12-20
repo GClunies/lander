@@ -1,6 +1,6 @@
 # Lander
 
-Lander is a terminal program that plans and executes software work with agents. It follows each unit of work until it is live and checked in production.
+Lander is a terminal program that executes software work with agents. It follows each unit of work until it is live and checked in production.
 
 Lander runs on macOS. It needs these programs:
 
@@ -194,7 +194,6 @@ lander start https://github.com/octocat/data/issues/14
 lander start --project "Billing"
 lander start --repo data "Fix the typo in the README"
 lander start --pr https://github.com/octocat/data/pull/12
-lander plan '#14'
 ```
 
 Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the agent takes over an open PR, by its URL or `owner/name#12`, and Lander follows that PR from the start. A Repo has the name of its folder, for example `data` for `~/repos/data`. The agent opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the agent and its tab, for example `Agent 3 runs in the Rex tab block:…`. Then it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. If you close the tab first, the agent does not start, and the command prints the reason.
@@ -233,7 +232,6 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `?` | Show all keys. |
 | `q` | Quit. |
 | `⇧enter` | Start an agent for the selected Issue or Project, or the review of the PR of the review queue. |
-| `p` | Start a plan agent for the selected Issue or Project. |
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |

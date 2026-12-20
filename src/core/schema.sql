@@ -454,3 +454,17 @@ INSERT INTO write (source_id, issue_id, field, kind, made_at, settled_at, outcom
   ORDER BY signal.id;
 
 PRAGMA user_version = 15;
+
+DELETE FROM work WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM comment WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM delivery WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM review_agent WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM agent WHERE id IN (SELECT agent_id FROM plan);
+
+DROP TABLE plan;
+
+PRAGMA user_version = 16;

@@ -10,7 +10,7 @@ const words = glossary.split("\n## Words to avoid\n")[0] ?? glossary;
 
 const about = `# Lander
 
-Lander plans and executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. Lander starts each agent in its own Rex tab. An agent plans or executes one Issue, one request, or the Issues of a Project, or it reviews a PR. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the agent of its Issue or request. Only a signal moves an Issue or request to its next stage, up the rungs of its Repo, until it is landed.
+Lander executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. Lander starts each agent in its own Rex tab. An agent executes one Issue, one request, or the Issues of a Project, or it reviews a PR. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the agent of its Issue or request. Only a signal moves an Issue or request to its next stage, up the rungs of its Repo, until it is landed.
 
 ## How to work with Lander
 
