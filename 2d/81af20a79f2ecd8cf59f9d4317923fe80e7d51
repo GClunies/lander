@@ -1,0 +1,32 @@
+docs/product-intent/board.md
+  h_54e5c83907823d 48,50
+src/board/README.md
+  h_54e5c83907823d 3,11
+src/board/lines.ts
+  h_54e5c83907823d 2-3,42,50,54-55,57-62,311-312,324,328
+src/board/list.ts
+  h_54e5c83907823d 3,5,10,15-16,60,94,106,118,126,131,232-233
+src/board/tree.ts
+  h_54e5c83907823d 8,65,68
+src/core/sync/write.ts
+  h_54e5c83907823d 98,371
+src/core/work.ts
+  h_54e5c83907823d 31-32,41,50,98,102,113,127
+tests/board/lines.test.ts
+  h_54e5c83907823d 14,54,58-59,66,70
+tests/core/work.test.ts
+  h_54e5c83907823d 6,61,75,108,111-112,114-132
+tests/tui/board-write.test.tsx
+  h_54e5c83907823d 226,245,266,333,342-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d81af20a79f2ecd8cf59f9d4317923fe80e7d51",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
