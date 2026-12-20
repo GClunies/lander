@@ -15,6 +15,8 @@ Lander plans and executes software work with agents. Each Repo has Issues in Git
 ## How to work with Lander
 
 - Run \`lander status\` to see the board now: each Repo, Project, Issue, request, and line of the review queue, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent.
+- Only Lander starts the work of an Issue, a Project, or a request: the user starts it from the board, or an agent runs \`lander start\` or \`lander plan\`. Lander then runs the work in a new agent in its own Rex tab, so \`lander status\` shows which agent works on which Issue, and in which tab. Work that starts in any other place has no line on the board.
+- When you make or edit an Issue, for example with \`lander issue new\`, do not plan it or do its work in your own session. Run \`lander start\` for it only when the user asks. Otherwise the user starts it from the board.
 - Each agent runs in its own Rex tab. Use the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that \`lander status\` gives.
 - Use the \`lander\` CLI in any way that you need.
 - To set up or tune Lander, run the \`lander-setup\` skill. If you do not have it, install it with \`npx skills add GClunies/lander --skill lander-setup -g -a universal -y\`. \`lander guide config\` prints the reference of \`config.toml\` and \`.lander.toml\`.`;
