@@ -64,7 +64,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   second.close();
 });
 
@@ -75,7 +75,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(tables(db).map((t) => t.name)).toContain("workflow_run");
   db.close();
@@ -92,7 +92,7 @@ test("a database of version 2 keeps its rows, its agents started manual, and its
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   expect(db.query("SELECT id, harness, start FROM agent").all()).toEqual([{ id: 1, harness: "fake", start: "manual" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -144,7 +144,7 @@ test("a database of version 8 keeps its agents and the rows that name them, and 
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   expect(db.query("SELECT id, harness, start, session, block, folder, started_at, branch FROM agent").all()).toEqual([
     { id: 1, harness: "flywheel", start: "auto", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -239,7 +239,7 @@ test("a database of version 13 keeps each row of its renamed tables and columns,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   expect(db.query("SELECT id, harness, session FROM agent ORDER BY id").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1" },
     { id: 2, harness: "flywheel", session: null },
@@ -288,7 +288,7 @@ test("a database of version 14 keeps each Issue with its source and its Project,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 15 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 16 });
   expect(db.query("SELECT id, tracker, source, key, labels, assignees, milestone, workflow_state, priority, due_date FROM issue ORDER BY id").all()).toEqual([
     { id: 1, tracker: "github", source: "acme/data", key: "#14", labels: '["bug"]', assignees: "[]", milestone: null, workflow_state: null, priority: null, due_date: null },
     { id: 2, tracker: "linear", source: "DATA", key: "DATA-7", labels: "[]", assignees: "[]", milestone: null, workflow_state: null, priority: null, due_date: null },

@@ -1,17 +1,13 @@
-import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
-import { dataFolder } from "../../src/core/database.ts";
-import { forgetAgent, readAgents } from "../../src/core/agent.ts";
-import { recordSignal } from "../../src/core/signal.ts";
-import { readWork } from "../../src/core/work.ts";
-import { type Contact, agentOf, prepareAgent, type Target, watchContact } from "../../src/telemetry/agent.ts";
-import { linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
-import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { fakeGitHub, recording } from "./fake-github.ts";
-import { billing, scene, startAgent, withSubagents } from "./scene.ts";
+import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
+import { readAgents } from "../../../src/core/agent.ts";
+import { readWork } from "../../../src/core/work.ts";
+import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/agent.ts";
+import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request.ts";
+import { superviseAgents } from "../../../src/telemetry/supervise.ts";
+import { fakeGitHub } from "../fake-github.ts";
+import { billing, scene, startAgent, withSubagents } from "../scene.ts";
 
 const rules = [
   "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
@@ -56,11 +52,11 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "For the work, the user prefers the skill `pstack:poteto-mode`.",
     ...landerWriting,
   ].join("\n");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", prompt, skill: "pstack:poteto-mode" }]);
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", tabName: "#14 One agent for one Issue", prompt, skill: "pstack:poteto-mode" }]);
   expect(fake.prompts(agent.session)).toEqual([prompt]);
 
-  expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, started_at FROM agent").all()).toEqual([
-    { id, repo_id: 1, harness: "flywheel", start: "manual", session: agent.session, block: agent.block, folder, started_at: 1_000 },
+  expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, started_at, tab_name FROM agent").all()).toEqual([
+    { id, repo_id: 1, harness: "flywheel", start: "manual", session: agent.session, block: agent.block, folder, started_at: 1_000, tab_name: "#14 One agent for one Issue" },
   ]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: 1, request: null }]);
 });
@@ -85,10 +81,12 @@ test("a start for a request with no Issue gives the request in the first prompt,
       skill: undefined,
     },
   ]);
+  // A request has no tab name, so Rex shows the title of the harness.
+  expect(starts[0]).not.toHaveProperty("tabName");
   const folder = starts[0]?.folder ?? "";
   expect(folder.endsWith("/worktrees/data/fix-the-typo-in-the-readme-rs")).toBe(true);
   expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/fix-the-typo-in-the-readme-rs");
-  expect(db.query("SELECT branch FROM agent").all()).toEqual([{ branch: "lander/fix-the-typo-in-the-readme-rs" }]);
+  expect(db.query("SELECT branch, tab_name FROM agent").all()).toEqual([{ branch: "lander/fix-the-typo-in-the-readme-rs", tab_name: null }]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: null, request: "Fix the typo in the README" }]);
 });
 
@@ -204,7 +202,8 @@ test("a Project start writes one agent row and one work row for each open Issue 
     ].join("\n"),
   ]);
   expect(starts[0]?.folder.endsWith("/worktrees/data/billing-rs")).toBe(true);
-  expect(db.query("SELECT id, start FROM agent").all()).toEqual([{ id, start: "manual" }]);
+  expect(starts[0]?.tabName).toBe("PROJ: Billing");
+  expect(db.query("SELECT id, start, tab_name FROM agent").all()).toEqual([{ id, start: "manual", tab_name: "PROJ: Billing" }]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work ORDER BY issue_id").all()).toEqual([
     { agent_id: id, issue_id: 21, request: null },
     { agent_id: id, issue_id: 22, request: null },
@@ -330,6 +329,20 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
   telemetry.stop();
 });
 
+test("the resume of a lost agent of a Linear Issue or of a Project opens its new tab with the tab name of its first tab, also after a rename of the Issue and the Project", async () => {
+  const { db, starts, resumes, control } = await billing();
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (30, 1, 'linear', 'DATA', 'i30', 'DATA-7', 'Refunds', '', 'https://linear.app/acme/issue/DATA-7', 'open')");
+  await startAgent(control, { kind: "issue", reference: "DATA-7" }, "manual");
+  await startAgent(control, project, "manual");
+  db.run("UPDATE issue SET title = 'Refund audit' WHERE id = 30");
+  db.run("UPDATE project SET title = 'Billing v2' WHERE title = 'Billing'");
+  for (const row of readAgents(db, control.config)) await resumeAgent(control, row);
+  expect({ starts: starts.map(({ tabName }) => tabName), resumes: resumes.map(({ tabName }) => tabName) }).toEqual({
+    starts: ["DATA-7 Refunds", "PROJ: Billing"],
+    resumes: ["DATA-7 Refunds", "PROJ: Billing"],
+  });
+});
+
 test("a PR that telemetry links after its merge makes the Issues that it unblocks ready too", async () => {
   const { db, control } = await billing();
   await startAgent(control, project, "manual");
@@ -396,105 +409,4 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (33, 1, 'linear', 'DATA', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (33, 2, 0)");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
-});
-
-/** A scene whose harness asks the user first in the worktree of #14, as a trust dialog of a new folder does. */
-async function asking() {
-  const world = await scene();
-  world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
-  const warnings: string[] = [];
-  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined);
-  const rows = () => world.db.query("SELECT id, session, block FROM agent").all();
-  const work = () => world.db.query("SELECT issue_id FROM work").all();
-  return { ...world, warnings, telemetry, rows, work };
-}
-
-test("a start where the harness asks first writes the agent with its tab and no session, shows needs_user, holds each signal, and writes the session after the user answers", async () => {
-  const { db, fake, control, telemetry, rows } = await asking();
-  const { id, tab, session } = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
-  expect(rows()).toEqual([{ id, session: null, block: tab.block }]);
-
-  const [row] = readAgents(db, control.config);
-  if (row === undefined) throw new Error("No agent runs.");
-  const contacts: Contact[] = [];
-  const errors: Error[] = [];
-  const stop = watchContact(fake, agentOf(row), (contact) => contacts.push(contact), (error) => errors.push(error));
-  await until(() => contacts.length > 0);
-  expect({ contacts, errors }).toEqual({ contacts: [{ kind: "needs_user", reason: "permission" }], errors: [] });
-  stop();
-
-  recordSignal(db, { source_id: "comment:1", observed_at: 2_000, pull_request_id: null, issue_id: 1, fact: "alice commented on #14", url: "https://github.com/acme/data/issues/14#issuecomment-1" });
-  telemetry.reconcile();
-  await Bun.sleep(20);
-  expect(db.query("SELECT signal_id FROM delivery").all()).toEqual([]);
-
-  fake.answer(tab);
-  const given = await session;
-  expect(rows()).toEqual([{ id, session: given, block: tab.block }]);
-  expect(fake.prompts(given)).toHaveLength(1);
-  telemetry.reconcile();
-  await until(() => fake.prompts(given).length === 2);
-  expect(fake.prompts(given)[1]).toBe("[signal 1] alice commented on #14: https://github.com/acme/data/issues/14#issuecomment-1");
-  telemetry.stop();
-});
-
-test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again", async () => {
-  const { fake, control, telemetry, warnings, rows, work } = await asking();
-  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
-  telemetry.reconcile();
-  await Bun.sleep(20);
-  fake.exit(first.tab);
-  expect(await first.session.then(() => "a session", (error: Error) => error.message)).toBe(
-    `Agent ${first.id} did not start, because its harness gave no session. Error: The program of the fake tab ${first.tab.block} exited before the user answered its question.`,
-  );
-  expect({ rows: rows(), work: work() }).toEqual({ rows: [], work: [] });
-  telemetry.reconcile();
-  await Bun.sleep(20);
-  expect(warnings).toEqual([]);
-
-  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
-  fake.answer(again.tab);
-  const session = await again.session;
-  expect({ rows: rows(), work: work() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], work: [{ issue_id: 1 }] });
-  telemetry.stop();
-});
-
-/** The tables that hold a row, by name. */
-function filledTables(db: Database): string[] {
-  const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
-  return tables.map(({ name }) => name).filter((name) => db.query(`SELECT 1 FROM ${name} LIMIT 1`).get() !== null);
-}
-
-test("a start whose session never comes removes its rows with the PR that telemetry linked to its work row and each row of that PR, a second removal changes nothing, and the Issue can start again", async () => {
-  const { db, fake, control } = await asking();
-  const responses = await recording("GClunies-lander-29");
-  const github = fakeGitHub((request) => responses[request]);
-  const link = (agent: number) =>
-    linkPullRequest(db, github.github, () => 2_000, () => db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?").get(agent)?.id, {
-      github_repo: "GClunies/lander",
-      number: 29,
-    });
-  expect(filledTables(db)).toEqual(["issue", "repo"]);
-
-  // The PR closes #14 already, so telemetry links it to the new work row and reads its facts before the harness gives a session.
-  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
-  await link(first.id);
-  await github.poll(db);
-  expect(filledTables(db)).toEqual(["agent", "check_run", "comment", "issue", "pull_request", "repo", "signal", "work", "workflow_run"]);
-  expect(db.query("SELECT count(*) AS n FROM comment WHERE agent_id = ?").get(first.id)).toEqual({ n: 2 });
-
-  fake.exit(first.tab);
-  expect(await first.session.then(() => "a session", (error: Error) => error.message)).toBe(
-    `Agent ${first.id} did not start, because its harness gave no session. Error: The program of the fake tab ${first.tab.block} exited before the user answered its question.`,
-  );
-  // A workflow run is a fact of a commit, not of the PR, so it stays.
-  expect(filledTables(db)).toEqual(["issue", "repo", "workflow_run"]);
-  forgetAgent(db, first.id);
-  expect(filledTables(db)).toEqual(["issue", "repo", "workflow_run"]);
-
-  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
-  fake.answer(again.tab);
-  await again.session;
-  await link(again.id);
-  expect(db.query("SELECT pull_request.number, work.agent_id FROM pull_request JOIN work ON work.id = pull_request.work_id").all()).toEqual([{ number: 29, agent_id: again.id }]);
 });

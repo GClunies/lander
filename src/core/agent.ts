@@ -15,15 +15,19 @@ export type IssueRow = { id: number; repo: string; tracker: TrackerName; key: st
  * An agent that runs: it has an Issue or request that is not in a final stage, it is a plan agent that runs, it is the review agent of the
  * PR that the review queue shows, or it is a review by hand that runs. The repo is the name of its Repo. The block and the folder are the
  * `Tab` of the harness contract, and the session is null until the harness gives it. The label is the key and the title of the Issue
- * of its first Issue, its request, what a plan agent plans, or the PR of a review.
+ * of its first Issue, its request, what a plan agent plans, or the PR of a review. The tab name is the name of its Rex tab that Lander
+ * chose at the start, or null for a tab with no name of Lander.
  */
-export type AgentRow = { id: number; repo: string; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string };
+export type AgentRow = { id: number; repo: string; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string; tab_name: string | null };
 
 /** A plan agent that runs, and what it plans: one Issue, or the Issues of one Project in the Repo of the agent. */
 export type PlanRow = { agent_id: number; repo_id: number } & ({ issue_id: number; project_id: null } | { issue_id: null; project_id: number });
 
-/** A new agent in its Repo. The block and the folder are the `Tab` of the harness contract, and the branch is the branch that Lander made for the worktree, if it made one. */
-export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null };
+/**
+ * A new agent in its Repo. The block and the folder are the `Tab` of the harness contract, the branch is the branch that Lander made for
+ * the worktree, if it made one, and the tab name is the name of the tab that Lander chose, if it chose one.
+ */
+export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null; tab_name: string | null };
 
 /**
  * The row of `work` of a new agent: an Issue, a request with no Issue, or a request with no Issue whose rows `follow` writes in the
@@ -94,7 +98,7 @@ function agentsWithWork(db: Database): AgentRow[] {
   const plans = new Set(readPlans(db).map((plan) => plan.agent_id));
   return db
     .query<AgentRow, []>(
-      `SELECT agent.id, repo.name AS repo, harness, start, session, block, folder, coalesce(
+      `SELECT agent.id, repo.name AS repo, harness, start, session, block, folder, tab_name, coalesce(
           (SELECT coalesce(issue.key || ' ' || issue.title, work.request) FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id ORDER BY work.id LIMIT 1),
           (SELECT 'Plan of ' || coalesce(issue.key || ' ' || issue.title, 'the Project ' || project.title) FROM plan LEFT JOIN issue ON issue.id = plan.issue_id LEFT JOIN project ON project.id = plan.project_id WHERE plan.agent_id = agent.id)
         ) AS label
@@ -201,7 +205,7 @@ export function recordAgent(db: Database, tab: NewTab, subject: Subject): number
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
     const { lastInsertRowid } = db
       .query<never, NewTab>(
-        "INSERT INTO agent (repo_id, harness, start, block, folder, started_at, branch) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at, $branch)",
+        "INSERT INTO agent (repo_id, harness, start, block, folder, started_at, branch, tab_name) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at, $branch, $tab_name)",
       )
       .run(tab);
     const id = Number(lastInsertRowid);

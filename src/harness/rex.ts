@@ -28,18 +28,28 @@ async function sessionLabeled(label: string): Promise<string | undefined> {
 }
 
 /**
+ * The name fitted to the limits of a Rex window label. Rex refuses a label with a control character, or with more than 128 code points
+ * after it trims the ends, and a refused label fails the call, so the tab would not open.
+ */
+function windowLabel(name: string): string {
+  const points = [...name.replace(/\p{Cc}+/gu, " ").trim()];
+  return points.length > 128 ? `${points.slice(0, 127).join("")}…` : points.join("");
+}
+
+/**
  * Opens a Rex tab in the Rex session of the Repo, the first session with the label `rexSession`, and makes that session when no session
  * has the label. The tab starts the interactive login shell of the user in the folder, and Rex types the command line into it, as a user
- * does, so the prompt hooks of the shell run first.
+ * does, so the prompt hooks of the shell run first. A tab name becomes the window label of the tab.
  */
-export async function openTab({ command, folder, rexSession }: Launch, args: readonly string[]): Promise<RexBlockId> {
+export async function openTab({ command, folder, rexSession, tabName }: Launch, args: readonly string[]): Promise<RexBlockId> {
   const layout = { block: { flavor: "com.superlogical.terminal.shell", options: { cwd: folder, initial_input: `${commandLine(command, args)}\n` } } };
+  const named = tabName === undefined ? {} : { window_label: windowLabel(tabName) };
   const session = await sessionLabeled(rexSession);
   // A new session gets the tab as its first window, so it has no other tab.
   const call =
     session === undefined
-      ? ["session.create", JSON.stringify({ label: rexSession, initial_windows: [{ layout }] })]
-      : ["-s", session, "session.new_window", JSON.stringify({ focus: false, layout })];
+      ? ["session.create", JSON.stringify({ label: rexSession, initial_windows: [{ ...named, layout }] })]
+      : ["-s", session, "session.new_window", JSON.stringify({ focus: false, ...named, layout })];
   const { code, output, errors } = await rex("api", "call", ...call);
   const result: unknown = code === 0 ? JSON.parse(output) : undefined;
   const opened: unknown = session === undefined && isTable(result) && Array.isArray(result.initial_windows) ? result.initial_windows[0] : result;

@@ -1,5 +1,5 @@
 import { findPlanTargets, type PlannedIssue, type PlannedProject } from "../core/plan.ts";
-import { type Launched, launch } from "./launch.ts";
+import { type Launched, launch, tabNameOf } from "./launch.ts";
 import { type Control, repoNamed } from "./agent.ts";
 import { parallelRule } from "./prompt.ts";
 
@@ -63,5 +63,10 @@ export async function startPlan(control: Control, target: PlanTarget): Promise<L
   const planned = plannedOf(control, target);
   const subject = planned.kind === "issue" ? ({ kind: "plan", issue_id: planned.id, project_id: null } as const) : ({ kind: "plan", issue_id: null, project_id: planned.id } as const);
   const place = { kind: "detached", name: `plan-${planned.repo}-${planned.kind}-${planned.id}` } as const;
-  return launch(control, repoNamed(control.config, planned.repo), place, "manual", (settings) => ({ skill: settings.plan_skill, prompt: firstPrompt(planned), subject }));
+  return launch(control, repoNamed(control.config, planned.repo), place, "manual", (settings) => ({
+    skill: settings.plan_skill,
+    prompt: firstPrompt(planned),
+    subject,
+    tabName: tabNameOf(planned),
+  }));
 }

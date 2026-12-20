@@ -454,3 +454,7 @@ INSERT INTO write (source_id, issue_id, field, kind, made_at, settled_at, outcom
   ORDER BY signal.id;
 
 PRAGMA user_version = 15;
+
+ALTER TABLE agent ADD COLUMN tab_name TEXT;
+
+PRAGMA user_version = 16;

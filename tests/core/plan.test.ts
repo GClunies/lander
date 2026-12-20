@@ -47,7 +47,7 @@ test("a plan start opens one tab in a new worktree of the Repo at its HEAD with 
     parallelRule,
   ].join("\n");
   const folder = join(dataFolder(home), "worktrees", "data", "plan-data-issue-1");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", prompt, skill: "grilling" }]);
+  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", tabName: "#14 One agent for one Issue", prompt, skill: "grilling" }]);
   expect(fake.prompts(agent.session)).toEqual([prompt]);
   expect(await detachedAtHead(folder, repo)).toBe(true);
 
@@ -63,9 +63,10 @@ test("the plan of a Project gives its Issues in the Repo and states the blocked-
   db.exec(billing);
   await startPlan(control, { reference: "Billing", repo: "data" });
   const folder = join(dataFolder(home), "worktrees", "data", "plan-data-project-1");
-  expect<unknown>(starts.map((start) => ({ folder: start.folder, prompt: start.prompt, skill: start.skill }))).toEqual([
+  expect<unknown>(starts.map((start) => ({ folder: start.folder, tabName: start.tabName, prompt: start.prompt, skill: start.skill }))).toEqual([
     {
       folder,
+      tabName: "PROJ: Billing",
       prompt: [
         "Plan the Project Billing of the Repo data:",
         "https://github.com/users/acme/projects/3",

@@ -75,6 +75,7 @@ export async function startReview(control: Control, pr: PullRequest, origin: Ori
       skill: settings.review_skill,
       prompt: firstPrompt(pr, settings.writing_skill, ask),
       subject: { kind: "review", github_repo: pr.github_repo, number: pr.number, by_hand: origin.kind === "hand" },
+      tabName: undefined,
     }));
     if (origin.kind === "queue" && before !== undefined) await origin.close(agentOf(before).block);
     return { kind: "started", launched };
