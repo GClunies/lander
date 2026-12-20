@@ -46,7 +46,8 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
     "",
     "For the draft review, the user prefers the skill `simple-english`.",
   ].join("\n");
-  expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "acme/data", prompt, skill: "pr-review" }]);
+  // A review has no tab name, so Rex shows the title of the harness.
+  expect<unknown>(starts).toStrictEqual([{ command: "flywheel", folder, rexSession: "acme/data", prompt, skill: "pr-review" }]);
   expect(fake.prompts(agent.session)).toEqual([prompt]);
   expect(db.query("SELECT id, harness, start, session, block, folder, started_at FROM agent").all()).toEqual([
     { id, harness: "flywheel", start: "manual", session: agent.session, block: agent.block, folder, started_at: 1_000 },

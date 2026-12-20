@@ -346,6 +346,8 @@ describe("the PR that a start for a PR names", () => {
     const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
     const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
 
+    // A PR has no tab name, so Rex shows the title of the harness.
+    expect(starts[0]).not.toHaveProperty("tabName");
     const folder = starts[0]?.folder ?? "";
     expect(folder.endsWith("/worktrees/data/pr-acme-data-7")).toBe(true);
     expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/pr-acme-data-7");

@@ -9,7 +9,7 @@ import { openBlockers } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
-import { branchName, type Launched, launch } from "./launch.ts";
+import { branchName, type Launched, launch, tabNameOf } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 import { followedId, readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
@@ -136,6 +136,19 @@ function branchOf(assignment: Assignment, startedAt: number): string {
   }
 }
 
+/** The name of the Rex tab of the agent. A request and a PR get none, so Rex shows the title of the harness. */
+function tabOf(assignment: Assignment): string | undefined {
+  switch (assignment.kind) {
+    case "issue":
+      return tabNameOf({ kind: "issue", ...assignment.issue });
+    case "project":
+      return tabNameOf({ kind: "project", ...assignment.project });
+    case "request":
+    case "pull_request":
+      return undefined;
+  }
+}
+
 function newWorkOf(assignment: Assignment): NewWork[] {
   switch (assignment.kind) {
     case "issue":
@@ -255,6 +268,7 @@ export async function prepareAgent(control: Control, target: Target, start: Star
         skill: settings.work_skill,
         prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs),
         subject: { kind: "work", work: newWorkOf(assignment) },
+        tabName: tabOf(assignment),
       }));
     },
   };
@@ -294,7 +308,7 @@ export async function resumeAgent(control: Control, row: AgentRow): Promise<Agen
   const { session, folder } = agent;
   // A Repo that left the config has no GitHub repository that Lander knows, so its Rex session has the name of the Repo.
   const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
-  const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo) };
+  const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo), ...(row.tab_name === null ? {} : { tabName: row.tab_name }) };
   const resumed = await control.adapterFor(row.harness).resume(session, launch);
   if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
   return resumed;
