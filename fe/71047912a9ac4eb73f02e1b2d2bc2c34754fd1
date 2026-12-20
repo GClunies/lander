@@ -1,0 +1,78 @@
+AGENTS.md
+  h_54e5c83907823d 3
+README.md
+  h_54e5c83907823d 3
+docs/architecture-intent/agent.md
+  h_54e5c83907823d 4
+docs/architecture-intent/tracker.md
+  h_54e5c83907823d 8
+docs/data-model.md
+  h_54e5c83907823d 32-33
+docs/product-intent/cli.md
+  h_54e5c83907823d 15
+docs/product-intent/start.md
+  h_54e5c83907823d 5
+skills/lander-setup/SKILL.md
+  h_54e5c83907823d 49
+skills/lander/SKILL.md
+  h_54e5c83907823d 3
+src/board/README.md
+  h_54e5c83907823d 9
+src/board/board.tsx
+  h_54e5c83907823d 27,128
+src/board/lines.ts
+  h_54e5c83907823d 332
+src/board/list.ts
+  h_54e5c83907823d 10,12,48,56,64,149-151,154,162,190,236
+src/board/tree.ts
+  h_54e5c83907823d 9,16,40,49,51,107
+src/cli/guide.ts
+  h_54e5c83907823d 13
+src/cli/main.ts
+  h_54e5c83907823d 80
+src/core/README.md
+  h_54e5c83907823d 5
+src/core/agent.ts
+  h_54e5c83907823d 3,11-12,15-18,35,52,67,72-73,77,81-83
+src/core/project.ts
+  h_54e5c83907823d 32
+src/core/schema.sql
+  h_54e5c83907823d 457-470
+src/core/stage.ts
+  h_54e5c83907823d 19-20
+src/core/work.ts
+  h_54e5c83907823d 4,39,82,88,101
+src/telemetry/doctor.ts
+  h_54e5c83907823d 120
+tests/board/lines.test.ts
+  h_54e5c83907823d 14
+tests/config.test.ts
+  h_54e5c83907823d 39,241-245
+tests/core/database.test.ts
+  h_54e5c83907823d 36,38,67,78,95,147,241,289,310-345
+tests/core/work.test.ts
+  h_54e5c83907823d 132
+tests/settings.test.ts
+  h_54e5c83907823d 32,39,85
+tests/telemetry/doctor.test.ts
+  h_54e5c83907823d 144
+tests/tui/board.test.ts
+  h_54e5c83907823d 263,290-291
+tests/tui/cli/commands.test.ts
+  h_54e5c83907823d 62-63
+tests/tui/config/config-menu.test.ts
+  h_54e5c83907823d 36,57-59,68,80,131-132
+tests/tui/telemetry.test.ts
+  h_54e5c83907823d 434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe71047912a9ac4eb73f02e1b2d2bc2c34754fd1",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
