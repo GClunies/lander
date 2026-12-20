@@ -1,8 +1,8 @@
 import { useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createContext, Index, useContext } from "solid-js";
-import type { PopupContent } from "./keys.ts";
+import { type PopupContent, popupRoom } from "./keys.ts";
 import type { Line, Part } from "./lines.ts";
-import { landerTheme, type Theme, type Token } from "./theme.ts";
+import { landerTheme, type Theme, type Token } from "./theme/theme.ts";
 
 /** The colors of the board, which the board gives to each row and to the popup. */
 export const Colors = createContext<Accessor<Theme>>(() => landerTheme);
@@ -36,8 +36,9 @@ export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
 export function Popup(props: { content: PopupContent; top: number; height: number }) {
   const size = useTerminalDimensions();
   const theme = useContext(Colors);
-  const width = () => Math.min(size().width - 4, 100);
-  const lines = () => props.content.lines(width() - 4, props.height - 2);
+  const room = () => popupRoom(size().width, props.height);
+  const width = () => room().width + 4;
+  const lines = () => props.content.lines(room().width, room().height);
   return (
     <box
       position="absolute"

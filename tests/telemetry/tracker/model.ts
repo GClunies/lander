@@ -5,7 +5,7 @@ import type { Named } from "../../../src/core/sync/values.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import type { Poll } from "../../../src/telemetry/pull-request.ts";
 import { recordIssue } from "../../../src/telemetry/tracker/issues.ts";
-import { type FieldChange, sendWrites, type StatusPlace, type Writer, type Writers } from "../../../src/telemetry/tracker/send.ts";
+import { type FieldChange, sendWrites, type StatusPlace, type TrackerLink, type Writer, type Writers } from "../../../src/telemetry/tracker/send.ts";
 import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
 import { fakeGitHub } from "../fake-github.ts";
 
@@ -24,6 +24,7 @@ export function trackerIssue(tracker: TrackerName, issue: Pick<TrackerIssue, "so
     labels: [],
     projects: [],
     blockers: [],
+    parent: null,
     assignees: [],
     milestone: null,
     workflow_state: null,
@@ -44,6 +45,10 @@ const linearDone = { id: "ws9", name: "Done" };
 function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Record<string, Named[]>, sent: string[]) {
   const world = new Map(issues.map((issue) => [issue.source_id, issue]));
   const state = { lag: false, stale: undefined as Map<string, TrackerIssue> | undefined };
+  /** Why the Tracker hides an Issue: a Linear Issue in the trash, or archived with its deleted Project. */
+  const hidden = new Map<string, "trashed" | "archived">();
+  /** The IDs of the Projects that the Tracker deleted, or moved to the trash. */
+  const removedProjects = new Set<string>();
   const made: string[] = [];
   const mutated = (issue: TrackerIssue, line: string, change: (now: TrackerIssue) => void) => {
     const now = world.get(issue.source_id);
@@ -74,6 +79,9 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
       case "blockers":
         now.blockers = toggle(now.blockers, change.value.id, (id) => id === change.value.id, add);
         break;
+      case "parent":
+        now.parent = change.value?.id ?? null;
+        break;
       case "assignees":
         now.assignees = change.kind === "set" ? (change.value === null ? [] : [change.value]) : toggle(now.assignees, change.value, ({ id }) => id === change.value.id, add);
         break;
@@ -90,7 +98,7 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
       return new Map(
         ids.map((id) => {
           const issue = view.get(id) ?? world.get(id);
-          return [id, issue === undefined ? null : { issue: structuredClone(issue), hidden: null }];
+          return [id, issue === undefined ? null : { issue: structuredClone(issue), hidden: hidden.get(id) ?? null }];
         }),
       );
     },
@@ -131,8 +139,48 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
       sent.push(`${tracker} create ${value.title}`);
       return id;
     },
+    async links({ kind, id }) {
+      const live = [...world.values()].filter(({ source_id }) => !hidden.has(source_id));
+      const linkOf = (as: TrackerLink["kind"]) => (each: TrackerIssue): TrackerLink => ({ kind: as, id: each.source_id, key: each.key, source: each.source, open: each.state === "open" });
+      if (kind === "project") return removedProjects.has(id) ? null : live.filter(({ projects }) => projects.some(({ source_id }) => source_id === id)).map(linkOf("member"));
+      const issue = world.get(id);
+      if (issue === undefined || hidden.has(id)) return null;
+      const parent = issue.parent === null ? undefined : world.get(issue.parent);
+      return [
+        ...issue.blockers.flatMap((blocker) => live.filter(({ source_id }) => source_id === blocker)).map(linkOf("blocker")),
+        ...live.filter(({ blockers }) => blockers.includes(id)).map(linkOf("blocking")),
+        ...(parent === undefined ? [] : [linkOf("parent")(parent)]),
+        ...live.filter((each) => each.parent === id).map(linkOf("child")),
+      ];
+    },
+    async remove({ kind, id }) {
+      // GitHub deletes an Issue for good and leaves its sub-issues with no parent. Linear moves it to the trash with its sub-issues.
+      // Both drop its blocked-by links.
+      if (kind === "issue") {
+        const issue = world.get(id);
+        if (issue === undefined) throw new Error(`No Issue ${id}.`);
+        for (const each of world.values()) each.blockers = each.blockers.filter((blocker) => blocker !== id);
+        issue.blockers = [];
+        for (const child of [...world.values()].filter(({ parent }) => parent === id)) {
+          if (tracker === "github") child.parent = null;
+          else hidden.set(child.source_id, "trashed");
+        }
+        if (tracker === "github") world.delete(id);
+        else hidden.set(id, "trashed");
+        sent.push(`${tracker} delete ${issue.key}`);
+        return;
+      }
+      // GitHub drops the items of a Project that it deletes. Linear moves the Project to the trash and archives its Issues.
+      removedProjects.add(id);
+      for (const each of world.values()) {
+        if (!each.projects.some(({ source_id }) => source_id === id)) continue;
+        if (tracker === "github") each.projects = each.projects.filter(({ source_id }) => source_id !== id);
+        else hidden.set(each.source_id, "archived");
+      }
+      sent.push(`${tracker} delete the Project ${id}`);
+    },
   };
-  return { world, statuses, state, writer };
+  return { world, statuses, state, hidden, writer };
 }
 
 /** An error that stands for a stop of telemetry: no code of telemetry catches it. */
@@ -209,7 +257,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
     writers,
     idOf,
     /** One run of the sends, with `writers` as the test leaves them. */
-    send: () => sendWrites(poll, writers, [1]),
+    send: () => sendWrites(poll, writers, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }]),
     /** The outcome and the reason of each write, oldest first. */
     outcomes: () => readWrites(db, { ids: db.query<{ id: number }, []>("SELECT id FROM write ORDER BY id").all().map(({ id }) => id) }).map(({ field, outcome, reason }) => ({ field, outcome, reason })),
     tick: (ms = 1) => void (clock += ms),

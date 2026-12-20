@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { Board } from "../../src/board/board.tsx";
-import { openDatabase, openUserDatabase, userDatabaseFile } from "../../src/core/database.ts";
-import { readAgents } from "../../src/core/agent.ts";
-import { scene, noTelemetry } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import { openDatabase, openUserDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { readAgents } from "../../../src/core/agent.ts";
+import { scene, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 

@@ -4,8 +4,8 @@ import type { TrackerName } from "../config/user-file.ts";
 /** A value of a Tracker that a write can name, for example a label, a person, a milestone, a Project, or a status, with its ID in the Tracker. */
 export type Named = { id: string; name: string };
 
-/** An Issue that blocks another Issue: its ID in the Tracker, and its key. */
-export type Blocker = { id: string; key: string };
+/** An Issue that a write names, for example a blocker or a parent: its ID in the Tracker, and its key. */
+export type IssueRef = { id: string; key: string };
 
 /**
  * The status of an Issue in one place: the option of the Status field of its item in one GitHub Project, or the workflow state of a
@@ -25,7 +25,9 @@ export type IssueValues = {
   /** The Projects of the Issue, in the order of the Tracker. The board shows the Issue under the first one. A Linear Issue has at most one. */
   projects: Named[];
   /** The blockers that have a row in a Repo of the config. */
-  blockers: Blocker[];
+  blockers: IssueRef[];
+  /** The parent of the Issue, when the parent has a row in a Repo of the config. */
+  parent: IssueRef | null;
   /** A Linear Issue has at most one. */
   assignees: Named[];
   /** The GitHub milestone, or the Linear project milestone. */
@@ -86,8 +88,9 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
       labels: JSON.parse(row.labels),
       projects,
       blockers: db
-        .query<Blocker, [number]>("SELECT issue.source_id AS id, issue.key FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ? ORDER BY issue.id")
+        .query<IssueRef, [number]>("SELECT issue.source_id AS id, issue.key FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ? ORDER BY issue.id")
         .all(issueId),
+      parent: db.query<IssueRef, [number]>("SELECT parent.source_id AS id, parent.key FROM issue JOIN issue AS parent ON parent.id = issue.parent_id WHERE issue.id = ?").get(issueId),
       assignees: JSON.parse(row.assignees),
       milestone: named(row.milestone),
       priority,

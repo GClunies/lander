@@ -30,6 +30,8 @@ export type TrackerIssue = {
   projects: TrackerProject[];
   /** The IDs in the Tracker of the Issues that block this Issue. */
   blockers: string[];
+  /** The ID in the Tracker of the parent of this Issue, or null for an Issue that is no sub-issue. */
+  parent: string | null;
   /** The people assigned to the Issue. A Linear Issue has one at most. */
   assignees: Named[];
   /** The GitHub milestone, or the Linear project milestone. */

@@ -124,7 +124,7 @@ export function readWork(db: Database, config: Config): Work {
       .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
       .all()
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
-    creates: readWrites(db, "pending").flatMap((write) => (write.field === "issue" && repos.some(({ id }) => id === write.repo_id) ? [write] : [])),
+    creates: readWrites(db, "pending").flatMap((write) => (write.kind === "create" && repos.some(({ id }) => id === write.repo_id) ? [write] : [])),
     agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
     plans,
   };

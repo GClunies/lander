@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
-import { type Blocker, type IssueValues, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "./values.ts";
+import { type IssueRef, type IssueValues, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "./values.ts";
 
 /**
  * A status to set: the exact name of the option. `project` is the GitHub Project of the item. With no Project, the status is the workflow
@@ -19,14 +19,15 @@ type Changes = {
   status: { kind: "set"; value: StatusChange };
   labels: { kind: "add" | "remove"; value: Named };
   projects: { kind: "add" | "remove"; value: Named } | { kind: "set"; value: Named | null };
-  blockers: { kind: "add" | "remove"; value: Blocker };
+  blockers: { kind: "add" | "remove"; value: IssueRef };
+  parent: { kind: "set"; value: IssueRef | null };
   assignees: { kind: "add" | "remove"; value: Named } | { kind: "set"; value: Named | null };
   milestone: { kind: "set"; value: Named | null };
   priority: { kind: "set"; value: number };
   due_date: { kind: "set"; value: string | null };
 };
 
-/** A field of an Issue that a write can change. */
+/** A field of an Issue that a write can change. The user changes no parent: only the re-wire of a delete moves a sub-issue. */
 type Field = keyof Changes;
 
 /** One change of one field of an Issue. */
@@ -78,27 +79,44 @@ type Edit = { [F in Field]: { issue_id: number; field: F; base: IssueValues[F] }
 
 type Create = { field: "issue"; kind: "create"; base: null; value: NewIssue };
 
-/** One write of Lander to an Issue in a Tracker, with its Repo, its Tracker, and its source: those of its Issue, or of its create. */
+/** The links of an Issue that its delete drops: its blockers, the Issues that it blocks, its parent, and its sub-issues. */
+export type IssueLinks = { blockers: IssueRef[]; blocking: IssueRef[]; parent: IssueRef | null; children: IssueRef[] };
+
+/** The links of a Project that its delete drops: its member Issues. */
+export type ProjectLinks = { members: IssueRef[] };
+
+/** The value of a delete: the IDs of its re-wire writes, which are each done before the delete goes out. */
+export type DeleteValue = { rewire: number[] };
+
+/** The base of a delete is each link that the user agreed to drop: the links that the user saw, less each link that a re-wire write takes away. */
+type IssueDelete = { field: "issue"; kind: "delete"; issue_id: number; base: IssueLinks; value: DeleteValue };
+
+/** The Project of a delete, with its ID in the Tracker and its title. A Project belongs to no Repo and no source. */
+type ProjectDelete = { field: "project"; kind: "delete"; issue_id: null; project: { id: number; source_id: string; title: string }; repo_id: null; source: null; base: ProjectLinks; value: DeleteValue };
+
+/** The Issue, the Repo, and the source of a write to an Issue: those of its Issue, or of its create. The Issue is null for a create that is not done. */
+type IssuePlace = { issue_id: number | null; repo_id: number; source: string };
+
+/**
+ * One write of Lander to a Tracker, with its Tracker. A write to an Issue has the Repo and the source of its Issue, or of its create. The
+ * delete of a Project has its Project, and the Tracker of its Project.
+ */
 export type Write = {
   id: number;
-  /** `edit:<UUID>` and `create:<UUID>` for a write of the user, and the source ID of the write that telemetry derives from the stage. */
+  /** `edit:<UUID>`, `create:<UUID>`, and `delete:<UUID>` for a write of the user, and the source ID of the write that telemetry derives from the stage. */
   source_id: string;
-  /** The Issue of the write. Null for a create that is not done. */
-  issue_id: number | null;
-  repo_id: number;
   tracker: TrackerName;
-  source: string;
   made_at: number;
-  /** The time that telemetry first sent the mutation or the create of the write. Null for a write that it settled with no send. */
+  /** The time that telemetry first sent the mutation, the create, or the delete of the write. Null for a write that it settled with no send. */
   sent_at: number | null;
 } & Settlement &
-  (Edit | Create);
+  ((IssuePlace & (Edit | Create | IssueDelete)) | ProjectDelete);
 
 /** Which writes to read: the writes of one Issue, the writes with these IDs, or each pending write. */
 export type WriteSelection = { issue: number } | { ids: readonly number[] } | "pending";
 
 /** A create of an Issue. */
-export type CreateWrite = Extract<Write, { field: "issue" }>;
+export type CreateWrite = Extract<Write, { kind: "create" }>;
 
 export const trackerWords = { github: "GitHub", linear: "Linear" } as const;
 const sourceWords = { github: "GitHub repository", linear: "Linear team" } as const;
@@ -109,11 +127,17 @@ export function placeOf(tracker: TrackerName, source: string): string {
   return `the ${sourceWords[tracker]} ${source}`;
 }
 
-/** The change of a write as text, for example `add label "bug"`, `status "Done" in Billing`, or `new Issue "Refunds" in acme/data`. */
+/**
+ * The change of a write as text, for example `add label "bug"`, `status "Done" in Billing`, `new Issue "Refunds" in acme/data`, or
+ * `delete the Project "Billing"`. The text of each other write to an Issue does not name the Issue.
+ */
 export function writeText(write: Write): string {
   const quoted = (value: Named | null) => (value === null ? "none" : `"${value.name}"`);
   switch (write.field) {
+    case "project":
+      return `delete the Project "${write.project.title}"`;
     case "issue": {
+      if (write.kind === "delete") return "delete";
       const [project] = write.value.projects;
       return `new Issue "${write.value.title}" in ${write.source}${project === undefined ? "" : ` in the Project ${quoted(project)}`}`;
     }
@@ -134,6 +158,8 @@ export function writeText(write: Write): string {
       return write.kind === "set" ? `assignee ${quoted(write.value)}` : `${write.kind} assignee ${quoted(write.value)}`;
     case "blockers":
       return `${write.kind} blocker ${write.value.key}`;
+    case "parent":
+      return `parent ${write.value?.key ?? "none"}`;
     case "milestone":
       return `milestone ${quoted(write.value)}`;
     case "priority":
@@ -147,7 +173,7 @@ export function writeText(write: Write): string {
 type Choice = { kind: OptionKind; parent: string | null; value: Named };
 
 /** The reason that the place has no option for the choice, or undefined when it has it. */
-function unoffered(options: TrackerOption[], place: string, { kind, parent, value }: Choice): string | undefined {
+export function unoffered(options: TrackerOption[], place: string, { kind, parent, value }: Choice): string | undefined {
   if (options.some((option) => option.kind === kind && option.parent === parent && option.id === value.id && option.name === value.name)) return undefined;
   return `There is no ${kindWords[kind]} "${value.name}" in ${place}. Telemetry reads the values to pick on each poll.`;
 }
@@ -264,41 +290,47 @@ function createRefusal(db: Database, tracker: TrackerName, source: string, field
   return (fields.priority === null ? undefined : priorityRefusal(fields.priority)) ?? dateRefusal(fields.due_date);
 }
 
-/** A new write. `base` and `value` are JSON, and `base` is null only for a create. `target` is the place of a create, and null for each other write. */
-type NewRow = {
+/**
+ * A new write. `base` and `value` are JSON, and `base` is null only for a create. `repo_id`, `tracker`, and `source` name the place of a
+ * create. Each other write takes them from its Issue, and the delete of a Project takes its Tracker from its Project.
+ */
+export type NewRow = {
   source_id: string;
   issue_id: number | null;
-  target: { repo_id: number; tracker: TrackerName; source: string } | null;
-  field: Field | "issue";
-  kind: Change["kind"] | "create";
+  project_id: number | null;
+  repo_id: number | null;
+  tracker: TrackerName | null;
+  source: string | null;
+  field: Field | "issue" | "project";
+  kind: Change["kind"] | "create" | "delete";
   base: string | null;
   value: string;
 };
 
-/** Inserts a pending write, and gives its ID. A second write with the same source ID changes nothing. */
-function insert(db: Database, row: NewRow, now: number): number {
+/** Inserts a pending write, and gives its ID. A second write with the same source ID changes nothing. Call it in a transaction. */
+export function insertWrite(db: Database, row: NewRow, now: number): number {
   const { lastInsertRowid } = db
-    .query<never, [string, number | null, number | null, TrackerName | null, string | null, string, string, string | null, string, number]>(
-      "INSERT INTO write (source_id, issue_id, repo_id, tracker, source, field, kind, base, value, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_id) DO NOTHING",
+    .query<never, [string, number | null, number | null, number | null, TrackerName | null, string | null, string, string, string | null, string, number]>(
+      "INSERT INTO write (source_id, issue_id, project_id, repo_id, tracker, source, field, kind, base, value, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_id) DO NOTHING",
     )
-    .run(
-      row.source_id,
-      row.issue_id,
-      row.target?.repo_id ?? null,
-      row.target?.tracker ?? null,
-      row.target?.source ?? null,
-      row.field,
-      row.kind,
-      row.base,
-      row.value,
-      now,
-    );
+    .run(row.source_id, row.issue_id, row.project_id, row.repo_id, row.tracker, row.source, row.field, row.kind, row.base, row.value, now);
   return Number(lastInsertRowid);
 }
 
 /** The columns of the write of a change of an Issue, with the stored value of its field as the base. */
-function editRow(issue: StoredIssue, sourceId: string, change: Change): NewRow {
-  return { source_id: sourceId, issue_id: issue.id, target: null, field: change.field, kind: change.kind, base: JSON.stringify(issue.values[change.field]), value: JSON.stringify(change.value) };
+export function editRow(issue: StoredIssue, sourceId: string, change: Change): NewRow {
+  return {
+    source_id: sourceId,
+    issue_id: issue.id,
+    project_id: null,
+    repo_id: null,
+    tracker: null,
+    source: null,
+    field: change.field,
+    kind: change.kind,
+    base: JSON.stringify(issue.values[change.field]),
+    value: JSON.stringify(change.value),
+  };
 }
 
 /**
@@ -313,7 +345,7 @@ export function addEdit(db: Database, seen: StoredIssue, change: Change, now: nu
     .transaction(() => {
       const reason = refusal(db, seen, change);
       if (reason !== undefined) throw new Error(reason);
-      return insert(db, editRow(seen, `edit:${crypto.randomUUID()}`, change), now);
+      return insertWrite(db, editRow(seen, `edit:${crypto.randomUUID()}`, change), now);
     })
     .immediate();
 }
@@ -342,7 +374,11 @@ export function addCreate(db: Database, repos: readonly Pick<Config["repos"][num
       if (reason !== undefined) throw new Error(reason);
       const id = crypto.randomUUID();
       const value: NewIssue = { ...fields, id: target.tracker === "linear" ? id : null };
-      return insert(db, { source_id: `create:${id}`, issue_id: null, target: { repo_id: repoId, tracker: target.tracker, source }, field: "issue", kind: "create", base: null, value: JSON.stringify(value) }, now);
+      return insertWrite(
+        db,
+        { source_id: `create:${id}`, issue_id: null, project_id: null, repo_id: repoId, tracker: target.tracker, source, field: "issue", kind: "create", base: null, value: JSON.stringify(value) },
+        now,
+      );
     })
     .immediate();
 }
@@ -353,10 +389,10 @@ export function addCreate(db: Database, repos: readonly Pick<Config["repos"][num
  * poll derives each write one time. It makes none of the checks of a write of the user, so the Tracker gives the outcome.
  */
 export function deriveWrite(db: Database, issueId: number, sourceId: string, change: Change, now: number): void {
-  db.transaction(() => insert(db, editRow(readIssueValues(db, issueId), sourceId, change), now)).immediate();
+  db.transaction(() => insertWrite(db, editRow(readIssueValues(db, issueId), sourceId, change), now)).immediate();
 }
 
-type WriteRow = Omit<Write, "base" | "value"> & { base: string | null; value: string };
+type WriteRow = Omit<Write, "base" | "value" | "project"> & { base: string | null; value: string; project_id: number | null; project_source_id: string | null; project_title: string | null };
 
 /**
  * The writes of the selection, oldest first. Each write that migration 15 made from a signal of a write of before is left out: it kept
@@ -371,10 +407,14 @@ export function readWrites(db: Database, which: WriteSelection): Write[] {
         : ["write.id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.ids)]];
   return db
     .query<WriteRow, (number | string)[]>(
-      `SELECT write.id, write.source_id, write.issue_id, coalesce(write.repo_id, issue.repo_id) AS repo_id, coalesce(write.tracker, issue.tracker) AS tracker,
-        coalesce(write.source, issue.source) AS source, write.field, write.kind, write.base, write.value, write.made_at, write.sent_at, write.settled_at, write.outcome, write.reason
-      FROM write LEFT JOIN issue ON issue.id = write.issue_id WHERE write.value IS NOT NULL AND ${where} ORDER BY write.id`,
+      `SELECT write.id, write.source_id, write.issue_id, coalesce(write.repo_id, issue.repo_id) AS repo_id, coalesce(write.tracker, issue.tracker, project.tracker) AS tracker,
+        coalesce(write.source, issue.source) AS source, write.field, write.kind, write.base, write.value, write.made_at, write.sent_at, write.settled_at, write.outcome, write.reason,
+        write.project_id, project.source_id AS project_source_id, project.title AS project_title
+      FROM write LEFT JOIN issue ON issue.id = write.issue_id LEFT JOIN project ON project.id = write.project_id WHERE write.value IS NOT NULL AND ${where} ORDER BY write.id`,
     )
     .all(...parameters)
-    .map(({ base, value, ...row }) => ({ ...row, base: base === null ? null : JSON.parse(base), value: JSON.parse(value) }) as Write);
+    .map(({ base, value, project_id, project_source_id, project_title, ...row }) => {
+      const project = project_id === null ? {} : { project: { id: project_id, source_id: project_source_id, title: project_title } };
+      return { ...row, ...project, base: base === null ? null : JSON.parse(base), value: JSON.parse(value) } as Write;
+    });
 }

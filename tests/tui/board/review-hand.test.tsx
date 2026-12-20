@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { Board } from "../../src/board/board.tsx";
-import { readAgents } from "../../src/core/agent.ts";
-import type { RexBlockId } from "../../src/harness/contract.ts";
-import type { Control } from "../../src/telemetry/agent.ts";
-import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
-import { pollReviewQueue } from "../../src/telemetry/review/poll.ts";
-import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
-import { scene, noTelemetry, withSession } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import { readAgents } from "../../../src/core/agent.ts";
+import type { RexBlockId } from "../../../src/harness/contract.ts";
+import type { Control } from "../../../src/telemetry/agent.ts";
+import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
+import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
+import { fakeGitHub, recording } from "../../telemetry/fake-github.ts";
+import { scene, noTelemetry, withSession } from "../../telemetry/scene.ts";
 
 const width = 100;
 const height = 16;

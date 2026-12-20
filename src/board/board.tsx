@@ -21,8 +21,8 @@ import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
-import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent } from "./keys.ts";
-import { followTheme } from "./follow-theme.ts";
+import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { askMerge } from "./merge.ts";
 import { groupOf, issueAgentId, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
@@ -132,7 +132,8 @@ export function Board(props: BoardProps) {
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
-  const writes = boardWrites({ db, renderer, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload });
+  const room = () => popupRoom(size().width, popupHeight());
+  const writes = boardWrites({ db, renderer, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
@@ -307,10 +308,11 @@ export function Board(props: BoardProps) {
     const length = pane.kind === "detail" ? detail().length : helpLines().length;
     setMode({ ...pane, offset: Math.max(0, Math.min(length - height(), pane.offset + delta)) });
   };
-  /** Scrolls the list with no move of the selection, or else the detail pane or the help, by `delta` lines. */
+  /** Scrolls the list with no move of the selection, or else the text of a form, the detail pane, or the help, by `delta` lines. */
   const wheel = (delta: number) => {
     const pane = mode();
     if (pane.kind === "list" || pane.kind === "filter") setScrolled(Math.max(0, Math.min(rows().length - height(), top() + delta)) - follow());
+    else if (pane.kind === "form") writes.scroll(pane, delta);
     else scroll(delta);
   };
   /** Selects the line `at` of the shown list, and does what enter does on it. In the filter, the click keeps the filter as enter does. */
@@ -374,7 +376,8 @@ export function Board(props: BoardProps) {
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
-    { keys: [], label: "wheel", does: "scroll the list, the detail pane, or the help" },
+    { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
+    { keys: [], label: "wheel", does: "scroll the list, the detail pane, the help, or the text of a popup" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
   const helpLines = () => keyLines(bindings, size().width);
@@ -399,7 +402,7 @@ export function Board(props: BoardProps) {
     const pane = mode();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
-    else if (pane.kind === "edit") writes.press(pane, key);
+    else if (pane.kind === "form") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
       // A key with ctrl or meta is another key, so a chord such as ctrl+n closes the question with no answer.
@@ -458,6 +461,8 @@ export function Board(props: BoardProps) {
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
+  /** The lines of the popup and its border, between the header and the rule. */
+  const popupHeight = () => size().height - header().length - bottom().length;
   const follow = createMemo<number>((last) => {
     const shown = Math.min(Math.max(last, at() - height() + 1), at());
     return Math.max(0, Math.min(shown, rows().length - height()));
@@ -480,7 +485,7 @@ export function Board(props: BoardProps) {
           <Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
-        <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={size().height - header().length - bottom().length} />}</Show>
+        <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} />}</Show>
       </box>
     </Colors.Provider>
   );

@@ -3,8 +3,8 @@ import type { Linear } from "./linear.ts";
 import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, and due date, the blocking
-// relations of Linear, the Project of each Issue, and the GitHub PRs that Linear attaches to each Issue. The fields come from
-// the schema of the Linear SDK.
+// relations and the parent of Linear, the Project of each Issue, and the GitHub PRs that Linear attaches to each Issue. The
+// fields come from the schema of the Linear SDK.
 
 /** The types of the workflow states of a closed Linear Issue. */
 export const closedStates = ["completed", "canceled", "duplicate"];
@@ -17,6 +17,7 @@ const issueFields = `id identifier title description url updatedAt priority dueD
   projectMilestone { id name }
   project { id name url updatedAt }
   inverseRelations(first: 50) { nodes { type issue { id } } }
+  parent { id }
   attachments(first: 20, filter: { sourceType: { eq: "github" } }) { nodes { url metadata } }`;
 
 const openQuery = `query ($team: String!, $closed: [String!]!, $after: String) {
@@ -61,6 +62,7 @@ const issue = z.object({
   projectMilestone: named.nullable(),
   project: z.object({ id: z.string(), name: z.string(), url: z.string(), updatedAt: time }).nullable(),
   inverseRelations: z.object({ nodes: z.array(z.object({ type: z.enum(["blocks", "duplicate", "related", "similar"]), issue: z.object({ id: z.string() }) })) }),
+  parent: z.object({ id: z.string() }).nullable(),
   /** Another GitHub attachment, for example of a GitHub Issue, keeps none of its fields. */
   attachments: z.object({ nodes: z.array(z.union([pullAttachment, z.object({})])) }),
 });
@@ -99,6 +101,7 @@ function fromLinear(node: z.output<typeof issue>): TrackerIssue {
     projects: node.project === null ? [] : [{ source_id: node.project.id, title: node.project.name, url: node.project.url, updated_at: node.project.updatedAt, item_id: null, status: null }],
     // A relation "A blocks B" is an inverse relation of B, so the issue of each inverse relation blocks this Issue.
     blockers: node.inverseRelations.nodes.filter((relation) => relation.type === "blocks").map((relation) => relation.issue.id),
+    parent: node.parent?.id ?? null,
     assignees: node.assignee === null ? [] : [node.assignee],
     milestone: node.projectMilestone,
     workflow_state: { id: node.state.id, name: node.state.name },

@@ -264,6 +264,7 @@ function githubNode(repo: string, number: number, fields: Record<string, unknown
     milestone: null,
     projectItems: { nodes: [] },
     blockedBy: { nodes: [] },
+    parent: null,
     closedByPullRequestsReferences: { nodes: [] },
     ...fields,
   };

@@ -2,11 +2,13 @@ import type { Database } from "bun:sqlite";
 import { type ConfigRepos, findIssue, findIssues } from "../core/agent.ts";
 import type { Config } from "../core/config/load.ts";
 import type { TrackerName } from "../core/config/user-file.ts";
-import { type Blocker, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../core/sync/values.ts";
-import { addCreate, addEdit, repoIdOf, type Change, type CreateTarget, kindWords, type NewIssue, placeOf, priorities, readWrites, trackerWords, type Write, writeText } from "../core/sync/write.ts";
+import { type IssueRef, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../core/sync/values.ts";
+import { addCreate, addEdit, repoIdOf, type Change, type CreateTarget, kindWords, type NewIssue, placeOf, priorities, trackerWords } from "../core/sync/write.ts";
 import type { Control } from "../telemetry/agent.ts";
-import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
+import type { TelemetryWatch } from "../telemetry/process/background.ts";
+import { deleteIssue } from "./delete.ts";
 import { changeFlags, type ChangeFlagName, trackersOf, usageOf } from "./usage.ts";
+import { settle, type Stopped, until, withTelemetry } from "./writes.ts";
 
 /** A change flag of the command line with its value. */
 type Given = { flag: ChangeFlagName; value: string };
@@ -66,7 +68,7 @@ function named(context: Context, kind: OptionKind, parent: string | null, name: 
 }
 
 /** The Issue of the source of the context whose key or URL is the reference. */
-function blockerOf({ db, repos, tracker, source }: Context, reference: string): Blocker {
+function blockerOf({ db, repos, tracker, source }: Context, reference: string): IssueRef {
   const found = findIssues(db, reference, repos)
     .map(({ id }) => readIssueValues(db, id))
     .find((issue) => issue.tracker === tracker && issue.source.toLowerCase() === source.toLowerCase());
@@ -140,63 +142,6 @@ function statusProjectOf({ tracker, key, values }: StoredIssue, name: string | u
   return only;
 }
 
-/** The line of a write: what it changes, and its outcome with the reason, or `pending`. A done create names its new Issue. */
-function writeLine(db: Database, repos: ConfigRepos, write: Write): string {
-  const issue = write.issue_id === null ? undefined : readIssueValues(db, write.issue_id);
-  const subject = write.field === "issue" || issue === undefined ? writeText(write) : `${issue.key} ${writeText(write)}`;
-  if (write.outcome === null) return `${subject}: pending`;
-  if (write.outcome !== "done") return `${subject}: ${write.outcome}: ${write.reason}`;
-  if (write.field !== "issue" || issue === undefined) return `${subject}: done`;
-  const url = findIssues(db, issue.key, repos).find(({ id }) => id === issue.id)?.url;
-  return `${subject}: done as ${issue.key}${url === undefined ? "" : ` ${url}`}`;
-}
-
-/** Why telemetry cannot send a write now, or undefined while it can. */
-function stopReason(state: TelemetryState): string | undefined {
-  if (state.kind === "failed") return `Telemetry does not run (${state.reason}). Its log is ${state.log}.`;
-  if (state.kind === "other-build") return "Telemetry of another build runs, and not telemetry of this build. Stop it with lander telemetry stop.";
-  return undefined;
-}
-
-/** Whether telemetry cannot run: the reason, or undefined while it can. */
-type Stopped = () => string | undefined;
-
-/** Makes sure that telemetry runs, as the board does, runs `work` with the reason that telemetry cannot run, and ends the watch after it. */
-async function withTelemetry(telemetry: TelemetryWatch, work: (stopped: Stopped) => Promise<number>): Promise<number> {
-  let reason: string | undefined;
-  const end = telemetry((state) => {
-    reason = stopReason(state);
-  });
-  try {
-    return await work(() => reason);
-  } finally {
-    end();
-  }
-}
-
-/** Waits until `ready` gives a value, and gives it, or gives undefined as soon as telemetry cannot run. */
-async function until<T>(stopped: Stopped, ready: () => T | undefined): Promise<T | undefined> {
-  for (;;) {
-    const value = ready();
-    if (value !== undefined || stopped() !== undefined) return value;
-    await Bun.sleep(100);
-  }
-}
-
-/**
- * Waits until each write settles. Prints one line for each write, and gives 0 when each one is done. Telemetry that cannot run ends the
- * wait with the reason, and the writes stay pending, so telemetry sends them when it runs.
- */
-async function settle(db: Database, repos: ConfigRepos, stopped: Stopped, ids: readonly number[]): Promise<number> {
-  const settled = await until(stopped, () => {
-    const writes = readWrites(db, { ids });
-    return writes.every((write) => write.outcome !== null) ? writes : undefined;
-  });
-  for (const write of settled ?? readWrites(db, { ids })) console.log(writeLine(db, repos, write));
-  if (settled === undefined) console.error(`${stopped()} So the writes stay pending until telemetry of this build runs.`);
-  return settled !== undefined && settled.every((write) => write.outcome === "done") ? 0 : 1;
-}
-
 /** `lander issue edit <issue> <change>...`: one write for each change flag, all or none. */
 async function edit(control: Control, telemetry: TelemetryWatch, reference: string, flags: Flags): Promise<number> {
   const { db, config } = control;
@@ -257,7 +202,8 @@ function withChange(fields: Omit<NewIssue, "id">, change: Change): Omit<NewIssue
       return { ...fields, [change.field]: change.value };
     case "state":
     case "blockers":
-      // notForNew refuses these flags before they resolve.
+    case "parent":
+      // notForNew refuses these flags before they resolve, and no flag sets a parent.
       throw new Error(`lander issue new takes no ${change.field}.`);
   }
 }
@@ -310,12 +256,13 @@ async function createIn(control: Control, target: CreateTarget, flags: Flags, st
 }
 
 /**
- * `lander issue edit` and `lander issue new`: adds the writes of the user, makes sure that telemetry runs as the board does, and waits
- * until telemetry settles each write. Gives 0 when each write is done, and 1 when one is skipped or failed, when a flag is wrong, or when
- * telemetry cannot run.
+ * `lander issue edit`, `lander issue new`, and `lander issue delete`: adds the writes of the user, makes sure that telemetry runs as the
+ * board does, and waits until telemetry settles each write. Gives 0 when each write is done, and 1 when one is skipped or failed, when a
+ * flag is wrong, after a no to the question of a delete, or when telemetry cannot run.
  */
 export async function issueCommand(control: Control, telemetry: TelemetryWatch, args: readonly string[]): Promise<number> {
   const [verb, first = "", ...rest] = args;
+  if (verb === "delete") return deleteIssue(control, telemetry, args.slice(1));
   const reference = verb === "edit" && !first.startsWith("--") ? first : undefined;
   const flags = reference !== undefined ? parseFlags(rest, ["--status-project"]) : verb === "new" ? parseFlags(args.slice(1), ["--repo", "--source"]) : undefined;
   if (flags === undefined || flags.changes.length === 0) {

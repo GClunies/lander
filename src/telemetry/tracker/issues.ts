@@ -121,22 +121,27 @@ function writeIssue(poll: Poll, tracker: TrackerName, { issue, repo_id, stateFac
   return id;
 }
 
+/** An Issue that a link names, with the ID of its row. */
+type Linked = { id: number; key: string; source_id: string };
+
+/** The row of the Issue of the Tracker with the ID in a Repo of `repoIds`, the JSON array of the IDs of the Repos of the config, or null. */
+function rowIn(poll: Poll, tracker: TrackerName, sourceId: string, repoIds: string): Linked | null {
+  return poll.db
+    .query<Linked, [string, string, string]>("SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))")
+    .get(tracker, sourceId, repoIds);
+}
+
 /**
  * Writes the blocked-by links of an Issue to each of its blockers that has a row in a Repo of the config, `repoIds`. A
  * blocker with no row is in no source of the config, or it closed before telemetry saw it, and a blocker in a Repo that
  * the config does not name is not on the board, so it blocks nothing. A new link and a removed link get a signal.
  */
 function writeBlockers(poll: Poll, tracker: TrackerName, issue: TrackerIssue, id: number, repoIds: string): void {
-  const rowOf = poll.db.query<{ id: number; key: string; source_id: string }, [string, string, string]>(
-    "SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))",
-  );
-  const wanted = [...new Set(issue.blockers)].flatMap((blocker) => rowOf.get(tracker, blocker, repoIds) ?? []);
+  const wanted = [...new Set(issue.blockers)].flatMap((blocker) => rowIn(poll, tracker, blocker, repoIds) ?? []);
   const linked = poll.db
-    .query<{ id: number; key: string; source_id: string }, [number]>(
-      "SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?",
-    )
+    .query<Linked, [number]>("SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?")
     .all(id);
-  const link = (blocker: { key: string; source_id: string }, change: "added" | "removed", fact: string) =>
+  const link = (blocker: Linked, change: "added" | "removed", fact: string) =>
     signal(poll, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
   for (const blocker of wanted.filter((row) => !linked.some((other) => other.id === row.id))) {
     poll.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (?, ?)", [id, blocker.id]);
@@ -146,6 +151,21 @@ function writeBlockers(poll: Poll, tracker: TrackerName, issue: TrackerIssue, id
     poll.db.run("DELETE FROM blocked_by WHERE issue_id = ? AND blocker_id = ?", [id, blocker.id]);
     link(blocker, "removed", `${blocker.key} no longer blocks ${issue.key}`);
   }
+}
+
+/**
+ * Writes the parent of an Issue when the parent has a row in a Repo of the config, `repoIds`, and else no parent, as `writeBlockers`
+ * writes a blocker. A new parent and a removed parent get a signal.
+ */
+function writeParent(poll: Poll, tracker: TrackerName, issue: TrackerIssue, id: number, repoIds: string): void {
+  const parent = issue.parent === null ? null : rowIn(poll, tracker, issue.parent, repoIds);
+  const old = poll.db.query<Linked, [number]>("SELECT parent.id, parent.key, parent.source_id FROM issue JOIN issue AS parent ON parent.id = issue.parent_id WHERE issue.id = ?").get(id);
+  if ((old?.id ?? null) === (parent?.id ?? null)) return;
+  poll.db.run("UPDATE issue SET parent_id = ? WHERE id = ?", [parent?.id ?? null, id]);
+  const link = (row: Linked, change: "added" | "removed", fact: string) =>
+    signal(poll, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
+  if (old !== null) link(old, "removed", `${issue.key} is no longer a sub-issue of ${old.key}`);
+  if (parent !== null) link(parent, "added", `${issue.key} is a sub-issue of ${parent.key}`);
 }
 
 /** Runs one read of a Tracker. A GitHubError or a LinearRequestError gives a warning, and the poll goes on. */
@@ -250,16 +270,19 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[], repo
       }
     }
     const issues = writes.map((write) => ({ issue: write.issue, id: writeIssue(poll, tracker.name, write) }));
-    for (const { issue, id } of issues) writeBlockers(poll, tracker.name, issue, id, configured);
+    for (const { issue, id } of issues) {
+      writeBlockers(poll, tracker.name, issue, id, configured);
+      writeParent(poll, tracker.name, issue, id, configured);
+    }
     return issues;
   }).immediate();
   await linkPullRequests(poll, tracker.name, written.map(({ issue }) => issue));
 }
 
 /**
- * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the
- * Projects, the Issues with their labels, the blocked-by links, and the PRs of each Issue that has an agent. Each row
- * that changed gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
+ * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the Projects, the Issues
+ * with their labels, the blocked-by links, the parent of each Issue, and the PRs of each Issue that has an agent. Each row that changed
+ * gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,
@@ -278,12 +301,14 @@ export async function pollIssues(
 }
 
 /**
- * Writes one Issue as a read by ID gives it, with its Projects and its blocked-by links to the Issues of the Repos `repoIds`, in the
- * transaction of the caller, and gives the ID of its row. A new or a changed Issue gets a signal. Telemetry writes the Issue that a
- * write changed or made, so the next write of the same field has the new value as its base.
+ * Writes one Issue as a read by ID gives it, with its Projects, its blocked-by links, and its parent among the Issues of the Repos
+ * `repoIds`, in the transaction of the caller, and gives the ID of its row. A new or a changed Issue gets a signal. Telemetry writes the
+ * Issue that a write changed or made, so the next write of the same field has the new value as its base.
  */
 export function recordIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[]): number {
   const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` });
-  writeBlockers(poll, tracker, issue, id, JSON.stringify(repoIds));
+  const configured = JSON.stringify(repoIds);
+  writeBlockers(poll, tracker, issue, id, configured);
+  writeParent(poll, tracker, issue, id, configured);
   return id;
 }

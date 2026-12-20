@@ -14,15 +14,21 @@ export type ProjectIssue = Omit<IssueRow, "agent_id"> & { blockers: string[]; re
 
 type ReadyIssue = { id: number; key: string; url: string };
 
-/** The Projects whose title or URL is the reference and that have an Issue in one of the Repos. */
-export function findProjects(db: Database, reference: string, repos: ConfigRepos): ProjectRow[] {
-  return db
+/**
+ * The Project whose title or URL is the reference and that has an Issue in one of the Repos. No such Project, and a title of more than one
+ * Project, throw the reason, which names the URL of each.
+ */
+export function findProject(db: Database, reference: string, repos: ConfigRepos): ProjectRow {
+  const [project, ...others] = db
     .query<ProjectRow, [string, string]>(
       `SELECT id, title, url FROM project WHERE (title = ?1 OR url = ?1)
         AND EXISTS (SELECT 1 FROM issue_project JOIN issue ON issue.id = issue_project.issue_id JOIN repo ON repo.id = issue.repo_id WHERE issue_project.project_id = project.id AND repo.name IN (SELECT value FROM json_each(?2)))
       ORDER BY id`,
     )
     .all(reference, repoNames(repos));
+  if (project === undefined) throw new Error(`No Project has the title or the URL ${reference}.`);
+  if (others.length > 0) throw new Error(`${others.length + 1} Projects have the title ${reference}. Give the URL of one: ${[project, ...others].map(({ url }) => url).join(", ")}.`);
+  return project;
 }
 
 /** The open Issues of the Project in the Repos of the config that no agent has, oldest first. */

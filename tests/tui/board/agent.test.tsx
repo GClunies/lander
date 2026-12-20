@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { join } from "node:path";
-import { Board } from "../../src/board/board.tsx";
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
-import { dataFolder } from "../../src/core/database.ts";
-import { readAgents } from "../../src/core/agent.ts";
-import type { HarnessAdapter, Status } from "../../src/harness/contract.ts";
-import { type Control, agentOf } from "../../src/telemetry/agent.ts";
-import { reviewByHand } from "../../src/telemetry/review/by-hand.ts";
-import { fakeGitHub, recording, signedIn } from "../telemetry/fake-github.ts";
-import { scene, startAgent, withSession, noTelemetry } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
+import { dataFolder } from "../../../src/core/database.ts";
+import { readAgents } from "../../../src/core/agent.ts";
+import type { HarnessAdapter, Status } from "../../../src/harness/contract.ts";
+import { type Control, agentOf } from "../../../src/telemetry/agent.ts";
+import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
+import { fakeGitHub, recording, signedIn } from "../../telemetry/fake-github.ts";
+import { scene, startAgent, withSession, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 

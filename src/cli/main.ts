@@ -11,6 +11,7 @@ import { startPlan } from "../telemetry/plan.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
+import { projectCommand } from "./delete.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
 import { qaReport } from "./qa.ts";
@@ -20,7 +21,7 @@ import { usageOf } from "./usage.ts";
 
 const [command, ...args] = Bun.argv.slice(2);
 const home = homedir();
-// The board and `lander issue` start telemetry with this binary when it does not run, so no command needs a start of telemetry first.
+// The board, `lander issue`, and `lander project` start telemetry with this binary when it does not run, so no command needs a start of telemetry first.
 const telemetry = watchTelemetry(userDatabaseFile(home), [process.execPath, "telemetry"]);
 
 /** The commands that need the config and the database, by name. With no name, `lander` opens the board. */
@@ -32,6 +33,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
   issue: (control) => issueCommand(control, telemetry, args),
+  project: (control) => projectCommand(control, telemetry, args),
 };
 
 const configFile = userConfigFile(home);

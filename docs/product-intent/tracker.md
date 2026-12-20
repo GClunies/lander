@@ -17,3 +17,8 @@
 - `PROD-TRACKER-015` A write that adds or removes one label, Project, blocked-by link, or assignee is done when the Tracker has that element or lacks it, so it never undoes another change of the same list and it is never skipped.
 - `PROD-TRACKER-016` A stop or a crash of telemetry, or a failure of the network, loses no write, a write that goes out again applies one time, and a create that goes out again makes no second Issue.
 - `PROD-TRACKER-017` Lander shows the outcome of each write: pending, done, skipped with the reason, or failed with the reason.
+- `PROD-TRACKER-018` Lander deletes an Issue or a Project only with the delete of its Tracker, so GitHub deletes the target for good and Linear moves it to the trash.
+- `PROD-TRACKER-019` The re-wire writes of a delete go out before the delete, and when one of them is skipped or fails, Lander keeps the target and shows the delete as skipped with the reason of that write.
+- `PROD-TRACKER-020` When the target has a link in the Tracker to an Issue in a GitHub repository or a Linear team of the config that Lander did not show to the user before the delete, also to an Issue that Lander has not read yet, Lander keeps the target and shows the delete as skipped with a reason that names each new link.
+- `PROD-TRACKER-021` When the Tracker refuses a delete, for example of a GitHub user who is not an admin of the repository, Lander shows the delete as failed with the reason of the Tracker.
+- `PROD-TRACKER-022` When a person deleted or trashed the target in the Tracker before the delete of Lander goes out, Lander shows the delete as done.

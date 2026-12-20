@@ -404,6 +404,9 @@ test("before a command migrates the database, it stops telemetry of another buil
       db.close();
     }
   };
+  const fresh = openDatabase(":memory:");
+  const latest = fresh.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version;
+  fresh.close();
   const old = connectDatabase(file);
   old.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 13;\n") + "PRAGMA user_version = 13;\n".length));
   old.close();
@@ -431,7 +434,7 @@ test("before a command migrates the database, it stops telemetry of another buil
     expect(await first.exited).toBe(0);
     // The other build finished its last step on the schema of its own version, and only then the database migrated.
     expect(readFileSync(seen, "utf8")).toBe("13");
-    expect(version()).toBe(17);
+    expect(version()).toBe(latest);
   } finally {
     first.kill("SIGKILL");
     await first.exited;

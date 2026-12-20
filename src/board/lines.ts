@@ -3,7 +3,7 @@ import type { Write } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import type { Token } from "./theme.ts";
+import type { Token } from "./theme/theme.ts";
 import { type Item, agentIdOf, requestRow } from "./tree.ts";
 
 /**
