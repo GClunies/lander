@@ -1,0 +1,19 @@
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  s_d9505788aff7c4::t_58ec758e3148b5 285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e07f864ef0c7f0f910b3beabbc65e2d25ee248c4",
+  "prompts": {},
+  "sessions": {
+    "s_d9505788aff7c4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "f9d7701041cb",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
