@@ -74,8 +74,18 @@ export const conversationQuery = `query ($owner: String!, $name: String!, $numbe
   }
 }`;
 
-/** The GraphQL API gives the login of a bot with no "[bot]" at its end. */
-const author = z.object({ login: z.string(), __typename: z.enum(["User", "Bot"]) });
+/** The author of a text of a PR or of an Issue. A deleted account is no author. */
+export const author = z.object({ login: z.string(), __typename: z.string() }).nullable();
+
+/**
+ * The name and the kind of the author of a text. The GraphQL API gives the login of a bot with no "[bot]" at its end, so the name of a bot
+ * gets it, as the REST API gives it. GitHub shows a deleted account as "ghost". Each other kind of actor, for example a mannequin of an
+ * import or an organization, is a person.
+ */
+export function authorOf(actor: z.output<typeof author>): { name: string; kind: "person" | "bot" } {
+  if (actor === null) return { name: "ghost", kind: "person" };
+  return actor.__typename === "Bot" ? { name: `${actor.login}[bot]`, kind: "bot" } : { name: actor.login, kind: "person" };
+}
 const text = { id: z.string(), body: z.string(), createdAt: time, viewerDidAuthor: z.boolean(), author };
 const comment = z.object({ ...text, url: z.string(), updatedAt: time });
 /** A context of the rollup is a check run or a commit status. Telemetry reads no commit status, so GitHub alone holds the merge for one. */

@@ -228,5 +228,6 @@ test("the detail of an Issue has its PRs and its signals, newest first, no signa
       { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
     ],
     status: [{ project: { id: "p1", name: "Board" }, option: null }],
+    approach: null,
   });
 });

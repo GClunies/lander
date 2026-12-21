@@ -1,7 +1,17 @@
 import { z } from "zod";
 import { connectLinear, type Linear } from "../../../src/telemetry/tracker/linear.ts";
+import { commentsAsked } from "../fake-github.ts";
 
 const body = z.object({ query: z.string(), variables: z.record(z.string(), z.unknown()) });
+
+/** The answer of Linear to a read of the comments of Issues: the comments of each Issue by its ID, and none for another Issue. Another request gets undefined. */
+export function linearComments(
+  request: string,
+  comments: Record<string, unknown[]> = {},
+): { data: { issues: { pageInfo: { hasNextPage: false; endCursor: null }; nodes: { id: string; comments: { nodes: unknown[] } }[] } } } | undefined {
+  const ids = commentsAsked(request);
+  return ids === undefined ? undefined : { data: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: ids.map((id) => ({ id, comments: { nodes: comments[id] ?? [] } })) } } };
+}
 
 /** A Linear for a poll of Repos that name no Linear team. */
 export const noLinear: Linear = { graphql: () => Promise.reject(new Error("The Repos name no Linear team.")) };

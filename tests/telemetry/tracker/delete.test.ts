@@ -8,7 +8,7 @@ import { NotFound, Refused } from "../../../src/telemetry/github.ts";
 import { pollIssues, recordIssue } from "../../../src/telemetry/tracker/issues.ts";
 import { LinearRefused } from "../../../src/telemetry/tracker/linear.ts";
 import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
-import { fakeGitHub } from "../fake-github.ts";
+import { commentsAsked, fakeGitHub } from "../fake-github.ts";
 import { fakeLinear } from "./fake-linear.ts";
 import { syncWorld, trackerIssue } from "./model.ts";
 
@@ -271,15 +271,19 @@ test("after a delete, the next poll closes the row of each Issue that the Tracke
   expect(world.sent).toEqual(["github delete #12", "linear delete DATA-12"]);
   const page = (nodes: unknown[]) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
   const asked = (request: string) => z.object({ ids: z.array(z.string()) }).parse(JSON.parse(request.slice("POST /graphql ".length))).ids;
-  const github = fakeGitHub((request) => {
-    if (request === 'POST /graphql {"owner":"acme","name":"data","after":null}') return { data: { repository: { issues: page([...world.github.world.values()].map(githubNode)) } } };
-    if (!request.startsWith('POST /graphql {"ids":')) return undefined;
-    const ids = asked(request);
+  // The answer of GitHub for the IDs: null in the place of each deleted Issue, with an error of the type NOT_FOUND.
+  const nodesOf = (ids: string[], node: (issue: TrackerIssue) => unknown) => {
     const nodes = ids.map((id) => {
       const issue = world.github.world.get(id);
-      return issue === undefined ? null : githubNode(issue);
+      return issue === undefined ? null : node(issue);
     });
     return { data: { nodes }, errors: ids.flatMap((id, index) => (nodes[index] === null ? [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }] : [])) };
+  };
+  const github = fakeGitHub((request) => {
+    if (request === 'POST /graphql {"owner":"acme","name":"data","after":null}') return { data: { repository: { issues: page([...world.github.world.values()].map(githubNode)) } } };
+    const commented = commentsAsked(request);
+    if (commented !== undefined) return nodesOf(commented, () => ({ comments: { nodes: [] } }));
+    return request.startsWith('POST /graphql {"ids":') ? nodesOf(asked(request), githubNode) : undefined;
   });
   const open = [...world.linear.world.values()].filter(({ source_id }) => !world.linear.hidden.has(source_id));
   const linear = fakeLinear((request) => {

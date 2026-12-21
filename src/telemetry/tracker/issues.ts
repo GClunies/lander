@@ -9,8 +9,8 @@ import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
-import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
-import type { Current, Tracker, TrackerIssue, TrackerProject } from "./tracker.ts";
+import { agentOfText, followedId, linkPullRequest, type Poll } from "../pull-request.ts";
+import type { Current, Tracker, TrackerComment, TrackerIssue, TrackerProject } from "./tracker.ts";
 
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
@@ -280,9 +280,35 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[], repo
 }
 
 /**
+ * Writes the comments of each Issue of the Tracker whose `work` row is not in a final stage, as `comment` rows of the Issue, so the board
+ * shows what its agent posted there, for example the account of its approach. An edit of a comment changes the body of its row. A comment
+ * is a text of the agent of the Issue by the rule of `agentOfText`, and it gives no signal. The write reads the `work` rows again in its
+ * transaction, so it writes no comment of an Issue whose `work` row the cleanup of a failed start removed during the read (`ARCH-TELEMETRY-002`).
+ */
+async function writeComments(poll: Poll, tracker: Tracker): Promise<void> {
+  const ids = poll.db
+    .query<{ source_id: string; work_id: number }, [string]>("SELECT issue.source_id, work.id AS work_id FROM issue JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? ORDER BY issue.id")
+    .all(tracker.name)
+    .filter(({ work_id }) => !isFinal(stage(readWorkRows(poll.db, work_id))))
+    .map(({ source_id }) => source_id);
+  const comments = ids.length === 0 ? undefined : await attempt(poll, () => tracker.comments(ids));
+  if (comments === undefined) return;
+  const upsert = poll.db.query<never, Omit<TrackerComment, "by_user"> & { by_user: number; tracker: TrackerName; issue: string }>(
+    `INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at)
+      SELECT $source_id, issue.id, ${agentOfText("SELECT id FROM work WHERE work.issue_id = issue.id")}, $author, $author_kind, $body, $posted_at
+      FROM issue WHERE issue.tracker = $tracker AND issue.source_id = $issue AND EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+    ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
+  );
+  poll.db.transaction(() => {
+    for (const [issue, list] of comments) for (const comment of list) upsert.run({ ...comment, by_user: Number(comment.by_user), tracker: tracker.name, issue });
+  }).immediate();
+}
+
+/**
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the Projects, the Issues
- * with their labels, the blocked-by links, the parent of each Issue, and the PRs of each Issue that has an agent. Each row that changed
- * gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
+ * with their labels, the blocked-by links, the parent of each Issue, the PRs of each Issue that has an agent, and the comments of each
+ * Issue whose agent runs. Each row that changed, except a comment, gets one signal, so a poll that sees no change writes nothing.
+ * RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,
@@ -297,6 +323,7 @@ export async function pollIssues(
     const sources = rows.flatMap(({ repo, id }) => repo[tracker.name].map((source) => ({ source, repo_id: id })));
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
     await pollTracker(poll, tracker, sources, rows.map(({ id }) => id));
+    await writeComments(poll, tracker);
   }
 }
 

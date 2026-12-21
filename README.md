@@ -223,7 +223,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. |
+| `enter` | Open the selected Project or Issue in the detail pane. The detail pane of an Issue shows the account of the approach that its agent posted on the Issue. While the agent runs, the pane also says when it posted none yet. To answer, press `t` and write in the Rex tab of the agent. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID and title. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the done Issues: each Issue that is landed, or merged in a Repo with no QA rungs. |
@@ -236,7 +236,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
 | `m` | Answer whether a mergeable PR auto-merges. Each Repo asks by default, and the line of such a PR reads `● merge?`: `y` yes, or `n` no, so that you merge it on GitHub. To stop the questions for a Repo, set `merge = "auto"` for it in `config.toml`. A Repo whose `.lander.toml` sets `merge = "ask"` always asks. |
-| `w` | Show the last texts that the agent of the selected line wrote. |
+| `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
 
 ## Work on Lander
 

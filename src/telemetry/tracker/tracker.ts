@@ -54,6 +54,12 @@ export type TrackerIssue = {
  */
 export type Current = { issue: TrackerIssue; hidden: "trashed" | "archived" | null } | null;
 
+/**
+ * One comment on an Issue as a Tracker gives it: its ID in the Tracker, its author, whether the signed-in user of Lander wrote it, which
+ * GitHub gives as `viewerDidAuthor` and Linear as `user.isMe`, its body, and the time it was posted, in milliseconds since the Unix epoch.
+ */
+export type TrackerComment = { source_id: string; author: string; author_kind: "person" | "bot"; by_user: boolean; body: string; posted_at: number };
+
 /** The reads of one Tracker. The name of the Tracker is also its key in each Repo of the config. */
 export type Tracker = {
   name: TrackerName;
@@ -61,6 +67,8 @@ export type Tracker = {
   open(source: string): Promise<TrackerIssue[]>;
   /** The answer for each of these IDs, by the ID. */
   current(ids: string[]): Promise<Map<string, Current>>;
+  /** The newest 100 comments of the Issue with each of these IDs, by the ID. A deleted Issue gives no comments. */
+  comments(ids: string[]): Promise<Map<string, TrackerComment[]>>;
 };
 
 /** The page info of a connection of the GraphQL APIs of GitHub and Linear. */

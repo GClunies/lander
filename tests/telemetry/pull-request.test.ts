@@ -6,6 +6,7 @@ import { readWorkRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { readWork } from "../../src/core/work.ts";
 import { prepareAgent } from "../../src/telemetry/agent.ts";
+import type { GitHub } from "../../src/telemetry/github.ts";
 import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { fakeGitHub, recording, seed } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
@@ -131,6 +132,28 @@ describe("reviews, threads, and comments", () => {
       { resolved: 0, author: "NullVoxPopuli", author_kind: "person" },
       { resolved: 0, author: "NullVoxPopuli", author_kind: "person" },
     ]);
+  });
+
+  test("a recording of the parsed responses, as `bun run record:github` makes it, gives the same texts again", async () => {
+    const responses = await recording("emberjs-ember.js-21881");
+    const texts = (db: Database) => db.query("SELECT source_id, author, author_kind, body FROM comment ORDER BY source_id").all();
+    const { github } = fakeGitHub((request) => responses[request]);
+    const recorded = { ...responses };
+    const recorder: GitHub = {
+      get: github.get,
+      async graphql(query, variables, shape, options) {
+        const data = await github.graphql(query, variables, shape, options);
+        recorded[`POST /graphql ${JSON.stringify(variables)}`] = { data };
+        return data;
+      },
+    };
+    const first = seed("emberjs/ember.js", 21881);
+    await pollPullRequests(first, recorder, () => {}, () => 1);
+    const replay = fakeGitHub((request) => recorded[request]);
+    const second = seed("emberjs/ember.js", 21881);
+    await replay.poll(second);
+    expect(replay.warnings).toEqual([]);
+    expect(texts(second)).toEqual(texts(first));
   });
 });
 

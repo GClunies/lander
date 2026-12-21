@@ -17,6 +17,7 @@ Code and docs use each word with the one meaning below.
 | write | One change that Lander makes to an Issue or a Project in GitHub or Linear: an edit of one field, the create of an Issue, or the delete of an Issue or a Project, which the user makes from the board or the `lander` CLI, the move of a sub-issue to another parent, which only a re-wire makes, or the status of a rung, the close of a landed Issue, or "Done", which telemetry makes from the stage. The outcome of a write is done, skipped, or failed. A write with no outcome yet is pending. |
 | link | A tie between two Issues, or between an Issue and a Project, that the Tracker keeps: a blocked-by link, the link of a parent and its sub-issue, or the membership of an Issue in a Project. |
 | sub-issue | An Issue with a parent: another Issue of the same Tracker that holds it. An Issue has one parent at most. |
+| approach | How the agent of an Issue means to do the Issue. The agent posts a short account of it as its first comment on the Issue before it starts to verify the Issue. The board shows the account in the detail pane of the Issue, and the user answers in the Rex tab of the agent. |
 | re-wire | The writes that Lander queues before a delete, so that the links of other Issues stay: each Issue that the deleted Issue blocks gets each of its blockers, each sub-issue moves to the parent of the deleted Issue or to no parent, and each Issue of a deleted Project moves to another Project or out of the Project. |
 
 ## Words to avoid
