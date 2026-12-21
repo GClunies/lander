@@ -326,7 +326,7 @@ export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): str
   if (item.kind === "create") {
     return [`    new ${plain(item.write.value.title)}`, `in ${plain(item.write.source)}`, pendingWords].join(" · ");
   }
-  if (item.kind === "project") return [`  ${plain(item.title)}`, `${item.done}/${item.total} done`, ...(item.plan === null ? [] : ["planning"]), ...agent].join(" · ");
+  if (item.kind === "project") return `  ${plain(item.title)} · ${item.done}/${item.total} done`;
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
   return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
 }

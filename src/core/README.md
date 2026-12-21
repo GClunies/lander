@@ -2,7 +2,7 @@
 
 The data model and the stage function. The stage of an Issue or request is a pure function of the rows in SQLite. `work.ts` reads the planned work that the board shows.
 
-`agent.ts` reads and writes the rows of each kind of agent, and finds an Issue by its key or its URL. `readAgents` gives each agent that runs: an agent with an Issue or request that is not in a final stage, a plan agent that runs, and the review agent of the PR that the review queue shows. `project.ts` reads the Issues of a new Project agent, and the Issues that a merge makes ready. `plan.ts` finds the Issue or the Project that a plan agent plans. `review-queue.ts` gives the review queue and the reviews by hand that run from the rows of the open PRs, the review agents, and the rules of the config, and writes each skip.
+`agent.ts` reads and writes the rows of each kind of agent, and finds an Issue by its key or its URL. `readAgents` gives each agent that runs: an agent with an Issue or request that is not in a final stage, and the review agent of the PR that the review queue shows. `project.ts` reads the Issues of a new Project agent, and the Issues that a merge makes ready. `review-queue.ts` gives the review queue and the reviews by hand that run from the rows of the open PRs, the review agents, and the rules of the config, and writes each skip.
 
 `merge.ts` adds the merge gate of the Repo to a mergeable PR: the board shows the wait for the answer of the user, and `m` writes the answer, yes or no, as the one `merge_answer` row of the PR. A no leaves the merge to the user on GitHub. Telemetry writes the fact that the PR is mergeable, and delivers it, only while the merge is permitted: after a yes, or with the gate `auto` and no answer.
 

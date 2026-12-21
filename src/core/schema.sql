@@ -519,3 +519,17 @@ DROP TABLE write;
 ALTER TABLE write_new RENAME TO write;
 
 PRAGMA user_version = 18;
+
+DELETE FROM work WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM comment WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM delivery WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM review_agent WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM agent WHERE id IN (SELECT agent_id FROM plan);
+
+DROP TABLE plan;
+
+PRAGMA user_version = 19;

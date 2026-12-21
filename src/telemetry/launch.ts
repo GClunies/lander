@@ -29,8 +29,8 @@ export type Launched = { readonly id: number; readonly tab: Tab; readonly sessio
 type Brief = { readonly skill: SkillName | undefined; readonly prompt: string; readonly subject: Subject; readonly tabName: string | undefined };
 
 /**
- * The name of the Rex tab of an agent for an Issue, `<key> <title>`, or for a Project, `PROJ: <title>`, also when the agent plans it. A
- * resume gives the new tab the same name.
+ * The name of the Rex tab of an agent for an Issue, `<key> <title>`, or for a Project, `PROJ: <title>`. A resume gives the new tab the
+ * same name.
  */
 export function tabNameOf(work: { readonly kind: "issue"; readonly key: string; readonly title: string } | { readonly kind: "project"; readonly title: string }): string {
   return work.kind === "issue" ? `${work.key} ${work.title}` : `PROJ: ${work.title}`;

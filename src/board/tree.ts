@@ -5,16 +5,15 @@ import type { CreateWrite } from "../core/sync/write.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a pending create of an Issue in the Repo, a
- * Project group under its Repo with the plan agent that runs for it there, an Issue, or a request. `repo` is the name of the Repo of the
- * line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, a Repo, a pending create of an Issue in the Repo, a Project group under its
+ * Repo, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
  */
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
   | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
   | { kind: "repo"; id: string; count: number; done: number; open: boolean }
   | { kind: "create"; id: string; write: CreateWrite }
-  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; plan: number | null; open: boolean }
+  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; open: boolean }
   | { kind: "issue"; id: string; issue: IssueWork }
   | { kind: "request"; id: string; request: RequestWork }
 );
@@ -38,12 +37,7 @@ export function groupOf(issue: Pick<IssueWork, "repo_id" | "project_id">): strin
   return `project:${issue.repo_id}:${issue.project_id ?? "none"}`;
 }
 
-/** The agent whose status an Issue shows: the agent that executes it, or else its plan agent. */
-export function issueAgentId(issue: Pick<IssueWork, "agent_id" | "plan_id">): number | null {
-  return issue.agent_id ?? issue.plan_id;
-}
-
-/** The agent whose status the line shows: a review agent, the agent of the Issue or of the request, or the plan agent of the Issue or of the Project. */
+/** The agent whose status the line shows: a review agent, or the agent of the Issue or of the request. */
 export function agentIdOf(item: Item): number | null {
   switch (item.kind) {
     case "review":
@@ -51,11 +45,10 @@ export function agentIdOf(item: Item): number | null {
       return item.agent?.id ?? null;
     case "repo":
     case "create":
-      return null;
     case "project":
-      return item.plan;
+      return null;
     case "issue":
-      return issueAgentId(item.issue);
+      return item.issue.agent_id;
     case "request":
       return item.request.agent_id;
   }
@@ -111,8 +104,7 @@ export function itemsOf(work: Work, view: View): Item[] {
           const extra = projectId === null ? requests.filter(shows) : [];
           if (shown.length + extra.length === 0) return [];
           const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
-          const plan = projectId === null ? null : (work.plans.find((row) => row.project_id === projectId && row.repo_id === repo.id)?.agent_id ?? null);
-          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, plan, open: isOpen(groupId) };
+          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, open: isOpen(groupId) };
           if (!head.open) return [head];
           return [
             head,

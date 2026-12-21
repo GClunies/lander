@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { type AgentRow, agentsWithWork, type PlanRow, readPlans } from "../agent.ts";
+import { type AgentRow, agentsWithWork } from "../agent.ts";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
 import { type IssueRef, type Named, readIssueValues, readOptions, type StoredIssue } from "./values.ts";
@@ -28,10 +28,9 @@ type Project = { id: number; tracker: TrackerName; source_id: string; title: str
 
 /**
  * A Project to delete, with its members that the board shows: each Issue of the Project in a source of the config that is open or has
- * work, each with the agent that runs on it, and each plan agent that runs on the Project, one for each Repo. Lander has no row of a
- * member in a source that the config does not name.
+ * work, each with the agent that runs on it. Lander has no row of a member in a source that the config does not name.
  */
-export type ProjectSubject = { kind: "project"; project: Project; members: (StoredIssue & { agent: AgentRow | null })[]; agents: AgentRow[] };
+export type ProjectSubject = { kind: "project"; project: Project; members: (StoredIssue & { agent: AgentRow | null })[] };
 
 /** What a delete shows to the user before it, from SQLite only. */
 export type DeleteSubject = IssueSubject | ProjectSubject;
@@ -61,10 +60,10 @@ function sourcesOf(repos: SourceRepos): string {
   return JSON.stringify(repos.flatMap((repo) => (["github", "linear"] as const).flatMap((tracker) => repo[tracker].map((source) => `${tracker}:${source.toLowerCase()}`))));
 }
 
-/** The agent that runs on the Issue: the agent of its work, or the plan agent of the Issue, or null. */
-function agentOn(db: Database, agents: readonly AgentRow[], plans: readonly PlanRow[], issueId: number): AgentRow | null {
+/** The agent that runs on the Issue: the agent of its work, or null. */
+function agentOn(db: Database, agents: readonly AgentRow[], issueId: number): AgentRow | null {
   const executes = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?").get(issueId)?.agent_id;
-  return agents.find(({ id }) => id === executes || plans.some((plan) => plan.issue_id === issueId && plan.agent_id === id)) ?? null;
+  return agents.find(({ id }) => id === executes) ?? null;
 }
 
 /**
@@ -78,7 +77,6 @@ export function readDeleteSubject(db: Database, target: DeleteTarget, repos: Sou
 export function readDeleteSubject(db: Database, target: DeleteTarget, repos: SourceRepos): DeleteSubject {
   return db.transaction((): DeleteSubject => {
     const agents = agentsWithWork(db);
-    const plans = readPlans(db);
     /** The Issues of the sources of the config that the condition selects, oldest first. `?1` in the condition is the ID of the target. */
     const linked = (condition: string) =>
       db
@@ -96,7 +94,7 @@ export function readDeleteSubject(db: Database, target: DeleteTarget, repos: Sou
           parent: linked("id = (SELECT parent_id FROM issue AS child WHERE child.id = ?1)")[0] ?? null,
           children: linked("parent_id = ?1"),
         },
-        agent: agentOn(db, agents, plans, issue.id),
+        agent: agentOn(db, agents, issue.id),
       };
     }
     const project = db.query<Project, [number]>("SELECT id, tracker, source_id, title FROM project WHERE id = ?").get(target.id);
@@ -106,9 +104,8 @@ export function readDeleteSubject(db: Database, target: DeleteTarget, repos: Sou
       project,
       members: linked("(state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)) AND id IN (SELECT issue_id FROM issue_project WHERE project_id = ?1)").map((issue) => ({
         ...issue,
-        agent: agentOn(db, agents, plans, issue.id),
+        agent: agentOn(db, agents, issue.id),
       })),
-      agents: agents.filter(({ id }) => plans.some((plan) => plan.project_id === project.id && plan.agent_id === id)),
     };
   }).deferred();
 }
@@ -133,8 +130,7 @@ export function deleteEffect(subject: DeleteSubject): string {
 
 /**
  * One line for each kind of link that the delete breaks, for example `Blocked by #3 Export, #4 Import`, and one line for each agent that
- * runs on the target or on a member. Each plan agent of a Project runs in one Repo, so its line names the Repo, for example
- * `Agent Plan of the Project Billing in data`.
+ * runs on the target or on a member.
  */
 export function linkLines(subject: DeleteSubject): string[] {
   const kinds: [string, StoredIssue[]][] =
@@ -146,11 +142,10 @@ export function linkLines(subject: DeleteSubject): string[] {
           ["Sub-issues", subject.links.children],
         ]
       : [["Issues", subject.members]];
-  const plans = subject.kind === "project" ? subject.agents.map(({ id, label, repo }): [number, string] => [id, `${label} in ${repo}`]) : [];
   const runs = (subject.kind === "issue" ? [subject.agent] : subject.members.map(({ agent }) => agent)).flatMap((agent): [number, string][] => (agent === null ? [] : [[agent.id, agent.label]]));
   return [
     ...kinds.flatMap(([word, issues]) => (issues.length === 0 ? [] : [`${word} ${issues.map(({ key, values }) => `${key} ${values.title}`).join(", ")}`])),
-    ...[...new Map([...plans, ...runs]).values()].map((label) => `Agent ${label}`),
+    ...[...new Map(runs).values()].map((label) => `Agent ${label}`),
   ];
 }
 

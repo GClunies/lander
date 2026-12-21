@@ -7,7 +7,6 @@ import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
 import { agentFaults, runDoctor } from "../telemetry/doctor.ts";
 import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToAgent, agentOf, prepareAgent, type Target } from "../telemetry/agent.ts";
-import { startPlan } from "../telemetry/plan.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
@@ -29,7 +28,6 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   status: (control) => printStatus(control, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
   start: (control) => start(control, args),
-  plan: (control) => plan(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
   issue: (control) => issueCommand(control, telemetry, args),
@@ -81,21 +79,7 @@ async function start(control: Control, args: string[]): Promise<number> {
     console.error(usageOf("start"));
     return 1;
   }
-  return waitForAgent(confirmedStart(control, target));
-}
-
-async function plan(control: Control, args: string[]): Promise<number> {
-  const [reference, ...rest] = args;
-  if (reference === undefined || rest.length > 0) {
-    console.error(usageOf("plan"));
-    return 1;
-  }
-  return waitForAgent(startPlan(control, { reference }));
-}
-
-/** Prints the agent of a start and its Rex tab, and waits for its session. A start gives undefined after a no to its question. */
-async function waitForAgent(started: ReturnType<typeof confirmedStart>): Promise<number> {
-  return started
+  return confirmedStart(control, target)
     .then(async (result) => {
       if (result === undefined) {
         console.error("The agent did not start.");
