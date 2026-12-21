@@ -1,0 +1,20 @@
+src/telemetry/tracker/options.ts
+  s_1f1b654529ae56::t_51a939efce70a2 62-63
+  s_1f1b654529ae56::t_75a0fe972ed9fd 59-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0adecb6c5dfc39a85fb6bffd224a0c08c41708a4",
+  "prompts": {},
+  "sessions": {
+    "s_1f1b654529ae56": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "db8e44083578",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
