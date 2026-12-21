@@ -34,6 +34,7 @@ src/telemetry/supervise.ts
   s_24909d752c0c3e::t_a82c3183eb67a2 2,83,126
 src/core/schema.sql
   s_24909d752c0c3e::t_47f29881c03fdd 522,534-535
+  s_ba57651123c611::t_88af549d698c7c 536-539
 src/core/README.md
   s_24909d752c0c3e::t_72dad2341f6bf9 7
 docs/audits/proof-review-queue.md
@@ -87,6 +88,7 @@ src/board/lines.ts
   s_24909d752c0c3e::t_ded3e03de923b5 68,70,74
 docs/data-model.md
   s_24909d752c0c3e::t_61e44eda079061 328
+  s_ba57651123c611::t_3da60dac99bebd 40
 tests/tui/board/review.test.tsx
   s_3541bb18aff5c4::t_5480df0c3dc2e4 54-55
   s_24909d752c0c3e::t_088099d30e1e63 62,70-71,74-76,79-82,84
@@ -103,6 +105,10 @@ tests/core/merge.test.ts
   s_24909d752c0c3e::t_c895601c8fa472 6,14-15,39
   s_24909d752c0c3e::t_341da640020c7b 16
   s_24909d752c0c3e::t_060ff101e1df20 36-38
+tests/core/database.test.ts
+  s_ba57651123c611::t_398d0e34b0cab6 38,67
+tests/core/migration.test.ts
+  s_ba57651123c611::t_88af549d698c7c 14,31,51,145,193,230,266,274-293
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -130,6 +136,14 @@ tests/core/merge.test.ts
       "agent_id": {
         "tool": "opencode",
         "id": "agent-3666fdc5-7ba4-4d3a-83aa-124cfa1aa771",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_ba57651123c611": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "a71660fa48e1",
         "model": "claude-opus-5.5"
       },
       "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
