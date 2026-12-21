@@ -1,0 +1,30 @@
+src/harness/flywheel/index.ts
+  s_dd9ce8c7e3f5b5::t_520630b842d7a2 30-31,36-47,49
+tests/tui/cli/commands.test.ts
+  s_dd9ce8c7e3f5b5::t_ebcae9ed280abe 6
+  s_dd9ce8c7e3f5b5::t_628b5ba149142d 2,4
+tests/tui/screen.ts
+  s_dd9ce8c7e3f5b5::t_ebffdf17e356b5 10-13
+tests/tui/cli/agents.test.ts
+  s_dd9ce8c7e3f5b5::t_515874ae868d33 1-199
+docs/architecture-intent/flywheel.md
+  s_dd9ce8c7e3f5b5::t_78a90ddad3d2af 4
+tests/harness/flywheel/deliver.test.ts
+  s_dd9ce8c7e3f5b5::t_5cc8d2a88d6242 16-17,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0da7908d975b22556aac0c4738cb73343b36a706",
+  "prompts": {},
+  "sessions": {
+    "s_dd9ce8c7e3f5b5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "949cec182386",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
