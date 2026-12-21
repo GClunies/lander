@@ -8,6 +8,7 @@ import { watchDatabase } from "../core/database.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
+import { readProjectValues } from "../core/sync/values.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
@@ -20,6 +21,7 @@ import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
+import { draftsOf, issueTexts, projectTexts } from "./draft.ts";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
@@ -121,11 +123,12 @@ export function Board(props: BoardProps) {
     const shown = "under" in pane ? pane.under : pane;
     if (shown.kind !== "detail") return [];
     const { work, now } = data();
-    if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
-    if (shown.target.kind === "texts") return textsLines(shown.target.id, readAgentTexts(db, shown.target.id), now, size().width);
-    const issue = work.issues.find((i) => i.id === shown.target.id);
+    const { id } = shown.target;
+    if (shown.target.kind === "project") return projectLines(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size().width);
+    if (shown.target.kind === "texts") return textsLines(id, readAgentTexts(db, id), now, size().width);
+    const issue = work.issues.find((i) => i.id === id);
     if (issue === undefined) return [];
-    return issueLines(issue, work, readIssueDetail(db, issue.id), readWrites(db, { issue: issue.id }), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
+    return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -353,7 +356,7 @@ export function Board(props: BoardProps) {
     { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
     { keys: ["m"], label: "m", does: 'say yes or no to an auto-merge. Each Repo asks by default: see merge in config.toml', list: merge, detail: merge },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
-    { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },
+    { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
     { keys: [], label: "wheel", does: "scroll the list, the detail pane, the help, or the text of a popup" },

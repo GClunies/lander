@@ -4,9 +4,9 @@ import { openDatabase } from "../../../src/core/database.ts";
 import type { Named } from "../../../src/core/sync/values.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import type { Poll } from "../../../src/telemetry/pull-request.ts";
-import { recordIssue } from "../../../src/telemetry/tracker/issues.ts";
+import { recordIssue, writeProject } from "../../../src/telemetry/tracker/issues.ts";
 import { type FieldChange, sendWrites, type StatusPlace, type TrackerLink, type Writer, type Writers } from "../../../src/telemetry/tracker/send.ts";
-import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
+import type { TrackerIssue, TrackerProjectText } from "../../../src/telemetry/tracker/tracker.ts";
 import { fakeGitHub } from "../fake-github.ts";
 
 // A made-up GitHub and Linear that keep each Issue in memory, behind the `Writer` of each Tracker, and a database with the Repo data
@@ -39,12 +39,24 @@ const billing = { source_id: "p1", title: "Billing", url: "https://github.com/or
 const linearDone = { id: "ws9", name: "Done" };
 
 /**
- * A made-up Tracker with these Issues. `statuses` holds the statuses of each GitHub Project by its ID, or of the Linear team under
- * "team". `sent` gets one line for each mutation. With `lag`, the read right after the next mutation still gives the Issue before it.
+ * The text that Linear stores for the Markdown of the description of an Issue or the content of a Project, as a mutation sent to Linear
+ * on 2026-12-21 showed it: a `- ` bullet becomes `* `, CRLF becomes LF, and each line and the text lose their trailing spaces and blank lines.
+ * Linear stores the text again with no change.
  */
-function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Record<string, Named[]>, sent: string[]) {
+export function linearMarkdown(text: string): string {
+  const lines = text.replaceAll("\r\n", "\n").split("\n").map((line) => (line.startsWith("- ") ? `* ${line.slice(2)}` : line).trimEnd());
+  return lines.join("\n").replace(/\n+$/, "");
+}
+
+/**
+ * A made-up Tracker with these Issues and Projects. `statuses` holds the statuses of each GitHub Project by its ID, or of the Linear team
+ * under "team". `sent` gets one line for each mutation. With `lag`, the read right after the next mutation still gives the Issue or the
+ * Project before it. Linear rewrites the Markdown of each body that a mutation sets, as `linearMarkdown` does.
+ */
+function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: TrackerProjectText[], statuses: Record<string, Named[]>, sent: string[]) {
   const world = new Map(issues.map((issue) => [issue.source_id, issue]));
-  const state = { lag: false, stale: undefined as Map<string, TrackerIssue> | undefined };
+  const projects = new Map(texts.map((project) => [project.source_id, project]));
+  const state = { lag: false, stale: undefined as Map<string, TrackerIssue> | undefined, staleProjects: undefined as Map<string, TrackerProjectText> | undefined };
   /** Why the Tracker hides an Issue: a Linear Issue in the trash, or archived with its deleted Project. */
   const hidden = new Map<string, "trashed" | "archived">();
   /** The IDs of the Projects that the Tracker deleted, or moved to the trash. */
@@ -60,11 +72,10 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
   };
   const toggle = <T>(list: T[], element: T, same: (a: T) => boolean, add: boolean) => (add ? [...list.filter((each) => !same(each)), element] : list.filter((each) => !same(each)));
   const project = (named: Named) => ({ source_id: named.id, title: named.name, url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: tracker === "github" ? `item-${named.id}` : null, status: null });
+  const stored = (field: string, text: string) => (tracker === "linear" && field === "body" ? linearMarkdown(text) : text);
   function apply(now: TrackerIssue, change: FieldChange): void {
     const add = change.kind === "add";
     switch (change.field) {
-      case "title":
-      case "body":
       case "priority":
       case "due_date":
       case "milestone":
@@ -102,8 +113,35 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
         }),
       );
     },
+    async projects(ids) {
+      const view = state.staleProjects ?? projects;
+      state.staleProjects = undefined;
+      return new Map(
+        ids.map((id) => {
+          const project = removedProjects.has(id) ? undefined : (view.get(id) ?? projects.get(id));
+          return [id, project === undefined ? null : structuredClone(project)];
+        }),
+      );
+    },
     async send(issue, change) {
       mutated(issue, `${change.field} ${change.kind} ${JSON.stringify(change.value)}`, (now) => apply(now, change));
+    },
+    async setText(change) {
+      const text = stored(change.field, change.value);
+      const line = `${change.field} set ${JSON.stringify(change.value)}`;
+      if (change.kind === "issue") {
+        const issue = world.get(change.id);
+        if (issue === undefined) throw new Error(`No Issue ${change.id}.`);
+        mutated(issue, line, (now) => void (now[change.field] = text));
+        return text;
+      }
+      const project = projects.get(change.id);
+      if (project === undefined || removedProjects.has(change.id)) throw new Error(`No Project ${change.id}.`);
+      if (state.lag) state.staleProjects = new Map([[project.source_id, structuredClone(project)]]);
+      state.lag = false;
+      project[change.field] = text;
+      sent.push(`${tracker} the Project ${project.title} ${line}`);
+      return text;
     },
     async statuses(issue) {
       const now = world.get(issue.source_id);
@@ -180,7 +218,7 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], statuses: Re
       sent.push(`${tracker} delete the Project ${id}`);
     },
   };
-  return { world, statuses, state, hidden, writer };
+  return { world, projects, statuses, state, hidden, writer };
 }
 
 /** An error that stands for a stop of telemetry: no code of telemetry catches it. */
@@ -189,8 +227,8 @@ export class Stop extends Error {}
 /**
  * The Repo data with the GitHub Issues #14 and #15 of acme/data and the Linear Issues DATA-7 and DATA-8, in made-up Trackers and in a
  * database as a poll wrote them, with the options of each source. #14 is in the Project Billing with the status Todo, has the label bug
- * and the assignee mona. DATA-7 is in the Linear Project Import, in the state Todo, with the priority medium. A database that the test
- * gives keeps its rows, and gets these.
+ * and the assignee mona. DATA-7 is in the Linear Project Import, in the state Todo, with the priority medium. Each Project has a summary
+ * and a body. A database that the test gives keeps its rows, and gets these.
  */
 export function syncWorld(db: Database = openDatabase(":memory:")) {
   const sent: string[] = [];
@@ -202,6 +240,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
       trackerIssue("github", { source_id: "i14", key: "#14", title: "Export", body: "All rows.", labels: [{ id: "l1", name: "bug" }], assignees: [{ id: "u1", name: "mona" }], projects: [{ ...billing, status: { id: "st1", name: "Todo" } }] }),
       trackerIssue("github", { source_id: "i15", key: "#15", title: "Report" }),
     ],
+    [{ source_id: "p1", title: "Billing", url: billing.url, updated_at: billing.updated_at, summary: "The bills.", body: "Each bill of each month." }],
     {
       p1: [
         { id: "st1", name: "Todo" },
@@ -218,6 +257,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
       trackerIssue("linear", { source_id: "lin-7", key: "DATA-7", title: "Import", workflow_state: { id: "ws1", name: "Todo" }, priority: 3, projects: [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: null, status: null }] }),
       trackerIssue("linear", { source_id: "lin-8", key: "DATA-8", title: "Parse" }),
     ],
+    [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", summary: "The imports.", body: "Each import of each day." }],
     {
       team: [
         { id: "ws1", name: "Todo" },
@@ -243,10 +283,12 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
   for (const [name, model] of [["github", github], ["linear", linear]] as const) {
     db.transaction(() => {
       for (const issue of model.world.values()) recordIssue(poll, name, issue, 1, [1]);
+      for (const project of model.projects.values()) writeProject(poll, name, project);
     })();
   }
   const writers: Writers = { github: github.writer, linear: linear.writer };
   const idOf = (key: string) => db.query<{ id: number }, [string]>("SELECT id FROM issue WHERE key = ?").get(key)?.id ?? 0;
+  const projectIdOf = (sourceId: string) => db.query<{ id: number }, [string]>("SELECT id FROM project WHERE source_id = ?").get(sourceId)?.id ?? 0;
   return {
     db,
     poll,
@@ -256,6 +298,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
     linear,
     writers,
     idOf,
+    projectIdOf,
     /** One run of the sends, with `writers` as the test leaves them. */
     send: () => sendWrites(poll, writers, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }]),
     /** The outcome and the reason of each write, oldest first. */

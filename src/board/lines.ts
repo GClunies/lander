@@ -39,7 +39,7 @@ const contactMarks: Record<Contact["kind"], Mark & { label: Token }> = {
 };
 
 /** The look of the outcome of a write, or of a write with no outcome yet. */
-const outcomeMarks: Record<NonNullable<Write["outcome"]> | "pending", Mark> = {
+export const outcomeMarks: Record<NonNullable<Write["outcome"]> | "pending", Mark> = {
   pending: { glyph: "◌", word: "pending", color: "muted" },
   done: { glyph: "✓", word: "done", color: "good" },
   skipped: { glyph: "↷", word: "skipped", color: "warn" },

@@ -67,7 +67,10 @@ test("a write row is pending, done, or skipped or failed with a reason, a create
   const deleteIssue = { issue_id: 1, field: "issue", kind: "delete", base: '{"blockers":[]}', value: '{"rewire":[]}' };
   const deleteProject = { project_id: 1, field: "project", kind: "delete", base: '{"members":[]}', value: '{"rewire":[]}' };
   const parent = { issue_id: 1, field: "parent", kind: "set", base: "null", value: '{"id":"i2","key":"#2"}' };
+  const summary = { project_id: 1, field: "summary", kind: "set", base: '""', value: '"Bills"' };
   insert(edit);
+  insert(summary);
+  insert({ ...summary, field: "body" });
   insert(deleteIssue);
   insert({ ...deleteProject, sent_at: 2, settled_at: 3, outcome: "done" });
   insert(parent);
@@ -107,6 +110,12 @@ test("a write row is pending, done, or skipped or failed with a reason, a create
   expect(() => insert({ ...parent, value: '"i2"' })).toThrow(refused);
   expect(() => insert({ ...parent, value: '{"id":"i2"}' })).toThrow(refused);
   expect(() => insert({ ...parent, base: '{"id":"i2","key":2}' })).toThrow(refused);
+  // A Project has only its summary and its body as text to set, and a summary belongs to no Issue.
+  expect(() => insert({ ...summary, issue_id: 1 })).toThrow(refused);
+  expect(() => insert({ ...summary, field: "title" })).toThrow(refused);
+  expect(() => insert({ ...summary, kind: "add" })).toThrow(refused);
+  expect(() => insert({ ...edit, field: "summary" })).toThrow(refused);
+  expect(() => insert({ ...summary, project_id: null })).toThrow(refused);
 });
 
 test("an option names its Project only for a GitHub status and a Linear milestone, and a source has each value once", () => {

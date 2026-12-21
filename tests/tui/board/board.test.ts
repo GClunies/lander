@@ -135,10 +135,13 @@ test(
     await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
     screen.press("j\r");
-    const project = trimmed(await screen.waitFor((l) => l[11]?.includes("blocked by DATA-3") === true));
-    expect(project.slice(3, 13)).toEqual([
+    const project = trimmed(await screen.waitFor((l) => l[14]?.includes("blocked by DATA-3") === true));
+    expect(project.slice(3, 18)).toEqual([
       " Billing  1/4 done",
       " https://linear.app/acme/project/billing",
+      "",
+      " Summary",
+      "  none",
       "",
       " Issues",
       "   DATA-1  Rate limit the login    ✓ landed",
@@ -147,6 +150,8 @@ test(
       "   DATA-4  Email the invoice       ○ planned",
       "           blocked by DATA-3",
       "",
+      " Body",
+      "  none",
     ]);
     expect(project[rows - 1]).toBe(bottom("j k scroll  esc close  ? all keys  q quit"));
 
@@ -256,7 +261,7 @@ test(
       "   q       quit",
     ]);
     expect(help.filter((line) => /^ {3}(e|n|x) /.test(line))).toEqual([
-      "   e       edit a field of the selected Issue in its Tracker",
+      "   e       edit a field of the selected Issue or Project in its Tracker",
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
     ]);

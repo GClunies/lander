@@ -109,12 +109,16 @@ test("a create makes one Issue in its source, and its write links to the row of 
   expect(readIssueValues(db, madeInLinear?.issue_id ?? 0)).toMatchObject({ source_id: madeInLinear?.kind === "create" ? madeInLinear.value.id : "", key: "DATA-100" });
 });
 
-/** The writer, with a stop of telemetry right after each mutation and each create reaches the Tracker. */
+/** The writer, with a stop of telemetry right after each mutation and each create reaches the Tracker, before telemetry has its answer. */
 function stopsAfterEachCall(writer: Writer): Writer {
   return {
     ...writer,
     send: async (issue, change) => {
       await writer.send(issue, change);
+      throw new Stop();
+    },
+    setText: async (change) => {
+      await writer.setText(change);
       throw new Stop();
     },
     create: async (source, value) => {

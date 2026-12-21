@@ -13,8 +13,6 @@ function update(input: string, type: string): string {
 }
 
 const updates = {
-  title: update("title", "String!"),
-  body: update("description", "String!"),
   state: update("stateId", "String!"),
   projects: update("projectId", "String"),
   assignees: update("assigneeId", "String"),
@@ -35,8 +33,20 @@ const create = `mutation ($id: String!, $team: String!, $title: String!, $descri
   $project: String, $milestone: String, $labels: [String!]!) { issueCreate(input: { id: $id, teamId: $team, title: $title, description: $description, stateId: $state,
   assigneeId: $assignee, priority: $priority, dueDate: $dueDate, projectId: $project, projectMilestoneId: $milestone, labelIds: $labels }) { success } }`;
 
+/** The mutation that sets the text `$value` of `$id`, which gives whether Linear took it and the text that it stored, under the aliases `set`, `node`, and `text`. */
+function textMutation(call: string, input: string, node: string): string {
+  return `mutation ($id: String!, $value: String!) { set: ${call}(id: $id, input: { ${input}: $value }) { success node: ${node} { text: ${input} } } }`;
+}
+
+const textMutations = {
+  issue: { title: textMutation("issueUpdate", "title", "issue"), body: textMutation("issueUpdate", "description", "issue") },
+  project: { summary: textMutation("projectUpdate", "description", "project"), body: textMutation("projectUpdate", "content", "project") },
+};
+
 /** The answer of each mutation: whether Linear took it. */
 const answered = z.record(z.string(), z.object({ success: z.boolean() }));
+/** The answer of a text mutation. Linear gives null for the description of an Issue and the content of a Project when it has none. */
+const textAnswered = z.object({ set: z.union([z.object({ success: z.literal(false) }), z.object({ success: z.literal(true), node: z.object({ text: z.string().nullable() }) })]) });
 
 const state = z.object({ id: z.string(), name: z.string(), type: z.string(), position: z.number() });
 const teamStates = "query ($id: String!) { issue(id: $id) { state { id name } team { key states(first: 100) { nodes { id name type position } } } } }";
@@ -67,8 +77,6 @@ const teams = z.object({ teams: z.object({ nodes: z.array(z.object({ id: z.strin
 /** The variables of an update of the change, or undefined for a change that needs a read first or that Linear does not take. */
 function updateOf(change: FieldChange): { query: string; value: string | number | string[] | null } | undefined {
   switch (change.field) {
-    case "title":
-    case "body":
     case "priority":
     case "due_date":
       return { query: updates[change.field], value: change.value };
@@ -109,9 +117,17 @@ export function linearWriter(linear: Linear): Writer {
     throw new WriteRefused(`A Linear Issue takes no ${change.kind} of ${change.field}.`);
   }
 
+  const reads = linearIssues(linear);
   return {
-    current: linearIssues(linear).current,
+    current: reads.current,
+    projects: reads.projects,
     send,
+    async setText(change) {
+      const query = change.kind === "issue" ? textMutations.issue[change.field] : textMutations.project[change.field];
+      const { set } = await linear.graphql(query, { id: change.id, value: change.value }, textAnswered);
+      if (!set.success) throw new WriteRefused("Linear did not take the change.");
+      return set.node.text ?? "";
+    },
     async statuses(issue) {
       const { state: now, team } = await statesOf(issue);
       const done = team.states.nodes.filter(({ type }) => type === "completed").toSorted((a, b) => a.position - b.position);

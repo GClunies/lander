@@ -147,7 +147,8 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
+  // The board runs `$VISUAL` before `$EDITOR`, so the editor of the person who runs the tests never takes the place of the editor of a test.
+  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, VISUAL: undefined, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,

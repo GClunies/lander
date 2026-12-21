@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { openDatabase } from "../../../src/core/database.ts";
-import { type IssueRef, readIssueValues } from "../../../src/core/sync/values.ts";
+import { type IssueRef, type ProjectValues, readIssueValues } from "../../../src/core/sync/values.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
 import { githubEdited, linearEdited } from "./before.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
+import { withProjects } from "./fake-projects.ts";
 
 // A change that the user makes to a field of an Issue in its Tracker shows in Lander after one poll.
 
@@ -35,7 +36,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
   });
   const cleared = githubEdited(responses, 15, { labels: { nodes: [] }, assignees: { nodes: [] }, milestone: null, projectItems: { nodes: [] }, blockedBy: { nodes: [] }, parent: null });
   let view: unknown;
-  const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":"GClunies","name":"lander","after":') && view !== undefined ? view : responses[request]));
+  const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":"GClunies","name":"lander","after":') && view !== undefined ? view : responses[request])));
   const db = openDatabase(":memory:");
   let now = 1;
   const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), () => now);
@@ -80,6 +81,9 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       due_date: null,
     });
     expect(db.query("SELECT fact FROM signal WHERE observed_at = 2 AND fact LIKE '%#15%' ORDER BY id").all()).toEqual([{ fact: "#15 changed" }, { fact: "#16 blocks #15" }, { fact: "#15 is a sub-issue of #16" }]);
+    // The board shows #15 under its first Project only, so the read of the text of the Projects by ID leaves out Roadmap.
+    const asked = github.requests.findLast(({ request }) => request.startsWith('POST /graphql {"ids":'))?.request;
+    expect(asked).toBe(`POST /graphql {"ids":["${lander.id}"]}`);
     const changes = totalChanges(db);
     await poll();
     expect(totalChanges(db)).toBe(changes);
@@ -94,6 +98,48 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
     expect(lastSignal(db)).toBe("#15 is no longer a sub-issue of #16");
     expect(db.query("SELECT count(*) AS n FROM issue_project JOIN issue ON issue.id = issue_project.issue_id WHERE issue.key = '#15'").get()).toEqual({ n: 0 });
     expect(github.warnings).toEqual([]);
+  });
+});
+
+describe("a change of the summary or the body of a Project in its Tracker", async () => {
+  const [githubResponses, linearResponses] = await Promise.all([recording("github-GClunies-lander-issues"), recording("linear-DATA-issues")]);
+  const texts = new Map<string, ProjectValues>();
+  const github = fakeGitHub(withProjects((request) => githubResponses[request], texts));
+  const linear = fakeLinear(withProjects((request) => linearResponses[request], texts));
+  afterAll(() => linear.stop());
+  const db = openDatabase(":memory:");
+  const warnings: string[] = [];
+  const repos = [
+    { name: "lander", github: ["GClunies/lander"], linear: [] },
+    { name: "data", github: [], linear: ["DATA"] },
+  ];
+  const poll = () => pollIssues(db, { github: github.github, linear: linear.linear }, repos, (message) => warnings.push(message), () => 1);
+  const projectOf = (tracker: string) => db.query<{ source_id: string; title: string }, [string]>("SELECT source_id, title FROM project WHERE tracker = ? ORDER BY id LIMIT 1").get(tracker);
+  const textOf = (sourceId: string) => db.query<ProjectValues, [string]>("SELECT summary, body FROM project WHERE source_id = ?").get(sourceId);
+  const signalCount = () => db.query<{ n: number }, []>("SELECT count(*) AS n FROM signal").get()?.n ?? 0;
+  await poll();
+
+  test("a poll writes the summary and the body of each GitHub and Linear Project from the read by ID, a change shows after one poll with one signal, and the next poll writes nothing", async () => {
+    const [lander, data] = [projectOf("github"), projectOf("linear")];
+    if (lander === null || data === null) throw new Error("The recordings have a GitHub and a Linear Project.");
+    // Neither Tracker gave a summary or a body yet: GitHub gives null for each, and Linear gives null for the content.
+    expect([textOf(lander.source_id), textOf(data.source_id)]).toEqual([
+      { summary: "", body: "" },
+      { summary: "", body: "" },
+    ]);
+    texts.set(lander.source_id, { summary: "The board of Lander.", body: "Each Issue of Lander.\r\n" });
+    texts.set(data.source_id, { summary: "The data work.", body: "* Each import\n* Each export" });
+    const count = signalCount();
+    await poll();
+    expect([textOf(lander.source_id), textOf(data.source_id)]).toEqual([
+      { summary: "The board of Lander.", body: "Each Issue of Lander.\r\n" },
+      { summary: "The data work.", body: "* Each import\n* Each export" },
+    ]);
+    expect(db.query("SELECT fact FROM signal ORDER BY id").all().slice(count)).toEqual([{ fact: `the Project ${lander.title} changed` }, { fact: `the Project ${data.title} changed` }]);
+    const changes = totalChanges(db);
+    await poll();
+    expect(totalChanges(db)).toBe(changes);
+    expect([...github.warnings, ...warnings]).toEqual([]);
   });
 });
 
@@ -114,7 +160,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
   });
   const cleared = linearEdited(responses, "DATA-132", { description: null, project: null, assignee: null, projectMilestone: null, priority: 0, dueDate: null });
   let view: unknown;
-  const linear = fakeLinear((request) => (request.startsWith('POST /graphql {"team":') && view !== undefined ? view : responses[request]));
+  const linear = fakeLinear(withProjects((request) => (request.startsWith('POST /graphql {"team":') && view !== undefined ? view : responses[request])));
   afterAll(() => linear.stop());
   const db = openDatabase(":memory:");
   const warnings: string[] = [];

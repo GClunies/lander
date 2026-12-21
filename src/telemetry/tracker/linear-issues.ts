@@ -36,6 +36,14 @@ const currentQuery = `query ($ids: [ID!]!, $after: String) {
   }
 }`;
 
+// The read by ID gives a Project in the trash too, with `trashed`, and no node for a Project that Linear does not have.
+const projectsQuery = `query ($ids: [ID!]!, $after: String) {
+  projects(first: 100, after: $after, includeArchived: true, filter: { id: { in: $ids } }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { id name url description content updatedAt trashed }
+  }
+}`;
+
 const time = z.iso.datetime();
 const named = z.object({ id: z.string(), name: z.string() });
 
@@ -76,6 +84,14 @@ const currentIssue = issue.extend({ trashed: z.boolean().nullable(), archivedAt:
 
 const currentIssues = z.object({
   issues: z.object({ pageInfo, nodes: z.array(currentIssue) }),
+});
+
+/** A Project of the read by ID. Linear gives null for the content of a Project that never had one. */
+const currentProjects = z.object({
+  projects: z.object({
+    pageInfo,
+    nodes: z.array(z.object({ id: z.string(), name: z.string(), url: z.string(), description: z.string(), content: z.string().nullable(), updatedAt: time, trashed: z.boolean().nullable() })),
+  }),
 });
 
 /** The PRs that close the Issue. A PR that only mentions the Issue, or contributes to it, is not a PR of the Issue. */
@@ -131,6 +147,18 @@ export function linearIssues(linear: Linear): Tracker {
         const nodes = await allPages(async (after) => (await linear.graphql(currentQuery, { ids: hundred, after }, currentIssues)).issues);
         const byId = new Map(nodes.map((node) => [node.id, node]));
         return new Map(hundred.map((id) => [id, current(byId.get(id))]));
+      });
+    },
+    projects(ids) {
+      return inHundreds(ids, async (hundred) => {
+        const nodes = await allPages(async (after) => (await linear.graphql(projectsQuery, { ids: hundred, after }, currentProjects)).projects);
+        const byId = new Map(nodes.map((node) => [node.id, node]));
+        return new Map(
+          hundred.map((id) => {
+            const node = byId.get(id);
+            return [id, node === undefined || node.trashed === true ? null : { source_id: node.id, title: node.name, url: node.url, updated_at: node.updatedAt, summary: node.description, body: node.content ?? "" }];
+          }),
+        );
       });
     },
   };

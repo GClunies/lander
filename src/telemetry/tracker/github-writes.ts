@@ -13,8 +13,6 @@ function mutation(type: string, call: string): string {
 }
 
 const mutations = {
-  title: mutation("String!", "updateIssue(input: { id: $id, title: $value })"),
-  body: mutation("String!", "updateIssue(input: { id: $id, body: $value })"),
   milestone: mutation("ID", "updateIssue(input: { id: $id, milestoneId: $value })"),
   close: "mutation ($id: ID!) { closeIssue(input: { issueId: $id, stateReason: COMPLETED }) { clientMutationId } }",
   reopen: "mutation ($id: ID!) { reopenIssue(input: { issueId: $id }) { clientMutationId } }",
@@ -37,8 +35,26 @@ const mutations = {
     "mutation ($repository: ID!, $title: String!, $body: String, $assignees: [ID!], $labels: [ID!], $milestone: ID, $projects: [ID!]) { createIssue(input: { repositoryId: $repository, title: $title, body: $body, assigneeIds: $assignees, labelIds: $labels, milestoneId: $milestone, projectV2Ids: $projects }) { issue { id } } }",
 };
 
+/** The mutation that sets the text `$value` of `$id`, which gives the text that GitHub stored under the aliases `set`, `node`, and `text`. */
+function textMutation(call: string, node: string, field: string): string {
+  return `mutation ($id: ID!, $value: String!) { set: ${call} { node: ${node} { text: ${field} } } }`;
+}
+
+const textMutations = {
+  issue: {
+    title: textMutation("updateIssue(input: { id: $id, title: $value })", "issue", "title"),
+    body: textMutation("updateIssue(input: { id: $id, body: $value })", "issue", "body"),
+  },
+  project: {
+    summary: textMutation("updateProjectV2(input: { projectId: $id, shortDescription: $value })", "projectV2", "shortDescription"),
+    body: textMutation("updateProjectV2(input: { projectId: $id, readme: $value })", "projectV2", "readme"),
+  },
+};
+
 /** The answer of each mutation but the create: one object for the mutation. */
 const answered = z.record(z.string(), z.object({ clientMutationId: z.null() }));
+/** The answer of a text mutation. The summary and the README of a Project are null when GitHub has none. */
+const textAnswered = z.object({ set: z.object({ node: z.object({ text: z.string().nullable() }) }) });
 const created = z.object({ createIssue: z.object({ issue: z.object({ id: z.string() }) }) });
 
 /** The items of the Issue in its Projects, as many as `lander doctor` reads of a repository, with the Status field of each Project and the Status of each item. */
@@ -99,9 +115,6 @@ const clockMargin = 10 * 60_000;
 function requestOf(issue: TrackerIssue, change: FieldChange): { query: string; value?: string | null } {
   const adds = change.kind === "add";
   switch (change.field) {
-    case "title":
-    case "body":
-      return { query: mutations[change.field], value: change.value };
     case "milestone":
       return { query: mutations.milestone, value: change.value?.id ?? null };
     case "state":
@@ -142,9 +155,15 @@ export function githubWriter(github: GitHub): Writer {
     await mutate(query, { id: issue.source_id, ...value });
   }
 
+  const reads = githubIssues(github);
   return {
-    current: githubIssues(github).current,
+    current: reads.current,
+    projects: reads.projects,
     send,
+    async setText(change) {
+      const query = change.kind === "issue" ? textMutations.issue[change.field] : textMutations.project[change.field];
+      return (await github.graphql(query, { id: change.id, value: change.value }, textAnswered)).set.node.text ?? "";
+    },
     async statuses(issue) {
       return (await itemsOf(issue)).flatMap(({ id: item, project, fieldValueByName: value }): StatusPlace[] => {
         const { field } = project;

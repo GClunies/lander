@@ -1,18 +1,23 @@
 import type { TrackerName } from "../core/config/user-file.ts";
+import type { Draft, DraftText } from "../core/sync/draft.ts";
 import type { Named, StoredIssue, TrackerOption } from "../core/sync/values.ts";
 import { type Change, type CreateTarget, editable, priorities } from "../core/sync/write.ts";
+import { type IssueTexts, openText } from "./draft.ts";
 import { broken, type Hint, type Line, line, type Part, plain } from "./lines.ts";
 
 type Field = keyof (typeof editable)["github"] | keyof (typeof editable)["linear"];
 
 /**
- * What the board does at the end of a form: add the write of a change, edit the body in `$EDITOR`, ask `$EDITOR` for the body of a
- * new Issue, or add the writes of a delete. An edit carries the Issue as the form read it, so the write keeps the value that the user
- * saw as its base, and a delete adds its writes with the links that the user saw.
+ * What the board does at the end of a form: add the write of a change, save the draft of a title, edit a text of the target `name` in
+ * `$EDITOR` from the text of the draft, discard a draft, ask `$EDITOR` for the body of a new Issue, or add the writes of a delete. An edit
+ * carries the Issue as the form read it, and a draft the text that its session started from as its base, so the write keeps the value
+ * that the user saw as its base, and a delete adds its writes with the links that the user saw.
  */
 export type Act =
   | { kind: "edit"; issue: StoredIssue; change: Change }
-  | { kind: "body"; issue: StoredIssue }
+  | { kind: "save"; draft: DraftText }
+  | { kind: "editor"; draft: DraftText; name: string }
+  | { kind: "discard"; draft: Draft }
   | { kind: "create"; target: CreateTarget; title: string; projects: Named[] }
   | { kind: "delete"; add: (now: number) => number[] };
 
@@ -31,12 +36,14 @@ type About = { paragraphs: Paragraph[]; top: number };
 /**
  * One step of a form. A list with a filter is a list of values to pick, which the typed text filters, and the arrows move in it. A list
  * with no filter moves with `j` and `k`, or with the arrows when it has a text, which `j` and `k` scroll. `about` holds the text above the
- * choices, and `empty` says why a list has no values. A text step holds the text that the user types, `done` names what enter does, and
- * `refuse` gives the reason that enter keeps the form open, or undefined.
+ * choices, and `empty` says why a list has no values. A text step holds the text that the user types, `done` names what enter does,
+ * `refuse` gives the reason that enter keeps the form open, or undefined, and `draft` the field and the base of the session of a draft,
+ * whose text each change stores. `again` reads a list again from SQLite when `esc` goes back to it, because a later step can change what
+ * it shows, and gives what enter on the choice that opened the list gives now.
  */
 export type Step =
-  | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string }
-  | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined };
+  | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string; again?: () => Step | Act }
+  | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText };
 
 /** The popup of `e`, `n`, and `x`: the step that it shows, the form that `esc` goes back to, and the reason that the board refused the last write. */
 export type Form = { step: Step; back: Form | undefined; error: string };
@@ -128,18 +135,17 @@ function offered(options: TrackerOption[], kind: TrackerOption["kind"], parent: 
   return options.filter((option) => option.kind === kind && option.parent === parent).map(({ id, name }) => ({ id, name }));
 }
 
-/** What enter on a field does: the text field of the title or the due date, `$EDITOR` for the body, or a list of the values to pick. */
-function fieldStep(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[], field: Field): Step | Act {
+/** What enter on a field does: the title or the body with its draft, the text field of the due date, or a list of the values to pick. */
+function fieldStep(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[], texts: () => IssueTexts, field: Field): Step | Act {
   const { key, values } = issue;
   const title = ` Edit ${plain(key)} › ${fieldWords[field]} `;
   const edit = (change: Change): Act => ({ kind: "edit", issue, change });
   switch (field) {
     case "title":
-      return { kind: "text", title, text: values.title, done: "save", ends: (text) => edit({ field, kind: "set", value: text }) };
+    case "body":
+      return openText(title, () => texts()[field]);
     case "due_date":
       return { kind: "text", title, text: values.due_date ?? "", done: "save", ends: (text) => edit({ field, kind: "set", value: text.trim() === "" ? null : text.trim() }) };
-    case "body":
-      return { kind: "body", issue };
     case "state":
       return pick(title, (["open", "closed"] as const).map((value) => ({ label: value, current: values.state === value, choose: () => edit({ field, kind: "set", value }) })));
     case "status":
@@ -188,11 +194,14 @@ function fieldStep(issue: StoredIssue, options: TrackerOption[], blockers: () =>
   }
 }
 
-/** The form of `e`: each field that the Tracker of the Issue takes, with its current value. `blockers` gives the Issues that can block it. */
-export function editForm(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[]): Form {
+/**
+ * The form of `e` on an Issue: each field that the Tracker of the Issue takes, with its current value. `blockers` gives the Issues that
+ * can block it, and `texts` its title and its body with their drafts when the user opens one.
+ */
+export function editForm(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[], texts: () => IssueTexts): Form {
   const fields = Object.keys(editable[issue.tracker]) as Field[];
   const width = Math.max(...fields.map((field) => fieldWords[field].length));
-  const choices = fields.map((field): Choice => ({ label: fieldWords[field].padEnd(width), value: valuePart(issue, field), current: false, choose: () => fieldStep(issue, options, blockers, field) }));
+  const choices = fields.map((field): Choice => ({ label: fieldWords[field].padEnd(width), value: valuePart(issue, field), current: false, choose: () => fieldStep(issue, options, blockers, texts, field) }));
   return { step: { kind: "list", title: ` Edit ${plain(issue.key)} `, choices, index: 0, filter: undefined }, back: undefined, error: "" };
 }
 
@@ -233,11 +242,25 @@ function scrolled(step: Extract<Step, { kind: "list" }>): boolean {
   return step.about !== undefined && step.filter === undefined;
 }
 
+/**
+ * The form that `esc` goes back to, with the list of a step that has `again` built again on the same choice. When enter on its field no
+ * longer gives a list, for example the draft step of a draft that the session dropped, `esc` goes back past it.
+ */
+function backTo(form: Form | undefined): Form | undefined {
+  if (form === undefined || form.step.kind !== "list" || form.step.again === undefined) return form;
+  const step = form.step.again();
+  if (step.kind !== "list") return backTo(form.back);
+  return { ...form, step: { ...step, index: Math.min(form.step.index, step.choices.length - 1) } };
+}
+
 /** What the key with the name does in the form. `typed` gives the text after the key in a text input or a filter. */
 export function pressForm(form: Form, name: string, typed: (text: string) => string): Press {
   const { step } = form;
   const next = (changed: Step): Press => ({ kind: "form", form: { ...form, step: changed, error: "" } });
-  if (name === "escape") return form.back === undefined ? { kind: "close" } : { kind: "form", form: { ...form.back, error: "" } };
+  if (name === "escape") {
+    const back = backTo(form.back);
+    return back === undefined ? { kind: "close" } : { kind: "form", form: { ...back, error: "" } };
+  }
   if (step.kind === "text") {
     if (name !== "return") return next({ ...step, text: typed(step.text) });
     const reason = step.refuse?.(step.text);
