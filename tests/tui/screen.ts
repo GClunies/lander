@@ -7,6 +7,10 @@ import { scratchFolder } from "../scratch.ts";
 const repo = join(import.meta.dir, "..", "..");
 const lander = join(repo, "dist", "lander");
 
+/** The ends of the board: the key q, and the signals of a stop and of a closed tab. */
+export type End = "q" | "SIGTERM" | "SIGHUP";
+export const ends: End[] = ["q", "SIGTERM", "SIGHUP"];
+
 /**
  * Writes the `config.toml` of the home folder with one Repo for each name of `repos`, in the folder `repos/<name>` of the home folder with
  * the text of its `.lander.toml`, so the board shows the rows of these Repos.
