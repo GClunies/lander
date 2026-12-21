@@ -53,8 +53,8 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the filter, whether the done Issues show, and the kind of the selected line. */
-type View = { mode: Mode; notice: Notice | undefined; filter: string; done: boolean; selected: Item["kind"] | undefined };
+/** What the keys of the board depend on: the mode, the notice, the filter, whether the done Issues show, and the selected line. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; done: boolean; selected: Item | undefined };
 
 /**
  * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
@@ -64,7 +64,10 @@ type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly sh
 
 const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 
-/** The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. */
+/**
+ * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. On a
+ * Repo line `enter` names the close or the open of the Repo, and the keys of the detail pane and of the help name the wheel.
+ */
 export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
@@ -72,7 +75,7 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "filter":
       return keys([{ text: `/${filter}▏`, color: "accent" }, { text: "  " }, ...hintParts([["enter", "keep"], ["esc", "clear"]])]);
     case "help":
-      return keys(hintParts([["j k", "scroll"], ["other key", "close"], ["q", "quit"]]));
+      return keys(hintParts([["j k wheel", "scroll"], ["other key", "close"], ["q", "quit"]]));
     case "config":
       return keys(hintParts(menuKeys(mode.menu)));
     case "form":
@@ -80,15 +83,15 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "question":
       return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([...mode.answers.map(({ key, label }): Hint => [key, label]), ["other key", mode.other]])]);
     case "detail":
-      return keys(hintParts([["j k", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
     case "list":
       // A kept filter does not shrink, so the list never shows filtered with no sign of the filter.
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
-      if (selected === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
-      return keys(hintParts([["enter", "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["enter", selected?.kind === "repo" ? `${selected.open ? "close" : "open"} Repo` : "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
   }
 }
 

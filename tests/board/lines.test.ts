@@ -221,11 +221,30 @@ test("the status text of a line names the status of its agent and the ID of its 
   expect(line({ tab: "block-7", contact: undefined })).toEndWith(" · agent no status yet · tab block-7");
 });
 
-const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: "issue" } as const;
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: items.find((item) => item.kind === "issue") } as const;
+/** The rule `size` wide with `keys` set into it at the right. */
+const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
 test("the last line is a rule with the keys at the right, and keys that do not fit shrink to the help and the quit", () => {
   expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ───────────── enter open  / filter  d show done  ? all keys  q quit ──"]);
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
+});
+
+test("the keys of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+  const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, done: 1, open: true } as const;
+  const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
+  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 }, offset: 0 } } as const;
+  const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
+  const views = [{ ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
+  expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([
+    [rule("enter close Repo  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open Repo  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
+  ]);
+  expect(text(bottomLines(bottomOf(help), 80))).toEqual([rule("j k wheel scroll  other key close  q quit", 80)]);
+  expect(views.map((view) => text(bottomLines(bottomOf(view), 40)))).toEqual(views.map(() => [rule("? all keys  q quit", 40)]));
 });
 
 test("a kept filter never shrinks away, so keys too wide for the rule wrap above it with the filter", () => {
