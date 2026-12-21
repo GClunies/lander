@@ -1,0 +1,19 @@
+tests/scripts/check-title.test.ts
+  s_55ca61d6e091ea::t_498ae5b48a6cc3 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d2a6bd3aa78260519b8db6c1ed55b02a8bbb6905",
+  "prompts": {},
+  "sessions": {
+    "s_55ca61d6e091ea": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "099313b32ebb",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
