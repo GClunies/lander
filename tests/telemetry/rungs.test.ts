@@ -238,6 +238,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
       "- prod: a promotion PR from `develop` to `main`. An open promotion PR carries each new commit of `develop`, so open no second one.",
     ].join("\n"),
   );
+  expect(starts[0]?.prompt).toContain("After a no, leave the merge to the user. A promotion PR has no merge gate, so turn on auto-merge for it with `gh pr merge --auto` when Lander tells you that it is mergeable.");
 
   // PR 12 merged to develop, and the deploy workflow of develop runs. develop holds the commit, so only the workflow holds dev.
   await poll();

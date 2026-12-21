@@ -25,7 +25,6 @@ import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { askMerge } from "./merge.ts";
 import { boardReviews } from "./review.ts";
 import { groupOf, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
@@ -159,7 +158,7 @@ export function Board(props: BoardProps) {
   const moveSelection = (from: string, to: string) => {
     if (selected()?.id === from) select(to);
   };
-  const reviews = boardReviews({ db, control, selected, contacts, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
+  const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
@@ -209,11 +208,6 @@ export function Board(props: BoardProps) {
     const item = selected();
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
-  };
-  /** Asks whether the mergeable PR of the selected line auto-merges, when its Repo asks, over the list or the detail pane. Telemetry tells the agent after a yes. */
-  const merge = () => {
-    const under = mode();
-    if (!("under" in under)) askMerge({ db, config: () => control().config, setMode, notify: setNotice, reload }, selectedWork()?.stage, under);
   };
   /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the agent. */
   const promote = () => {
@@ -329,8 +323,7 @@ export function Board(props: BoardProps) {
     { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review", list: start },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
-    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? reviews.approveDraft() : promote()) },
-    { keys: ["m"], label: "m", does: 'say yes or no to an auto-merge. Each Repo asks by default: see merge in config.toml', list: merge, detail: merge },
+    { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },

@@ -40,7 +40,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Migration 20 adds `project.summary`, `project.body`, and the `draft` table, and rebuilds the `write` table for the set of the summary and the body of a Project. Each `write` row keeps its ID.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.agent_id` names the agent that posted the text. A text is the text of an agent when the GitHub account of the user posted it on a change PR or a fix PR of an Issue or request of the agent, or on a promotion PR that carries an Issue or request of the agent, after the start of the agent. On a promotion PR, it is a text of the newest such agent. GitHub gives the account as `viewerDidAuthor`, because telemetry and each agent use the sign-in of the gh CLI.
-- A `merge_answer` row is the answer of the user on the board to the question whether a PR auto-merges, for a Repo with the merge gate `ask`. A PR has one answer. With `yes`, telemetry delivers the mergeable fact of the PR. With `no`, it never delivers that fact, whatever the gate is later, and the user merges the PR on GitHub. Migration 16 copies each `merge_yes` row as a `yes`, and drops the `merge_yes` table.
+- No table holds an answer of the user to a merge. With the merge gate `ask`, the agent asks the user in its tab. Migration 22 drops the table of the answers of the user on the board, with its rows.
 - A `review_candidate` row is an open PR in a GitHub repository of the config, as telemetry read it. `mine` is 1 for a PR that the signed-in user opened. A PR that closed loses its row. `teams` and `paths` are JSON arrays of names. Migration 11 makes the table again with `mine`, and with `reviewed_at` in place of `reviewed`. The new table has no rows, and the next poll of telemetry writes them.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_agent` row links an agent to the PR that it reviews. A review agent has no `work` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
 - `review_agent.by_hand` is 1 for a review that the user started by hand with `lander review`. Each review agent from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `agent.started_at`. `s` on its line writes a `review_skip` row.
@@ -302,12 +302,6 @@ erDiagram
     TEXT source_id "the ID of the value in the Tracker"
     TEXT name
   }
-  merge_answer {
-    INTEGER pull_request_id PK, FK "the PR whose merge the user answered"
-    TEXT answer "yes or no"
-    INTEGER said_at "the time of the answer"
-  }
-  pull_request ||--o| merge_answer : "pull_request_id"
   project_review {
     INTEGER id PK
     INTEGER project_id FK
@@ -376,7 +370,7 @@ The newest change PR or fix PR of the Issue or request decides the stage. "Newes
 
 CI passed when each check that counts passed on the head commit. The `required_check` rows of the PR count. A PR with no `required_check` row counts each `check_run` and each `workflow_run` of its head commit, because `gh pr merge --auto` merges such a PR at once.
 
-A review thread has an answer when it is resolved, or when the agent answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the agent is after it, or both. Only the `pull_request.state` that GitHub gives moves an Issue or request to merged. A `merge_answer` row and a `promote_yes` row change no stage.
+A review thread has an answer when it is resolved, or when the agent answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the agent is after it, or both. Only the `pull_request.state` that GitHub gives moves an Issue or request to merged. A `promote_yes` row changes no stage.
 
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|

@@ -22,7 +22,7 @@ export type Mode =
   | { kind: "form"; under: Pane; form: Form }
   | { kind: "question"; under: Pane; text: string; answers: readonly Answer[]; other: string };
 /** An answer to a question of the board: its key, its label, and what it does. */
-export type Answer = { key: string; label: string; does: () => void };
+type Answer = { key: string; label: string; does: () => void };
 /** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
 
@@ -87,8 +87,8 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "list":
       // A kept filter does not shrink, so the list never shows filtered with no sign of the filter.
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
-      if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected?.kind === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected?.kind === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       return keys(hintParts([["enter", selected?.kind === "repo" ? `${selected.open ? "close" : "open"} Repo` : "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);

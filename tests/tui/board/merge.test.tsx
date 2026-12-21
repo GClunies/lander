@@ -4,10 +4,10 @@ import { Board } from "../../../src/board/board.tsx";
 import { recordRungs } from "../../../src/core/rungs.ts";
 import { scene, startAgent, noTelemetry } from "../../telemetry/scene.ts";
 
-/** The board of an agent for #14 with its mergeable PR 12 of acme/data, with `toml` in config.toml and `landerToml` as the .lander.toml of the Repo. */
-async function mergeBoard(toml = "", landerToml = "rungs = []\n") {
-  const world = await scene(toml, landerToml);
-  const { id } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+/** The board of an agent for #14 with its mergeable PR 12 of acme/data, with no [gates] table, so the merge gate of the Repo asks. */
+async function mergeBoard() {
+  const world = await scene();
+  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
   world.db.exec(`
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'open');
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed');
@@ -36,46 +36,23 @@ async function mergeBoard(toml = "", landerToml = "rungs = []\n") {
     setup.mockInput.pressKey("j");
     return waitFor((lines) => lines[5]?.startsWith(" ›") === true);
   };
-  /** Waits for the notice at the left of the rule on the last line. */
-  const notice = (text: string) => waitFor((lines) => lines[19]?.startsWith(` ── ${text} ──`) === true);
-  const answers = () => world.db.query("SELECT pull_request_id, answer FROM merge_answer").all();
-  return { ...world, setup, waitFor, selectIssue, notice, answers };
+  return { ...world, agent, setup, waitFor, selectIssue };
 }
 
-const question = (keys: string) => ` Auto-merge PR 12 of acme/data?  ${keys}  other key later ──`;
+test("with the merge gate ask, the line of a mergeable PR asks nothing and has no m, the agent that asks the user in its tab shows needs you, and w shows the last texts of the agent", async () => {
+  const { db, fake, agent, setup, waitFor, selectIssue } = await mergeBoard();
+  const mergeable = await waitFor((lines) => lines[5]?.includes("idle") === true);
+  expect(mergeable[1]).toBe(" 1 Issue  ● 1 mergeable");
+  expect(mergeable[5]).toContain("#14  One agent for one Issue");
+  expect(mergeable[5]).toContain("● mergeable  waiting for a review");
+  expect((await selectIssue())[17]).toBe("   data · No Project · ● mergeable · ○ idle · waiting for a review");
 
-test("with no [gates] table, the line of a mergeable PR asks, m asks whether it auto-merges, another key keeps the line asking, n leaves the merge to the user until GitHub merges the PR, and w shows the last texts of the agent", async () => {
-  const { db, setup, waitFor, selectIssue, notice, answers } = await mergeBoard();
-  const asking = await waitFor((lines) => lines[5]?.includes("idle") === true);
-  // The stage word asks too, because a narrow board leaves out the reason.
-  expect(asking[1]).toBe(" 1 Issue  ● 1 merge?");
-  expect(asking[5]).toContain("#14  One agent for one Issue");
-  expect(asking[5]).toContain("● merge?  press m: auto-merge?");
-  // The preview of the selected line shows its whole reason.
-  expect((await selectIssue())[17]).toBe("   data · No Project · ● merge? · ○ idle · press m: auto-merge?");
+  // The agent asks the user in its tab whether to turn on auto-merge, and its harness reports the question.
+  fake.report(agent, { kind: "needs_user", reason: "question" });
+  expect((await waitFor((lines) => lines[17]?.includes("needs you") === true))[17]).toBe("   data · No Project · ● mergeable · ◆ needs you · question · waiting for a review");
 
+  // m opens no question, so the w after it shows the texts of the agent.
   setup.mockInput.pressKey("m");
-  const all = question("y yes  n no");
-  expect((await waitFor((lines) => lines[19]?.endsWith(all) === true))[19]).toEndWith(all);
-  setup.mockInput.pressKey("x");
-  expect((await waitFor((lines) => lines[19]?.endsWith(all) === false))[5]).toContain("● merge?  press m: auto-merge?");
-  expect(answers()).toEqual([]);
-  // A key with ctrl or meta is another key, so ctrl+y answers nothing.
-  setup.mockInput.pressKey("m");
-  await waitFor((lines) => lines[19]?.endsWith(all) === true);
-  setup.mockInput.pressKey("y", { ctrl: true });
-  await waitFor((lines) => lines[19]?.endsWith(all) === false);
-  expect(answers()).toEqual([]);
-
-  setup.mockInput.pressKey("m");
-  await waitFor((lines) => lines[19]?.endsWith(all) === true);
-  setup.mockInput.pressKey("n");
-  expect((await notice("You merge PR 12 on GitHub."))[5]).toContain("● mergeable  you merge PR 12 on GitHub");
-  expect(answers()).toEqual([{ pull_request_id: 1, answer: "no" }]);
-  setup.mockInput.pressKey("m");
-  await notice("The selected line waits for no answer to merge.");
-  expect(answers()).toEqual([{ pull_request_id: 1, answer: "no" }]);
-
   setup.mockInput.pressKey("w");
   const texts = await waitFor((lines) => lines[3]?.startsWith(" Texts") === true);
   expect(texts.slice(3, 9).map((line) => line.replace(/^\s+\S+\s{2}(?=a thread|PR)/, " <age>  "))).toEqual([
@@ -93,46 +70,6 @@ test("with no [gates] table, the line of a mergeable PR asks, m asks whether it 
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
   setup.mockInput.pressKey("R");
   expect((await waitFor((lines) => lines[1]?.includes("mergeable") === false))[1]).toBe(" 1 Issue  ✓ 1 no QA rungs");
-  setup.renderer.destroy();
-}, 30_000);
-
-test("m in the detail pane asks over the pane, and an answer to a PR that has an answer already writes nothing", async () => {
-  const { db, setup, waitFor, selectIssue, answers } = await mergeBoard();
-  await selectIssue();
-  setup.mockInput.pressEnter();
-  const detail = (lines: string[]) => lines.some((line) => line.includes("press m: auto-merge?")) && lines[17]?.includes("data · No Project") !== true;
-  await waitFor(detail);
-  setup.mockInput.pressKey("m");
-  const all = question("y yes  n no");
-  await waitFor((lines) => lines[19]?.endsWith(all) === true && detail(lines));
-  // Another board answers first.
-  db.run("INSERT INTO merge_answer (pull_request_id, answer, said_at) VALUES (1, 'no', 3000)");
-  setup.mockInput.pressKey("y");
-  await waitFor((lines) => lines[19]?.startsWith(" ── PR 12 waits for no answer now. ──") === true && lines.some((line) => line.includes("you merge PR 12 on GitHub")));
-  expect(answers()).toEqual([{ pull_request_id: 1, answer: "no" }]);
-  setup.mockInput.pressEscape();
-  expect((await waitFor((lines) => lines[5]?.includes("#14") === true))[5]).toContain("● mergeable  you merge PR 12 on GitHub");
-  setup.renderer.destroy();
-}, 30_000);
-
-test('with merge = "ask" in .lander.toml over an auto of config.toml, the Repo gets the same question, and y says yes', async () => {
-  const { setup, waitFor, selectIssue, notice, answers } = await mergeBoard('[gates]\nmerge = "auto"\n', 'rungs = []\nmerge = "ask"\n');
-  await selectIssue();
-  setup.mockInput.pressKey("m");
-  const all = question("y yes  n no");
-  expect((await waitFor((lines) => lines[19]?.endsWith(all) === true))[19]).toEndWith(all);
-  setup.mockInput.pressKey("y");
-  expect((await notice("You said yes to the merge of PR 12."))[5]).toContain("● mergeable  waiting for a review");
-  expect(answers()).toEqual([{ pull_request_id: 1, answer: "yes" }]);
-  setup.renderer.destroy();
-}, 30_000);
-
-test('with merge = "auto" for the GitHub repository in config.toml, the line of a mergeable PR asks nothing', async () => {
-  const { setup, selectIssue, notice, answers } = await mergeBoard('[gates."Acme/Data"]\nmerge = "auto"\n');
-  expect((await selectIssue())[5]).toContain("● mergeable  waiting for a review");
-  setup.mockInput.pressKey("m");
-  await notice("The selected line waits for no answer to merge.");
-  expect(answers()).toEqual([]);
   setup.renderer.destroy();
 }, 30_000);
 

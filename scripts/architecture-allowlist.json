@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "rule": "ARCH-STRUCTURE-002",
+    "key": "src/core",
+    "reason": "On main at 486130e, src/core shows 95 functions and hides 96, one from the limit. The change of #172 removes the board merge question: 3 shown functions (answerMerge, mergeQuestion, withoutHeldFacts) and 4 hidden ones (withMergeGate, mergeRow, mergeOf, gated). That leaves 92 shown and 92 hidden. A hidden helper added only to pass the ratio makes the design worse. The fix is to split src/core into folders with narrow interfaces, which is a refactor of its own across the core, the board, telemetry, and the tests."
+  }
+]

@@ -1,5 +1,5 @@
 import type { Config } from "../core/config/load.ts";
-import { recordMergeableFacts, withoutHeldFacts } from "../core/merge.ts";
+import { recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { autoQueue, deliverSignals, type AgentRow, readAgents, undeliveredSignals } from "../core/agent.ts";
 import type { Agent } from "../harness/contract.ts";
@@ -14,8 +14,8 @@ import { factLine } from "./prompt.ts";
  * while it runs, unless `auto_resume` is false. When an agent starts to need the user, it sends one notification, unless the channel is "none" or the
  * time is in the quiet time. With an `auto_start_label`, it starts an auto agent for each Issue of the queue, one at a time, while
  * fewer than `max_auto_agents` auto agents run. `reconcile` writes the fact of each PR that is mergeable and of each merge
- * commit that can go to its rung, and reads the agents, the signals, and the queue again. A yes of the user on the board commits a
- * row, so the next `reconcile` writes the fact of that PR or of that promotion. `configure` gives it a new config, for example after the
+ * commit that can go to its rung, and reads the agents, the signals, and the queue again. A yes of the user on the board to a promotion
+ * commits a row, so the next `reconcile` writes the fact of that promotion. `configure` gives it a new config, for example after the
  * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
  * that runs, and a promise that ends when each step and each watch ends, so the exit of the process leaves no process of a watch.
  */
@@ -80,7 +80,7 @@ export function superviseAgents(
   }
 
   async function deliverEach(row: AgentRow, agent: Agent): Promise<void> {
-    const pending = () => withoutHeldFacts(db, current.config, undeliveredSignals(db, row.id));
+    const pending = () => undeliveredSignals(db, row.id);
     for (let signals = pending(); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = pending()) {
       const message = signals.map(factLine).join("\n");
       try {
@@ -123,7 +123,7 @@ export function superviseAgents(
 
   function reconcile(): void {
     if (stopped) return;
-    recordMergeableFacts(db, current.config, current.now);
+    recordMergeableFacts(db, current.now);
     recordPromoteFacts(db, current.config, current.now);
     const agents = readAgents(db, current.config);
     watches.update(agents);

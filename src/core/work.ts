@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import { withMergeGate } from "./merge.ts";
 import { autoQueue, type AgentRow, readAgents, repoNames } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
@@ -75,11 +74,6 @@ export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
 export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
-/** The stage of the rows with the merge gate and the gate `promote_prod` of the Repo. */
-function gated(db: Database, config: Config, result: Stage): Stage {
-  return withPromoteGate(db, config, withMergeGate(db, config, result));
-}
-
 /** The stage of each Issue that waits for an auto slot: each Issue of the queue after the free slots. */
 function waitingForSlots(db: Database, { agent, repos }: Config): Map<number, Stage> {
   if (agent.auto_start_label === undefined) return new Map();
@@ -88,7 +82,7 @@ function waitingForSlots(db: Database, { agent, repos }: Config): Map<number, St
   return new Map(ready.slice(Math.max(0, agent.max_auto_agents - running)).map(({ id }) => [id, waiting]));
 }
 
-/** The planned work. An Issue that waits for an auto slot shows that reason, and so does a mergeable PR or a promotion to prod that waits for the yes of the user. */
+/** The planned work. An Issue that waits for an auto slot shows that reason, and so does a promotion to prod that waits for the yes of the user. */
 export function readWork(db: Database, config: Config): Work {
   const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
@@ -107,7 +101,7 @@ export function readWork(db: Database, config: Config): Work {
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id))) })),
+    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: waiting.get(issue.id) ?? withPromoteGate(db, config, stage(readIssueRows(db, issue.id))) })),
     requests: db
       .query<Omit<RequestWork, "stage">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
@@ -115,7 +109,7 @@ export function readWork(db: Database, config: Config): Work {
         FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL AND agent.repo_id IN (SELECT value FROM json_each(?)) ORDER BY work.id`,
       )
       .all(repoIds)
-      .map((request) => ({ ...request, stage: gated(db, config, stage(readWorkRows(db, request.id))) })),
+      .map((request) => ({ ...request, stage: withPromoteGate(db, config, stage(readWorkRows(db, request.id))) })),
     blockedBy: db
       .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
       .all()
