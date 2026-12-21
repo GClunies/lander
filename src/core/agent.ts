@@ -93,7 +93,7 @@ export function readPlans(db: Database): PlanRow[] {
 }
 
 /** The agents with an Issue or request that is not in a final stage, and the plan agents that run. An agent from before migration 4 has no tab. */
-function agentsWithWork(db: Database): AgentRow[] {
+export function agentsWithWork(db: Database): AgentRow[] {
   const work = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?");
   const plans = new Set(readPlans(db).map((plan) => plan.agent_id));
   return db

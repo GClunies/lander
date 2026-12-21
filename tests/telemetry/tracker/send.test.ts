@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { addDelete, readDeleteSubject } from "../../../src/core/sync/delete.ts";
 import { readIssueValues } from "../../../src/core/sync/values.ts";
 import { addCreate, addEdit, type Change, type NewIssue, readWrites } from "../../../src/core/sync/write.ts";
 import { GitHubError, RateLimited, Refused } from "../../../src/telemetry/github.ts";
@@ -102,10 +103,10 @@ test("a create makes one Issue in its source, and its write links to the row of 
   const [made, madeInLinear] = readWrites(db, { ids: [github, linear] });
   expect(made).toMatchObject({ outcome: "done", sent_at: 1_000 });
   // Telemetry records the ID that GitHub gave as soon as the create returns.
-  expect(made?.field === "issue" ? made.value.id : undefined).toBe("I_100");
+  expect(made?.kind === "create" ? made.value.id : undefined).toBe("I_100");
   expect(madeInLinear).toMatchObject({ outcome: "done", sent_at: 1_000 });
   expect(readIssueValues(db, made?.issue_id ?? 0)).toMatchObject({ key: "#100", values: { title: "Audit", labels: ["docs"] } });
-  expect(readIssueValues(db, madeInLinear?.issue_id ?? 0)).toMatchObject({ source_id: madeInLinear?.field === "issue" ? madeInLinear.value.id : "", key: "DATA-100" });
+  expect(readIssueValues(db, madeInLinear?.issue_id ?? 0)).toMatchObject({ source_id: madeInLinear?.kind === "create" ? madeInLinear.value.id : "", key: "DATA-100" });
 });
 
 /** The writer, with a stop of telemetry right after each mutation and each create reaches the Tracker. */
@@ -134,7 +135,7 @@ test("a stop of telemetry between the call to the Tracker and the record of the 
   const stopping = { github: stopsAfterEachCall(writers.github), linear: stopsAfterEachCall(writers.linear) };
   // A stop ends the run, as it ends the process. Each run that starts again reads each Issue that a run before it changed, finds the
   // change, and settles its write with no second call, and then the next write stops it.
-  for (let run = 0; run < 4; run += 1) await expect(sendWrites(poll, stopping, [1])).rejects.toThrow(Stop);
+  for (let run = 0; run < 4; run += 1) await expect(sendWrites(poll, stopping, repos)).rejects.toThrow(Stop);
   expect(sent).toEqual(['github #14 title set "Export all"', "linear DATA-7 priority set 1", "github create Audit", "linear create Audit"]);
   expect(readWrites(db, "pending").map(({ field, tracker }) => `${tracker} ${field}`)).toEqual(["linear issue"]);
   await send();
@@ -144,6 +145,20 @@ test("a stop of telemetry between the call to the Tracker and the record of the 
   expect(made.map(({ outcome }) => outcome)).toEqual(["done", "done"]);
   expect([...github.world.values(), ...linear.world.values()].filter(({ title }) => title === "Audit")).toHaveLength(2);
   expect(made.map(({ issue_id }) => readIssueValues(db, issue_id ?? 0).key)).toEqual(["#100", "DATA-100"]);
+});
+
+test("a create that goes out again after a stop links its Issue, and makes no second Issue, also when a delete of that Issue waits for it", async () => {
+  const { db, poll, idOf, sent, send, writers, github } = syncWorld();
+  const create = addCreate(db, repos, { repo: "data", tracker: "github", source: "acme/data" }, { ...noFields, title: "Audit" }, 1_000);
+  await expect(sendWrites(poll, { ...writers, github: stopsAfterEachCall(writers.github) }, repos)).rejects.toThrow(Stop);
+  // A poll reads the new Issue before the create settles, and the user deletes the Issue.
+  const made = github.world.get("I_100");
+  if (made === undefined) throw new Error("The create made I_100.");
+  db.transaction(() => recordIssue(poll, "github", made, 1, [1]))();
+  const [remove] = addDelete(db, readDeleteSubject(db, { kind: "issue", id: idOf("#100") }, repos), "keep", 1_000);
+  await send();
+  expect(sent).toEqual(["github create Audit", "github delete #100"]);
+  expect(readWrites(db, { ids: [create, remove ?? 0] }).map(({ outcome }) => outcome)).toEqual(["done", "done"]);
 });
 
 test("a GitHub create whose read by ID did not give the Issue yet reads the Issue by the ID that GitHub gave on the next run, with no search and no second create", async () => {

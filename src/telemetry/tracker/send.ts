@@ -1,5 +1,8 @@
+import type { Database } from "bun:sqlite";
+import { repoNames } from "../../core/agent.ts";
+import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { type Change, type NewIssue, priorities, readWrites, trackerWords, type Write } from "../../core/sync/write.ts";
+import { type Change, type CreateWrite, type IssueLinks, type NewIssue, priorities, type ProjectLinks, readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
 import { type Named, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
 import { GitHubError, RateLimited, Refused } from "../github.ts";
 import type { Poll } from "../pull-request.ts";
@@ -8,8 +11,9 @@ import { LinearRefused, LinearRequestError } from "./linear.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
 
 /** A write that changes one field of an Issue. */
-type EditWrite = Exclude<Write, { field: "issue" }>;
-type CreateWrite = Extract<Write, { field: "issue" }>;
+type EditWrite = Exclude<Write, { kind: "create" | "delete" }>;
+/** The delete of an Issue or of a Project. */
+type DeleteWrite = Extract<Write, { kind: "delete" }>;
 type StatusWrite = Extract<EditWrite, { field: "status" }>;
 type FieldWrite = Exclude<EditWrite, { field: "status" }>;
 
@@ -31,6 +35,18 @@ export type StatusPlace = {
   set(option: Named): Promise<void>;
 };
 
+/** An Issue or a Project that a delete removes, by its ID in the Tracker. */
+type TrackerTarget = { kind: "issue" | "project"; id: string };
+
+/** A kind of link that a delete breaks: a blocker of the Issue, an Issue that it blocks, its parent, its sub-issue, or an Issue of the Project. */
+type LinkKind = "blocker" | "blocking" | "parent" | "child" | "member";
+
+/**
+ * One link of an Issue or a Project as the Tracker gives it now: its kind, and the linked Issue with its ID in the Tracker, its key, its
+ * GitHub repository or Linear team, and whether it is open.
+ */
+export type TrackerLink = { kind: LinkKind; id: string; key: string; source: string; open: boolean };
+
 /**
  * The reads and the mutations of one Tracker that a write needs. A refusal of the Tracker throws Refused of GitHub, LinearRefused, or
  * WriteRefused, and each other GitHubError, LinearRequestError, or RateLimited is a failure that can pass.
@@ -50,6 +66,10 @@ export type Writer = {
   made(source: string, value: NewIssue, sentAt: number | null): Promise<string[]>;
   /** Creates the Issue in the source, and gives its ID in the Tracker. */
   create(source: string, value: NewIssue): Promise<string>;
+  /** Each link of the Issue or the Project now, each connection to its last page, or null when the target is gone: deleted, or in the trash. */
+  links(target: TrackerTarget): Promise<TrackerLink[] | null>;
+  /** Deletes the Issue or the Project with the delete of the Tracker. */
+  remove(target: TrackerTarget): Promise<void>;
 };
 
 /** The reads and the mutations of each Tracker. Each test replaces them with a fake. */
@@ -63,7 +83,7 @@ type Verdict = { outcome: "done" } | { outcome: "skipped" | "failed"; reason: st
 type Settled = Exclude<Verdict, { send: unknown }>;
 
 const done: Settled = { outcome: "done" };
-const fieldWords = { title: "title", body: "body", state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", priority: "priority", due_date: "due date" } as const;
+const fieldWords = { title: "title", body: "body", state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", due_date: "due date" } as const;
 
 /** A value of the Tracker in a reason. */
 function shown(value: Named | string | number | null, field?: FieldWrite["field"]): string {
@@ -128,8 +148,8 @@ function fieldVerdict(writer: Writer, issue: TrackerIssue, key: string, write: F
   const stored = Array.isArray(write.base) ? (write.base[0] ?? null) : write.base;
   const before = sentBefore(earlier.filter((each): each is FieldWrite => each.field === write.field), write, () => true);
   if ([keyOf(stored), ...(before?.kind === "set" ? [keyOf(before.value)] : [])].includes(keyOf(now))) return send;
-  // The body can be long, so the reason does not show it.
-  const to = write.field === "body" ? "" : ` to ${shown(now, write.field)}`;
+  // The body can be long, and the Tracker gives the parent by its ID, so the reason shows neither.
+  const to = write.field === "body" || write.field === "parent" ? "" : ` to ${shown(now, write.field)}`;
   return { outcome: "skipped", reason: `The ${fieldWords[write.field]} of ${key} changed in ${trackerWords[write.tracker]}${to} after Lander read it, so Lander kept it.` };
 }
 
@@ -190,8 +210,8 @@ async function look(writer: Writer, stored: StoredIssue, write: EditWrite, earli
   return { issue, verdict };
 }
 
-/** The context of one run of the sends. */
-type Run = { poll: Poll; writers: Writers; repoIds: readonly number[] };
+/** The context of one run of the sends: the IDs of the rows of the Repos of the config, and their sources in each Tracker, in lower case. */
+type Run = { poll: Poll; writers: Writers; repoIds: readonly number[]; sources: Record<TrackerName, ReadonlySet<string>> };
 
 /**
  * Settles a write with its outcome, and writes the Issue as the read of the run gives it through the one writer of the rows, in one
@@ -200,7 +220,8 @@ type Run = { poll: Poll; writers: Writers; repoIds: readonly number[] };
 function settle({ poll, repoIds }: Run, write: Write, outcome: Settled, issue: TrackerIssue | null): void {
   poll.db
     .transaction(() => {
-      const issueId = issue === null ? write.issue_id : recordIssue(poll, write.tracker, issue, write.repo_id, repoIds);
+      // A delete settles with no Issue, and the delete of a Project has no Repo to write an Issue to.
+      const issueId = issue === null || write.kind === "delete" ? write.issue_id : recordIssue(poll, write.tracker, issue, write.repo_id, repoIds);
       poll.db.run("UPDATE write SET issue_id = ?, settled_at = ?, outcome = ?, reason = ? WHERE id = ? AND outcome IS NULL", [
         issueId,
         poll.now(),
@@ -251,7 +272,7 @@ async function sendCreate(run: Run, write: CreateWrite): Promise<boolean> {
   const { db } = run.poll;
   const writer = run.writers[write.tracker];
   const linked = db.query<{ id: number }, [number, TrackerName, string]>(
-    "SELECT write.id FROM write JOIN issue ON issue.id = write.issue_id WHERE write.field = 'issue' AND write.id <> ? AND issue.tracker = ? AND issue.source_id = ?",
+    "SELECT write.id FROM write JOIN issue ON issue.id = write.issue_id WHERE write.kind = 'create' AND write.id <> ? AND issue.tracker = ? AND issue.source_id = ?",
   );
   let id = (await writer.made(write.source, write.value, write.sent_at)).find((each) => linked.get(write.id, write.tracker, each) === null);
   if (id === undefined) {
@@ -266,6 +287,105 @@ async function sendCreate(run: Run, write: CreateWrite): Promise<boolean> {
   return false;
 }
 
+/** What a write goes to in a reason, for example `#12`, `the Project "Billing"`, or `a new Issue in acme/data`. */
+function targetText(db: Database, write: Write): string {
+  if (write.kind === "create") return `a new Issue in ${write.source}`;
+  return write.field === "project" ? `the Project "${write.project.title}"` : readIssueValues(db, write.issue_id).key;
+}
+
+/** Each link that the user agreed to drop: the base of the delete. */
+function agreed(base: IssueLinks | ProjectLinks): { kind: LinkKind; id: string }[] {
+  if ("members" in base) return base.members.map(({ id }) => ({ kind: "member", id }));
+  return [
+    ...base.blockers.map(({ id }) => ({ kind: "blocker" as const, id })),
+    ...base.blocking.map(({ id }) => ({ kind: "blocking" as const, id })),
+    ...(base.parent === null ? [] : [{ kind: "parent" as const, id: base.parent.id }]),
+    ...base.children.map(({ id }) => ({ kind: "child" as const, id })),
+  ];
+}
+
+/** A link in a reason, from the key of the linked Issue and the name of the target. */
+const linkWords: Record<LinkKind, (linked: string, target: string) => string> = {
+  blocker: (linked, target) => `${linked} blocks ${target}`,
+  blocking: (linked, target) => `${target} blocks ${linked}`,
+  parent: (linked, target) => `${target} is a sub-issue of ${linked}`,
+  child: (linked, target) => `${linked} is a sub-issue of ${target}`,
+  member: (linked, target) => `${linked} is in ${target}`,
+};
+
+/**
+ * Each link of the Tracker that the user did not agree to drop, as text. A link counts when its Issue is in a source of the config, as the
+ * prompt counts the links from the rows: a blocked-by link only to an open Issue, the parent and each sub-issue in any state, and a member
+ * when it is open or has a `work` row. A link needs no row, so a link to an Issue that no poll has read yet counts. A link of the base that
+ * is gone is no change, because the delete then drops less than the user agreed to.
+ */
+function newLinks({ poll, sources }: Run, write: DeleteWrite, name: string, links: TrackerLink[]): string[] {
+  const worked = poll.db.query<{ id: number }, [TrackerName, string]>("SELECT work.id FROM work JOIN issue ON issue.id = work.issue_id WHERE issue.tracker = ? AND issue.source_id = ?");
+  const counts = ({ kind, id, source, open }: TrackerLink) => {
+    if (!sources[write.tracker].has(source.toLowerCase())) return false;
+    if (kind === "blocker" || kind === "blocking") return open;
+    return kind !== "member" || open || worked.get(write.tracker, id) !== null;
+  };
+  const base = agreed(write.base);
+  return links.filter((link) => counts(link) && !base.some(({ kind, id }) => kind === link.kind && id === link.id)).map(({ kind, key }) => linkWords[kind](key, name));
+}
+
+/**
+ * The reasons that a delete cannot go out for its re-wire writes: a re-wire write that was skipped or failed, or that Lander has no row of.
+ * A pending re-wire write is no reason: the delete waits for it.
+ */
+function unwired(db: Database, write: DeleteWrite, rewires: readonly Write[], name: string): string[] {
+  return write.value.rewire.flatMap((id) => {
+    const rewire = rewires.find((each) => each.id === id);
+    if (rewire === undefined) return [`Lander kept ${name}, because Lander has no write ${id}, which the delete names as a re-wire write.`];
+    if (rewire.outcome !== "skipped" && rewire.outcome !== "failed") return [];
+    return [`Lander kept ${name}, because its re-wire write ${id} (${targetText(db, rewire)} ${writeText(rewire)}) ${rewire.outcome === "failed" ? "failed" : "was skipped"}: ${rewire.reason}`];
+  });
+}
+
+/**
+ * Sends one delete. It waits while one of its re-wire writes or an older write of its Tracker is pending, so its re-wire writes and each
+ * other older write settle first, and it is skipped when one of its re-wire writes was skipped or failed, or has no row. It is done when the
+ * read of the links gives no target, and skipped when the Tracker has a link that the user did not agree to drop. Else it commits
+ * `sent_at`, sends the delete of the Tracker, and reads the links again, and it is done only when that read gives no target, also when the
+ * delete threw, for example because a person deleted the target first. Gives true when it stays pending.
+ */
+async function sendDelete(run: Run, write: DeleteWrite): Promise<boolean> {
+  const { db } = run.poll;
+  const rewires = readWrites(db, { ids: write.value.rewire });
+  if (rewires.some(({ outcome }) => outcome === null) || readWrites(db, "pending").some((each) => each.tracker === write.tracker && each.id < write.id)) return true;
+  const name = targetText(db, write);
+  const reasons = unwired(db, write, rewires, name);
+  if (reasons.length > 0) {
+    settle(run, write, { outcome: "skipped", reason: reasons.join(" ") }, null);
+    return false;
+  }
+  const writer = run.writers[write.tracker];
+  const target: TrackerTarget = write.field === "project" ? { kind: "project", id: write.project.source_id } : { kind: "issue", id: readIssueValues(db, write.issue_id).source_id };
+  const links = await writer.links(target);
+  if (links !== null) {
+    const added = newLinks(run, write, name, links);
+    if (added.length > 0) {
+      settle(run, write, { outcome: "skipped", reason: `${added.join(", ")} now in ${trackerWords[write.tracker]}, after Lander showed its links, so Lander kept ${name}.` }, null);
+      return false;
+    }
+    markSent(run.poll, write);
+    const failure = await writer.remove(target).then(() => null, (error: unknown) => ({ error }));
+    if ((await writer.links(target)) !== null) {
+      if (failure !== null) throw failure.error;
+      return true;
+    }
+  }
+  settle(run, write, done, null);
+  return false;
+}
+
+/** The writes of one lane go out one at a time and in order: the writes of one field of one Issue, the creates of one source, or the deletes of one target. */
+function laneOf(write: Write): string {
+  if (write.kind === "create") return `create:${write.tracker}:${write.source.toLowerCase()}`;
+  return write.field === "project" ? `project:${write.project.id}` : `${write.issue_id}:${write.field}`;
+}
+
 /** The reason of a refusal of the Tracker, or the problem of a failure that can pass. Each other error is a fault of Lander, and it throws. */
 function refusalOf(error: unknown): { refused: string } | { passing: string } {
   if (error instanceof WriteRefused) return { refused: error.message };
@@ -277,19 +397,25 @@ function refusalOf(error: unknown): { refused: string } | { passing: string } {
 
 /**
  * Sends each pending write, oldest first, and settles each one with its outcome. The writes of one field of one Issue, and the creates
- * of one source, go out one at a time and in order, so a write waits while an earlier write of its field is pending. A refusal of the
- * Tracker settles the write failed with the reason and one warning, and a failure that can pass, for example of the network, keeps the
- * write pending with a warning that the coalescer of the poll writes one time. RateLimited of GitHub keeps each GitHub write of the
- * run pending, with the warning of the poll.
+ * of one source, go out one at a time and in order, so a write waits while an earlier write of its field is pending, and a delete waits
+ * while an earlier write of its Tracker is pending. A refusal of the Tracker settles the write failed with the reason and one warning,
+ * and a failure that can pass, for example of the network, keeps the write pending with a warning that the coalescer of the poll writes
+ * one time. RateLimited of GitHub keeps each GitHub write of the run pending, with the warning of the poll. `repos` are the Repos of the
+ * config: a settled write writes its Issue among their rows, and their sources decide which links of the target of a delete count.
  */
-export async function sendWrites(poll: Poll, writers: Writers, repoIds: readonly number[]): Promise<void> {
-  const run: Run = { poll, writers, repoIds };
+export async function sendWrites(poll: Poll, writers: Writers, repos: readonly Pick<Config["repos"][number], "name" | "github" | "linear">[]): Promise<void> {
+  const repoIds = poll.db
+    .query<{ id: number }, [string]>("SELECT id FROM repo WHERE name IN (SELECT value FROM json_each(?)) ORDER BY id")
+    .all(repoNames(repos))
+    .map(({ id }) => id);
+  const sourcesOf = (tracker: TrackerName) => new Set(repos.flatMap((repo) => repo[tracker].map((source) => source.toLowerCase())));
+  const run: Run = { poll, writers, repoIds, sources: { github: sourcesOf("github"), linear: sourcesOf("linear") } };
   const waiting = new Set<string>();
   for (const write of readWrites(poll.db, "pending")) {
-    const lane = write.field === "issue" ? `create:${write.tracker}:${write.source.toLowerCase()}` : `${write.issue_id}:${write.field}`;
+    const lane = laneOf(write);
     if (waiting.has(lane) || waiting.has(write.tracker)) continue;
     try {
-      const pending = write.field === "issue" ? await sendCreate(run, write) : await sendEdit(run, write);
+      const pending = write.kind === "create" ? await sendCreate(run, write) : write.kind === "delete" ? await sendDelete(run, write) : await sendEdit(run, write);
       if (pending) waiting.add(lane);
     } catch (error) {
       if (error instanceof RateLimited) {
@@ -301,8 +427,7 @@ export async function sendWrites(poll: Poll, writers: Writers, repoIds: readonly
       if ("refused" in failure) settle(run, write, { outcome: "failed", reason: failure.refused }, null);
       else {
         waiting.add(lane);
-        const target = write.field === "issue" ? `a new Issue in ${write.source}` : readIssueValues(poll.db, write.issue_id).key;
-        poll.warn(`Lander could not send the write ${write.id} to ${target}, so it tries again. ${failure.passing}`);
+        poll.warn(`Lander could not send the write ${write.id} to ${targetText(poll.db, write)}, so it tries again. ${failure.passing}`);
       }
     }
   }

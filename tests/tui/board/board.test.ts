@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { openUserDatabase } from "../../src/core/database.ts";
-import { configureRepos, openScreen } from "./screen.ts";
-import { scratchFolder } from "../scratch.ts";
+import { openUserDatabase } from "../../../src/core/database.ts";
+import { configureRepos, openScreen } from "../screen.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const minute = 60_000;
 
@@ -255,10 +255,10 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    expect(help.filter((line) => /^ {3}(e|n|wheel) /.test(line))).toEqual([
+    expect(help.filter((line) => /^ {3}(e|n|x) /.test(line))).toEqual([
       "   e       edit a field of the selected Issue in its Tracker",
       "   n       create an Issue in the selected Repo or Project",
-      "   wheel   scroll the list, the detail pane, or the help",
+      "   x       delete the selected Issue or Project in its Tracker, after a prompt",
     ]);
     expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
@@ -287,19 +287,19 @@ test(
     expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
-    // The eleventh j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(11));
+    // The twelfth j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(12));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(19)).toEqual([
-      "   n       create an Issue in the selected Repo or Project",
-      "   wheel   scroll the list, the detail pane, or the help",
+      "   x       delete the selected Issue or Project in its Tracker, after a prompt",
+      "   wheel   scroll the list, the detail pane, the help, or the text of a popup",
       "   click   select a line, and do what enter does on it",
       " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
       hints,
     ]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   n ");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   x ");
 
     // The wheel scrolls the help as j and k do, and a turn past an end does not count.
     screen.press(wheel("down", 10).repeat(3));

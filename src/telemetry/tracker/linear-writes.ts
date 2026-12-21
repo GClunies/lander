@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
 import { closedStates, linearIssues } from "./linear-issues.ts";
-import { type FieldChange, type Writer, WriteRefused } from "./send.ts";
-import type { TrackerIssue } from "./tracker.ts";
+import { type FieldChange, type TrackerLink, type Writer, WriteRefused } from "./send.ts";
+import { allPages, pageInfo, type TrackerIssue } from "./tracker.ts";
 
 // The mutations come from the schema of the Linear SDK. `issueUpdate` takes no expected value or version. A blocked-by link of an Issue
-// is a relation "blocks" from the blocker to the Issue.
+// is a relation "blocks" from the blocker to the Issue. `issueDelete` with no `permanentlyDelete` moves the Issue to the trash.
 
 /** The update of one input field of the Issue `$id` to `$value` of the GraphQL type. */
 function update(input: string, type: string): string {
@@ -21,11 +21,16 @@ const updates = {
   milestone: update("projectMilestoneId", "String"),
   priority: update("priority", "Int!"),
   due_date: update("dueDate", "TimelessDate"),
+  parent: update("parentId", "String"),
   addLabel: update("addedLabelIds", "[String!]!"),
   removeLabel: update("removedLabelIds", "[String!]!"),
 };
 const addBlocker = "mutation ($id: String!, $value: String!) { issueRelationCreate(input: { type: blocks, issueId: $value, relatedIssueId: $id }) { success } }";
 const removeRelation = "mutation ($relation: String!) { issueRelationDelete(id: $relation) { success } }";
+const removes = {
+  issue: "mutation ($id: String!) { issueDelete(id: $id) { success } }",
+  project: "mutation ($id: String!) { projectDelete(id: $id) { success } }",
+};
 const create = `mutation ($id: String!, $team: String!, $title: String!, $description: String!, $state: String, $assignee: String, $priority: Int, $dueDate: TimelessDate,
   $project: String, $milestone: String, $labels: [String!]!) { issueCreate(input: { id: $id, teamId: $team, title: $title, description: $description, stateId: $state,
   assigneeId: $assignee, priority: $priority, dueDate: $dueDate, projectId: $project, projectMilestoneId: $milestone, labelIds: $labels }) { success } }`;
@@ -40,6 +45,22 @@ const relations = "query ($id: String!) { issue(id: $id) { inverseRelations(firs
 const inverse = z.object({ issue: z.object({ inverseRelations: z.object({ nodes: z.array(z.object({ id: z.string(), type: z.string(), issue: z.object({ id: z.string() }) })) }) }) });
 const byId = "query ($id: ID!) { issues(includeArchived: true, filter: { id: { eq: $id } }) { nodes { id } } }";
 const found = z.object({ issues: z.object({ nodes: z.array(z.object({ id: z.string() })) }) });
+/** The fields of a linked Issue: its ID, its key, its state, and its team. */
+const linkedFields = "id identifier state { type } team { key }";
+// The read by ID gives an Issue or a Project in the trash too, with `trashed`, and no node for an ID that Linear does not have.
+const heads = {
+  issue: `query ($id: ID!) { found: issues(includeArchived: true, filter: { id: { eq: $id } }) { nodes { trashed parent { ${linkedFields} } } } }`,
+  project: "query ($id: ID!) { found: projects(includeArchived: true, filter: { id: { eq: $id } }) { nodes { trashed } } }",
+};
+const linked = z.object({ id: z.string(), identifier: z.string(), state: z.object({ type: z.string() }), team: z.object({ key: z.string() }) });
+const foundIssue = z.object({ found: z.object({ nodes: z.array(z.object({ trashed: z.boolean().nullable(), parent: linked.nullable() })) }) });
+const foundProject = z.object({ found: z.object({ nodes: z.array(z.object({ trashed: z.boolean().nullable() })) }) });
+/** A page of the connection of the Issue or the Project `$id`, with the fields of each node, under the aliases `node` and `links`. */
+const linksPage = (type: "issue" | "project", connection: string, node: string) =>
+  `query ($id: String!, $after: String) { node: ${type}(id: $id) { links: ${connection}(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ${node} } } } }`;
+const pageOf = <T extends z.ZodType>(node: T) => z.object({ node: z.object({ links: z.object({ pageInfo, nodes: z.array(node) }) }) });
+const issuePage = pageOf(linked);
+const relationPage = pageOf(z.object({ type: z.string(), linked }));
 const team = "query ($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id states(first: 100) { nodes { id name } } } } }";
 const teams = z.object({ teams: z.object({ nodes: z.array(z.object({ id: z.string(), states: z.object({ nodes: z.array(z.object({ id: z.string(), name: z.string() })) }) })) }) });
 
@@ -53,6 +74,8 @@ function updateOf(change: FieldChange): { query: string; value: string | number 
       return { query: updates[change.field], value: change.value };
     case "milestone":
       return { query: updates.milestone, value: change.value?.id ?? null };
+    case "parent":
+      return { query: updates.parent, value: change.value?.id ?? null };
     case "projects":
     case "assignees":
       return change.kind === "set" ? { query: updates[change.field], value: change.value?.id ?? null } : undefined;
@@ -130,6 +153,26 @@ export function linearWriter(linear: Linear): Writer {
       // A variable that is not given leaves its field of the input out, so Linear gives the field its default.
       await mutate(create, Object.fromEntries(Object.entries(variables).filter(([, given]) => given !== null)));
       return id;
+    },
+    async links({ kind, id }) {
+      const linkOf = (each: z.output<typeof linked>, as: TrackerLink["kind"]): TrackerLink => ({ kind: as, id: each.id, key: each.identifier, source: each.team.key, open: !closedStates.includes(each.state.type) });
+      const issues = async (connection: string, as: TrackerLink["kind"]) =>
+        (await allPages(async (after) => (await linear.graphql(linksPage(kind, connection, linkedFields), { id, after }, issuePage)).node.links)).map((each) => linkOf(each, as));
+      if (kind === "project") {
+        const [project] = (await linear.graphql(heads.project, { id }, foundProject)).found.nodes;
+        return project === undefined || project.trashed === true ? null : issues("issues", "member");
+      }
+      const [issue] = (await linear.graphql(heads.issue, { id }, foundIssue)).found.nodes;
+      if (issue === undefined || issue.trashed === true) return null;
+      // A relation "A blocks B" is a relation of A and an inverse relation of B.
+      const blocks = async (connection: string, side: string, as: TrackerLink["kind"]) =>
+        (await allPages(async (after) => (await linear.graphql(linksPage("issue", connection, `type linked: ${side} { ${linkedFields} }`), { id, after }, relationPage)).node.links))
+          .filter(({ type }) => type === "blocks")
+          .map(({ linked: each }) => linkOf(each, as));
+      return [...(await blocks("inverseRelations", "issue", "blocker")), ...(await blocks("relations", "relatedIssue", "blocking")), ...(issue.parent === null ? [] : [linkOf(issue.parent, "parent")]), ...(await issues("children", "child"))];
+    },
+    async remove({ kind, id }) {
+      await mutate(removes[kind], { id });
     },
   };
 }

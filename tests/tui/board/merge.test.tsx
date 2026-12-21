@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { Board } from "../../src/board/board.tsx";
-import { recordRungs } from "../../src/core/rungs.ts";
-import { scene, startAgent, noTelemetry } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import { recordRungs } from "../../../src/core/rungs.ts";
+import { scene, startAgent, noTelemetry } from "../../telemetry/scene.ts";
 
 /** The board of an agent for #14 with its mergeable PR 12 of acme/data, with `toml` in config.toml and `landerToml` as the .lander.toml of the Repo. */
 async function mergeBoard(toml = "", landerToml = "rungs = []\n") {

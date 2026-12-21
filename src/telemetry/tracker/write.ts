@@ -65,11 +65,7 @@ export async function writeTrackers(poll: Poll, writers: Writers, config: Config
   for (const issue of issues) {
     for (const { source_id, change } of writesOf(db, config, issue, stage(readWorkRows(db, issue.work_id)))) deriveWrite(db, issue.issue_id, source_id, change, poll.now());
   }
-  const repoIds = db
-    .query<{ id: number }, [string]>("SELECT id FROM repo WHERE name IN (SELECT value FROM json_each(?)) ORDER BY id")
-    .all(JSON.stringify(config.repos.map(({ name }) => name)))
-    .map(({ id }) => id);
-  await sendWrites(poll, writers, repoIds);
+  await sendWrites(poll, writers, config.repos);
 }
 
 /**

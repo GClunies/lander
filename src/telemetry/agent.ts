@@ -3,7 +3,7 @@ import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import { findIssue, type AgentRow, moveAgent, type NewWork, type Start } from "../core/agent.ts";
-import { findProjects, projectIssues } from "../core/project.ts";
+import { findProject, projectIssues } from "../core/project.ts";
 import { readIssueRows } from "../core/rows.ts";
 import { openBlockers } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
@@ -89,11 +89,7 @@ async function pullRequestOf({ db, config, github }: Control, reference: string)
 
 /** The open Issues of the Project that no agent has. An agent works in one Repo, so the Issues must be in one Repo. */
 function projectOf({ db, config }: Control, target: Extract<Target, { kind: "project" }>): { repo: Repo; assignment: Extract<Assignment, { kind: "project" }> } {
-  const [project, ...others] = findProjects(db, target.reference, config.repos);
-  if (project === undefined) throw new Error(`No Project has the title or the URL ${target.reference}.`);
-  if (others.length > 0) {
-    throw new Error(`${others.length + 1} Projects have the title ${target.reference}. Give the URL of one: ${[project, ...others].map((p) => p.url).join(", ")}.`);
-  }
+  const project = findProject(db, target.reference, config.repos);
   const issues = projectIssues(db, project.id, config.repos).filter((issue) => target.repo === undefined || issue.repo === target.repo);
   const repos = [...new Set(issues.map((issue) => issue.repo))];
   if (repos[0] === undefined) throw new Error(`The Project ${project.title} has no open Issue with no agent${target.repo === undefined ? "" : ` in the Repo ${target.repo}`}.`);

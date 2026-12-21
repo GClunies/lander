@@ -1,0 +1,95 @@
+import { testRender } from "@opentui/solid";
+import { Board } from "../../../src/board/board.tsx";
+import { checkConfig } from "../../../src/core/config/load.ts";
+import { openUserDatabase } from "../../../src/core/database.ts";
+import type { TelemetryWatch } from "../../../src/telemetry/process/background.ts";
+import { noTelemetry, scene } from "../../telemetry/scene.ts";
+
+export const width = 100;
+export const height = 30;
+
+/**
+ * The rows of the scene and more: #14 in the GitHub Project Billing with the status Todo, #15 with no Project, the Linear Issue DATA-1 in
+ * the Project Payments, DATA-2, and the values that telemetry read for each source to pick.
+ */
+const seed = `
+  INSERT INTO project (id, tracker, source_id, title, url) VALUES
+    (1, 'github', 'p3', 'Billing', 'https://github.com/orgs/acme/projects/3'),
+    (2, 'linear', 'lp1', 'Payments', 'https://linear.app/acme/project/payments');
+  INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, priority) VALUES
+    (2, 1, 'github', 'acme/data', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open', NULL, NULL),
+    (3, 1, 'linear', 'DATA', 'l1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open', '{"id":"w1","name":"Todo"}', 0),
+    (4, 1, 'linear', 'DATA', 'l2', 'DATA-2', 'Retry the export job', '', 'https://linear.app/acme/issue/DATA-2', 'open', '{"id":"w1","name":"Todo"}', 0);
+  INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (1, 1, 0, '{"id":"s1","name":"Todo"}'), (3, 2, 0, NULL);
+  INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES
+    ('github', 'acme/data', 'label', NULL, 'l-bug', 'bug'),
+    ('github', 'acme/data', 'label', NULL, 'l-doc', 'documentation'),
+    ('github', 'acme/data', 'person', NULL, 'u-alice', 'alice'),
+    ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
+    ('github', 'acme/data', 'project', NULL, 'p3', 'Billing'),
+    ('github', 'acme/data', 'project', NULL, 'p4', 'Roadmap'),
+    ('github', 'acme/data', 'status', 'p3', 's1', 'Todo'),
+    ('github', 'acme/data', 'status', 'p3', 's2', 'Done'),
+    ('linear', 'DATA', 'label', NULL, 'll-bug', 'Bug'),
+    ('linear', 'DATA', 'person', NULL, 'lu-bob', 'bob'),
+    ('linear', 'DATA', 'project', NULL, 'lp1', 'Payments'),
+    ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta'),
+    ('linear', 'DATA', 'status', NULL, 'w1', 'Todo'),
+    ('linear', 'DATA', 'status', NULL, 'w2', 'In Progress');
+`;
+
+/**
+ * The board of the scene with the seed, in the database file of its home folder, so that another connection can write as telemetry does.
+ * The Repo names the sources of the seed, acme/data and DATA. The board is `width` by `height` cells, and the watch of telemetry gives no
+ * state, unless the options give another size or watch.
+ */
+export async function board(options: { width?: number; height?: number; telemetry?: TelemetryWatch } = {}) {
+  const { width: cols = width, height: rows = height, telemetry = noTelemetry } = options;
+  const world = await scene();
+  const configText = `[[repos]]\npath = "${world.repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`;
+  await Bun.write(world.configFile, configText);
+  const config = await checkConfig(world.configFile, configText);
+  const db = openUserDatabase(world.home);
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'Write one agent row.', 'https://github.com/acme/data/issues/14', 'open');
+    ${seed}
+  `);
+  const tabs = { focus: async () => undefined, close: async () => undefined };
+  const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { width: cols, height: rows, kittyKeyboard: true });
+  const frame = () => setup.captureCharFrame().split("\n").slice(0, rows).map((line) => line.trimEnd());
+  const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
+    for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
+      await setup.renderOnce();
+      if (done(frame())) return frame();
+    }
+    throw new Error(`The board did not match:\n${frame().join("\n")}`);
+  };
+  await waitFor((lines) => lines.some((line) => line.includes("DATA-2")));
+  return {
+    ...world,
+    db,
+    setup,
+    waitFor,
+    [Symbol.dispose]() {
+      setup.renderer.destroy();
+      db.close();
+    },
+  };
+}
+
+/** The text of the lines inside the border of the popup. */
+export const inside = (lines: string[]) => lines.map((line) => line.replace(/^[^│]*│ /, "").replace(/ *│$/, ""));
+
+export type Shown = Awaited<ReturnType<typeof board>>;
+
+/** Moves the selection from the Repo line to the line `at` of the list. */
+export function select({ setup }: Shown, at: number) {
+  for (const key of ["k", "k", "k", "k", "k", "k", "k", "k"]) setup.mockInput.pressKey(key);
+  for (let step = 0; step < at; step += 1) setup.mockInput.pressKey("j");
+}
+
+/** The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, DATA-2. */
+export const github = 2;
+export const linear = 4;
