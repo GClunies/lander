@@ -284,7 +284,7 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, also in the detail", "           pane, or the review of the PR of the review queue"]);
     expect(first[23]).toBe(hints);
 
     // The twelfth j shows the last line, on the line above the next setup step.

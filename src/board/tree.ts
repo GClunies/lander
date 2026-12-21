@@ -3,6 +3,7 @@ import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
 import { isFinal } from "../core/stage.ts";
 import type { CreateWrite } from "../core/sync/write.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
+import type { Target } from "../telemetry/agent.ts";
 
 /**
  * One line of the list: the review queue, a review by hand, a Repo, a pending create of an Issue in the Repo, a
@@ -59,6 +60,27 @@ export function agentIdOf(item: Item): number | null {
     case "request":
       return item.request.agent_id;
   }
+}
+
+/** An Issue, or a Project in the Repo of its line, because each Repo has its own line of the Project. */
+export type Opened = { kind: "issue"; id: number } | { kind: "project"; id: number; repo: string };
+
+/** The Issue or Project of the line, which `enter` opens and `shift+enter` starts, or undefined for another line and for the line of No Project. */
+export function openedOf(item: Item | undefined): Opened | undefined {
+  if (item?.kind === "issue") return { kind: "issue", id: item.issue.id };
+  return item?.kind === "project" && item.projectId !== null ? { kind: "project", id: item.projectId, repo: item.repo } : undefined;
+}
+
+/** What `shift+enter` starts for the Issue with no agent or the Project, with the ID of its line, which keys its start, and its name for the notice. */
+export function startOf(work: Work, opened: Opened): { id: string; name: string; target: Target } | undefined {
+  if (opened.kind === "issue") {
+    const issue = work.issues.find(({ id }) => id === opened.id);
+    return issue === undefined || issue.agent_id !== null ? undefined : { id: `issue:${issue.id}`, name: issue.key, target: { kind: "issue", reference: issue.url } };
+  }
+  const project = work.projects.find(({ id }) => id === opened.id);
+  const repo = work.repos.find(({ name }) => name === opened.repo);
+  if (project === undefined || repo === undefined) return undefined;
+  return { id: groupOf({ repo_id: repo.id, project_id: project.id }), name: project.title, target: { kind: "project", reference: project.url, repo: repo.name } };
 }
 
 /** The work of a line of an Issue or of a request. A request has no Issue ID and no write, and its text is its title. */

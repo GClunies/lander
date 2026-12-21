@@ -3,13 +3,13 @@ import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } 
 import { type Form, formKeys, formLines, formTitle } from "./edit.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme/theme.ts";
-import type { Item } from "./tree.ts";
+import type { Item, Opened } from "./tree.ts";
 
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
-export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: { kind: "issue" | "project" | "texts"; id: number }; offset: number };
+export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: Opened | { kind: "texts"; id: number }; offset: number };
 /**
  * What the board shows and how it reads keys. The help, the config menu, the form of an edit, of a new Issue, or of a delete, and a
  * question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
