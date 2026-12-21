@@ -2,8 +2,8 @@ import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
 import { allPages, inHundreds, pageInfo, type Tracker, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of GitHub, with their labels, assignees, and milestone, the native blocked-by links of GitHub, each Project
-// item of each Issue with its Status, and the PRs that close each Issue. The fields come from
+// The Issues of GitHub, with their labels, assignees, and milestone, the native blocked-by links and the parent of GitHub,
+// each Project item of each Issue with its Status, and the PRs that close each Issue. The fields come from
 // https://docs.github.com/en/graphql/reference/objects#issue.
 
 const issueFields = `id number title body url state updatedAt
@@ -13,6 +13,7 @@ const issueFields = `id number title body url state updatedAt
   milestone { id title }
   projectItems(first: 20, includeArchived: false) { nodes { id project { id title url updatedAt } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name optionId } } } }
   blockedBy(first: 50) { nodes { id } }
+  parent { id }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }`;
 
 const openQuery = `query ($owner: String!, $name: String!, $after: String) {
@@ -49,6 +50,7 @@ const issue = z.object({
     nodes: z.array(z.object({ id: z.string(), project: z.object({ id: z.string(), title: z.string(), url: z.string(), updatedAt: time }), fieldValueByName: statusValue })),
   }),
   blockedBy: z.object({ nodes: z.array(z.object({ id: z.string() })) }),
+  parent: z.object({ id: z.string() }).nullable(),
   closedByPullRequestsReferences: z.object({ nodes: z.array(z.object({ number: z.number(), repository })) }),
 });
 
@@ -81,6 +83,7 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
       status: value !== null && "optionId" in value ? { id: value.optionId, name: value.name } : null,
     })),
     blockers: node.blockedBy.nodes.map((blocker) => blocker.id),
+    parent: node.parent?.id ?? null,
     assignees: node.assignees.nodes.map(({ id, login }) => ({ id, name: login })),
     milestone: node.milestone === null ? null : { id: node.milestone.id, name: node.milestone.title },
     workflow_state: null,

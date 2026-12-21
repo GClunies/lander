@@ -56,7 +56,7 @@ const menu = (values: { harness: string; agents: string; selected: number; form:
       ...harness("openai", "codex"),
       row("notifications.channel", "macos · default"),
       row("notifications.quiet_time", "default"),
-      row("gates.merge", "auto · default"),
+      row("gates.merge", "ask · default"),
     ].map((line, at) => `  │ ${at === values.selected ? "›" : " "} ${line}`),
     "  │",
     `  │ ${values.form}`,

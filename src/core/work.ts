@@ -26,8 +26,8 @@ export type IssueWork = {
   changed_at: number | null;
   /** The agent of the Issue, or null when no agent has the Issue. */
   agent_id: number | null;
-  /** The newest write of Lander to the Issue: pending until telemetry settles it, then its outcome. Null when Lander made none. */
-  write: "pending" | "done" | "skipped" | "failed" | null;
+  /** Whether the newest write of Lander to the Issue is pending: telemetry has not settled it yet. */
+  write_pending: boolean;
 };
 
 /** One request: its text, its stage, the time of the newest signal of its PRs, and its agent. */
@@ -36,7 +36,7 @@ export type RequestWork = { id: number; repo_id: number; request: string; stage:
 /**
  * The planned work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
  * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, each
- * create of an Issue in these Repos that links to no Issue yet, and the agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
+ * pending create of an Issue in these Repos, and the agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
  * of a Repo that left the config stay in the database, and the work has none of them.
  */
 export type Work = {
@@ -45,7 +45,7 @@ export type Work = {
   issues: IssueWork[];
   requests: RequestWork[];
   blockedBy: { issue_id: number; blocker_id: number }[];
-  /** Each create of an Issue in these Repos that links to no Issue yet: pending, or failed or skipped with its reason. */
+  /** Each create of an Issue in these Repos that telemetry has not settled yet. A done create links to its Issue. */
   creates: CreateWrite[];
   agents: AgentRow[];
 };
@@ -85,11 +85,11 @@ export function readWork(db: Database, config: Config): Work {
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
   const waiting = waitingForSlots(db, config);
   const issues = db
-    .query<Omit<IssueWork, "stage">, [string]>(
+    .query<Omit<IssueWork, "stage" | "write_pending"> & { write_pending: number }, [string]>(
       `SELECT id, repo_id, (SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1) AS project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
-        (SELECT coalesce(outcome, 'pending') FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1) AS write
+        coalesce((SELECT outcome IS NULL FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1), 0) AS write_pending
       FROM issue WHERE issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id))`,
     )
     .all(repoIds);
@@ -98,7 +98,7 @@ export function readWork(db: Database, config: Config): Work {
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, stage: waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id))) })),
+    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: waiting.get(issue.id) ?? gated(db, config, stage(readIssueRows(db, issue.id))) })),
     requests: db
       .query<Omit<RequestWork, "stage">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
@@ -111,7 +111,7 @@ export function readWork(db: Database, config: Config): Work {
       .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
       .all()
       .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
-    creates: readWrites(db, { unlinked: repos.map(({ id }) => id) }).flatMap((write) => (write.field === "issue" ? [write] : [])),
+    creates: readWrites(db, "pending").flatMap((write) => (write.kind === "create" && repos.some(({ id }) => id === write.repo_id) ? [write] : [])),
     agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
   };
 }

@@ -41,6 +41,9 @@ const flagLines = Object.entries(changeFlags).map(([flag, { value }]) => {
   return `  ${flag} ${value}${trackers.length === 1 ? ` (${trackers.map((tracker) => trackerWords[tracker]).join("")})` : ""}`;
 });
 
+/** The line of the usage of `--yes` of each delete. */
+const yesLine = "  A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.";
+
 /** The forms of each command of the `lander` binary. */
 const forms = {
   board: ["lander"],
@@ -57,6 +60,14 @@ const forms = {
     "  where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:",
     ...flagLines,
     "  An add or a remove can repeat. lander issue new takes no --state, no remove, and no blocker.",
+    "lander issue delete <issue> [--rewire | --keep-links] [--yes]",
+    "  An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.",
+    yesLine,
+  ],
+  project: [
+    "lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]",
+    "  A Project with Issues needs --move-to, which moves them first, or --keep-issues, which leaves them to you.",
+    yesLine,
   ],
 };
 

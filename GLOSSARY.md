@@ -14,11 +14,14 @@ Code and docs use each word with the one meaning below.
 | stage | The place of an Issue or request on its climb up the rungs, for example `ci`, `mergeable`, or `landed`. A stage belongs to an Issue or request. Lander computes the stage from the rows of the database and does not store it. |
 | gate | A stop that Lander adds before a step. The value of a gate is `ask` or `auto`. With `ask`, Lander waits for the yes of the user. With `auto`, Lander goes on. The four gates are `merge`, `promote_prod`, `start_project`, and `post_review`. |
 | landed | The last stage of an Issue or request. An Issue or request is landed after its PR passes CI, gets its approvals, merges, deploys, and passes QA on each rung of its Repo. |
-| write | One change that Lander makes to an Issue in GitHub or Linear: an edit of one field or the create of an Issue, which the user makes from the board or the `lander` CLI, or the status of a rung, the close of a landed Issue, or "Done", which telemetry makes from the stage. The outcome of a write is done, skipped, or failed. A write with no outcome yet is pending. |
+| write | One change that Lander makes to an Issue or a Project in GitHub or Linear: an edit of one field, the create of an Issue, or the delete of an Issue or a Project, which the user makes from the board or the `lander` CLI, the move of a sub-issue to another parent, which only a re-wire makes, or the status of a rung, the close of a landed Issue, or "Done", which telemetry makes from the stage. The outcome of a write is done, skipped, or failed. A write with no outcome yet is pending. |
+| link | A tie between two Issues, or between an Issue and a Project, that the Tracker keeps: a blocked-by link, the link of a parent and its sub-issue, or the membership of an Issue in a Project. |
+| sub-issue | An Issue with a parent: another Issue of the same Tracker that holds it. An Issue has one parent at most. |
+| re-wire | The writes that Lander queues before a delete, so that the links of other Issues stay: each Issue that the deleted Issue blocks gets each of its blockers, each sub-issue moves to the parent of the deleted Issue or to no parent, and each Issue of a deleted Project moves to another Project or out of the Project. |
 
 ## Words to avoid
 
-Code and docs outside this file do not use the words in the left column. `bun run lint` fails on each word, and on its plural. The words of another program are exempt: a command-line flag such as `--task`, and text in a code span or a code block of a Markdown file. The check skips docs/audits, docs/proof.md, the tests of old migrations in tests/core/database.test.ts, and each line marked `terminology: keep`, which names an old config key or a field of a Rex or Flywheel event.
+Code and docs outside this file do not use the words in the left column. `bun run lint` fails on each word, and on its plural. The words of another program are exempt: a command-line flag such as `--task`, and text in a code span or a code block of a Markdown file. The check skips docs/audits, docs/proof.md, the tests of old migrations in tests/core/migration.test.ts, and each line marked `terminology: keep`, which names an old config key or a field of a Rex or Flywheel event.
 
 | Avoid | Write |
 |---|---|

@@ -252,7 +252,7 @@ describe("the PRs of a request", () => {
 
     await link();
     expect(db.query("SELECT number, role, work_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", work_id: 1 }]);
-    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, asks: false, reason: "waiting for a review" });
     expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
 
     await link();
@@ -343,9 +343,11 @@ describe("the PR that a start for a PR names", () => {
   test("a start for a PR writes the work row with the PR as its change PR and the facts of its head, gives the PR in the first prompt, and each poll follows the PR", async () => {
     const world = { pull: pull7() as unknown, checks: [failed], threads: [thread(false)] };
     const github = pullGitHub(world);
-    const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
+    const { db, starts, control } = await scene('[gates]\nmerge = "auto"\n', "rungs = []\n", ["Acme/Data"]);
     const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
 
+    // A PR has no tab name, so Rex shows the title of the harness.
+    expect(starts[0]).not.toHaveProperty("tabName");
     const folder = starts[0]?.folder ?? "";
     expect(folder.endsWith("/worktrees/data/pr-acme-data-7")).toBe(true);
     expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/pr-acme-data-7");

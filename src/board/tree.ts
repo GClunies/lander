@@ -5,8 +5,8 @@ import type { CreateWrite } from "../core/sync/write.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a create of an Issue in the Repo that links to no Issue yet, a
- * Project group under its Repo, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, a Repo, a pending create of an Issue in the Repo, a Project group under its
+ * Repo, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
  */
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
@@ -55,10 +55,10 @@ export function agentIdOf(item: Item): number | null {
 }
 
 /** The work of a line of an Issue or of a request. A request has no Issue ID and no write, and its text is its title. */
-export type Row = Pick<IssueWork, "key" | "title" | "stage" | "changed_at" | "write">;
+export type Row = Pick<IssueWork, "key" | "title" | "stage" | "changed_at" | "write_pending">;
 
 export function requestRow(request: RequestWork): Row {
-  return { ...request, key: "", title: request.request, write: null };
+  return { ...request, key: "", title: request.request, write_pending: false };
 }
 
 /** The title of the Project of an Issue, or `No Project`. */

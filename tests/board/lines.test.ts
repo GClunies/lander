@@ -11,7 +11,7 @@ const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
 
 function issue(id: number, title: string, stage: Stage): IssueWork {
-  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, write: null };
+  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, changed_at: now, agent_id: null, write_pending: false };
 }
 
 const work: Work = {
@@ -50,29 +50,23 @@ test("a row leaves out the reason that only repeats its stage, and the preview a
   expect(itemText(first, new Map())).toBe("    #1 Add invoice export · planned · no agent yet");
 });
 
-test("a row whose newest write is pending, skipped, or failed shows the mark in a column of its own after the title, and the status text names it", () => {
+test("a row whose newest write is pending shows the mark in a column of its own after the title, and the status text names it", () => {
   const writing: Work = {
     ...work,
     issues: [
-      { ...issue(1, "Add invoice export", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "pending" },
-      { ...issue(2, "Backfill invoice totals", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "skipped" },
-      { ...issue(3, "Round each line to cents", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "failed" },
-      { ...issue(4, "Show the currency", { kind: "planned", waits: "agent", reason: "no agent yet" }), write: "done" },
+      { ...issue(1, "Add invoice export", { kind: "planned", waits: "agent", reason: "no agent yet" }), write_pending: true },
+      issue(2, "Backfill invoice totals", { kind: "planned", waits: "agent", reason: "no agent yet" }),
     ],
   };
   const lines = itemsOf(writing, { closed: new Set(), filter: "", done: true });
   const columns = columnsOf(lines, new Map(), 80);
   expect(text(lines.map((item) => itemLine(item, new Map(), columns, now, 80, false))).slice(2)).toEqual([
     "       #1  Add invoice export                   ◌ write pending  ○ planned  now",
-    "       #2  Backfill invoice totals              ↷ write skipped  ○ planned  now",
-    "       #3  Round each line to cents             ✕ write failed   ○ planned  now",
-    "       #4  Show the currency                                     ○ planned  now",
+    "       #2  Backfill invoice totals                               ○ planned  now",
   ]);
   expect(lines.slice(2).map((item) => itemText(item, new Map()))).toEqual([
     "    #1 Add invoice export · planned · no agent yet · write pending",
-    "    #2 Backfill invoice totals · planned · no agent yet · write skipped",
-    "    #3 Round each line to cents · planned · no agent yet · write failed",
-    "    #4 Show the currency · planned · no agent yet",
+    "    #2 Backfill invoice totals · planned · no agent yet",
   ]);
 });
 
@@ -137,6 +131,25 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
   ]);
   expect(shown[3]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
   expect(text(headerLines(ci, { kind: "runs" }, "/home", { at: now, now }, 100))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
+});
+
+test("a mergeable PR that asks the user reads merge? in its row, also on a board too narrow for the reason, and the header counts it apart", () => {
+  const merging: Work = {
+    ...work,
+    issues: [
+      issue(1, "Add invoice export", { kind: "mergeable", pull_request_id: 1, asks: false, reason: "approved by alice" }),
+      issue(2, "Backfill invoice totals", { kind: "mergeable", pull_request_id: 2, asks: true, reason: "press m: auto-merge?" }),
+    ],
+  };
+  const lines = itemsOf(merging, { closed: new Set(), filter: "", done: true });
+  const columns = columnsOf(lines, new Map(), 60);
+  const shown = lines.map((item) => itemLine(item, new Map(), columns, now, 60, false));
+  expect(text(shown).slice(2)).toEqual([
+    "       #1  Add invoice export              ● mergeable  now",
+    "       #2  Backfill invoice totals         ● merge?     now",
+  ]);
+  expect(shown[3]?.parts.filter((part) => part.text.includes("●") || part.text.includes("merge?")).map((part) => part.color)).toEqual(["warn", "warn"]);
+  expect(text(headerLines(merging, { kind: "runs" }, "/home", { at: now, now }, 100))[1]).toBe(" 2 Issues  ● 1 mergeable  ● 1 merge?");
 });
 
 const needsYou = new Map([[7, { kind: "needs_user", reason: "permission" } as const]]);
@@ -221,12 +234,15 @@ test("a kept filter never shrinks away, so keys too wide for the rule wrap above
 });
 
 test("a notice takes the place of the keys at the left of the rule, and a notice too wide for the rule wraps above it", () => {
-  const notice = { text: "The selected line waits for no yes to merge.", color: "muted" } as const;
-  expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no yes to merge. ──────────"]);
-  expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no yes to", " merge.", ` ${"─".repeat(38)}`]);
+  const notice = { text: "The selected line waits for no answer to merge.", color: "muted" } as const;
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no answer to merge. ───────"]);
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no answer", " to merge.", ` ${"─".repeat(38)}`]);
 });
 
-test("a question keeps its keys while a notice shows, and wraps each key whole with its action", () => {
-  const question = { kind: "question", under: { kind: "list" }, text: "Start one agent for 3 Issues of Billing in data?", yes: () => undefined } as const;
-  expect(text(bottomLines(bottomOf({ ...list, mode: question, notice: { text: "ignored" } }), 50))).toEqual([" Start one agent for 3 Issues of Billing in data?", " y yes  other key no", ` ${"─".repeat(48)}`]);
+test("a question keeps its keys while a notice shows, shows the key of each answer and the label of each other key, and wraps each key whole with its action", () => {
+  const answer = (key: string, label: string) => ({ key, label, does: () => undefined });
+  const start = { kind: "question", under: { kind: "list" }, text: "Start one agent for 3 Issues of Billing in data?", answers: [answer("y", "yes")], other: "no" } as const;
+  expect(text(bottomLines(bottomOf({ ...list, mode: start, notice: { text: "ignored" } }), 50))).toEqual([" Start one agent for 3 Issues of Billing in data?", " y yes  other key no", ` ${"─".repeat(48)}`]);
+  const merge = { kind: "question", under: { kind: "list" }, text: "Auto-merge PR 12 of acme/data?", answers: [answer("y", "yes"), answer("n", "no")], other: "later" } as const;
+  expect(text(bottomLines(bottomOf({ ...list, mode: merge }), 80))).toEqual([` ${"─".repeat(14)} Auto-merge PR 12 of acme/data?  y yes  n no  other key later ──`]);
 });

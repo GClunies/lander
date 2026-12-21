@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { openDatabase } from "../../../src/core/database.ts";
-import { readIssueValues } from "../../../src/core/sync/values.ts";
+import { type IssueRef, readIssueValues } from "../../../src/core/sync/values.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
 import { githubEdited, linearEdited } from "./before.ts";
@@ -31,8 +31,9 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
     milestone: { id: "MI_v1", title: "v1" },
     projectItems: { nodes: [item("PVTI_lander_15", lander, { name: "In Progress", optionId: "47fc9ee4" }), item("PVTI_roadmap_15", roadmap, null)] },
     blockedBy: { nodes: [{ id: "I_kwDOWNlZO88AAAABnB8yNQ" }] },
+    parent: { id: "I_kwDOWNlZO88AAAABnB8yNQ" },
   });
-  const cleared = githubEdited(responses, 15, { labels: { nodes: [] }, assignees: { nodes: [] }, milestone: null, projectItems: { nodes: [] }, blockedBy: { nodes: [] } });
+  const cleared = githubEdited(responses, 15, { labels: { nodes: [] }, assignees: { nodes: [] }, milestone: null, projectItems: { nodes: [] }, blockedBy: { nodes: [] }, parent: null });
   let view: unknown;
   const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":"GClunies","name":"lander","after":') && view !== undefined ? view : responses[request]));
   const db = openDatabase(":memory:");
@@ -49,6 +50,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       labels: [],
       projects: [lander],
       blockers: [],
+      parent: null,
       assignees: [],
       milestone: null,
       priority: null,
@@ -56,7 +58,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
     });
   });
 
-  test("the next poll shows a new title, body, Status, label, Project, blocker, assignee, and milestone, with one signal, and the poll after it writes nothing", async () => {
+  test("the next poll shows a new title, body, Status, label, Project, blocker, parent, assignee, and milestone, with one signal of each change, and the poll after it writes nothing", async () => {
     view = edited;
     now = 2;
     await poll();
@@ -71,24 +73,25 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       labels: ["bug"],
       projects: [lander, roadmap],
       blockers: [{ id: "I_kwDOWNlZO88AAAABnB8yNQ", key: "#16" }],
+      parent: { id: "I_kwDOWNlZO88AAAABnB8yNQ", key: "#16" },
       assignees: [{ id: "MDQ6VXNlcjI4OTg2MzAy", name: "GClunies" }],
       milestone: { id: "MI_v1", name: "v1" },
       priority: null,
       due_date: null,
     });
-    expect(lastSignal(db)).toBe("#16 blocks #15");
-    expect(db.query("SELECT count(*) AS n FROM signal WHERE observed_at = 2 AND fact = '#15 changed'").get()).toEqual({ n: 1 });
+    expect(db.query("SELECT fact FROM signal WHERE observed_at = 2 AND fact LIKE '%#15%' ORDER BY id").all()).toEqual([{ fact: "#15 changed" }, { fact: "#16 blocks #15" }, { fact: "#15 is a sub-issue of #16" }]);
     const changes = totalChanges(db);
     await poll();
     expect(totalChanges(db)).toBe(changes);
     expect(github.warnings).toEqual([]);
   });
 
-  test("the next poll shows the removal of each label, assignee, milestone, Project, and blocker", async () => {
+  test("the next poll shows the removal of each label, assignee, milestone, Project, blocker, and parent", async () => {
     view = cleared;
     now = 3;
     await poll();
-    expect(valuesOf(db, "#15")).toMatchObject({ status: [], labels: [], projects: [], blockers: [], assignees: [], milestone: null });
+    expect(valuesOf(db, "#15")).toMatchObject({ status: [], labels: [], projects: [], blockers: [], parent: null, assignees: [], milestone: null });
+    expect(lastSignal(db)).toBe("#15 is no longer a sub-issue of #16");
     expect(db.query("SELECT count(*) AS n FROM issue_project JOIN issue ON issue.id = issue_project.issue_id WHERE issue.key = '#15'").get()).toEqual({ n: 0 });
     expect(github.warnings).toEqual([]);
   });
@@ -128,6 +131,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       labels: ["Label 1", "Label 4", "Label 3"],
       projects: [{ id: uuid(101), name: "Project 2" }],
       blockers: [],
+      parent: null,
       assignees: [],
       milestone: null,
       priority: 0,
@@ -147,6 +151,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       labels: ["Label 2"],
       projects: [project9],
       blockers: [],
+      parent: null,
       assignees: [{ id: uuid(140), name: "Person 1" }],
       milestone: { id: uuid(141), name: "Milestone 1" },
       priority: 2,
@@ -164,6 +169,21 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
     now = 3;
     await poll();
     expect(valuesOf(db, "DATA-132")).toMatchObject({ body: "", projects: [], assignees: [], milestone: null, priority: 0, due_date: null });
+    expect(warnings).toEqual([]);
+  });
+
+  test("the next poll shows a new parent, with its signal, and a parent with no row in a Repo of the config is no parent", async () => {
+    const parent = db.query<IssueRef, []>("SELECT source_id AS id, key FROM issue WHERE tracker = 'linear' AND key != 'DATA-132' AND state = 'open' LIMIT 1").get();
+    view = linearEdited(responses, "DATA-132", { parent: { id: parent?.id } });
+    now = 4;
+    await poll();
+    expect(valuesOf(db, "DATA-132").parent).toEqual(parent);
+    expect(lastSignal(db)).toBe(`DATA-132 is a sub-issue of ${parent?.key}`);
+    view = linearEdited(responses, "DATA-132", { parent: { id: "lin-outside" }, updatedAt: "2026-12-20T00:00:00.000Z" });
+    now = 5;
+    await poll();
+    expect(valuesOf(db, "DATA-132").parent).toBeNull();
+    expect(lastSignal(db)).toBe(`DATA-132 is no longer a sub-issue of ${parent?.key}`);
     expect(warnings).toEqual([]);
   });
 });

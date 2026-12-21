@@ -3,13 +3,13 @@ import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import { findIssue, type AgentRow, moveAgent, type NewWork, type Start } from "../core/agent.ts";
-import { findProjects, projectIssues } from "../core/project.ts";
+import { findProject, projectIssues } from "../core/project.ts";
 import { readIssueRows } from "../core/rows.ts";
 import { openBlockers } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
-import { branchName, type Launched, launch } from "./launch.ts";
+import { branchName, type Launched, launch, tabNameOf } from "./launch.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 import { followedId, readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
@@ -89,11 +89,7 @@ async function pullRequestOf({ db, config, github }: Control, reference: string)
 
 /** The open Issues of the Project that no agent has. An agent works in one Repo, so the Issues must be in one Repo. */
 function projectOf({ db, config }: Control, target: Extract<Target, { kind: "project" }>): { repo: Repo; assignment: Extract<Assignment, { kind: "project" }> } {
-  const [project, ...others] = findProjects(db, target.reference, config.repos);
-  if (project === undefined) throw new Error(`No Project has the title or the URL ${target.reference}.`);
-  if (others.length > 0) {
-    throw new Error(`${others.length + 1} Projects have the title ${target.reference}. Give the URL of one: ${[project, ...others].map((p) => p.url).join(", ")}.`);
-  }
+  const project = findProject(db, target.reference, config.repos);
   const issues = projectIssues(db, project.id, config.repos).filter((issue) => target.repo === undefined || issue.repo === target.repo);
   const repos = [...new Set(issues.map((issue) => issue.repo))];
   if (repos[0] === undefined) throw new Error(`The Project ${project.title} has no open Issue with no agent${target.repo === undefined ? "" : ` in the Repo ${target.repo}`}.`);
@@ -133,6 +129,19 @@ function branchOf(assignment: Assignment, startedAt: number): string {
       return `${slug(assignment.request.slice(0, 40))}-${startedAt.toString(36)}`;
     case "project":
       return `${slug(assignment.project.title.slice(0, 40))}-${startedAt.toString(36)}`;
+  }
+}
+
+/** The name of the Rex tab of the agent. A request and a PR get none, so Rex shows the title of the harness. */
+function tabOf(assignment: Assignment): string | undefined {
+  switch (assignment.kind) {
+    case "issue":
+      return tabNameOf({ kind: "issue", ...assignment.issue });
+    case "project":
+      return tabNameOf({ kind: "project", ...assignment.project });
+    case "request":
+    case "pull_request":
+      return undefined;
   }
 }
 
@@ -255,6 +264,7 @@ export async function prepareAgent(control: Control, target: Target, start: Star
         skill: settings.work_skill,
         prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs),
         subject: { kind: "work", work: newWorkOf(assignment) },
+        tabName: tabOf(assignment),
       }));
     },
   };
@@ -294,7 +304,7 @@ export async function resumeAgent(control: Control, row: AgentRow): Promise<Agen
   const { session, folder } = agent;
   // A Repo that left the config has no GitHub repository that Lander knows, so its Rex session has the name of the Repo.
   const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
-  const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo) };
+  const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo), ...(row.tab_name === null ? {} : { tabName: row.tab_name }) };
   const resumed = await control.adapterFor(row.harness).resume(session, launch);
   if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
   return resumed;

@@ -1,9 +1,9 @@
 import type { Stage } from "../core/stage.ts";
-import type { CreateWrite } from "../core/sync/write.ts";
-import type { IssueWork, Work } from "../core/work.ts";
+import type { Write } from "../core/sync/write.ts";
+import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import type { Token } from "./theme.ts";
+import type { Token } from "./theme/theme.ts";
 import { type Item, agentIdOf, requestRow } from "./tree.ts";
 
 /**
@@ -39,7 +39,7 @@ const contactMarks: Record<Contact["kind"], Mark & { label: Token }> = {
 };
 
 /** The look of the outcome of a write, or of a write with no outcome yet. */
-const outcomeMarks: Record<NonNullable<IssueWork["write"]>, Mark> = {
+const outcomeMarks: Record<NonNullable<Write["outcome"]> | "pending", Mark> = {
   pending: { glyph: "◌", word: "pending", color: "muted" },
   done: { glyph: "✓", word: "done", color: "good" },
   skipped: { glyph: "↷", word: "skipped", color: "warn" },
@@ -47,37 +47,35 @@ const outcomeMarks: Record<NonNullable<IssueWork["write"]>, Mark> = {
 };
 
 /** The glyph and the word of the outcome of a write, for example "✕ failed". */
-export function outcomeParts(outcome: NonNullable<IssueWork["write"]>): [Part, Part] {
+export function outcomeParts(outcome: keyof typeof outcomeMarks): [Part, Part] {
   return markParts(outcomeMarks[outcome], "own");
 }
 
-/** The outcome that the line of a create of an Issue marks: pending until telemetry settles it, as a done create links to its Issue. */
-export function createOutcome(write: CreateWrite): "pending" | "skipped" | "failed" {
-  return write.outcome === null || write.outcome === "done" ? "pending" : write.outcome;
-}
+/** The words of the mark of a pending write, which the status text of a line with the mark names. */
+const pendingWords = `write ${outcomeMarks.pending.word}`;
 
-/** The words of the mark of a row whose newest write is pending, skipped, or failed, for example "write failed", or undefined for none. */
-function writeWord(write: IssueWork["write"]): string | undefined {
-  return write === null || write === "done" ? undefined : `write ${outcomeMarks[write].word}`;
-}
-
-/** The mark of a row whose newest write is pending, skipped, or failed, for example "✕ write failed". A row with no such write has none. */
-export function writeParts(write: IssueWork["write"]): Part[] {
-  if (write === null || write === "done") return [];
-  const [glyph, word] = outcomeParts(write);
+/**
+ * The mark of a pending write, "◌ write pending", which the row of an Issue shows while its newest write is pending, and the line of a
+ * create of an Issue shows. A write that telemetry settles as skipped or failed shows only its notice and its line in the detail pane.
+ */
+export function pendingParts(): Part[] {
+  const [glyph, word] = outcomeParts("pending");
   return [glyph, { ...word, text: ` write${word.text}` }];
 }
 
 /** CI with a failed check has its own word, so that it does not show by its color alone. */
 const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
+/** A mergeable PR that waits for the answer of the user has its own word, because a narrow board leaves out the reason that asks. */
+const asksMerge: Mark = { glyph: "●", word: "merge?", color: "warn" };
 
-/** The look of the stage: the mark of its kind, and for CI, whether a check failed. */
+/** The look of the stage: the mark of its kind, for CI whether a check failed, and for a mergeable PR whether it asks the user. */
 function markOf(stage: Stage): Mark {
-  return stage.kind === "ci" && stage.failed ? failedCi : stageMarks[stage.kind];
+  if (stage.kind === "ci" && stage.failed) return failedCi;
+  return stage.kind === "mergeable" && stage.asks ? asksMerge : stageMarks[stage.kind];
 }
 
 /** The marks in the order of the climb, as the header counts them. */
-const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => (kind === "ci" ? [stageMarks.ci, failedCi] : [stageMarks[kind]]));
+const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => [stageMarks[kind], ...(kind === "ci" ? [failedCi] : kind === "mergeable" ? [asksMerge] : [])]);
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
 export function plain(text: string): string {
@@ -313,8 +311,8 @@ export type AgentNow = { tab: string; contact: Contact | undefined };
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
  * "    #14 One agent for one Issue · working · the PR is open · agent ● working · tab <ID>". Only a line whose agent runs names an agent,
- * and only a line whose newest write is pending, skipped, or failed names the write, for example "write failed". A create of an Issue
- * that links to no Issue yet names its source, its outcome, and its reason, for example `    new Refunds · in acme/data · write pending`.
+ * and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
+ * `    new Refunds · in acme/data · write pending`.
  */
 export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): string {
   const id = agentIdOf(item);
@@ -326,11 +324,9 @@ export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): str
   }
   if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
   if (item.kind === "create") {
-    const { write } = item;
-    return [`    new ${plain(write.value.title)}`, `in ${plain(write.source)}`, `write ${outcomeMarks[createOutcome(write)].word}`, ...(write.reason === null ? [] : [plain(write.reason)])].join(" · ");
+    return [`    new ${plain(item.write.value.title)}`, `in ${plain(item.write.source)}`, pendingWords].join(" · ");
   }
   if (item.kind === "project") return `  ${plain(item.title)} · ${item.done}/${item.total} done`;
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
-  const write = writeWord(row.write);
-  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(write === undefined ? [] : [write]), ...agent].join(" · ");
+  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
 }

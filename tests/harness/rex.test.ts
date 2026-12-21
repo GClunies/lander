@@ -56,6 +56,27 @@ test("openTab makes the Rex session of the Repo with the tab as its first window
   ]);
 });
 
+/** The Rex call of `openTab` that opens the tab, with the tab name, in a Rex session that has the label of the Repo or in a new one. */
+async function openCall(tabName: string, inSession: boolean): Promise<string[] | undefined> {
+  const rex = rexWith(inSession ? [{ session_id: "session:data", label: "acme/data" }] : []);
+  await rex.run(`openTab({ command: "claude", folder: "/tmp/data", rexSession: "acme/data", tabName: ${JSON.stringify(tabName)} }, ["--resume", "s1"])`);
+  return rex.calls()[1];
+}
+
+test("openTab gives the tab its tab name as the Rex window label, in a new window and as the first window of a new Rex session", async () => {
+  expect(await openCall("PD-123 Fix it", true)).toEqual(["api", "call", "-s", "session:data", "session.new_window", JSON.stringify({ focus: false, window_label: "PD-123 Fix it", layout })]);
+  expect(await openCall("#456 Fix it", false)).toEqual(["api", "call", "session.create", JSON.stringify({ label: "acme/data", initial_windows: [{ window_label: "#456 Fix it", layout }] })]);
+});
+
+test.each([
+  ["a run of control characters becomes one space, and the ends are trimmed", " #14\tFix\u007f\u0085the tab\n", "#14 Fix the tab"],
+  ["a name of 128 code points stays whole", "🚀".repeat(128), "🚀".repeat(128)],
+  ["a name of more than 128 code points keeps 127 of them and an ellipsis", "🚀".repeat(129), `${"🚀".repeat(127)}…`],
+])("openTab fits the tab name to the limits of a Rex window label: %s", async (_, tabName, label) => {
+  const call = await openCall(tabName, true);
+  expect(JSON.parse(call?.at(-1) ?? "{}").window_label).toBe(label);
+});
+
 test("focusTab focuses the tab, then has the Rex app show the session and the window of the tab", async () => {
   const rex = rexWith([]);
   expect(await rex.run(`focusTab("block:tab")`)).toBe("undefined");

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
-import { type FieldChange, type StatusPlace, type Writer, WriteRefused } from "./send.ts";
+import { type FieldChange, type StatusPlace, type TrackerLink, type Writer, WriteRefused } from "./send.ts";
 import { statusField } from "./statuses.ts";
-import { pageInfo, type TrackerIssue } from "./tracker.ts";
+import { allPages, pageInfo, type TrackerIssue } from "./tracker.ts";
 
 // The mutations come from https://docs.github.com/en/graphql/reference/mutations. None of them takes an expected value or a version.
 
@@ -25,6 +25,11 @@ const mutations = {
   addBlocker: mutation("ID!", "addBlockedBy(input: { issueId: $id, blockingIssueId: $value })"),
   removeBlocker: mutation("ID!", "removeBlockedBy(input: { issueId: $id, blockingIssueId: $value })"),
   addProject: mutation("ID!", "addProjectV2ItemById(input: { projectId: $value, contentId: $id })"),
+  // The parent is `$value`, and the Issue is its sub-issue.
+  setParent: mutation("ID!", "addSubIssue(input: { issueId: $value, subIssueId: $id, replaceParent: true })"),
+  removeParent: mutation("ID!", "removeSubIssue(input: { issueId: $value, subIssueId: $id })"),
+  deleteIssue: "mutation ($id: ID!) { deleteIssue(input: { issueId: $id }) { clientMutationId } }",
+  deleteProject: "mutation ($id: ID!) { deleteProjectV2(input: { projectId: $id }) { clientMutationId } }",
   removeItem: "mutation ($project: ID!, $item: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $item }) { clientMutationId } }",
   setStatus:
     "mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { clientMutationId } }",
@@ -55,6 +60,30 @@ const items = z.object({
   }),
 });
 
+/** The fields of a linked Issue: its ID, its number, its state, and its repository. */
+const linkedFields = "id number state repository { nameWithOwner }";
+/** The parent of the Issue `$id`. */
+const issueHead = `query ($id: ID!) { node(id: $id) { ... on Issue { parent { ${linkedFields} } } } }`;
+/** A page of the connection of the node `$id` of the type, with the fields of each node, under the alias `links`. */
+const linksPage = (type: "Issue" | "ProjectV2", connection: string, node: string) =>
+  `query ($id: ID!, $after: String) { node(id: $id) { ... on ${type} { links: ${connection}(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ${node} } } } } }`;
+const linked = z.object({ id: z.string(), number: z.number(), state: z.enum(["OPEN", "CLOSED"]), repository: z.object({ nameWithOwner: z.string() }) });
+// GitHub gives the node null, with an error of the type NOT_FOUND, for an Issue or a Project that it does not have.
+const foundIssue = z.object({ node: z.object({ parent: linked.nullable() }).nullable() });
+const issuePage = z.object({ node: z.object({ links: z.object({ pageInfo, nodes: z.array(linked) }) }).nullable() });
+// The content of an item that is not an Issue, for example a draft or a PR, keeps none of its fields, so it is no Issue, as an item that
+// the user cannot see.
+const itemPage = z.object({ node: z.object({ links: z.object({ pageInfo, nodes: z.array(z.object({ content: z.union([linked, z.object({}).transform(() => null)]).nullable() })) }) }).nullable() });
+
+/** GitHub has no node for the target of a read of links, also on a later page of the read, because the target was deleted. */
+class Gone extends Error {}
+
+/** The node of a read of links, or Gone when GitHub gives none. */
+function found<T>(node: T | null): T {
+  if (node === null) throw new Gone();
+  return node;
+}
+
 const viewer = z.object({ viewer: z.object({ login: z.string() }) });
 const repositoryId = z.object({ repository: z.object({ id: z.string() }) });
 const newest = `query ($owner: String!, $name: String!, $login: String!, $after: String) { repository(owner: $owner, name: $name) {
@@ -66,8 +95,8 @@ const newestIssues = z.object({
 /** How long before the send time of a create a GitHub Issue of the create can be, because the clock of this Mac and the clock of GitHub differ. */
 const clockMargin = 10 * 60_000;
 
-/** The mutation of a change, with its `$value`, or with no value for a mutation that takes only the Issue. */
-function requestOf(change: FieldChange): { query: string; value?: string | null } {
+/** The mutation of a change of the Issue as GitHub gives it now, with its `$value`, or with no value for a mutation that takes only the Issue. */
+function requestOf(issue: TrackerIssue, change: FieldChange): { query: string; value?: string | null } {
   const adds = change.kind === "add";
   switch (change.field) {
     case "title":
@@ -81,6 +110,9 @@ function requestOf(change: FieldChange): { query: string; value?: string | null 
       return { query: adds ? mutations.addLabel : mutations.removeLabel, value: change.value.id };
     case "blockers":
       return { query: adds ? mutations.addBlocker : mutations.removeBlocker, value: change.value.id };
+    case "parent":
+      // No parent removes the Issue from the parent that it has now.
+      return change.value === null ? { query: mutations.removeParent, value: issue.parent } : { query: mutations.setParent, value: change.value.id };
     case "assignees":
       if (change.kind !== "set") return { query: adds ? mutations.addAssignee : mutations.removeAssignee, value: change.value.id };
       break;
@@ -106,7 +138,7 @@ export function githubWriter(github: GitHub): Writer {
       for (const { item_id: item } of issue.projects.filter((each) => each.source_id === project)) await mutate(mutations.removeItem, { project, item });
       return;
     }
-    const { query, ...value } = requestOf(change);
+    const { query, ...value } = requestOf(issue, change);
     await mutate(query, { id: issue.source_id, ...value });
   }
 
@@ -160,6 +192,26 @@ export function githubWriter(github: GitHub): Writer {
         projects: value.projects.map(({ id }) => id),
       };
       return (await github.graphql(mutations.create, variables, created)).createIssue.issue.id;
+    },
+    async links({ kind, id }) {
+      const linkOf = (each: z.output<typeof linked>, as: TrackerLink["kind"]): TrackerLink => ({ kind: as, id: each.id, key: `#${each.number}`, source: each.repository.nameWithOwner, open: each.state === "OPEN" });
+      const notFound = { nullWhenNotFound: true };
+      try {
+        if (kind === "project") {
+          const items = await allPages(async (after) => found((await github.graphql(linksPage("ProjectV2", "items", `content { ... on Issue { ${linkedFields} } }`), { id, after }, itemPage, notFound)).node).links);
+          return items.flatMap(({ content }) => (content === null ? [] : [linkOf(content, "member")]));
+        }
+        const { parent } = found((await github.graphql(issueHead, { id }, foundIssue, notFound)).node);
+        const issues = async (connection: string, as: TrackerLink["kind"]) =>
+          (await allPages(async (after) => found((await github.graphql(linksPage("Issue", connection, linkedFields), { id, after }, issuePage, notFound)).node).links)).map((each) => linkOf(each, as));
+        return [...(await issues("blockedBy", "blocker")), ...(await issues("blocking", "blocking")), ...(parent === null ? [] : [linkOf(parent, "parent")]), ...(await issues("subIssues", "child"))];
+      } catch (error) {
+        if (error instanceof Gone) return null;
+        throw error;
+      }
+    },
+    async remove({ kind, id }) {
+      await mutate(kind === "issue" ? mutations.deleteIssue : mutations.deleteProject, { id });
     },
   };
 }

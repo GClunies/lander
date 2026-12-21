@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type At, ConfigError, type Parsed } from "./field.ts";
+import { ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { type RepoEntry, userFile } from "./user-file.ts";
 
@@ -88,13 +88,12 @@ export async function readText(file: string): Promise<string> {
   return (await source.exists()) ? source.text() : "";
 }
 
-/** The TOML of a text of the file. Bad TOML throws one ConfigError. */
+/** The TOML of a text of the file. Bad TOML throws one ConfigError. The SyntaxError of `Bun.TOML.parse` gives no line of the text, so the error names the whole file. */
 export function readToml(file: string, text: string): object {
   try {
     return Bun.TOML.parse(text);
   } catch (error) {
-    if (!(error instanceof BuildMessage)) throw error;
-    const at: At = { file, key: `line ${error.position?.line}` };
-    throw new ConfigError(at, `valid TOML, but the TOML parser says "${error.message}"`);
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new ConfigError({ file, key: "the file" }, `valid TOML, but the TOML parser says "${error.message}"`);
   }
 }

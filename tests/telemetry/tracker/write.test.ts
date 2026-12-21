@@ -226,7 +226,7 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
     return { data: { [operation(query)]: { clientMutationId: null } } };
   });
   const writer = connectWriters(github, noLinear).github;
-  const issue = trackerIssue("github", { source_id: "I_1", key: "#1", projects: [{ source_id: "PVT_1", title: "Billing", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: "PVTI_1", status: null }] });
+  const issue = trackerIssue("github", { source_id: "I_1", key: "#1", parent: "I_3", projects: [{ source_id: "PVT_1", title: "Billing", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: "PVTI_1", status: null }] });
   const named = { id: "X_1", name: "x" };
   const changes: FieldChange[] = [
     { field: "title", kind: "set", value: "Export" },
@@ -243,6 +243,8 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
     { field: "blockers", kind: "remove", value: { id: "I_2", key: "#2" } },
     { field: "projects", kind: "add", value: { id: "PVT_2", name: "Roadmap" } },
     { field: "projects", kind: "remove", value: { id: "PVT_1", name: "Billing" } },
+    { field: "parent", kind: "set", value: { id: "I_4", key: "#4" } },
+    { field: "parent", kind: "set", value: null },
   ];
   for (const change of changes) await writer.send(issue, change);
   await expect(writer.send(issue, { field: "priority", kind: "set", value: 1 })).rejects.toThrow(new WriteRefused("A GitHub Issue takes no set of priority."));
@@ -261,6 +263,9 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
     'removeBlockedBy {"id":"I_1","value":"I_2"}',
     'addProjectV2ItemById {"id":"I_1","value":"PVT_2"}',
     'deleteProjectV2Item {"project":"PVT_1","item":"PVTI_1"}',
+    // A new parent replaces the parent that the Issue has, and no parent removes the Issue from its parent.
+    'addSubIssue {"id":"I_1","value":"I_4"}',
+    'removeSubIssue {"id":"I_1","value":"I_3"}',
   ]);
 });
 
@@ -386,6 +391,8 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
     { field: "labels", kind: "remove", value: { id: "ll1", name: "Bug" } },
     { field: "blockers", kind: "add", value: { id: "lin-8", key: "DATA-8" } },
     { field: "blockers", kind: "remove", value: { id: "lin-8", key: "DATA-8" } },
+    { field: "parent", kind: "set", value: { id: "lin-1", key: "DATA-1" } },
+    { field: "parent", kind: "set", value: null },
   ];
   for (const change of changes) await writer.send(issue, change);
   expect(linear.requests).toEqual([
@@ -402,6 +409,8 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
     'POST /graphql {"id":"lin-7","value":"lin-8"}',
     'POST /graphql {"id":"lin-7"}',
     'POST /graphql {"relation":"rel-1"}',
+    'POST /graphql {"id":"lin-7","value":"lin-1"}',
+    'POST /graphql {"id":"lin-7","value":null}',
   ]);
   await expect(writer.send(trackerIssue("linear", { source_id: "refused", key: "DATA-9" }), { field: "title", kind: "set", value: "Import" })).rejects.toThrow(new WriteRefused("Linear did not take the change."));
 });

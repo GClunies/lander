@@ -45,11 +45,14 @@ export function fakeGitHub(respond: (request: string, query: string) => unknown)
     const { pathname, search } = new URL(url);
     const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
     const answer = respond(request, init.body === undefined ? "" : String(JSON.parse(init.body).query));
+    if (answer === undefined) {
+      requests.push({ request, headers: init.headers, status: 404 });
+      return Response.json({ message: "Not Found" }, { status: 404 });
+    }
     const body = JSON.stringify(answer);
     const etag = `"${Bun.hash(body).toString(16)}"`;
-    const status = answer === undefined ? 404 : init.headers["If-None-Match"] === etag ? 304 : 200;
+    const status = init.headers["If-None-Match"] === etag ? 304 : 200;
     requests.push({ request, headers: init.headers, status });
-    if (status === 404) return Response.json({ message: "Not Found" }, { status });
     if (status === 304) return new Response(null, { status, headers: { etag } });
     return new Response(body, { headers: { etag, "content-type": "application/json" } });
   };

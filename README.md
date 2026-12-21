@@ -4,7 +4,7 @@ Lander is a terminal program that executes software work with agents. It follows
 
 Lander runs on macOS. It needs these programs:
 
-- [Bun](https://bun.com) 1.3.12, to build Lander.
+- [Bun](https://bun.com) 1.4.5, to build Lander.
 - Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each agent. To go to the tab of an agent, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
@@ -235,7 +235,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
-| `m` | Say yes to the merge of a mergeable PR, when its Repo asks for the yes. |
+| `m` | Answer whether a mergeable PR auto-merges. Each Repo asks by default, and the line of such a PR reads `● merge?`: `y` yes, or `n` no, so that you merge it on GitHub. To stop the questions for a Repo, set `merge = "auto"` for it in `config.toml`. A Repo whose `.lander.toml` sets `merge = "ask"` always asks. |
 | `w` | Show the last texts that the agent of the selected line wrote. |
 
 ## Work on Lander

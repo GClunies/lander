@@ -5,6 +5,7 @@ import { userConfigFile } from "../../../src/core/config/load.ts";
 import { openUserDatabase } from "../../../src/core/database.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { quietTelemetry } from "../screen.ts";
+import { done, type Settle, settleWhile } from "./settle.ts";
 
 const lander = join(import.meta.dir, "..", "..", "..", "dist", "lander");
 
@@ -60,26 +61,10 @@ async function world() {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** A pending write as telemetry reads it. */
-type Pending = { id: number; field: string; value: string };
-
-/** What telemetry does with a pending write: settles it with an outcome, and for a create, first writes the row of the new Issue. */
-type Settle = (db: Database, write: Pending) => { outcome: "done" } | { outcome: "skipped" | "failed"; reason: string };
-
-const done: Settle = () => ({ outcome: "done" });
-
 /** Runs `lander issue` with the arguments and stdin, and settles each pending write with `settle` while it runs, as telemetry does. */
 async function issue(world: World, args: string[], { input = "", settle = done }: { input?: string; settle?: Settle } = {}) {
   const run = Bun.spawn([lander, "issue", ...args], { env: { ...process.env, HOME: world.home }, stdin: new Blob([input]), stdout: "pipe", stderr: "pipe" });
-  const telemetry = (async () => {
-    while (run.exitCode === null) {
-      for (const write of world.db.query<Pending, []>("SELECT id, field, value FROM write WHERE outcome IS NULL").all()) {
-        const settled = settle(world.db, write);
-        world.db.query("UPDATE write SET outcome = ?, reason = ?, settled_at = 1 WHERE id = ?").run(settled.outcome, "reason" in settled ? settled.reason : null, write.id);
-      }
-      await Bun.sleep(25);
-    }
-  })();
+  const telemetry = settleWhile(world.db, run, settle);
   const [exitCode, stdout, stderr] = await Promise.all([run.exited, run.stdout.text(), run.stderr.text()]);
   await telemetry;
   return { exitCode, stdout, stderr };
@@ -94,7 +79,7 @@ function writes(db: Database) {
 }
 
 // `lander --help` makes no data folder, so it needs no home folder of its own.
-const usage = (await Bun.spawn([lander, "--help"]).stdout.text()).split("       lander review <PR>\n       ")[1];
+const usage = (await Bun.spawn([lander, "--help"]).stdout.text()).split("       lander review <PR>\n       ")[1]?.split("       lander project ")[0];
 
 test.each<string[]>([
   [],
@@ -108,7 +93,11 @@ test.each<string[]>([
   ["new", "--title", "Export"],
   ["new", "--repo", "data"],
   ["new", "--repo", "data", "--title", "Export", "--status-project", "Billing"],
-  ["delete", "#14"],
+  ["remove", "#14"],
+  ["delete"],
+  ["delete", "--rewire"],
+  ["delete", "#14", "--move-to", "none"],
+  ["delete", "#14", "--yes", "--yes"],
 ])("lander issue %p gives the usage of lander issue, exits with 1, and adds no write", async (...args) => {
   await using home = await world();
   expect(await issue(home, args)).toEqual({ exitCode: 1, stdout: "", stderr: `Usage: ${usage}` });

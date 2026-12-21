@@ -22,8 +22,19 @@ export function branchName(place: Extract<Place, { kind: "branch" }>): string {
 /** An agent that started: its ID and its tab, and its session, which comes when the harness has taken the first prompt. */
 export type Launched = { readonly id: number; readonly tab: Tab; readonly session: Promise<SessionId> };
 
-/** What one kind of agent gives its start: the skill and the first prompt for the harness of the config, and what the agent works on. */
-type Brief = { readonly skill: SkillName | undefined; readonly prompt: string; readonly subject: Subject };
+/**
+ * What one kind of agent gives its start: the skill and the first prompt for the harness of the config, what the agent works on, and the
+ * name of its tab, if it has one.
+ */
+type Brief = { readonly skill: SkillName | undefined; readonly prompt: string; readonly subject: Subject; readonly tabName: string | undefined };
+
+/**
+ * The name of the Rex tab of an agent for an Issue, `<key> <title>`, or for a Project, `PROJ: <title>`. A resume gives the new tab the
+ * same name.
+ */
+export function tabNameOf(work: { readonly kind: "issue"; readonly key: string; readonly title: string } | { readonly kind: "project"; readonly title: string }): string {
+  return work.kind === "issue" ? `${work.key} ${work.title}` : `PROJ: ${work.title}`;
+}
 
 /** Stops a start before it makes anything when the checks of `lander doctor` find a fault for the Repo. */
 async function stopOnFaults(control: Control, repo: Repo): Promise<void> {
@@ -101,9 +112,16 @@ export async function launch(
   const harness = control.config.agent.harness;
   const adapter = control.adapterFor(harness);
   const settings = control.config.harness[harness];
-  const { skill, prompt, subject } = brief(settings, adapter.subagents());
+  const { skill, prompt, subject, tabName } = brief(settings, adapter.subagents());
   const folder = await worktree(control.home, repo, place);
-  const { tab, session } = await adapter.start({ command: settings.command, folder, rexSession: rexSessionOf(repo), prompt, ...(skill === undefined ? {} : { skill }) });
-  const id = recordAgent(control.db, { repo: repo.name, harness, start, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null }, subject);
+  const { tab, session } = await adapter.start({
+    command: settings.command,
+    folder,
+    rexSession: rexSessionOf(repo),
+    ...(tabName === undefined ? {} : { tabName }),
+    prompt,
+    ...(skill === undefined ? {} : { skill }),
+  });
+  const id = recordAgent(control.db, { repo: repo.name, harness, start, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null, tab_name: tabName ?? null }, subject);
   return { id, tab, session: sessionOf(control.db, id, session) };
 }

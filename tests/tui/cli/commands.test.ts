@@ -28,6 +28,13 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          --priority none|urgent|high|medium|low (Linear)
          --due <YYYY-MM-DD>|none (Linear)
          An add or a remove can repeat. lander issue new takes no --state, no remove, and no blocker.
+       lander issue delete <issue> [--rewire | --keep-links] [--yes]
+         An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.
+         A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
+`;
+const projectUsage = `Usage: lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]
+         A Project with Issues needs --move-to, which moves them first, or --keep-issues, which leaves them to you.
+         A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
 `;
 
 const each = [
@@ -46,7 +53,7 @@ const each = [
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),
-].join("\n");
+].join("\n") + projectUsage.replace("Usage: ", "       ");
 
 /** Runs the binary with the arguments in a new home folder, and gives the result and whether the binary made its data folder. */
 async function bare(...args: string[]) {
@@ -124,6 +131,12 @@ test.each<[string, ...string[]]>([
   [startUsage, "start", "--project", "Billing", "data"],
   [startUsage, "start", "--pr"],
   [startUsage, "start", "--pr", "acme/data#7", "acme/data#8"],
+  [projectUsage, "project"],
+  [projectUsage, "project", "delete"],
+  [projectUsage, "project", "edit", "Billing"],
+  [projectUsage, "project", "delete", "Billing", "--move-to"],
+  [projectUsage, "project", "delete", "Billing", "--keep-issues", "--keep-issues"],
+  [projectUsage, "project", "delete", "Billing", "--rewire"],
 ])(
   "lander %p %p gives the usage of the command and exits with 1",
   async (expected, ...args) => {

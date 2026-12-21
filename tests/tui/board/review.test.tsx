@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { Board } from "../../src/board/board.tsx";
-import { lastReviewAgent } from "../../src/core/review-queue.ts";
-import type { RexBlockId } from "../../src/harness/contract.ts";
-import { scene, withSession, noTelemetry } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import { lastReviewAgent } from "../../../src/core/review-queue.ts";
+import type { RexBlockId } from "../../../src/harness/contract.ts";
+import { scene, withSession, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 

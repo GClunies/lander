@@ -82,6 +82,7 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[], status: string | n
     milestone: null,
     projectItems: { nodes: [{ id: "PVTI_1", project: { id: "PVT_1", title: "Board", url: "https://github.com/orgs/acme/projects/1", updatedAt: "2026-12-10T12:00:00Z" }, fieldValueByName: statusValue(status) }] },
     blockedBy: { nodes: [] },
+    parent: null,
     closedByPullRequestsReferences: { nodes: pulls.map((number) => ({ number, repository: { nameWithOwner: "acme/data" } })) },
   };
 }

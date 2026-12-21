@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
-import { Board } from "../../src/board/board.tsx";
-import { readAgents } from "../../src/core/agent.ts";
-import { billing, noTelemetry } from "../telemetry/scene.ts";
+import { Board } from "../../../src/board/board.tsx";
+import { readAgents } from "../../../src/core/agent.ts";
+import { billing, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 const height = 17;

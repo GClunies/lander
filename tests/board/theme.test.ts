@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { systemTheme, type TerminalColors, type Theme } from "../../src/board/theme.ts";
+import { systemTheme, type TerminalColors, type Theme } from "../../src/board/theme/theme.ts";
 
 /** The WCAG contrast ratio, written apart from the board so that it checks the board. */
 function contrast(first: string, second: string): number {

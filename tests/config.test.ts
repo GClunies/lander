@@ -37,7 +37,7 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
-const defaultGates = { each: { merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
+const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
 const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 const defaultHarnesses = {
   flywheel: { command: "flywheel", ...noSkills },
@@ -340,7 +340,7 @@ test.each([
   },
   {
     config: "[agent]\nauto_resume = = true\n",
-    message: '<root>/config.toml: line 2 must be valid TOML, but the TOML parser says "Unexpected =".',
+    message: '<root>/config.toml: the file must be valid TOML, but the TOML parser says "TOML Parse error: Expected a value but found \'=\'".',
   },
   {
     message: "<root>/repo/.lander.toml: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.",

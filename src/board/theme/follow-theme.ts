@@ -1,6 +1,6 @@
 import { useRenderer } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import type { Config } from "../core/config/load.ts";
+import type { Config } from "../../core/config/load.ts";
 import { landerTheme, systemTheme, type TerminalColors, type Theme } from "./theme.ts";
 
 /** How often the board asks the terminal for its colors. A terminal tells of a switch between light and dark, but not of a switch between two dark themes. */
