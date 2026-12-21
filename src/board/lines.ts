@@ -1,3 +1,4 @@
+import { type ProjectReview, pullRequestIdsOf } from "../core/project.ts";
 import type { Stage } from "../core/stage.ts";
 import type { Write } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
@@ -300,6 +301,12 @@ export function headerLines(work: Work, telemetry: TelemetryState, home: string,
   ];
 }
 
+/** The counts of the Issues and of the merged PRs of a Project review, for example "3 Issues · 4 PRs". */
+export function projectReviewCounts(review: ProjectReview): string {
+  const prs = pullRequestIdsOf(review).length;
+  return `${review.issues.length} ${review.issues.length === 1 ? "Issue" : "Issues"} · ${prs} ${prs === 1 ? "PR" : "PRs"}`;
+}
+
 /** The stage of a line with its reason, as `lander status` gives it, for example "planned · no agent yet". */
 function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
@@ -310,7 +317,8 @@ export type AgentNow = { tab: string; contact: Contact | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 One agent for one Issue · working · the PR is open · agent ● working · tab <ID>". Only a line whose agent runs names an agent,
+ * "    #14 One agent for one Issue · working · the PR is open · agent ● working · tab <ID>", or for a Project review
+ * "Project review · Billing · data · 3 Issues · 4 PRs". Only a line whose agent runs names an agent,
  * and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
  * `    new Refunds · in acme/data · write pending`.
  */
@@ -321,6 +329,9 @@ export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): str
   if (item.kind === "review" || item.kind === "hand") {
     const pr = `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`;
     return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...agent].join(" · ");
+  }
+  if (item.kind === "project-offer" || item.kind === "project-review") {
+    return ["Project review", plain(item.review.project.title), plain(item.repo), projectReviewCounts(item.review), ...agent].join(" · ");
   }
   if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
   if (item.kind === "create") {

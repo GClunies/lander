@@ -7,14 +7,14 @@ import { changeSetting, readSettings, type Setting } from "../core/config/settin
 import { watchDatabase } from "../core/database.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
-import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
+import { readProjectReviews } from "../core/project.ts";
+import { readReviewQueue } from "../core/review-queue.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
-import { type Contact, type Control, goToAgent, agentOf, permits, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
-import { giveYes, startReview } from "../telemetry/review/agent.ts";
+import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
 import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
@@ -24,6 +24,7 @@ import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { askMerge } from "./merge.ts";
+import { boardReviews } from "./review.ts";
 import { groupOf, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
 
@@ -43,6 +44,7 @@ export function Board(props: BoardProps) {
     return {
       work: readWork(db, config),
       review: readReviewQueue(db, config.review_queue, config.repos),
+      projectReviews: readProjectReviews(db, config.repos),
       now: Date.now(),
     };
   };
@@ -109,7 +111,7 @@ export function Board(props: BoardProps) {
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), done: done() };
-    return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
+    return [...reviewItems(data().review, data().projectReviews, view), ...itemsOf(data().work, view)];
   });
   // A selected line that leaves the list gives the selection to the line at its place.
   const index = createMemo<number>((last) => {
@@ -151,43 +153,10 @@ export function Board(props: BoardProps) {
     setNotice({ text: text(launched.id) });
     watchStart(launched);
   };
-  /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
-  const review = (item: Extract<Item, { kind: "review" }>) => {
-    if (item.agent !== undefined || starting().has(item.id)) return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting the review of ${name}…`, color: "muted" });
-    startReview(control(), item.pr, { kind: "queue", close: props.close })
-      .then((start) => (start.kind === "started" ? started((id) => `Agent ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
-      .finally(() => {
-        startEnded(item.id);
-        reload();
-      });
+  const moveSelection = (from: string, to: string) => {
+    if (selected()?.id === from) select(to);
   };
-  /** Skips the PR of the review queue, so the next PR loads and the skipped PR goes to the end of the queue, or ends a review by hand and closes its tab. */
-  const skip = () => {
-    const item = selected();
-    if (item?.kind !== "review" && item?.kind !== "hand") return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    skipPullRequest(db, item.pr, Date.now());
-    if (item.kind === "hand") props.close(agentOf(item.agent).block).catch(fail);
-    setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "muted" });
-    reload();
-  };
-  /** Gives the yes of the user to the draft review, while the review agent works or is idle, so the agent posts it. */
-  const approveDraft = () => {
-    const item = selected();
-    if ((item?.kind !== "review" && item?.kind !== "hand") || item.agent === undefined) return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    if (!permits(contacts().get(item.agent.id))) {
-      setNotice({ text: "Lander gives the yes only while the review agent works or is idle. Press t to go to its tab.", color: "bad" });
-      return;
-    }
-    giveYes(control(), item.pr, item.agent).then(
-      (given) => setNotice({ text: given ? `The review agent posts the review of ${name}.` : `post_review is "auto", so the review agent posts the review of ${name} by itself.` }),
-      fail,
-    );
-  };
+  const reviews = boardReviews({ db, control, selected, contacts, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
@@ -207,7 +176,7 @@ export function Board(props: BoardProps) {
   /** Starts an agent for the selected Issue with no agent, or for the selected Project, after a yes when the start has a question. */
   const start = () => {
     const item = selected();
-    if (item?.kind === "review") return review(item);
+    if (item?.kind === "review" || item?.kind === "project-offer") return reviews.start(item);
     const chosen = item === undefined ? undefined : startOf(item);
     if (item === undefined || chosen === undefined || starting().has(item.id)) return;
     prepareAgent(control(), chosen.target, "manual").then((prepared) => {
@@ -347,10 +316,10 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue", list: start },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review", list: start },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
-    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
-    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
+    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? reviews.approveDraft() : promote()) },
     { keys: ["m"], label: "m", does: 'say yes or no to an auto-merge. Each Repo asks by default: see merge in config.toml', list: merge, detail: merge },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },

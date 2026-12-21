@@ -41,7 +41,7 @@ export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockI
 export type ReviewStart = { readonly kind: "started"; readonly launched: Launched } | { readonly kind: "running"; readonly row: AgentRow };
 
 /** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
-function isAlive(pid: number): boolean {
+export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
