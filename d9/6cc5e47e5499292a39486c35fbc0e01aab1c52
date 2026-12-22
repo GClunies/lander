@@ -1,0 +1,30 @@
+docs/product-intent/merge.md
+  s_31b94f25d7b935::t_43afcc921196d4 10
+docs/configuration.md
+  s_31b94f25d7b935::t_43afcc921196d4 29
+src/telemetry/doctor.ts
+  s_31b94f25d7b935::t_fb3912c2348329 123-127,136-138
+docs/product-intent/doctor.md
+  s_31b94f25d7b935::t_43afcc921196d4 17
+tests/telemetry/doctor.test.ts
+  s_31b94f25d7b935::t_0b0842e2767bd6 185-199
+  s_31b94f25d7b935::t_164e02d1677cfc 182-184
+README.md
+  s_31b94f25d7b935::t_43afcc921196d4 179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d96cc5e47e5499292a39486c35fbc0e01aab1c52",
+  "prompts": {},
+  "sessions": {
+    "s_31b94f25d7b935": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "58a4746b74f4",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
