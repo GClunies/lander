@@ -1,0 +1,175 @@
+src/core/work.ts
+  s_24909d752c0c3e::t_a82c3183eb67a2 112
+  s_57aa7c46c6fe05::t_79072a69acfc82 85,104
+src/telemetry/supervise.ts
+  s_24909d752c0c3e::t_a82c3183eb67a2 2,83,126
+  s_24909d752c0c3e::t_f0cb857166f147 17-18
+tests/tui/board/review.test.tsx
+  s_57aa7c46c6fe05::t_399064272da452 1,10-13,25,27-29,43,101-102
+  s_3541bb18aff5c4::t_5480df0c3dc2e4 54-55
+  s_3541bb18aff5c4::t_88d64dfb17643e 56-58
+  s_24909d752c0c3e::t_c1b15d38adcea1 85-86
+  s_24909d752c0c3e::t_088099d30e1e63 62,70-71,74-76,79-82,84
+  s_3541bb18aff5c4::t_e8b43c899b52e9 52-53
+  s_3541bb18aff5c4::t_2afc28ac40a691 59
+src/telemetry/agent.ts
+  s_24909d752c0c3e::t_fbaa4b50234323 265
+tests/tui/board/review-hand.test.tsx
+  s_24909d752c0c3e::t_088099d30e1e63 50-51,72
+  s_24909d752c0c3e::t_2f587aa6857789 10
+src/core/stage.ts
+  s_24909d752c0c3e::t_a82c3183eb67a2 23-24,147
+docs/product-intent/review-queue.md
+  s_3541bb18aff5c4::t_94287824ed632e 10
+  s_86f3c81fe42d95::t_e532c7aa0721d0 11,27,29,31-32
+README.md
+  s_86f3c81fe42d95::t_470ef40b5c7b30 214,241
+src/core/merge.ts
+  s_24909d752c0c3e::t_21666b3355da76 4,6-7,10,22-23,25
+  s_24909d752c0c3e::t_366e6b32da97b7 26-36
+docs/product-intent/merge.md
+  s_86f3c81fe42d95::t_5fc16fe13a6b33 6,13-15
+  s_3541bb18aff5c4::t_94287824ed632e 7
+tests/telemetry/rungs.test.ts
+  s_24909d752c0c3e::t_009176c64a47cd 241
+tests/core/merge.test.ts
+  s_57aa7c46c6fe05::t_dda89bb4562ce7 32,49-50,52,54-56,58,60-61,65
+  s_24909d752c0c3e::t_c895601c8fa472 6,14-15,39
+  s_24909d752c0c3e::t_4fd971298fefa1 35
+  s_24909d752c0c3e::t_341da640020c7b 16
+  s_24909d752c0c3e::t_af1a46bbec89a0 19-20
+  s_24909d752c0c3e::t_060ff101e1df20 36-38
+tests/core/stage.test.ts
+  s_24909d752c0c3e::t_07c2e503412bd1 28
+scripts/architecture-allowlist.json
+  s_ba57651123c611::t_444c93aa1054c9 1-7
+src/board/keys.ts
+  s_57aa7c46c6fe05::t_94dd17fd0e3389 25
+GLOSSARY.md
+  s_86f3c81fe42d95::t_470ef40b5c7b30 15
+src/board/board.tsx
+  s_24909d752c0c3e::t_ded3e03de923b5 326
+  s_ba57651123c611::t_516cdb1619d8b9 161
+src/board/lines.ts
+  s_24909d752c0c3e::t_ded3e03de923b5 69,71,75
+tests/tui/board/board.test.ts
+  s_24909d752c0c3e::t_9f7b107937e697 74,82,125,195
+  s_24909d752c0c3e::t_6c39afd8991437 274-275
+  s_57aa7c46c6fe05::t_64c19e8fc9ac27 224,469-472
+tests/tui/board/merge.test.tsx
+  s_24909d752c0c3e::t_06f271b3a7993d 7-10,39,42-48,50-52,54
+docs/configuration.md
+  s_86f3c81fe42d95::t_470ef40b5c7b30 156
+  s_86f3c81fe42d95::t_5aa5edf4d1949a 149,151,155
+  s_3541bb18aff5c4::t_94287824ed632e 153,166
+tests/board/lines.test.ts
+  s_57aa7c46c6fe05::t_8fa230485c0af5 242
+  s_24909d752c0c3e::t_c6d08d2b00597d 238-239
+  s_24909d752c0c3e::t_78b3e959dbc0ef 237
+src/telemetry/review/agent.ts
+  s_24909d752c0c3e::t_91af2aaf15eafe 62-63
+  s_3541bb18aff5c4::t_90e6b4626d3e55 9,24
+  s_24909d752c0c3e::t_076bf36dd84773 18-21,25
+src/core/README.md
+  s_24909d752c0c3e::t_72dad2341f6bf9 7
+tests/telemetry/pull-request.test.ts
+  s_24909d752c0c3e::t_07c2e503412bd1 255
+  s_57aa7c46c6fe05::t_cf2b1c40efd6ca 346
+  s_24909d752c0c3e::t_75ae0843940c13 383,392
+src/board/README.md
+  s_57aa7c46c6fe05::t_961541dc580b63 9
+tests/telemetry/agent/start.test.ts
+  s_24909d752c0c3e::t_0aeace7f09c8fd 12,14
+  s_24909d752c0c3e::t_ccec37c2c373b0 96-100,102-108
+  s_24909d752c0c3e::t_009176c64a47cd 13,20,101
+tests/telemetry/stage.test.ts
+  s_24909d752c0c3e::t_07c2e503412bd1 49,54,59
+tests/telemetry/review/agent.test.ts
+  s_24909d752c0c3e::t_72e31782e5e4d3 32,46,73,98-109
+  s_57aa7c46c6fe05::t_a9e211b97493f0 5,15-18
+docs/product-intent/board.md
+  s_86f3c81fe42d95::t_e532c7aa0721d0 8,27
+skills/lander-setup/SKILL.md
+  s_86f3c81fe42d95::t_4ac2b872f26e06 50
+docs/data-model.md
+  s_24909d752c0c3e::t_61e44eda079061 373
+docs/architecture-intent/review-queue.md
+  s_86f3c81fe42d95::t_e532c7aa0721d0 9
+  s_57aa7c46c6fe05::t_d3e7b69530239c 17
+src/telemetry/prompt.ts
+  s_3541bb18aff5c4::t_90e6b4626d3e55 37-41,55
+  s_24909d752c0c3e::t_90b335d1a602ad 47,56
+  s_24909d752c0c3e::t_fbaa4b50234323 2,44-46,48-51,57,59-60,167-171,173-181,190
+  s_57aa7c46c6fe05::t_dae43a306aa6ea 52-54
+  s_24909d752c0c3e::t_e651434895baea 58
+docs/brief.md
+  s_86f3c81fe42d95::t_470ef40b5c7b30 108
+  s_3541bb18aff5c4::t_94287824ed632e 110,124
+src/telemetry/README.md
+  s_24909d752c0c3e::t_72dad2341f6bf9 65,67,75
+docs/architecture-intent/merge.md
+  s_86f3c81fe42d95::t_802b3d6728e0cb 7
+  s_3541bb18aff5c4::t_94287824ed632e 8
+  s_86f3c81fe42d95::t_5fc16fe13a6b33 3
+  s_86f3c81fe42d95::t_e532c7aa0721d0 6
+docs/proof.md
+  s_3541bb18aff5c4::t_fcdbdbed98bb81 747
+tests/core/migration.test.ts
+  s_ba57651123c611::t_c79afcfad23b55 302
+  s_ba57651123c611::t_1e10fc3e452adc 322
+  s_ba57651123c611::t_88af549d698c7c 308-321
+  s_ba57651123c611::t_819b1d9794b3e6 303-307
+  s_ba57651123c611::t_8c270f36fc994f 323-324
+docs/audits/proof-review-queue.md
+  s_3541bb18aff5c4::t_fcdbdbed98bb81 1-129
+src/board/review.ts
+  s_ba57651123c611::t_516cdb1619d8b9 7-8,38-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "02b07f31f199a9666f4917e7c2f9f462ec378898",
+  "prompts": {},
+  "sessions": {
+    "s_24909d752c0c3e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-1fe10b86-60a5-49d0-abde-99d674f1a39f",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_3541bb18aff5c4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-5a0e312d-5256-4abf-92d4-e36ddd9ebb40",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_57aa7c46c6fe05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48bf24e4-73ba-4a1d-a864-a367358bc407",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_86f3c81fe42d95": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-3666fdc5-7ba4-4d3a-83aa-124cfa1aa771",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_ba57651123c611": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "a71660fa48e1",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": null
+    }
+  }
+}
