@@ -41,6 +41,10 @@ const defaultCommand = { flywheel: "flywheel", claude: "claude", openai: "codex"
 const skillName = text('the name of a skill, for example "grilling"');
 const skill = optional<Field<SkillName>>({ form: skillName.form, parse: (value, at) => skillName.parse(value, at) as SkillName });
 
+/** The writing skill of Lander, `skills/lander-writing/SKILL.md`. It is the writing skill of a harness whose `writing_skill` has no value. */
+export const landerWriting = "lander-writing" as SkillName;
+const writingSkill: Field<SkillName> = { form: skill.form, parse: (value, at) => skill.parse(value, at) ?? landerWriting };
+
 /** A folder of the Mac: an absolute path, or a path in the home folder. */
 const folder: Field<AbsolutePath> = {
   form: 'an absolute path, or a path that starts with "~/", for example "~/repos/data"',
@@ -176,7 +180,7 @@ export const userFile = table(
         work_skill: skill,
         qa_skill: skill,
         review_skill: skill,
-        writing_skill: skill,
+        writing_skill: writingSkill,
       }),
     ),
     notifications: table({

@@ -243,6 +243,25 @@ test("lander doctor names each skill of the agent harness that is only in a shar
       },
     ],
   });
+
+  // With no writing_skill, the writing skill is lander-writing, which Flywheel reads in ~/.agents/skills of the fake Mac.
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\n`);
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  // In no shared skill folder, or only in a folder that the harness does not read, lander-writing gives a fault with the command that
+  // installs it, which reaches each Repo, and not the link into one Repo.
+  const noLanderWriting = {
+    faults: [
+      {
+        fault: "No shared skill folder that the harness flywheel reads has the skill lander-writing of harness.flywheel.writing_skill.",
+        repair: "npx skills add GClunies/lander --skill lander-writing -g -a universal -y",
+      },
+    ],
+    notes: [],
+  };
+  rmSync(join(mac.home, ".agents", "skills", "lander-writing"), { recursive: true });
+  expect(await doctorFindings(mac.env)).toEqual(noLanderWriting);
+  skill(mac.repo, "lander-writing");
+  expect(await doctorFindings(mac.env)).toEqual(noLanderWriting);
   expect(existsSync(mac.ran)).toBe(false);
 });
 

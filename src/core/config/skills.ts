@@ -31,6 +31,11 @@ export async function sharedSkills(home: string, repos: readonly { readonly name
   return [...own, ...inRepos.flat()];
 }
 
+/** The command that installs a skill that Lander ships, for example `lander-setup`. */
+export function installCommand(skill: string): string {
+  return `npx skills add GClunies/lander --skill ${skill} -g -a universal -y`;
+}
+
 /** The shared folder of the skill, as the user writes it, for example `~/.agents/skills`. */
 export function folderName(skill: SharedSkill): string {
   return skill.folder === "home" ? "~/.agents/skills" : join(skill.repo.path, ".agents", "skills");

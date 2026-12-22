@@ -16,8 +16,9 @@ export const scripts = {
 };
 
 /**
- * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo, the Repo with a `.lander.toml` that
- * loads, and a PATH folder with a gh that is signed in, a rex whose server runs, and a flywheel that leaves a file if it runs.
+ * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo and with the writing skill of Lander in
+ * `~/.agents/skills`, the Repo with a `.lander.toml` that loads, and a PATH folder with a gh that is signed in, a rex whose server
+ * runs, and a flywheel that leaves a file if it runs.
  */
 export function fakeMac() {
   const root = scratchFolder("lander-");
@@ -41,6 +42,7 @@ export function fakeMac() {
   program("gh", scripts.signedIn);
   program("rex", scripts.rexRuns);
   write(userConfigFile(home), `[[repos]]\npath = "${repo}"\n`);
+  write(join(home, ".agents", "skills", "lander-writing", "SKILL.md"), "---\nname: lander-writing\n---\n");
   write(join(repo, ".lander.toml"), "rungs = []\n");
   const listeners: { stop(closeActiveConnections?: boolean): void }[] = [];
   return {

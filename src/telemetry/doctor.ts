@@ -2,8 +2,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
-import { folderName, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
-import type { Command, HarnessName, RepoEntry, SkillName, TrackerName } from "../core/config/user-file.ts";
+import { folderName, installCommand, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
+import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
 import { placeOf } from "../core/sync/write.ts";
 import { setupFor } from "../harness/adapters.ts";
@@ -125,9 +125,11 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
 const skillKeys = ["work_skill", "qa_skill", "review_skill", "writing_skill"] as const;
 
 /**
- * The findings of a skill of the harness in the shared skill folders. A skill in no shared folder belongs to the harness, which Lander does
- * not see, and a folder that the harness reads gives it the skill, so neither has a finding. A folder that the harness reads only through a
- * folder of its own gives a note, because Lander does not read that folder. Else each folder of the skill gives a fault with its repair.
+ * The findings of a skill of the harness in the shared skill folders. A folder that the harness reads gives it the skill, so it has no
+ * finding. A folder that the harness reads only through a folder of its own gives a note, because Lander does not read that folder. Else
+ * the writing skill of Lander gives one fault with the command that installs it, because Lander knows that command, and the install
+ * reaches each Repo. Any other skill in no shared folder belongs to the harness, which Lander does not see, so it has no finding, and each
+ * folder of the skill gives a fault with its repair.
  */
 function skillFindings(harness: HarnessName, key: string, skill: SkillName | undefined, shared: readonly SharedSkill[]): Findings {
   const places = shared.filter(({ name }) => name === skill).map((place) => ({ place, reach: reachOf(setupFor(harness), place) }));
@@ -136,6 +138,9 @@ function skillFindings(harness: HarnessName, key: string, skill: SkillName | und
     reach.kind === "through" ? [{ note: `The harness ${harness} reads ${folderName(place)} only through a folder of its own, which Lander does not read.`, check: reach.check, repair: reach.repair }] : [],
   );
   if (notes.length > 0) return { faults: [], notes };
+  if (skill === landerWriting) {
+    return { faults: [{ fault: `No shared skill folder that the harness ${harness} reads has the skill ${skill} of ${key}.`, repair: installCommand(skill) }], notes: [] };
+  }
   const faults = places.flatMap(({ place, reach }) =>
     reach.kind === "missing" ? [{ fault: `The harness ${harness} does not read ${folderName(place)}, so it does not find the skill ${skill} of ${key}.`, repair: reach.repair }] : [],
   );

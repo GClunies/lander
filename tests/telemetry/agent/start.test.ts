@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
 import { readAgents } from "../../../src/core/agent.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/agent.ts";
@@ -26,11 +25,12 @@ const closing = "Lander follows a PR only when GitHub or Linear links it to its 
 /** The account of the approach that an Issue agent and a Project agent post on each Issue before they verify it. */
 const approach =
   "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
-/** The preference for the writing skill of Lander, which follows it at the end of the prompt. */
+/** The text of the writing skill of Lander, which no first prompt gives. */
+const writingSkill = await Bun.file(join(import.meta.dir, "..", "..", "..", "skills", "lander-writing", "SKILL.md")).text();
+/** The preference for the writing skill of Lander, with the command that installs it. */
 const landerWriting = [
-  "For each PR title, PR body, thread reply, and Issue text, the user prefers the writing skill of Lander, at the end of this prompt.",
-  "",
-  writingSkill.trimEnd(),
+  "For each PR title, PR body, thread reply, and Issue text, the user prefers the skill `lander-writing`.",
+  "If you do not have it, install it with `npx skills add GClunies/lander --skill lander-writing -g -a universal -y`.",
 ];
 
 test("a start makes a worktree on a new branch, opens one tab with the first prompt and the work skill, and writes one agent row and one work row", async () => {
@@ -69,7 +69,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: 1, request: null }]);
 });
 
-test("a start for a request with no Issue gives the request in the first prompt, with no skill when the config names none", async () => {
+test("a start for a request with no Issue gives the request in the first prompt, with no skill when the config names none, and names the writing skill of Lander with no text of it", async () => {
   const { db, starts, control } = await scene();
   const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
@@ -89,6 +89,7 @@ test("a start for a request with no Issue gives the request in the first prompt,
       skill: undefined,
     },
   ]);
+  expect(starts[0]?.prompt).not.toContain(writingSkill.trimEnd());
   // A request has no tab name, so Rex shows the title of the harness.
   expect(starts[0]).not.toHaveProperty("tabName");
   const folder = starts[0]?.folder ?? "";
@@ -111,11 +112,12 @@ test('the first prompt names the merge gate of the Repo: with merge = "auto" the
   }
 });
 
-test("the first prompt names the writing skill of the config, and gives no text of the writing skill of Lander", async () => {
+test("the first prompt names the writing skill of the config, with no command that installs it and no text of the writing skill of Lander", async () => {
   const { starts, control } = await scene('[harness.flywheel]\nwriting_skill = "simple-english"\n');
   await startAgent(control, { kind: "issue", reference: "#14" });
   const prompt = starts[0]?.prompt ?? "";
   expect(prompt.split("\n").slice(-1)).toEqual(["For each PR title, PR body, thread reply, and Issue text, the user prefers the skill `simple-english`."]);
+  expect(prompt).not.toContain("npx skills add");
   expect(prompt).not.toContain(writingSkill.trimEnd());
 });
 

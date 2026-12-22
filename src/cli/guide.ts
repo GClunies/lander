@@ -3,6 +3,7 @@ import configuration from "../../docs/configuration.md" with { type: "text" };
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
+import { installCommand } from "../core/config/skills.ts";
 import { usageOf } from "./usage.ts";
 
 /** The words of the glossary. Its "Words to avoid" table is for the lint of contributors, and it spells the words that an agent must not learn. */
@@ -20,7 +21,7 @@ Lander executes software work with agents. Each Repo has Issues in GitHub or Lin
 - When one Issue must land before another, because it needs the change of the other or the user or an Issue sets the order, record the order as a blocked-by link with \`lander issue edit <issue> --add-blocker <blocker>\`, after \`lander issue new\` when the Issue is new. Text in the body can give the reason, but Lander reads only the link. Issues that only change the same file or take the next free migration number get no link, because either order works and a link stops parallel work.
 - Each agent runs in its own Rex tab. Use the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that \`lander status\` gives.
 - Use the \`lander\` CLI in any way that you need.
-- To set up or tune Lander, run the \`lander-setup\` skill. If you do not have it, install it with \`npx skills add GClunies/lander --skill lander-setup -g -a universal -y\`. \`lander guide config\` prints the reference of \`config.toml\` and \`.lander.toml\`.`;
+- To set up or tune Lander, run the \`lander-setup\` skill. If you do not have it, install it with \`${installCommand("lander-setup")}\`. \`lander guide config\` prints the reference of \`config.toml\` and \`.lander.toml\`.`;
 
 /** The next setup step of the config as a line of the guide. A config that fails the check of the loader needs its repair first, and the error names its file. */
 async function nextStepText(configFile: string): Promise<string> {
