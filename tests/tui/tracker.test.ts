@@ -21,7 +21,7 @@ test(
     const home = scratchFolder("lander-home-");
     await configureRepos(home, { lander: "rungs = []\n" });
     const db = openUserDatabase(home);
-    const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), Date.now);
+    const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), Date.now);
     await poll();
 
     // 40 lines give each of the 17 Issues a line above the preview and the rule.

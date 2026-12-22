@@ -291,7 +291,7 @@ test("after a delete, the next poll closes the row of each Issue that the Tracke
   afterAll(() => linear.stop());
   const rows = () => world.db.query("SELECT count(*) AS n FROM issue").get();
   const before = rows();
-  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, (message) => world.warnings.push(message), () => 2_000);
+  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, ({ error }) => world.warnings.push(error.message), () => 2_000);
   expect(rows()).toEqual(before);
   const facts = world.db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 2000 AND fact LIKE '%was%' ORDER BY id").all().map(({ fact }) => fact);
   expect(facts).toEqual(["#12 was deleted", "DATA-12 was trashed", "DATA-19 was trashed"]);

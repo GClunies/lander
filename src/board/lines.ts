@@ -1,9 +1,10 @@
 import { type ProjectReview, pullRequestIdsOf } from "../core/project.ts";
 import type { Stage } from "../core/stage.ts";
-import type { Write } from "../core/sync/write.ts";
+import { placeOf, type Write } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
+import type { FailingRead } from "../telemetry/process/socket.ts";
 import type { Token } from "./theme/theme.ts";
 import { type Item, agentIdOf, requestRow } from "./tree.ts";
 
@@ -257,15 +258,43 @@ function telemetryParts(state: TelemetryState): Part[] {
 }
 
 /**
- * The one line of telemetry when telemetry does not run, with the reason and the log, while the board restarts telemetry of another
- * build, or when telemetry of another build runs, with the command that restarts it. The path of the log starts with "~" in the home folder.
+ * The lines of the reads that keep failing: the notice of each read, with its source, what it reads, since when, and its problem, broken
+ * into as many lines as the width needs, so the problem shows whole. The notices take at most a third of the rows, and at least one line.
+ * When not each whole notice fits, the first notices that fit beside a last line show, and that line counts the notices left out.
  */
-function telemetryLines(state: TelemetryState, home: string, size: number): Line[] {
-  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", size, "muted")];
-  if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", size, "bad")];
+function failingLines(failing: readonly FailingRead[], now: number, size: { width: number; height: number }): Line[] {
+  const room = Math.max(1, Math.floor(size.height / 3));
+  const lines = (text: string) => broken(text, size.width - 2).map((part) => textLine(part, size.width, "bad"));
+  // The clock of the header ticks every 15 seconds, so a read that started to fail a poll ago can show an age of "now".
+  const notices = failing.map(({ tracker, source, read, problem, since }) => {
+    const age = ago(since, now);
+    return lines(`Telemetry cannot read the ${read} of ${placeOf(tracker, source)} since ${age === "now" ? "just now" : `${age} ago`}: ${problem}`);
+  });
+  if (notices.flat().length <= room) return notices.flat();
+  // When each whole notice fits beside a summary line, each fits without one, so the summary line always counts at least one notice.
+  const summary = (shown: number) => {
+    const left = notices.length - shown;
+    const reads = left === 1 ? "read keeps" : "reads keep";
+    return lines(`${shown === 0 ? left : `and ${left} more`} ${reads} failing. Run lander doctor to see each one.`);
+  };
+  let shown = 0;
+  while (notices.slice(0, shown + 1).flat().length + summary(shown + 1).length <= room) shown += 1;
+  return [...notices.slice(0, shown).flat(), ...summary(shown)];
+}
+
+/**
+ * The lines of telemetry: the lines of the reads that keep failing while telemetry runs, or one when telemetry does not run, with the
+ * reason and the log, while the board restarts telemetry of another build, or when telemetry of another build runs, with the command that
+ * restarts it. The path of the log starts with "~" in the home folder.
+ */
+function telemetryLines(state: TelemetryState, home: string, now: number, size: { width: number; height: number }): Line[] {
+  if (state.kind === "runs") return failingLines(state.failing, now, size);
+  const { width } = size;
+  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", width, "muted")];
+  if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", width, "bad")];
   if (state.kind !== "failed") return [];
   const log = state.log.startsWith(`${home}/`) ? `~${state.log.slice(home.length)}` : state.log;
-  return [textLine(`Telemetry does not run: ${state.reason}. Log: ${log}`, size, "bad")];
+  return [textLine(`Telemetry does not run: ${state.reason}. Log: ${log}`, width, "bad")];
 }
 
 /** The parts of the count of the Issues with each look of a stage, in the order of the climb, as many as fit in the width. */
@@ -284,16 +313,16 @@ function chips(work: Work, size: number): Part[] {
 
 /**
  * The header: the name of the board with the status of telemetry and the time of the last read, then the count of the Issues in each
- * stage, then the line of telemetry when it has one, and a blank line.
+ * stage, then the lines of telemetry when it has some, and a blank line.
  */
-export function headerLines(work: Work, telemetry: TelemetryState, home: string, read: { at: number; now: number }, size: number): Line[] {
+export function headerLines(work: Work, telemetry: TelemetryState, home: string, read: { at: number; now: number }, size: { width: number; height: number }): Line[] {
   const age = ago(read.at, read.now);
   const right = [...telemetryParts(telemetry), { text: age === "now" ? "  read now" : `  read ${age} ago`, color: "faint" as const }];
   return [
-    spread([{ text: "◆ Lander", color: "accent", bold: true }], right, size),
-    line([{ text: " " }, ...chips(work, size - 2)], size),
-    ...telemetryLines(telemetry, home, size),
-    line([], size),
+    spread([{ text: "◆ Lander", color: "accent", bold: true }], right, size.width),
+    line([{ text: " " }, ...chips(work, size.width - 2)], size.width),
+    ...telemetryLines(telemetry, home, read.now, size),
+    line([], size.width),
   ];
 }
 

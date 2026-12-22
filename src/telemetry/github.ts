@@ -101,7 +101,8 @@ function blockedUntil(response: Response, at: number): number {
 /**
  * A client of GitHub for one caller that sends one request at a time. A GET sends the ETag of the last response to
  * the same path, and a 304 response gives the body of that response again: GitHub does not count a 304 against the
- * rate limit. After GitHub says that the rate limit is used up, each call throws RateLimited until the limit resets.
+ * rate limit. After GitHub says that the rate limit is used up, in the headers of a response or in a GraphQL error of the type
+ * RATE_LIMITED, each call throws RateLimited until the limit resets, or for one minute when GitHub gives no time of the reset.
  */
 export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: () => number): GitHub {
   const cache = new Map<string, { etag: string; body: unknown }>();
@@ -155,10 +156,12 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
         const notFound = errors.every((error) => error.type === "NOT_FOUND");
         const partial = notFound && options.nullWhenNotFound === true && data !== undefined && data !== null;
         if (errors.length > 0 && !partial) {
+          if (errors.some((error) => error.type === "RATE_LIMITED")) {
+            if (waitUntil <= now()) waitUntil = now() + minute;
+            throw new RateLimited(waitUntil);
+          }
           const problem = errors.map((error) => error.message).join(" ");
-          // A rate limit can come as a GraphQL error, and it ends.
-          if (notFound) throw new NotFound(request, problem);
-          throw errors.some((error) => error.type === "RATE_LIMITED") ? new GitHubError(request, problem) : new Refused(request, problem);
+          throw notFound ? new NotFound(request, problem) : new Refused(request, problem);
         }
         return fit(request, shape, data);
       });

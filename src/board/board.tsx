@@ -89,7 +89,7 @@ export function Board(props: BoardProps) {
   }, 15_000);
   onCleanup(() => clearInterval(tick));
   const theme = followTheme(() => control().config.theme);
-  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
+  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size());
   // The contact of each agent that runs, from the status of its harness. A resume gives an agent a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
   const watches = watchAgents(props.control.adapterFor, () => setContacts(watches.contacts()), fail);

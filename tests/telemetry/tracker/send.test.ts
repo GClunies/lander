@@ -279,7 +279,7 @@ test("a write that a failure of the network stops stays pending, with one warnin
   const world = syncWorld();
   const { db, idOf, sent, send, outcomes, writers, poll } = world;
   const lines: string[] = [];
-  const { warn, endPoll } = pollWarnings((line) => lines.push(line));
+  const { warn, endPoll } = pollWarnings((line) => lines.push(line), () => undefined, () => 0);
   poll.warn = warn;
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export all" }, 1_000);
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export each row" }, 1_000);

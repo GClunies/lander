@@ -313,7 +313,7 @@ test("x adds no write and says why while telemetry of another build runs, also w
   const states: ((state: TelemetryState) => void)[] = [];
   const watch: TelemetryWatch = (onState) => {
     states.push(onState);
-    onState({ kind: "runs" });
+    onState({ kind: "runs", failing: [] });
     return () => undefined;
   };
   using shown = await board({ telemetry: watch });

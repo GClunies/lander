@@ -7,7 +7,8 @@ import { stage } from "../../src/core/stage.ts";
 import { readWork } from "../../src/core/work.ts";
 import { prepareAgent } from "../../src/telemetry/agent.ts";
 import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
-import { fakeGitHub, recording, seed } from "./fake-github.ts";
+import type { FailedRead } from "../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, recording, seed } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
@@ -205,9 +206,10 @@ test("a response that does not fit gives a warning that names the request, and t
   const key = "GET /repos/GClunies/lander/pulls/29/reviews?per_page=100";
   const db = seed("GClunies/lander", 29);
   const github = fakeGitHub((request) => (request === key ? [{ state: "SUPERSEDED" }] : responses[request]));
-  await github.poll(db);
-  expect(github.warnings).toHaveLength(1);
-  expect(github.warnings[0]).toStartWith(`${key}: the response does not fit its shape.`);
+  const failures: FailedRead[] = [];
+  await pollPullRequests(db, github.github, (failure) => failures.push(failure), () => 1);
+  expect(failures.map(failureOf)).toMatchObject([{ tracker: "github", source: "GClunies/lander", read: "PRs" }]);
+  expect(failures[0]?.error.message).toStartWith(`${key}: the response does not fit its shape.`);
   expect(db.query("SELECT count(*) AS n FROM check_run").get()).toEqual({ n: 2 });
   expect(db.query("SELECT count(*) AS n FROM workflow_run").get()).toEqual({ n: 2 });
 });
@@ -247,7 +249,7 @@ describe("the PRs of a request", () => {
     const { db, control } = await scene();
     await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
     const github = fakeGitHub((request) => responses[request]);
-    const link = () => linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    const link = () => linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
 
     await link();
@@ -268,7 +270,7 @@ describe("the PRs of a request", () => {
       if (request === "GET /repos/acme/data/pulls/7") forgetAgent(db, id);
       return responses[request];
     });
-    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    await linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 0 });
     expect(signals(db)).toEqual([]);
     expect(github.warnings).toEqual([]);
@@ -285,7 +287,7 @@ describe("the PRs of a request", () => {
       [request.id],
     );
     const github = fakeGitHub(() => []);
-    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    await linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(github.requests).toEqual([]);
   });
 });

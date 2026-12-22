@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { connectDatabase, userDatabaseFile } from "../../src/core/database.ts";
+import { build } from "../../src/telemetry/process/build.ts";
 import { scratchFolder } from "../scratch.ts";
 
 /** The scripts of the fake programs. A fake gh, linear, and rex exit with 0 only for the arguments that Lander must send. */
@@ -48,11 +49,15 @@ export function fakeMac() {
     env: { PATH: bin, home },
     write,
     program,
-    /** Listens on the socket of telemetry, as `lander telemetry` does, until the fake Mac goes. */
-    telemetry() {
+    /**
+     * Listens on the socket of telemetry, as `lander telemetry` does, until the fake Mac goes, and writes the lines on each connection: by
+     * default the lines of telemetry of this build with no read that keeps failing.
+     */
+    telemetry(lines: readonly object[] = [{ pid: process.pid, build }, { failing: [] }]) {
       const socket = join(dirname(database), "telemetry.sock");
       mkdirSync(dirname(socket), { recursive: true });
-      const listener = Bun.listen({ unix: socket, socket: { data() {} } });
+      const said = lines.map((line) => `${JSON.stringify(line)}\n`).join("");
+      const listener = Bun.listen({ unix: socket, socket: { open: (client) => void client.write(said), data() {} } });
       listeners.push(listener);
       return listener;
     },
