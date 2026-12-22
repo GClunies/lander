@@ -95,7 +95,7 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[], status: string | n
  */
 async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywheel]\nqa_skill = "qa"\n') {
   const scenery = await scene(toml, threeRungs);
-  const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   scenery.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?)",
@@ -184,7 +184,7 @@ test("the first prompt states what done means for QA, the QA that the team prefe
 test("with no qa part and no QA skill in the config, the first prompt gives a generic direction for the rung", async () => {
   const { starts, telemetry } = await climbing();
   const bare = await scene("", '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n');
-  await startAgent(bare.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(bare.control, { kind: "issue", reference: "#14" });
   expect(bare.starts[0]?.prompt).toContain("For QA, the team prefers:\n- dev: no method, so choose how to check the change.\n");
   expect(starts[0]?.prompt).not.toContain("no method");
   telemetry.stop();

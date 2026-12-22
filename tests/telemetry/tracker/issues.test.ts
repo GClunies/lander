@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { checkConfig } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import { autoQueue, forgetAgent } from "../../../src/core/agent.ts";
+import { forgetAgent } from "../../../src/core/agent.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubEdited, linearBefore } from "./before.ts";
@@ -16,7 +16,10 @@ import { withProjects } from "./fake-projects.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY id").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
-/** The config of the Repos lander and data, whose `.lander.toml` has no rungs, with no auto agents. Its folder lasts until the test ends. */
+/** The URL of each Issue with the label, in the order of its row. */
+const labeled = (db: Database, label: string) =>
+  db.query<{ url: string }, [string]>("SELECT url FROM issue WHERE EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE value = ?) ORDER BY id").all(label).map(({ url }) => url);
+/** The config of the Repos lander and data, whose `.lander.toml` has no rungs. Its folder lasts until the test ends. */
 async function configOf() {
   const root = scratchFolder("lander-issues-");
   for (const name of ["lander", "data"]) await Bun.write(join(root, name, ".lander.toml"), "rungs = []\n");
@@ -113,13 +116,12 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("a label that the user gives an Issue reaches its row on the next poll, so the Issue is in the queue of auto agents", async () => {
-    const { repos } = await configOf();
-    expect(autoQueue(db, "lander", repos).ready).toEqual([]);
+  test("a label that the user gives an Issue reaches its row on the next poll", async () => {
+    expect(labeled(db, "lander")).toEqual([]);
     view = "labeled";
     now = 4;
     await poll();
-    expect(autoQueue(db, "lander", repos).ready.map(({ url }) => url)).toEqual(["https://github.com/GClunies/lander/issues/15"]);
+    expect(labeled(db, "lander")).toEqual(["https://github.com/GClunies/lander/issues/15"]);
     expect(signals(db).at(-1)).toBe("#15 changed");
     const changes = totalChanges(db);
     await poll();
@@ -183,9 +185,9 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     expect(warnings).toEqual([]);
   });
 
-  test("writes the labels of each Issue, so that each open Issue with the label of auto_start_label and no blocker is in the queue of auto agents", async () => {
+  test("writes the labels of each Issue", () => {
     expect(db.query("SELECT labels FROM issue WHERE key = 'DATA-132'").get()).toEqual({ labels: '["Label 1","Label 4","Label 3"]' });
-    expect(autoQueue(db, "Label 7", (await configOf()).repos).ready.map(({ url }) => url)).toEqual([
+    expect(labeled(db, "Label 7")).toEqual([
       "https://linear.app/acme/issue/DATA-103",
       "https://linear.app/acme/issue/DATA-102",
       "https://linear.app/acme/issue/DATA-101",

@@ -156,10 +156,7 @@ Lander does these things:
 - A Repo can set a gate to `ask` in its `.lander.toml`. That `ask` wins over an `auto` of the user. A Repo cannot set `auto`.
 - When an agent reports `blocked`, Lander sends one notification with the agent, the reason that the harness gave, and the way to its tab. Config sets the channel and a quiet time. Lander knows only the reason that the harness reports.
 - If an agent is lost, Lander resumes it one time by itself and delivers the signals that it missed. If the resume fails, the board shows lost contact. `auto_resume = false` turns this off.
-- A manual agent is one that the user starts, with a key on the board or with `lander start`. Lander never blocks a manual agent, and no limit counts it.
-- `auto_start_label` names a label. An Issue with that label starts an auto agent when no Issue blocks it and a slot is free. The key has no value by default, so no agent starts by itself.
-- `max_auto_agents` is the most auto agents that run at one time. It counts only auto agents. An Issue that waits for a slot shows the reason on the board, for example "waiting for an auto slot (3/3)". If `auto_start_label` has a value, `max_auto_agents` must have one too.
-- Each `agent` row records how it started: manual or auto.
+- Only the user starts an agent, with a key on the board, or with `lander start` or `lander review`. Lander never starts an agent by itself.
 - `lander doctor` checks what Lander can see: the command of each harness exists, `gh` and Linear are signed in, Rex runs, and each Repo has a `.lander.toml`. It reports each fault with the command that repairs it. It changes nothing.
 
 ## Constraints

@@ -32,7 +32,7 @@ test(
     );
     const control: Control = { ...world.control, adapterFor: () => registration.adapter, now: Date.now };
     const before = await blocks();
-    const { id, agent } = await startAgent(control, { kind: "issue", reference: "#40" }, "manual");
+    const { id, agent } = await startAgent(control, { kind: "issue", reference: "#40" });
     expect((await blocks()).filter((block) => !before.includes(block))).toEqual([agent.block]);
 
     const contacts: Contact[] = [];

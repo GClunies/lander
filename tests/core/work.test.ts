@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { autoQueue } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { addCreate, deriveWrite } from "../../src/core/sync/write.ts";
@@ -8,11 +7,11 @@ import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { scratchFolder } from "../scratch.ts";
 
 /** The config with the TOML of the test and the one Repo lander, whose `.lander.toml` has no rungs. */
-async function configOf(toml = "") {
+async function configOf() {
   const root = scratchFolder("lander-work-");
   const repo = join(root, "lander");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
-  return checkConfig(join(root, "config.toml"), `${toml}\n[[repos]]\npath = "${repo}"\n`);
+  return checkConfig(join(root, "config.toml"), `[[repos]]\npath = "${repo}"\n`);
 }
 
 /** One Repo with one Project. Issue 1 has an agent and two PRs. Issue 2 has no agent, and issue 1 blocks it. */
@@ -98,7 +97,7 @@ test("the work has each request, with its stage and its agent, and each agent th
   ]);
   // Agent 1 has no tab, as an agent from before migration 4, and the request of agent 3 is in a final stage.
   expect<unknown>(work.agents).toEqual([
-    { id: 2, repo: "lander", harness: "flywheel", start: "manual", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README", tab_name: null },
+    { id: 2, repo: "lander", harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README", tab_name: null },
   ]);
 });
 
@@ -163,22 +162,9 @@ test("a Repo that left the config leaves the work with its Issues, requests, and
   expect(work.requests).toEqual([]);
   // Agent 4 of the Repo web has #15 of the Repo lander, which shows, so the board watches it.
   expect<unknown>(work.agents).toEqual([
-    { id: 4, repo: "web", harness: "flywheel", start: "manual", session: "s4", block: "block:4", folder: "/tmp/web/4", label: "#15 Board chat input", tab_name: null },
+    { id: 4, repo: "web", harness: "flywheel", session: "s4", block: "block:4", folder: "/tmp/web/4", label: "#15 Board chat input", tab_name: null },
   ]);
   expect(db.query("SELECT (SELECT count(*) FROM repo) AS repos, (SELECT count(*) FROM issue) AS issues, (SELECT count(*) FROM work) AS work").get()).toEqual({ repos: 2, issues: 4, work: 4 });
-});
-
-test("an open Issue of a Repo that left the config is not in the queue of auto agents, so it takes no auto slot on the board", async () => {
-  const db = seeded();
-  db.exec(`
-    INSERT INTO repo (id, name) VALUES (2, 'web');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES
-      (3, 2, 'github', 'GClunies/web', 'i30', '#30', 'Site header', '', 'https://github.com/GClunies/web/issues/30', 'open', '["auto"]'),
-      (4, 1, 'github', 'GClunies/lander', 'i40', '#40', 'Board footer', '', 'https://github.com/GClunies/lander/issues/40', 'open', '["auto"]');
-  `);
-  const config = await configOf('[agent]\nauto_start_label = "auto"\nmax_auto_agents = 1\n');
-  expect(autoQueue(db, "auto", config.repos)).toEqual({ ready: [{ id: 4, url: "https://github.com/GClunies/lander/issues/40" }], running: 0 });
-  expect(readWork(db, config).issues.find((issue) => issue.key === "#40")?.stage).toEqual({ kind: "planned", waits: "agent", reason: "no agent yet" });
 });
 
 test("an Issue with no signal has no time of change", async () => {

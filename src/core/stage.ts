@@ -16,8 +16,8 @@ export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
   | { kind: "working" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
-  /** No agent executes the Issue yet. It waits for an agent, for its open blockers, or for an auto slot. */
-  | { kind: "planned"; waits: "agent" | "blockers" | "slot"; reason: string }
+  /** No agent executes the Issue yet. It waits for an agent or for its open blockers. */
+  | { kind: "planned"; waits: "agent" | "blockers"; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */

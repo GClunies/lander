@@ -43,14 +43,6 @@ export function choice<const T extends string>(options: readonly T[]): Field<T> 
   return { form, options, parse: (value, at) => options.find((option) => option === value) ?? fail(at, form) };
 }
 
-export function integer(min: number, max: number): Field<number> {
-  const form = `an integer from ${min} to ${max}`;
-  return {
-    form,
-    parse: (value, at) => (typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : fail(at, form)),
-  };
-}
-
 export const flag: Field<boolean> & { options: readonly boolean[] } = {
   form: "true or false",
   options: [true, false],

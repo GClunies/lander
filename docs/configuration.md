@@ -10,11 +10,11 @@ The skill runs the setup in three stages, and each stage ends with a working con
 
 1. Start: `agent.harness` and its command, one Repo in `[[repos]]` with its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the folder has none. Then the agent runs `lander doctor`.
 2. The automations of GitHub Projects or of Linear that let the team see work move. They live in the tracker, not in `config.toml`.
-3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the auto agents, the review queue, and the theme of the board.
+3. Tune: the rungs and the QA of each Repo, the skills, the gates, the notifications, the review queue, and the theme of the board.
 
 The agent asks one question at a time, with its recommended answer first. It keeps the comments and the order of the keys of `config.toml`, and it writes only the keys that you choose. After each change, it runs `lander doctor`. You can stop after any stage. To go on later, ask your agent to tune Lander.
 
-`lander guide` and the help screen of the board show the next setup step, from `config.toml` and the `.lander.toml` of each Repo, until the config has it: the first Repo, and a QA skill for a rung with no QA method. `rungs = []`, no `auto_start_label`, and a review queue with no rules are choices, so they are no step.
+`lander guide` and the help screen of the board show the next setup step, from `config.toml` and the `.lander.toml` of each Repo, until the config has it: the first Repo, and a QA skill for a rung with no QA method. `rungs = []` and a review queue with no rules are choices, so they are no step.
 
 ### Shared skill folders
 
@@ -38,7 +38,7 @@ Lander reads two TOML files when it starts:
 Lander reads each file at start. The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, and telemetry before each poll, when the text of one of them changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
 ```text
-/Users/me/.config/lander/config.toml: agent.max_auto_agents must be an integer from 1 to 100.
+/Users/me/.config/lander/config.toml: agent.harness must be one of "flywheel", "claude", "openai".
 ```
 
 A bad text that the board or telemetry reads later keeps the config before it, and the board shows the error.
@@ -56,8 +56,6 @@ theme = "system"
 [agent]
 harness = "flywheel"
 auto_resume = true
-auto_start_label = "lander"
-max_auto_agents = 3
 
 [harness.flywheel]
 command = "flywheel"
@@ -93,8 +91,6 @@ linear = ["DATA"]
 |---|---|---|---|
 | `agent.harness` | `harness = "claude"` | `"flywheel"` | The harness of each agent: `"flywheel"`, `"claude"`, or `"openai"`. |
 | `agent.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost agent one time by itself, and delivers the signals that it missed. `false` turns this off. |
-| `agent.auto_start_label` | `auto_start_label = "lander"` | No value | The label that starts an auto agent for an Issue. With no value, no agent starts by itself. |
-| `agent.max_auto_agents` | `max_auto_agents = 3` | No value | The most auto agents that run at one time. It is an integer from 1 to 100. It counts only auto agents. If `auto_start_label` has a value, this key is necessary. |
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of an agent. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
@@ -116,16 +112,6 @@ Telemetry reads the Issues of each GitHub repository and each Linear team of a R
 ### The command of a harness
 
 Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of an agent. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
-
-### Auto agents
-
-A manual agent is an agent that you start, with a key on the board or with `lander start`. No limit counts a manual agent. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent.
-
-An auto agent is an agent that Lander starts by itself, for an Issue with the label of `auto_start_label`. Lander starts it when no Issue blocks the Issue, and when fewer than `max_auto_agents` auto agents run. If `auto_start_label` has a value and `max_auto_agents` has none, Lander does not start:
-
-```text
-/Users/me/.config/lander/config.toml: agent.max_auto_agents must be an integer from 1 to 100, because agent.auto_start_label has a value.
-```
 
 ### Skills
 

@@ -7,8 +7,8 @@ export type SetupStep = { readonly text: string; readonly ask: string };
 /**
  * The next step of the setup, from `config.toml` and the `.lander.toml` of each Repo, in the order of the stages of the setup skill, or
  * undefined when the config has each step. It stores nothing, so a step goes away when the config has it. A step is only a state that
- * the user has not finished. `rungs = []` declares a Repo with no deploy target, no `agent.auto_start_label` turns auto agents off,
- * and a review queue with no rules holds each PR that asks for the review of the user, so none is a step.
+ * the user has not finished. `rungs = []` declares a Repo with no deploy target, and a review queue with no rules holds each PR that
+ * asks for the review of the user, so neither is a step.
  */
 export function nextStep(config: Config): SetupStep | undefined {
   if (config.repos.length === 0) return { text: "add your first Repo", ask: "Ask your agent to set up Lander." };

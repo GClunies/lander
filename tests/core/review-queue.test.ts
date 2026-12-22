@@ -116,7 +116,7 @@ test("the queue leaves out each PR of an agent", () => {
   expect(numbers(db, all)).toEqual([3, 4, 1, 5, 8]);
 });
 
-const tab = { repo: "data", harness: "flywheel", start: "manual", block: "block-1", folder: "/tmp/review" as AbsolutePath, branch: null, tab_name: null } as const;
+const tab = { repo: "data", harness: "flywheel", block: "block-1", folder: "/tmp/review" as AbsolutePath, branch: null, tab_name: null } as const;
 const review = (number: number, by_hand = false) => ({ kind: "review", github_repo: "acme/data", number, by_hand }) as const;
 const name = (number: number) => ({ github_repo: "acme/data", number });
 

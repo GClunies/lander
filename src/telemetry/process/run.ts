@@ -1,8 +1,6 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
-import { closeTab } from "../../harness/rex.ts";
 import { RateLimited } from "../github.ts";
-import { endInterruptedStarts } from "../launch.ts";
 import type { Control } from "../agent.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
@@ -20,7 +18,7 @@ import { exitOnStop } from "./stop.ts";
 /** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
 const interval = 60_000;
 
-/** The longest time that a stop waits for the deliveries, the starts, and the resumes that run. A delivery takes some seconds. */
+/** The longest time that a stop waits for the deliveries and the resumes that run. A delivery takes some seconds. */
 const stopLimit = 30_000;
 
 /**
@@ -35,8 +33,8 @@ const stopLimit = 30_000;
  * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
  * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
  * connection the reads that keep failing.
- * First it ends each auto start that the stop of the process before it interrupted. On SIGTERM or SIGINT, it starts no new poll, no new
- * delivery, and no new agent start, tells each connection to the socket what it waits for, and exits when each step that runs ends.
+ * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, tells each connection to the socket what it waits
+ * for, and exits when each step that runs ends.
  */
 export async function runTelemetry(start: Control): Promise<void> {
   const { db } = start;
@@ -54,7 +52,6 @@ export async function runTelemetry(start: Control): Promise<void> {
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
-  await endInterruptedStarts(db, closeTab, warn);
   const agents = superviseAgents({ ...start, config }, warn, notify);
   let stopping = false;
   exitOnStop(() => {

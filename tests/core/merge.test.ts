@@ -14,7 +14,7 @@ async function until(done: () => boolean): Promise<void> {
 /** An agent for #14 with its open PR 12 of acme/data, whose head commit is from the time 1500 and whose check passed, and telemetry that supervises it. `toml` goes in config.toml. */
 async function merging(toml = "") {
   const world = await scene(toml, "rungs = []\n");
-  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" });
   world.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, 'h1', 1500, 'open')",
     [id],

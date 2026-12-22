@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter, Launch, Agent } from "../../src/harness/contract.ts";
-import type { AgentRow, Start } from "../../src/core/agent.ts";
+import type { AgentRow } from "../../src/core/agent.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
 import type { ReviewStart } from "../../src/telemetry/review/agent.ts";
@@ -91,8 +91,8 @@ export function withSession(row: AgentRow): Agent {
 }
 
 /** Starts an agent for the target with no question, as after a yes of the user, and waits for its session. */
-export async function startAgent(control: Control, target: Target, start: Start) {
-  return settled((await prepareAgent(control, target, start)).start());
+export async function startAgent(control: Control, target: Target) {
+  return settled((await prepareAgent(control, target)).start());
 }
 
 /** The control with a harness whose `subagents` state that it has subagents with a worktree each. */

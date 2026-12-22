@@ -63,7 +63,7 @@ function agentHome(harness: Harness, github: string[] = []) {
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
+    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'session-14', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
   `);
   db.close();
@@ -180,7 +180,7 @@ test(
     db.exec(`
       INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths)
         VALUES ('acme/data', 12, 'Export', 'mona', 'https://github.com/acme/data/pull/12', 0, 0, 0, NULL, '[]', '[]');
-      INSERT INTO agent (id, repo_id, harness, start, block, folder, started_at) VALUES (2, 1, 'flywheel', 'manual', 'block-12', '${join(world.folder, "data")}', 2000);
+      INSERT INTO agent (id, repo_id, harness, block, folder, started_at) VALUES (2, 1, 'flywheel', 'block-12', '${join(world.folder, "data")}', 2000);
       INSERT INTO review_agent (agent_id, github_repo, number, by_hand) VALUES (2, 'acme/data', 12, 1);
     `);
     db.close();

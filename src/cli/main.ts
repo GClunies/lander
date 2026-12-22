@@ -68,7 +68,7 @@ function targetOf(args: string[]): Target | undefined {
 
 /** Starts the agent, after the yes of the user on the terminal when the start has a question. It gives undefined after a no. */
 async function confirmedStart(control: Control, target: Target) {
-  const prepared = await prepareAgent(control, target, "manual");
+  const prepared = await prepareAgent(control, target);
   if (prepared.question !== undefined && !confirm(prepared.question)) return undefined;
   return prepared.start();
 }
@@ -111,7 +111,8 @@ async function review(control: Control, args: string[]): Promise<number> {
       if (review.kind === "running") {
         // The shell watches no agent, so Rex tells if the agent is lost: its tab is gone, or the program of the tab exited.
         const lost = !(await isRunning(agentOf(review.row).block));
-        console.log(`${review.name} has the review agent ${review.row.id} already, in the Rex tab ${await goToAgent(control, review.row, lost, focusTab)}.`);
+        const arrival = await goToAgent(control, review.row, lost, { focus: focusTab, close: closeTab });
+        console.log(arrival.kind === "removed" ? arrival.text : `${review.name} has the review agent ${review.row.id} already, in the Rex tab ${arrival.block}.`);
         return 0;
       }
       console.log(`Agent ${review.launched.id} reviews ${review.name} in the Rex tab ${review.launched.tab.block}.`);

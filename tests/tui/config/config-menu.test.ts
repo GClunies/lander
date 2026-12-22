@@ -11,7 +11,10 @@ const rule = (hints: string) => ` ${"─".repeat(cols - 6 - hints.length)} ${hin
 
 const config = `# My settings
 [agent]
-max_auto_agents = 4 # a few auto agents
+auto_resume = false # resume by hand
+
+[notifications]
+quiet_time = "22:00-07:00" # quiet at night
 
 [[repos]]
 path = "~/repo"
@@ -43,20 +46,20 @@ const bottom = "  ╰───────────────────�
  * The popup of the menu with the first page of the keys of config.toml, and the form of the selected key. The popup covers the list
  * from the line under the header to the line above the rule, so a page holds 22 keys.
  */
-const menu = (values: { harness: string; agents: string; selected: number; form: string }) =>
+const menu = (values: { harness: string; quiet: string; selected: number; form: string }) =>
   [
     top,
     ...[
       row("agent.harness", values.harness),
-      row("agent.auto_resume", "true · default"),
-      row("agent.auto_start_label", "default"),
-      row("agent.max_auto_agents", values.agents),
+      row("agent.auto_resume", "false"),
       ...harness("flywheel", "flywheel"),
       ...harness("claude", "claude"),
       ...harness("openai", "codex"),
       row("notifications.channel", "macos · default"),
-      row("notifications.quiet_time", "default"),
+      row("notifications.quiet_time", values.quiet),
       row("gates.merge", "ask · default"),
+      row("gates.promote_prod", "ask · default"),
+      row("gates.start_project", "ask · default"),
     ].map((line, at) => `  │ ${at === values.selected ? "›" : " "} ${line}`),
     "  │",
     `  │ ${values.form}`,
@@ -64,20 +67,21 @@ const menu = (values: { harness: string; agents: string; selected: number; form:
   ].map(border);
 /** The lines of the popup on the screen, from the line under the header. */
 const popup = { from: 3, to: rows - 1 };
+/** The row of `notifications.quiet_time` in the menu, a key that takes text, and the form of its check. */
+const quietAt = 18;
+const quietForm = 'a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00"';
 
-/** The second page of the menu, with the selection on its second key. */
+/** The second page of the menu, with the selection on its first key. */
 const secondPage = [
   top,
   ...[
-    row("gates.promote_prod", "ask · default"),
-    row("gates.start_project", "ask · default"),
     row("gates.post_review", "ask · default"),
     row("review_queue.enabled", "true · default"),
     row("review_queue.only_matching", "false · default"),
     row("review_queue.rules", "[] · default"),
     row("repos", '[{ path = "~/repo" }]'),
     row("theme", "lander · default"),
-  ].map((line, at) => `  │ ${at === 1 ? "›" : " "} ${line}`),
+  ].map((line, at) => `  │ ${at === 0 ? "›" : " "} ${line}`),
   "  │",
   '  │ one of "ask", "auto"',
   bottom,
@@ -92,44 +96,44 @@ test(
 
     screen.press(",");
     const opened = trimmed(await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true));
-    expect(opened.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", agents: "4", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
+    expect(opened.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", quiet: "22:00-07:00", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
     // The line of the stage chips and the rule show around the popup.
     expect(opened[1]).toBe(" 0 Issues");
     expect(opened[rows - 1]).toBe(rule("j k move  enter change  esc close"));
 
-    screen.press("jjj\r");
-    const input = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › agent.max_auto_agents") === true));
-    expect(input.slice(popup.from + 1, popup.from + 4)).toEqual(["  │ 4▏", "  │", "  │ an integer from 1 to 100"].map((line) => `${line.padEnd(97)}│`));
+    screen.press(`${"j".repeat(quietAt)}\r`);
+    const input = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › notifications.quiet_time") === true));
+    expect(input.slice(popup.from + 1, popup.from + 4)).toEqual(["  │ 22:00-07:00▏", "  │", `  │ ${quietForm}`].map((line) => `${line.padEnd(97)}│`));
     expect(input[rows - 1]).toBe(rule("enter save  esc back"));
 
-    screen.press("\x7f120\r");
-    const bad = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("agent.max_auto_agents must be an integer"))));
+    screen.press("\x7f\x7f\x7f\x7f\x7f7:00\r");
+    const bad = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("notifications.quiet_time must be a time range"))));
     // The error of the loader is in the lines between the form and the border, broken to the width of the menu.
     const error = bad.slice(popup.from + 4, bad.findIndex((line) => line.includes("╰"))).map((line) => line.slice(4, -1));
-    const message = `${join(files.home, ".config", "lander", "config.toml")}: agent.max_auto_agents must be an integer from 1 to 100.`;
+    const message = `${join(files.home, ".config", "lander", "config.toml")}: notifications.quiet_time must be ${quietForm}.`;
     expect(error.join("").replaceAll(" ", "")).toBe(message.replaceAll(" ", ""));
     expect(await files.config()).toBe(config);
 
-    screen.press("\x7f\x7f\x7f5\r");
-    const saved = trimmed(await screen.waitFor((l) => l[popup.from + 4]?.includes(`${"agent.max_auto_agents".padEnd(32)}5`) === true));
-    expect(saved.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", agents: "5", selected: 3, form: "an integer from 1 to 100" }));
-    expect(await files.config()).toBe(config.replace("= 4", "= 5"));
+    screen.press("\x7f\x7f\x7f\x7f06:00\r");
+    const saved = trimmed(await screen.waitFor((l) => l[popup.from + 1 + quietAt]?.includes(`${"notifications.quiet_time".padEnd(32)}22:00-06:00`) === true));
+    expect(saved.slice(popup.from, popup.to)).toEqual(menu({ harness: "flywheel · default", quiet: "22:00-06:00", selected: quietAt, form: quietForm }));
+    expect(await files.config()).toBe(config.replace("07:00", "06:00"));
 
-    screen.press("kkk\r");
+    screen.press(`${"k".repeat(quietAt)}\r`);
     const list = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › agent.harness") === true));
     expect(list.slice(popup.from + 1, popup.from + 4).map((line) => line.slice(0, -1).trimEnd())).toEqual(["  │ › ● flywheel", "  │     claude", "  │     openai"]);
     screen.press("j\r");
     await screen.waitFor((l) => l[popup.from + 1]?.includes(`${"agent.harness".padEnd(32)}claude`) === true);
-    expect(await files.config()).toBe(`# My settings\n[agent]\nmax_auto_agents = 5 # a few auto agents\nharness = "claude"\n\n[[repos]]\npath = "~/repo"\n`);
+    expect(await files.config()).toBe(config.replace("07:00", "06:00").replace("# resume by hand\n", '# resume by hand\nharness = "claude"\n'));
 
     screen.press("\x1b");
     await screen.waitFor((l) => l[3]?.includes("No Repos yet.") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press(",");
     const reopened = trimmed(await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true));
-    expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", agents: "5", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
+    expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", quiet: "22:00-06:00", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
 
-    screen.press("j".repeat(23));
-    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("gates.promote_prod") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
+    screen.press("j".repeat(22));
+    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("gates.post_review") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
     expect(second.slice(popup.from, popup.from + secondPage.length)).toEqual(secondPage);
     expect(await files.lander()).toBe("rungs = []\n");
   },

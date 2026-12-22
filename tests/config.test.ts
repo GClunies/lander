@@ -49,7 +49,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect<unknown>(await config).toEqual({
-    agent: { harness: "flywheel", auto_resume: true, auto_start_label: "lander", max_auto_agents: 3 },
+    agent: { harness: "flywheel", auto_resume: true },
     harness: {
       flywheel: {
         command: "flywheel",
@@ -81,7 +81,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = scratchFolder("lander-config-");
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
-    agent: { harness: "flywheel", auto_resume: true, auto_start_label: undefined, max_auto_agents: undefined },
+    agent: { harness: "flywheel", auto_resume: true },
     harness: defaultHarnesses,
     notifications: { channel: "macos", quiet_time: undefined },
     gates: defaultGates,
@@ -95,11 +95,6 @@ test("the loader keeps each command as the user wrote it", async () => {
   const written = 'env TERM=xterm  claude --model fable "--append-system-prompt=a  b" ';
   const config = await load({ config: `[harness.claude]\ncommand = '${written}'\n` }).then((loaded) => loaded.config);
   expect<string>(config.harness.claude.command).toBe(written);
-});
-
-test("max_auto_agents can have a value with no auto_start_label, and then no agent starts by itself", async () => {
-  const config = await load({ config: "[agent]\nmax_auto_agents = 2\nauto_resume = false\n" }).then((loaded) => loaded.config);
-  expect(config.agent).toEqual({ harness: "flywheel", auto_resume: false, auto_start_label: undefined, max_auto_agents: 2 });
 });
 
 test("enabled = false turns off the review queue", async () => {
@@ -224,10 +219,10 @@ test.each([
     config: '[mission]\nharness = "claude"\n', // terminology: keep, the old key that the error names
     message: "<root>/config.toml: mission must be renamed to agent.", // terminology: keep, the old key that the error names
   },
-  {
-    config: '[agent]\nauto_start_label = "lander"\nmax_auto_missions = 2\n', // terminology: keep, the old key that the error names
-    message: "<root>/config.toml: agent.max_auto_missions must be renamed to agent.max_auto_agents.", // terminology: keep, the old key that the error names
-  },
+  ...["auto_start_label", "max_auto_agents", "max_auto_missions"].map((key) => ({ // terminology: keep, the old key that the error names
+    config: `[agent]\n${key} = 2\n`,
+    message: `<root>/config.toml: agent.${key} must be one of the keys "harness", "auto_resume".`,
+  })),
   {
     config: '[agent]\nharness = "codex"\n',
     message: '<root>/config.toml: agent.harness must be one of "flywheel", "claude", "openai".',
@@ -296,14 +291,6 @@ test.each([
   {
     config: 'colour = "blue"\n',
     message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
-  },
-  {
-    config: '[agent]\nauto_start_label = "lander"\n',
-    message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100, because agent.auto_start_label has a value.",
-  },
-  {
-    config: "[agent]\nmax_auto_agents = 0\n",
-    message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100.",
   },
   {
     config: '[agent]\nauto_resume = "no"\n',

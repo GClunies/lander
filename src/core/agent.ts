@@ -2,11 +2,8 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { readReviewQueue } from "./review-queue.ts";
-import { readIssueRows, readWorkRows } from "./rows.ts";
-import { isFinal, openBlockers, stage } from "./stage.ts";
-
-/** How an agent started: `manual` with a key of the board or with `lander start`, or `auto` for an Issue with the label of `auto_start_label`. */
-export type Start = "manual" | "auto";
+import { readWorkRows } from "./rows.ts";
+import { isFinal, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */
 export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; agent_id: number | null };
@@ -18,13 +15,13 @@ export type IssueRow = { id: number; repo: string; key: string; title: string; b
  * and the title of the Issue of its first Issue, its request, the PR of a review, or the Project of a Project review. The tab name is the
  * name of its Rex tab that Lander chose at the start, or null for a tab with no name of Lander.
  */
-export type AgentRow = { id: number; repo: string; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string; tab_name: string | null };
+export type AgentRow = { id: number; repo: string; harness: HarnessName; session: string | null; block: string; folder: AbsolutePath; label: string; tab_name: string | null };
 
 /**
  * A new agent in its Repo. The block and the folder are the `Tab` of the harness contract, the branch is the branch that Lander made for
  * the worktree, if it made one, and the tab name is the name of the tab that Lander chose, if it chose one.
  */
-export type NewTab = { repo: string; harness: HarnessName; start: Start; block: string; folder: AbsolutePath; started_at: number; branch: string | null; tab_name: string | null };
+export type NewTab = { repo: string; harness: HarnessName; block: string; folder: AbsolutePath; started_at: number; branch: string | null; tab_name: string | null };
 
 /**
  * The row of `work` of a new agent: an Issue, a request with no Issue, or a request with no Issue whose rows `follow` writes in the
@@ -77,7 +74,7 @@ export function agentsWithWork(db: Database): AgentRow[] {
   const work = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?");
   return db
     .query<AgentRow, []>(
-      `SELECT agent.id, repo.name AS repo, harness, start, session, block, folder, tab_name,
+      `SELECT agent.id, repo.name AS repo, harness, session, block, folder, tab_name,
           (SELECT coalesce(issue.key || ' ' || issue.title, work.request) FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id ORDER BY work.id LIMIT 1) AS label
       FROM agent JOIN repo ON repo.id = agent.repo_id WHERE block IS NOT NULL ORDER BY agent.id`,
     )
@@ -92,7 +89,7 @@ export function agentsWithWork(db: Database): AgentRow[] {
 export function projectReviewAgents(db: Database, repos: ConfigRepos): AgentRow[] {
   return db
     .query<AgentRow, [string]>(
-      `SELECT agent.id, repo.name AS repo, harness, start, session, block, folder, tab_name, 'Review of the Project ' || project.title AS label
+      `SELECT agent.id, repo.name AS repo, harness, session, block, folder, tab_name, 'Review of the Project ' || project.title AS label
       FROM project_review JOIN agent ON agent.id = project_review.agent_id JOIN repo ON repo.id = agent.repo_id JOIN project ON project.id = project_review.project_id
       WHERE project_review.ended_at IS NULL AND repo.name IN (SELECT value FROM json_each(?)) ORDER BY agent.id`,
     )
@@ -109,24 +106,6 @@ export function readAgents(db: Database, config: Pick<Config, "review_queue" | "
   return [...agentsWithWork(db), ...(agent === undefined ? [] : [agent]), ...byHand.map((review) => review.agent), ...projectReviewAgents(db, config.repos)].toSorted(
     (a, b) => a.id - b.id,
   );
-}
-
-/**
- * The queue of auto agents: the open Issues of the Repos of the config with the label that no agent has and no Issue blocks, oldest first,
- * and the count of the auto agents that run. A lost auto agent runs until its Issue is in a final stage, so it counts, and so does an auto
- * agent of a Repo that left the config, because its tab still runs.
- */
-export function autoQueue(db: Database, label: string, repos: ConfigRepos): { ready: { id: number; url: string }[]; running: number } {
-  const ready = db
-    .query<{ id: number; url: string }, [string, string]>(
-      `SELECT issue.id, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
-      WHERE issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?2))
-        AND EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE json_each.value = ?1) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
-      ORDER BY issue.id`,
-    )
-    .all(label, repoNames(repos))
-    .filter(({ id }) => openBlockers(readIssueRows(db, id)).length === 0);
-  return { ready, running: agentsWithWork(db).filter((agent) => agent.start === "auto").length };
 }
 
 /**
@@ -198,7 +177,7 @@ export function recordAgent(db: Database, tab: NewTab, subject: Subject): number
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
     const { lastInsertRowid } = db
       .query<never, NewTab>(
-        "INSERT INTO agent (repo_id, harness, start, block, folder, started_at, branch, tab_name) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $start, $block, $folder, $started_at, $branch, $tab_name)",
+        "INSERT INTO agent (repo_id, harness, block, folder, started_at, branch, tab_name) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $block, $folder, $started_at, $branch, $tab_name)",
       )
       .run(tab);
     const id = Number(lastInsertRowid);
@@ -230,14 +209,6 @@ export function recordAgent(db: Database, tab: NewTab, subject: Subject): number
     }
     return id;
   }).immediate();
-}
-
-/**
- * The auto agents with a tab and no session. Only telemetry starts an auto agent and writes its session, and one telemetry process
- * runs, so when telemetry starts, each such agent is a start that the stop of the process before it interrupted.
- */
-export function interruptedStarts(db: Database): { id: number; block: string }[] {
-  return db.query<{ id: number; block: string }, []>("SELECT id, block FROM agent WHERE start = 'auto' AND block IS NOT NULL AND session IS NULL ORDER BY id").all();
 }
 
 /** Writes the session that the harness gave to an agent with no session. */

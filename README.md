@@ -47,7 +47,7 @@ With no `config.toml`, the board shows `New here? Ask your agent to set up Lande
 
 1. Start: the harness and its command, one Repo and its GitHub repositories or Linear teams, and a `.lander.toml` with `rungs = []` when the Repo has none. Then the agent runs `lander doctor`.
 2. The automations of GitHub Projects or of Linear that let your team see work move.
-3. Tune: the rungs, QA, the skills, the gates, the notifications, the auto agents, and the review queue.
+3. Tune: the rungs, QA, the skills, the gates, the notifications, and the review queue.
 
 The agent asks one question at a time and gives its recommended answer first. You can stop after any stage. To go on later, ask your agent to tune Lander. `lander guide` and the help screen of the board (`?`) show the next setup step until the config has it. The board and telemetry use the new values with no restart.
 
@@ -138,7 +138,7 @@ These commands control telemetry:
 | Command | What it does |
 |---|---|
 | `lander telemetry status` | Says whether telemetry runs, with its process ID, its build, and the path of its log. When telemetry of another build runs, it also gives the build of the binary. |
-| `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or agent start. It waits up to 30 seconds for each delivery, auto start, and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
+| `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or resume. It waits up to 30 seconds for each delivery and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
 
 A stop loses no signal. Each line of a delivery starts with the ID of its signal, for example `[signal 7]`. If telemetry stops during a delivery, it cannot know if the harness got the fact. So the next telemetry process delivers the signal again, and the line ends with `(can be a repeat: telemetry stopped during its delivery)`. An agent can get one fact two times, but it never misses a fact, and it can tell a repeat from a new signal with the same text.
@@ -184,7 +184,7 @@ Some harnesses read `~/.agents/skills` only through a folder of their own, for e
 
 ## Start an agent
 
-On the board, press `⇧enter` on an Issue to start an agent for it. On a Project line, `⇧enter` starts one agent for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. [Keys](#keys) lists each key of the board.
+On the board, press `⇧enter` on an Issue to start an agent for it. On a Project line, `⇧enter` starts one agent for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent. Lander starts no agent by itself. [Keys](#keys) lists each key of the board.
 
 Or start an agent from a shell:
 
@@ -236,7 +236,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `?` | Show all keys. |
 | `q` | Quit. |
 | `⇧enter` | Start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review. |
-| `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
+| `t` | Go to the Rex tab of the agent, and resume a lost agent first. A lost agent whose harness never gave a session has nothing to resume, so Lander closes its tab and removes it, and you can start its work again. |
 | `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |

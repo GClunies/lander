@@ -25,7 +25,7 @@ const silent = (adapter: HarnessAdapter): HarnessAdapter => ({ ...adapter, statu
 
 test("lander status prints each line of the board with its stage, and the status and the tab of each agent that runs", async () => {
   const world = await billing();
-  await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(world.control, { kind: "issue", reference: "#14" });
   const [agent] = readAgents(world.db, world.control.config);
   expect(await statusOf(world.control)).toEqual({
     code: 0,
@@ -90,7 +90,7 @@ test("lander status prints the line of an offered Project review above the Repos
 
 test("lander status waits a short time for the status of an agent, and then names no status yet", async () => {
   const world = await billing();
-  await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(world.control, { kind: "issue", reference: "#14" });
   const control: Control = { ...world.control, adapterFor: (harness) => silent(world.control.adapterFor(harness)) };
   const started = Date.now();
   const { out } = await statusOf(control);

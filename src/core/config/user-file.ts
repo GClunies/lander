@@ -7,7 +7,6 @@ import {
   type Field,
   fail,
   flag,
-  integer,
   isTable,
   list,
   optional,
@@ -148,33 +147,10 @@ const rule: Field<Rule> & { fields: Matchers } = {
   },
 };
 
-const maxAutoAgents = integer(1, 100);
-
-const agentKeys = table(
-  {
-    harness: withDefault(harnessName, "flywheel"),
-    auto_resume: withDefault(flag, true),
-    auto_start_label: optional(text('the name of a label, for example "lander"')),
-    max_auto_agents: optional(maxAutoAgents),
-  },
-  { max_auto_missions: "max_auto_agents" }, // terminology: keep, the old key that the error names
-);
-
-/** The keys of `[agent]`. A label for auto agents comes with a limit of auto agents. */
-type AgentKeys = Omit<Parsed<typeof agentKeys>, "auto_start_label" | "max_auto_agents"> &
-  ({ auto_start_label: string; max_auto_agents: number } | { auto_start_label: undefined; max_auto_agents: number | undefined });
-
-const agent: Field<AgentKeys> & { fields: typeof agentKeys.fields } = {
-  ...agentKeys,
-  parse(value, at) {
-    const { auto_start_label, max_auto_agents, ...keys } = agentKeys.parse(value, at);
-    if (auto_start_label === undefined) return { ...keys, auto_start_label, max_auto_agents };
-    if (max_auto_agents === undefined) {
-      return fail(child(at, "max_auto_agents"), `${maxAutoAgents.form}, because ${child(at, "auto_start_label").key} has a value`);
-    }
-    return { ...keys, auto_start_label, max_auto_agents };
-  },
-};
+const agent = table({
+  harness: withDefault(harnessName, "flywheel"),
+  auto_resume: withDefault(flag, true),
+});
 
 /** A time of day as minutes after midnight on the clock of the Mac. */
 function minutes(hour: string | undefined, minute: string | undefined): number {

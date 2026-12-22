@@ -12,14 +12,9 @@ type Identity = z.output<typeof identityLine>;
 
 const agentId = z.number().int().positive();
 
-/**
- * A step that a stop of telemetry waits for: a delivery to an agent, an auto start for an Issue until its tab opens, an auto agent
- * that waits for the session of its harness, or a resume of a lost agent.
- */
+/** A step that a stop of telemetry waits for: a delivery to an agent, or a resume of a lost agent. */
 const pending = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("delivery"), agent: agentId }),
-  z.strictObject({ kind: z.literal("start"), issue: z.string() }),
-  z.strictObject({ kind: z.literal("session"), agent: agentId }),
   z.strictObject({ kind: z.literal("resume"), agent: agentId }),
 ]);
 

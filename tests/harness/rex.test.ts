@@ -17,7 +17,7 @@ function rexWith(sessions: readonly Session[]) {
   return {
     folder,
     async run(call: string): Promise<string> {
-      const script = `import { focusTab, openTab } from ${JSON.stringify(rex)};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`;
+      const script = `import { closeTab, focusTab, openTab } from ${JSON.stringify(rex)};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`;
       const env = { ...Bun.env, PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`, LANDER_FAKE_REX: folder };
       const child = Bun.spawn([process.execPath, "-e", script], { env, stdout: "pipe", stderr: "inherit" });
       return (await child.stdout.text()).trim();
@@ -75,6 +75,17 @@ test.each([
 ])("openTab fits the tab name to the limits of a Rex window label: %s", async (_, tabName, label) => {
   const call = await openCall(tabName, true);
   expect(JSON.parse(call?.at(-1) ?? "{}").window_label).toBe(label);
+});
+
+test("closeTab closes the tab, and a tab that Rex cannot find is closed already", async () => {
+  const close = ["block", "close", "-s", "block:tab", "block:tab"];
+  const open = rexWith([]);
+  expect(await open.run(`closeTab("block:tab")`)).toBe("undefined");
+  expect(open.calls()).toEqual([close]);
+  const gone = rexWith([]);
+  writeFileSync(join(gone.folder, "gone"), "");
+  expect(await gone.run(`closeTab("block:tab")`)).toBe("undefined");
+  expect(gone.calls()).toEqual([close, ["block", "inspect", "-s", "block:tab", "block:tab", "--json"]]);
 });
 
 test("focusTab focuses the tab, then has the Rex app show the session and the window of the tab", async () => {

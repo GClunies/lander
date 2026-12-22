@@ -20,7 +20,7 @@ function link({ home }: Shown) {
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2), (5, 1);
     UPDATE issue SET parent_id = 1 WHERE id = 6;
     UPDATE issue SET parent_id = 7 WHERE id = 1;
-    INSERT INTO agent (id, repo_id, harness, start, block, folder, started_at) VALUES (1, 1, 'fake', 'manual', 'block-14', '${home}', 1000);
+    INSERT INTO agent (id, repo_id, harness, block, folder, started_at) VALUES (1, 1, 'fake', 'block-14', '${home}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
   `);
   telemetry.close();

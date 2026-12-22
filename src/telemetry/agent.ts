@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
-import { findIssue, type AgentRow, moveAgent, type NewWork, type Start } from "../core/agent.ts";
+import { findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork } from "../core/agent.ts";
 import { findProject, projectIssues } from "../core/project.ts";
 import { readIssueRows } from "../core/rows.ts";
 import { openBlockers } from "../core/stage.ts";
@@ -254,13 +254,13 @@ export type PreparedStart = { readonly question: string | undefined; start(): Pr
  * skill of the harness when the config names one, and then writes one `agent` row and one `work` row for each Issue or request, and for
  * a PR target the `pull_request` row of its change PR with the facts of its head.
  */
-export async function prepareAgent(control: Control, target: Target, start: Start): Promise<PreparedStart> {
+export async function prepareAgent(control: Control, target: Target): Promise<PreparedStart> {
   const { repo, assignment } = await assignmentOf(control, target);
   return {
     question: questionOf(control, repo, assignment),
     start: () => {
       const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
-      return launch(control, repo, place, start, (settings, support) => ({
+      return launch(control, repo, place, (settings, support) => ({
         skill: settings.work_skill,
         prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "merge")),
         subject: { kind: "work", work: newWorkOf(assignment) },
@@ -283,15 +283,31 @@ function questionOf({ db, config }: Control, repo: Repo, assignment: Assignment)
   return undefined;
 }
 
+/** The ways to focus and to close a Rex tab. A close of a tab that is gone succeeds. */
+export type Tabs = { readonly focus: (block: RexBlockId) => Promise<void>; readonly close: (block: RexBlockId) => Promise<void> };
+
+/** Where `goToAgent` went: the tab of the agent, or no tab, because the agent had no session and Lander removed it, with the text that tells the user. */
+export type Arrival = { readonly kind: "tab"; readonly block: RexBlockId } | { readonly kind: "removed"; readonly text: string };
+
 /**
  * Moves the focus to the tab of the agent, and gives the tab. A lost agent resumes in a new tab first, with the history of its session.
  * The caller tells if the agent is lost, because a harness can give no status for a long time, for example while the program of the tab
- * has reported none, so a wait for a status can last until the program of the tab exits.
+ * has reported none, so a wait for a status can last until the program of the tab exits. A lost agent with no session has nothing to
+ * resume: the process of its start stopped before the harness gave the session. So Lander closes its tab and removes its rows, and its
+ * work can start again. A close that fails keeps the rows, so no tab stays with no agent, and the error gives the reason.
  */
-export async function goToAgent(control: Control, row: AgentRow, lost: boolean, focus: (block: RexBlockId) => Promise<void>): Promise<RexBlockId> {
-  const block = lost ? (await resumeAgent(control, row)).block : agentOf(row).block;
-  await focus(block);
-  return block;
+export async function goToAgent(control: Control, row: AgentRow, lost: boolean, tabs: Tabs): Promise<Arrival> {
+  const agent = agentOf(row);
+  if (lost && !("session" in agent)) {
+    await tabs.close(agent.block).catch((error: unknown) => {
+      throw new Error(`Agent ${row.id} has no session, and Lander could not close its tab, so it keeps the agent. ${String(error)}`, { cause: error });
+    });
+    forgetAgent(control.db, row.id);
+    return { kind: "removed", text: `Agent ${row.id} had no session, so Lander closed its tab and removed it. Its work can start again.` };
+  }
+  const block = lost ? (await resumeAgent(control, row)).block : agent.block;
+  await tabs.focus(block);
+  return { kind: "tab", block };
 }
 
 /**

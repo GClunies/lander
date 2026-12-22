@@ -172,7 +172,7 @@ export function Board(props: BoardProps) {
   const start = (opened: Opened | undefined, under: Pane) => {
     const chosen = opened === undefined ? undefined : startOf(data().work, opened);
     if (chosen === undefined || starting().has(chosen.id)) return;
-    prepareAgent(control(), chosen.target, "manual").then((prepared) => {
+    prepareAgent(control(), chosen.target).then((prepared) => {
       if (prepared.question === undefined) launch(chosen.id, chosen.name, prepared);
       else setMode({ kind: "question", under, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(chosen.id, chosen.name, prepared) }], other: "no" });
     }, fail);
@@ -191,13 +191,14 @@ export function Board(props: BoardProps) {
   /** Moves the focus to the tab of the agent. The last contact of its watch tells if the agent is lost, so the key waits for no status. */
   const goTo = (row: AgentRow) => {
     const lost = contacts().get(row.id)?.kind === "lost";
-    if (lost) setNotice({ text: `Resuming agent ${row.id}…`, color: "muted" });
-    goToAgent(control(), row, lost, props.focus)
-      .then(() => {
-        if (lost) setNotice(undefined);
+    if (lost && row.session !== null) setNotice({ text: `Resuming agent ${row.id}…`, color: "muted" });
+    goToAgent(control(), row, lost, props)
+      .then((arrival) => {
+        if (arrival.kind === "removed") setNotice({ text: arrival.text, color: "muted" });
+        else if (lost) setNotice(undefined);
       }, fail)
       .finally(() => {
-        // The resume writes the row with the connection of the board, and the watch of the database sees only the commits of other connections.
+        // The resume or the removal writes the rows with the connection of the board, and the watch of the database sees only the commits of other connections.
         if (lost) reload();
       });
   };

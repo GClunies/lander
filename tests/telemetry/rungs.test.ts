@@ -133,7 +133,7 @@ async function until(done: () => boolean): Promise<void> {
 async function crexiData() {
   const scenery = await scene("", crexiRungs);
   const { world, github } = acmeData();
-  const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   world.pulls.set(12, { number: 12, head: sha("1"), created_at: "2026-12-10T09:00:00Z", merged: merge });
   world.branches.develop?.push(merge);
@@ -322,7 +322,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
   db.run(
     "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Second Issue', '', 'https://github.com/acme/data/issues/15', 'open')",
   );
-  const second = await startAgent(control, { kind: "issue", reference: "#15" }, "manual");
+  const second = await startAgent(control, { kind: "issue", reference: "#15" });
   const merge2 = sha("c");
   world.pulls.set(15, { number: 15, head: sha("2"), created_at: "2026-12-10T12:00:00Z", merged: merge2 });
   world.branches.develop?.push(merge2);
@@ -337,7 +337,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
   db.run(
     "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (3, 1, 'github', 'acme/data', 'i16', '#16', 'Hotfix', '', 'https://github.com/acme/data/issues/16', 'open')",
   );
-  const hotfix = await startAgent(control, { kind: "issue", reference: "#16" }, "manual");
+  const hotfix = await startAgent(control, { kind: "issue", reference: "#16" });
   world.branches.main?.push(sha("d"));
   world.pulls.set(16, { number: 16, head: sha("3"), created_at: "2026-12-10T12:30:00Z", merged: sha("d") });
   db.run(
@@ -365,7 +365,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
 /** A Repo with the rungs of the `.lander.toml`, the agent of #14, and its PR 12, which merged as the commit `merge` at 1_500. */
 async function mergedWork(landerToml: string) {
   const scenery = await scene("", landerToml);
-  const { id } = await startAgent(scenery.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   scenery.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?)",
