@@ -45,7 +45,7 @@ test("Lander closes each landed Issue that its Tracker did not close one time, a
   const { writers, sent, warnings, write, writes, read, github } = await writing();
   const { current } = writers.github;
   let fails = true;
-  writers.github.current = (ids) => (fails ? Promise.reject(new GitHubError("POST /graphql", "GitHub answered 502.")) : current(ids));
+  writers.github.current = (ids) => (fails ? Promise.reject(new GitHubError("POST /graphql", "GitHub answered 502.", "unavailable")) : current(ids));
   await write();
   // A Linear Issue closes by its workflow state, so its close is a status write to the first done state of its team.
   expect(sent).toEqual(["linear DATA-7 status Done"]);

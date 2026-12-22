@@ -33,9 +33,10 @@ export type FailedRead = Pick<FailingRead, "tracker" | "source" | "read"> & { re
  *
  * `failed` warns with the message of the error of a read, and keeps the read, unless a rate limit of Linear stopped it: a rate limit is a
  * wait, and not a failure. At `endPoll`, the reads that keep failing are each read, by its Tracker, its source in any case, and what it
- * reads, that failed in this poll and in the poll before, with the first line of the problem of its first failure in this poll, and the
- * time of `now` at the first failure of the run. `onFailing` gets them when they changed. `retryPoll` starts a poll again that a GitHub
- * rate limit stopped: its warnings keep counting in the poll, and its failed reads do not, because the poll reads each one again.
+ * reads, that failed in this poll and in the poll before, with the first line of the problem and the kind of its first failure in this
+ * poll, and the time of `now` at the first failure of the run. So a read whose kind changes keeps the time of its run, and gives the newest
+ * kind. `onFailing` gets them when they changed. `retryPoll` starts a poll again that a GitHub rate limit stopped: its warnings keep
+ * counting in the poll, and its failed reads do not, because the poll reads each one again.
  */
 export function pollWarnings(
   write: (message: string) => void,
@@ -64,7 +65,7 @@ export function pollWarnings(
       if (error instanceof LinearRateLimited) return;
       const key = JSON.stringify([tracker, source.toLowerCase(), read]);
       const [problem = ""] = error.problem.split("\n", 1);
-      if (!failures.has(key)) failures.set(key, { tracker, source, read, problem, at: now() });
+      if (!failures.has(key)) failures.set(key, { tracker, source, read, problem, kind: error.kind, at: now() });
     },
     retryPoll() {
       failures = new Map();

@@ -258,7 +258,7 @@ test("a write that the Tracker refuses fails with the reason and one warning, an
   addEdit(db, readIssueValues(db, idOf("#15")), { field: "title", kind: "set", value: "Report all" }, 1_000);
   const { send: sendChange } = writers.github;
   writers.github.send = async (issue, change) => {
-    if (change.field === "milestone") throw new Refused("POST /graphql", "Resource not accessible by integration");
+    if (change.field === "milestone") throw new Refused("POST /graphql", "Resource not accessible by integration", "refused");
     return sendChange(issue, change);
   };
   github.world.delete("i15");
@@ -285,7 +285,7 @@ test("a write that a failure of the network stops stays pending, with one warnin
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export each row" }, 1_000);
   addEdit(db, readIssueValues(db, idOf("DATA-7")), { field: "priority", kind: "set", value: 1 }, 1_000);
   const { current } = writers.github;
-  let failure: Error | undefined = new GitHubError("POST /graphql", "GitHub answered 502.");
+  let failure: Error | undefined = new GitHubError("POST /graphql", "GitHub answered 502.", "unavailable");
   writers.github.current = (ids) => (failure === undefined ? current(ids) : Promise.reject(failure));
   for (let run = 0; run < 3; run += 1) {
     await send();
