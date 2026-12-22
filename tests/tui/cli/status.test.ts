@@ -3,7 +3,9 @@ import { printStatus } from "../../../src/cli/status.ts";
 import type { HarnessAdapter, Status } from "../../../src/harness/contract.ts";
 import { readAgents } from "../../../src/core/agent.ts";
 import type { Control } from "../../../src/telemetry/agent.ts";
-import { billing, startAgent } from "../../telemetry/scene.ts";
+import { readProjectReviews } from "../../../src/core/project.ts";
+import { startProjectReview } from "../../../src/telemetry/review/project.ts";
+import { billing, reviewLaunched, settled, startAgent } from "../../telemetry/scene.ts";
 
 /** The lines that `lander status` prints for the control, and its exit code. */
 async function statusOf(control: Control, args: string[] = []) {
@@ -64,6 +66,26 @@ test("lander status shows no Repo that left the config, and no Issue or Project 
     err: "",
   });
   expect(world.db.query("SELECT count(*) AS n FROM issue WHERE repo_id = 2").get()).toEqual({ n: 2 });
+});
+
+test("lander status prints the line of an offered Project review above the Repos, and the line of the Project review that runs with its agent", async () => {
+  const world = await billing();
+  world.db.exec(`
+    UPDATE issue SET state = 'closed' WHERE id = 23;
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (21, 1, 21), (22, 1, 22);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+      (5, 'acme/data', 5, 'change', 21, 5, 'h5', 0, 'merged', 'a5'),
+      (6, 'acme/data', 6, 'change', 22, 6, 'h6', 0, 'merged', 'a6');
+  `);
+  const [offered] = (await statusOf(world.control)).out.split("\n");
+  expect(offered).toBe("Project review · Billing · data · 3 Issues · 2 PRs");
+  const [review] = readProjectReviews(world.db, world.control.config.repos);
+  if (review === undefined) throw new Error("No Project review is offered.");
+  await settled(reviewLaunched(startProjectReview(world.control, review)));
+  const [agent] = readAgents(world.db, world.control.config);
+  const [running] = (await statusOf(world.control)).out.split("\n");
+  expect(running).toBe(`Project review · Billing · data · 3 Issues · 2 PRs · agent ● working · tab ${agent?.block}`);
 });
 
 test("lander status waits a short time for the status of an agent, and then names no status yet", async () => {

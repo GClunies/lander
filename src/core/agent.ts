@@ -13,10 +13,10 @@ export type IssueRow = { id: number; repo: string; key: string; title: string; b
 
 /**
  * An agent that runs: it has an Issue or request that is not in a final stage, it is the review agent of the PR that the review queue
- * shows, or it is a review by hand that runs. The repo is the name of its Repo. The block and the folder are the `Tab` of the harness
- * contract, and the session is null until the harness gives it. The label is the key and the title of the Issue of its first Issue, its
- * request, or the PR of a review. The tab name is the name of its Rex tab that Lander chose at the start, or null for a tab with no name
- * of Lander.
+ * shows, it is a review by hand that runs, or it is a Project review that the user has not ended. The repo is the name of its Repo. The
+ * block and the folder are the `Tab` of the harness contract, and the session is null until the harness gives it. The label is the key
+ * and the title of the Issue of its first Issue, its request, the PR of a review, or the Project of a Project review. The tab name is the
+ * name of its Rex tab that Lander chose at the start, or null for a tab with no name of Lander.
  */
 export type AgentRow = { id: number; repo: string; harness: HarnessName; start: Start; session: string | null; block: string; folder: AbsolutePath; label: string; tab_name: string | null };
 
@@ -36,10 +36,14 @@ export type NewWork =
   | { issue_id: null; request: string }
   | { issue_id: null; request: string; follow: (db: Database, workId: number, startedAt: number) => void };
 
-/** What a new agent works on: its Issues or its request, or the PR of another person that it reviews. A review agent has no row of `work`, because it opens no PR of its own. */
+/**
+ * What a new agent works on: its Issues or its request, the PR of another person that it reviews, or the merged PRs of a Project in the
+ * Repo of the agent, whose fit as one result it reviews. A review agent has no row of `work`, because it opens no PR of its own.
+ */
 export type Subject =
   | { readonly kind: "work"; readonly work: readonly NewWork[] }
-  | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean };
+  | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean }
+  | { readonly kind: "project_review"; readonly project_id: number; readonly pull_request_ids: readonly number[] };
 
 /** The Repos of the config, by name. A reader of open work reads only the rows of these Repos, and the rows of each other Repo stay. */
 export type ConfigRepos = readonly Pick<Config["repos"][number], "name">[];
@@ -82,13 +86,29 @@ export function agentsWithWork(db: Database): AgentRow[] {
 }
 
 /**
+ * The agents of the Project reviews of the Repos that run, oldest first: each one runs from its start until the user ends it, because
+ * nothing in GitHub or Linear ends it.
+ */
+export function projectReviewAgents(db: Database, repos: ConfigRepos): AgentRow[] {
+  return db
+    .query<AgentRow, [string]>(
+      `SELECT agent.id, repo.name AS repo, harness, start, session, block, folder, tab_name, 'Review of the Project ' || project.title AS label
+      FROM project_review JOIN agent ON agent.id = project_review.agent_id JOIN repo ON repo.id = agent.repo_id JOIN project ON project.id = project_review.project_id
+      WHERE project_review.ended_at IS NULL AND repo.name IN (SELECT value FROM json_each(?)) ORDER BY agent.id`,
+    )
+    .all(repoNames(repos));
+}
+
+/**
  * The agents that run, oldest first: each agent with an Issue or request that is not in a final stage, the review agent of the PR that
- * the review queue shows, and each review by hand that runs. A review of the queue closes the tab of the review of the queue before it,
- * so only one review of the queue runs.
+ * the review queue shows, each review by hand that runs, and each Project review that runs. A review of the queue closes the tab of the
+ * review of the queue before it, so only one review of the queue runs.
  */
 export function readAgents(db: Database, config: Pick<Config, "review_queue" | "repos">): AgentRow[] {
   const { agent, byHand } = readReviewQueue(db, config.review_queue, config.repos);
-  return [...agentsWithWork(db), ...(agent === undefined ? [] : [agent]), ...byHand.map((review) => review.agent)].toSorted((a, b) => a.id - b.id);
+  return [...agentsWithWork(db), ...(agent === undefined ? [] : [agent]), ...byHand.map((review) => review.agent), ...projectReviewAgents(db, config.repos)].toSorted(
+    (a, b) => a.id - b.id,
+  );
 }
 
 /**
@@ -199,6 +219,14 @@ export function recordAgent(db: Database, tab: NewTab, subject: Subject): number
           Number(subject.by_hand),
         );
         break;
+      case "project_review": {
+        const review = db
+          .query<never, [number, number, number]>("INSERT INTO project_review (project_id, repo_id, agent_id, made_at) SELECT ?, repo_id, id, ? FROM agent WHERE id = ?")
+          .run(subject.project_id, tab.started_at, id);
+        const link = db.query<never, [number, number]>("INSERT INTO project_review_pull_request (project_review_id, pull_request_id) VALUES (?, ?)");
+        for (const pullRequestId of subject.pull_request_ids) link.run(Number(review.lastInsertRowid), pullRequestId);
+        break;
+      }
     }
     return id;
   }).immediate();

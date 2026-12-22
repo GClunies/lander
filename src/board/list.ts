@@ -2,7 +2,26 @@ import type { Stage } from "../core/stage.ts";
 import { type CreateWrite, trackerWords } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
-import { addsToStage, ago, contactOf, contactParts, contactText, contactWord, fit, type Line, line, outcomeParts, type Part, pendingParts, plain, stageParts, stageWord, widthOf, wrapParts } from "./lines.ts";
+import {
+  addsToStage,
+  ago,
+  contactOf,
+  contactParts,
+  contactText,
+  contactWord,
+  fit,
+  type Line,
+  line,
+  outcomeParts,
+  type Part,
+  pendingParts,
+  plain,
+  projectReviewCounts,
+  stageParts,
+  stageWord,
+  widthOf,
+  wrapParts,
+} from "./lines.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
@@ -138,6 +157,15 @@ function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: C
   return line([...marker(selected), ...head, ...pr, { text: fit(plain(item.pr.title), Math.max(1, Math.min(title, Bun.stringWidth(plain(item.pr.title))))), bold: selected }, ...tail], size, selected);
 }
 
+/** The line of a Project review, offered or running: its Project, its Repo, the counts of its Issues and merged PRs, and the status of its agent. */
+function projectReviewLine(item: Extract<Item, { kind: "project-offer" | "project-review" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+  const head: Part[] = [{ text: "◇", color: "accent" }, { text: " Project review" }, { text: "  " }];
+  const tail: Part[] = [{ text: "  " }, { text: `${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...(contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact)])];
+  const title = plain(item.review.project.title);
+  const room = size - 4 - widthOf([...head, ...tail]);
+  return line([...marker(selected), ...head, { text: fit(title, Math.max(1, Math.min(room, Bun.stringWidth(title)))), bold: selected }, ...tail], size, selected);
+}
+
 /** The bar of a Project: one cell for each tenth of its Issues that are done. */
 function bar(done: number, total: number): Part[] {
   const filled = total === 0 ? 0 : Math.round((done / total) * barWidth);
@@ -180,6 +208,9 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
     case "review":
     case "hand":
       return reviewLine(item, contactOf(item, contacts), size, selected);
+    case "project-offer":
+    case "project-review":
+      return projectReviewLine(item, contactOf(item, contacts), size, selected);
     case "repo":
       return repoLine(item, size, selected);
     case "create":
@@ -212,6 +243,14 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
       ...shown([{ text: `${plain(item.pr.github_repo)}#${item.pr.number}`, color: "muted", bold: true }, { text: `  ${plain(item.pr.title)}`, bold: true }]),
       ...shown([{ text: `${where} · by ${plain(item.pr.author)}`, color: "muted" }, ...status]),
       ...shown([{ text: plain(item.pr.url), color: "faint" }]),
+    ];
+  }
+  if (item.kind === "project-offer" || item.kind === "project-review") {
+    const where = item.kind === "project-offer" ? "Project review offered" : "Project review";
+    return [
+      ...shown([{ text: plain(item.review.project.title), bold: true }]),
+      ...shown([{ text: `${where} · ${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...status]),
+      ...shown([{ text: plain(item.review.project.url), color: "faint" }]),
     ];
   }
   if (item.kind === "repo") {

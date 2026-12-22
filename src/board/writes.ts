@@ -11,9 +11,9 @@ import { type Named, readIssueValues, readOptions, readProjectValues, type Store
 import { addCreate, addEdit, readWrites, type Write, writeText } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import { deletePrompt } from "./delete.ts";
-import { issueTexts, projectForm, projectTexts } from "./draft.ts";
-import { type Act, type Candidate, createForm, editForm, type Form, type Source, pressForm, scrollForm } from "./edit.ts";
+import { deletePrompt } from "./form/delete.ts";
+import { issueTexts, projectForm, projectTexts } from "./form/draft.ts";
+import { type Act, type Candidate, createForm, editForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { edited, type Key, type Mode, nameOf, type Notice, type Pane } from "./keys.ts";
 import type { Item } from "./tree.ts";
 
@@ -186,7 +186,7 @@ export function boardWrites(context: Context) {
     const item = context.selected();
     const under = context.mode();
     const repo = context.repos().find(({ name }) => name === item?.repo);
-    if (item === undefined || item.kind === "review" || item.kind === "hand" || repo === undefined || "under" in under) return;
+    if (item === undefined || !["repo", "create", "project", "issue", "request"].includes(item.kind) || repo === undefined || "under" in under) return;
     const sources = [...repo.github.map((source) => ({ tracker: "github" as const, source })), ...repo.linear.map((source) => ({ tracker: "linear" as const, source }))];
     if (sources.length === 0) return context.notify({ text: `The Repo ${repo.name} has no GitHub repository and no Linear team in config.toml.`, color: "bad" });
     context.setMode({ kind: "form", under, form: createForm(repo.name, sources.map((source) => ({ ...source, projects: projectOf(item, source) }))) });

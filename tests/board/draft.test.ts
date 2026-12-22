@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { draftsOf, draftState, issueTexts } from "../../src/board/draft.ts";
+import { draftsOf, draftState, issueTexts } from "../../src/board/form/draft.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { saveDraft } from "../../src/core/sync/draft.ts";
 

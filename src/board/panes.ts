@@ -3,7 +3,7 @@ import type { StoredProject } from "../core/sync/values.ts";
 import { type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
-import { changedText, type Drafted, draftState } from "./draft.ts";
+import { changedText, type Drafted, draftState } from "./form/draft.ts";
 import { ago, contactParts, fit, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 

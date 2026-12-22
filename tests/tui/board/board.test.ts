@@ -289,11 +289,11 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, the review of the", "           PR of the review queue, or the offered Project review"]);
     expect(first[23]).toBe(hints);
 
-    // The eleventh j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(11));
+    // The twelfth j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(12));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(19)).toEqual([
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",

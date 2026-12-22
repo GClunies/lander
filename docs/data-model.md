@@ -46,6 +46,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `review_agent.by_hand` is 1 for a review that the user started by hand with `lander review`. Each review agent from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `agent.started_at`. `s` on its line writes a `review_skip` row.
 - A `review_claim` row holds the start of a review agent of one PR while that start runs: from before its tab opens until it writes the `agent` row, or until it fails. So a second start of the PR finds the claim, and starts no second agent. `pid` is the process of the start. The claim of a process that does not run is stale, and the next start replaces it. `github_repo` is in lowercase, because GitHub matches the names of repositories in any case.
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
+- A `project_review` row is a Project review of one Project in one Repo: a start of its review agent, or a skip with no agent, whose `ended_at` is its `made_at`. Its `project_review_pull_request` rows are the merged change PRs and fix PRs that it covers. No column stores an offer: `src/core/project.ts` offers a review when the newest change PR or fix PR of each Issue of the Project in the Repo merged, or the Issue is closed and its newest PR is not open, the Issues have a merged PR, and no `project_review` row of the Project and the Repo covers each of these PRs. A review runs from its start until `s` on its line writes `ended_at`. A start whose harness gives no session removes its row with the agent, so the offer comes back.
+- A `project_review_claim` row holds the start of a Project review of one Project in one Repo while that start runs, as a `review_claim` row holds the start of a review of a PR.
+- Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
 
 ## Tables
 
@@ -305,6 +308,30 @@ erDiagram
     INTEGER said_at "the time of the answer"
   }
   pull_request ||--o| merge_answer : "pull_request_id"
+  project_review {
+    INTEGER id PK
+    INTEGER project_id FK
+    INTEGER repo_id FK "the Repo of the Issues of the Project that the review covers"
+    INTEGER agent_id FK, UK "the review agent, null for a skip"
+    INTEGER made_at "the time of the start or of the skip"
+    INTEGER ended_at "the time that the user ended the review, null while it runs, made_at for a skip"
+  }
+  project ||--o{ project_review : "project_id"
+  repo ||--o{ project_review : "repo_id"
+  agent |o--o| project_review : "agent_id"
+  project_review_pull_request {
+    INTEGER project_review_id PK, FK
+    INTEGER pull_request_id PK, FK "a merged change PR or fix PR that the review covers"
+  }
+  project_review ||--o{ project_review_pull_request : "project_review_id"
+  pull_request ||--o{ project_review_pull_request : "pull_request_id"
+  project_review_claim {
+    INTEGER project_id PK, FK
+    INTEGER repo_id PK, FK
+    INTEGER pid "the process whose start of a Project review of the Project in the Repo runs"
+  }
+  project ||--o{ project_review_claim : "project_id"
+  repo ||--o{ project_review_claim : "repo_id"
   write {
     INTEGER id PK
     TEXT source_id UK "edit:<UUID>, create:<UUID>, delete:<UUID>, or the ID of a write that telemetry derives from the stage"

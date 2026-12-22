@@ -1,9 +1,9 @@
-import type { TrackerName } from "../core/config/user-file.ts";
-import type { Draft, DraftText } from "../core/sync/draft.ts";
-import type { Named, StoredIssue, TrackerOption } from "../core/sync/values.ts";
-import { type Change, type CreateTarget, editable, priorities } from "../core/sync/write.ts";
+import type { TrackerName } from "../../core/config/user-file.ts";
+import type { Draft, DraftText } from "../../core/sync/draft.ts";
+import type { Named, StoredIssue, TrackerOption } from "../../core/sync/values.ts";
+import { type Change, type CreateTarget, editable, priorities } from "../../core/sync/write.ts";
 import { type IssueTexts, openText } from "./draft.ts";
-import { broken, type Hint, type Line, line, type Part, plain } from "./lines.ts";
+import { broken, type Hint, type Line, line, type Part, plain } from "../lines.ts";
 
 type Field = keyof (typeof editable)["github"] | keyof (typeof editable)["linear"];
 
