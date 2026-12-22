@@ -141,7 +141,7 @@ test("lander doctor names each skill of the agent harness that is only in a shar
   skill(mac.repo, "spike");
   skill(mac.repo, "grilling");
   const config = (harness: string) =>
-    `[agent]\nharness = "${harness}"\n[harness.${harness}]\nplan_skill = "grilling"\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\nreview_skill = "deslop"\n[[repos]]\npath = "${mac.repo}"\n`;
+    `[agent]\nharness = "${harness}"\n[harness.${harness}]\nwork_skill = "spike"\nqa_skill = "pstack:poteto-mode"\nreview_skill = "deslop"\nwriting_skill = "grilling"\n[[repos]]\npath = "${mac.repo}"\n`;
   mac.write(userConfigFile(mac.home), config("flywheel"));
   // Flywheel reads ~/.agents/skills, so grilling and deslop have no finding, and a skill in no shared folder belongs to the harness.
   expect(await doctorFindings(mac.env)).toEqual({

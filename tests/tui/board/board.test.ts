@@ -260,7 +260,7 @@ test(
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
     ]);
-    expect(help.some((line) => /^ {3}(tab|c|\+|-) /.test(line))).toBe(false);
+    expect(help.some((line) => /^ {3}(tab|c|p|\+|-) /.test(line))).toBe(false);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
     expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k scroll  other key close  q quit")]);
     screen.press("x");
@@ -284,7 +284,7 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, also in the detail", "           pane, or the review of the PR of the review queue"]);
+    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, also in the detail", "           pane, the review of the PR of the review queue, or the Project review"]);
     expect(first[23]).toBe(hints);
 
     // The twelfth j shows the last line, on the line above the next setup step.

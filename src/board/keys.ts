@@ -86,6 +86,8 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
       if (selected === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["y", "post"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected === "hand") return keys(hintParts([["t", "tab"], ["y", "post"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (selected === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       return keys(hintParts([["enter", "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
   }
 }

@@ -57,7 +57,6 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
         changed_at: 300,
         agent_id: 1,
-        plan_id: null,
         write_pending: false,
       },
       {
@@ -71,7 +70,6 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         stage: { kind: "planned", waits: "blockers", reason: "blocked by #9" },
         changed_at: 900,
         agent_id: null,
-        plan_id: null,
         write_pending: false,
       },
     ],
@@ -79,7 +77,6 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
     blockedBy: [{ issue_id: 2, blocker_id: 1 }],
     agents: [],
     creates: [],
-    plans: [],
   });
 });
 
@@ -146,7 +143,7 @@ test("a closed Issue shows only while it has a work row, and a link to a closed 
   expect(work.blockedBy).toEqual([{ issue_id: 2, blocker_id: 1 }]);
 });
 
-test("a Repo that left the config leaves the work with its Issues, requests, plans, and agents, an agent of an Issue that shows stays, and the rows stay", async () => {
+test("a Repo that left the config leaves the work with its Issues, requests, and agents, an agent of an Issue that shows stays, and the rows stay", async () => {
   const db = seeded();
   db.exec(`
     INSERT INTO repo (id, name) VALUES (2, 'web');
@@ -157,10 +154,8 @@ test("a Repo that left the config leaves the work with its Issues, requests, pla
     INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 2, 0), (4, 1, 0);
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES
       (2, 2, 'flywheel', 's2', 'block:2', '/tmp/web/2', 1),
-      (3, 2, 'flywheel', 's3', 'block:3', '/tmp/web/3', 1),
       (4, 2, 'flywheel', 's4', 'block:4', '/tmp/web/4', 1);
     INSERT INTO work (id, agent_id, issue_id, request) VALUES (2, 2, 4, NULL), (3, 2, NULL, 'Bump the version'), (4, 4, 2, NULL);
-    INSERT INTO plan (agent_id, issue_id, project_id) VALUES (3, NULL, 2);
   `);
   const work = readWork(db, await configOf());
   expect(work.repos).toEqual([{ id: 1, name: "lander" }]);
@@ -170,7 +165,6 @@ test("a Repo that left the config leaves the work with its Issues, requests, pla
   expect<unknown>(work.agents).toEqual([
     { id: 4, repo: "web", harness: "flywheel", start: "manual", session: "s4", block: "block:4", folder: "/tmp/web/4", label: "#15 Board chat input", tab_name: null },
   ]);
-  expect(work.plans).toEqual([]);
   expect(db.query("SELECT (SELECT count(*) FROM repo) AS repos, (SELECT count(*) FROM issue) AS issues, (SELECT count(*) FROM work) AS work").get()).toEqual({ repos: 2, issues: 4, work: 4 });
 });
 
