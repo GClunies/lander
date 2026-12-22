@@ -1,0 +1,71 @@
+tests/tui/cli/commands.test.ts
+  s_9ae7ae9ac9420b::t_c782d0a8415e23 53-54
+src/board/board.tsx
+  s_9ae7ae9ac9420b::t_a8b99872d659fe 16,230-239,348
+docs/data-model.md
+  s_9ae7ae9ac9420b::t_effd017d46221a 52,364-374
+docs/architecture-intent/data-model.md
+  s_9ae7ae9ac9420b::t_effd017d46221a 33
+docs/product-intent/agent.md
+  s_9ae7ae9ac9420b::t_172ff4a3bf0531 15
+  s_9ae7ae9ac9420b::t_eaec603fae59d5 29-34
+docs/product-intent/tracker.md
+  s_9ae7ae9ac9420b::t_eaec603fae59d5 5
+src/telemetry/process/run.ts
+  s_9ae7ae9ac9420b::t_cc8d9d246be9a3 10,87-88
+  s_9ae7ae9ac9420b::t_4148ad32e42aa7 3,29
+src/cli/end.ts
+  s_9ae7ae9ac9420b::t_3fb1af3f637bd7 1-18,21,34,37
+  s_9ae7ae9ac9420b::t_89bc9de7ed9d3f 19-20,22-33,35-36
+src/cli/main.ts
+  s_9ae7ae9ac9420b::t_89bc9de7ed9d3f 14,32
+src/telemetry/tracker/issues.ts
+  s_9ae7ae9ac9420b::t_95ebc284546d55 223
+  s_9ae7ae9ac9420b::t_17b3b87c2e0cbf 5
+src/telemetry/launch.ts
+  s_9ae7ae9ac9420b::t_d095b7047131b0 63-75
+tests/telemetry/end.test.ts
+  s_9ae7ae9ac9420b::t_6dab9c5ab14ed7 1-162
+docs/product-intent/cli.md
+  s_9ae7ae9ac9420b::t_effd017d46221a 15
+  s_9ae7ae9ac9420b::t_172ff4a3bf0531 26
+src/cli/README.md
+  s_9ae7ae9ac9420b::t_aff044a16e5473 11
+src/core/schema.sql
+  s_9ae7ae9ac9420b::t_17b3b87c2e0cbf 652-663
+src/core/signal.ts
+  s_9ae7ae9ac9420b::t_95ebc284546d55 21-30
+src/telemetry/end.ts
+  s_9ae7ae9ac9420b::t_590eb72abea0eb 1-93
+src/cli/usage.ts
+  s_9ae7ae9ac9420b::t_89bc9de7ed9d3f 55
+README.md
+  s_9ae7ae9ac9420b::t_12bebf47c93390 203-215
+  s_9ae7ae9ac9420b::t_aff044a16e5473 256
+tests/core/database.test.ts
+  s_9ae7ae9ac9420b::t_40d36e9c91dc60 67
+tests/core/migration.test.ts
+  s_9ae7ae9ac9420b::t_a98a513b528bfb 368-391
+  s_9ae7ae9ac9420b::t_40d36e9c91dc60 16,33,53,147,195,232,268,295,321,354
+src/core/agent.ts
+  s_9ae7ae9ac9420b::t_95ebc284546d55 6,327
+  s_9ae7ae9ac9420b::t_0f8d57c0bd073d 251
+  s_9ae7ae9ac9420b::t_9cfae9562c56c8 249-250,252-291,294-313,318,320-321,324-326,329-332
+  s_9ae7ae9ac9420b::t_a6f9c3a6a8e543 292-293,314-317,319,322-323,328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ac51ef5e84249019dc782f47f4274eb80141a0d",
+  "prompts": {},
+  "sessions": {
+    "s_9ae7ae9ac9420b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "0876dc28d71a",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
