@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { connectDatabase, openDatabase, openUserDatabase, watchDatabase } from "../../src/core/database.ts";
+import { connectDatabase, lacksMigration, NewerDatabase, openDatabase, openUserDatabase, userDatabaseFile, watchDatabase } from "../../src/core/database.ts";
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../src/core/signal.ts";
 import { scratchFolder } from "../scratch.ts";
@@ -134,7 +134,9 @@ test("the watch calls back once after each commit of another connection, and not
   const board = openUserDatabase(home);
   const telemetry = openUserDatabase(home);
   let changes = 0;
-  const stop = watchDatabase(board, () => changes++);
+  const stop = watchDatabase(board, () => changes++, () => {
+    throw new Error("The database is not newer.");
+  });
   await Bun.sleep(600);
   expect(changes).toBe(0);
   telemetry.run("INSERT INTO repo (name) VALUES ('lander')");
@@ -144,6 +146,51 @@ test("the watch calls back once after each commit of another connection, and not
   telemetry.run("INSERT INTO repo (name) VALUES ('data')");
   await Bun.sleep(600);
   expect(changes).toBe(1);
+});
+
+/** The schema version of the migrations of this build. */
+function latestVersion(): number {
+  const db = openDatabase(":memory:");
+  const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+  db.close();
+  return version;
+}
+
+const newerMessage = (version: number, known: number) =>
+  `The database has the schema version ${version}, and this build of Lander knows the schema versions up to ${known}. Run a newer build of Lander.`;
+
+test("the watch stops after a newer build migrates the database, calls onNewer once in place of onChange, and the connection then takes no write", async () => {
+  const home = scratchFolder("lander-home-");
+  const board = openUserDatabase(home);
+  const newer = openUserDatabase(home);
+  const latest = latestVersion();
+  let changes = 0;
+  const errors: NewerDatabase[] = [];
+  const stop = watchDatabase(board, () => changes++, (error) => errors.push(error));
+  newer.exec(`PRAGMA user_version = ${latest + 1}`);
+  await Bun.sleep(600);
+  newer.run("INSERT INTO repo (name) VALUES ('data')");
+  await Bun.sleep(600);
+  stop();
+  expect(changes).toBe(0);
+  expect(errors.map(({ version, known, message }) => ({ version, known, message }))).toEqual([{ version: latest + 1, known: latest, message: newerMessage(latest + 1, latest) }]);
+  expect(() => board.run("INSERT INTO repo (name) VALUES ('lander')")).toThrow(expect.objectContaining({ code: "SQLITE_READONLY" }));
+});
+
+test("an open and the check for a missing migration refuse a database of a newer build with both schema versions, and change nothing in the file", () => {
+  const home = scratchFolder("lander-home-");
+  const db = openUserDatabase(home);
+  const latest = latestVersion();
+  db.run("INSERT INTO repo (name) VALUES ('lander')");
+  db.exec(`PRAGMA user_version = ${latest + 1}`);
+  db.close();
+  const file = userDatabaseFile(home);
+  const before = readFileSync(file);
+  for (const open of [() => openDatabase(file), () => lacksMigration(file), () => openUserDatabase(home)]) {
+    expect(open).toThrow(NewerDatabase);
+    expect(open).toThrow(newerMessage(latest + 1, latest));
+  }
+  expect(readFileSync(file).equals(before)).toBe(true);
 });
 
 test("a read waits for the write of another process to end", async () => {
@@ -237,3 +284,17 @@ test("a process that finds the migrations done under the write lock opens the da
   expect(code, stderr).toBe(0);
   db.close();
 }, 10_000);
+
+test("a process that waits for the write lock while a newer build migrates the database refuses it, and changes nothing in the file", async () => {
+  const file = databaseOfVersion12();
+  const opener = await pausedOpener(file);
+  const newer = connectDatabase(file);
+  newer.exec(`PRAGMA user_version = ${latestVersion() + 1}`);
+  newer.close();
+  const before = readFileSync(file);
+  opener.goOn();
+  const { code, stderr } = await opener.result();
+  expect(code).toBe(1);
+  expect(stderr).toContain(newerMessage(latestVersion() + 1, latestVersion()));
+  expect(readFileSync(file).equals(before)).toBe(true);
+});

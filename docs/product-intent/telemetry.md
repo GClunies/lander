@@ -19,3 +19,4 @@
 - `PROD-TELEMETRY-018` A read that fails in one poll only, for example at one GitHub 502, tells the board and `lander doctor` nothing.
 - `PROD-TELEMETRY-019` A rate limit of GitHub or Linear is a wait and not a read that fails, so it tells the board and `lander doctor` nothing.
 - `PROD-TELEMETRY-020` Telemetry that finds no rex at its start writes one line for it to its log, and it watches, delivers to, and resumes no agent, so the log gets no line for each agent.
+- `PROD-TELEMETRY-021` When another build migrates the database to a schema version that telemetry does not know, telemetry writes one line that names both schema versions to its output, which is its log when the board started it, and exits at once with 1, with no clean stop, because each step that runs would run its SQL on the new schema.
