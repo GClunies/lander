@@ -1,0 +1,145 @@
+src/board/board.tsx
+  s_c5971a3e5d1641::t_f21e1c60af700c 17,178,181
+  s_c5971a3e5d1641::t_e24333aed874f5 28
+  s_c5971a3e5d1641::t_a06402c60ad9d1 321
+  s_c5971a3e5d1641::t_22e589aff9bcc6 27
+tests/tui/board/board.test.ts
+  s_c5971a3e5d1641::t_a06402c60ad9d1 287
+  s_57aa7c46c6fe05::t_db3ce881b08568 263
+AGENTS.md
+  s_57aa7c46c6fe05::t_22df21230fe49a 3
+GLOSSARY.md
+  s_57aa7c46c6fe05::t_b86841d6a2e301 20,25
+README.md
+  s_57aa7c46c6fe05::t_eca3d644dfbc4c 3,161,216-219,238,240
+docs/architecture-intent/agent.md
+  s_57aa7c46c6fe05::t_922ba6aacf8080 4
+docs/architecture-intent/data-model.md
+  s_57aa7c46c6fe05::t_c436a34c423d00 29-31
+docs/architecture-intent/review-queue.md
+  s_57aa7c46c6fe05::t_012907b8586ee5 7,15-16
+docs/architecture-intent/tracker.md
+  s_57aa7c46c6fe05::t_52eb9f21893eb1 8
+docs/data-model.md
+  s_57aa7c46c6fe05::t_b30fa3c6e82de6 35-37,46-48,327-350
+docs/product-intent/agent.md
+  s_57aa7c46c6fe05::t_3462bf87000f05 29
+docs/product-intent/cli.md
+  s_57aa7c46c6fe05::t_73e0632ba26679 8,15
+docs/product-intent/guide.md
+  s_57aa7c46c6fe05::t_3f1ca02eb30742 9
+docs/product-intent/project.md
+  s_57aa7c46c6fe05::t_0304be62afcb6f 13-21
+docs/product-intent/start.md
+  s_57aa7c46c6fe05::t_2271432c7ff7e5 5
+scripts/check-terminology.ts
+  s_57aa7c46c6fe05::t_af81c86919aee2 10
+skills/lander-setup/SKILL.md
+  s_57aa7c46c6fe05::t_383d121e916c86 49
+skills/lander/SKILL.md
+  s_57aa7c46c6fe05::t_cef34ea0658baa 3
+src/board/README.md
+  s_57aa7c46c6fe05::t_4fb16194f9cf45 3,9
+src/board/keys.ts
+  s_57aa7c46c6fe05::t_5774ad2fce5d79 89-90
+src/board/lines.ts
+  s_57aa7c46c6fe05::t_3e4ce41ff30087 1,304-309,320-321,333-335,340
+src/board/list.ts
+  s_57aa7c46c6fe05::t_4306eeb516774e 5-24,29,31,65,73,81,160-168,175-177,180,188,211-213,219,248-255,271
+src/board/review.ts
+  s_57aa7c46c6fe05::t_53baf433476c1c 2-11,13-29,32-36,38-40,42-102
+src/board/tree.ts
+  s_57aa7c46c6fe05::t_c3206d4e2ea039 2,10-12,17-18,21,30-32,34,38-52,60,65,67,71,73,150
+src/board/writes.ts
+  s_57aa7c46c6fe05::t_b4d40b51323f74 153
+src/cli/guide.ts
+  s_57aa7c46c6fe05::t_3c51d801db4f65 13,17-19
+src/cli/main.ts
+  s_57aa7c46c6fe05::t_68fd2b40d585c5 82
+src/cli/status.ts
+  s_57aa7c46c6fe05::t_7d27437d5742b5 4,35,47
+src/core/README.md
+  s_57aa7c46c6fe05::t_6f522f1648a4ea 5
+src/core/agent.ts
+  s_57aa7c46c6fe05::t_a71134ccbdd3ee 3,11-12,15-19,40-41,45-46,60,75,80-81,85,89-104,109-111,222-229
+src/core/project.ts
+  s_57aa7c46c6fe05::t_a79208a2d5d067 2-5,18-33,55,85-254
+src/core/schema.sql
+  s_57aa7c46c6fe05::t_35ac59a078d80d 522-575
+src/core/stage.ts
+  s_57aa7c46c6fe05::t_7cbfe879bbf01b 19-20,40-44,48
+src/core/sync/delete.ts
+  s_57aa7c46c6fe05::t_2a18abbefa7fb4 2,31,33,63-64,66,97,107,133,148
+src/core/work.ts
+  s_57aa7c46c6fe05::t_18983756046522 4,39,82,88,101
+src/telemetry/README.md
+  s_57aa7c46c6fe05::t_7298f37c65a1f4 75-76
+src/telemetry/doctor.ts
+  s_57aa7c46c6fe05::t_9e365fdc3a6573 120
+src/telemetry/launch.ts
+  s_57aa7c46c6fe05::t_5865d2a1b947b0 32-33
+src/telemetry/review/agent.ts
+  s_57aa7c46c6fe05::t_48c4ca54c966c6 44
+src/telemetry/review/project.ts
+  s_57aa7c46c6fe05::t_1bd4b54a57bf18 1-71
+src/telemetry/tracker/options.ts
+  s_57aa7c46c6fe05::t_27147c18d8e6ec 14-22,33,38,55-63,65,67-71,75-93,97-98,101-104,107-116,135,156-166,171
+tests/board/lines.test.ts
+  s_57aa7c46c6fe05::t_5fad14780471d0 14
+tests/config.test.ts
+  s_57aa7c46c6fe05::t_176dbd28aad3cc 39,241-245
+tests/core/database.test.ts
+  s_57aa7c46c6fe05::t_7373f0ed6e7508 36,38,67
+tests/core/migration.test.ts
+  s_57aa7c46c6fe05::t_356b3d19607ab3 1-297
+tests/core/project-review.test.ts
+  s_57aa7c46c6fe05::t_65118b3c575174 1-256
+tests/core/sync.test.ts
+  s_57aa7c46c6fe05::t_68bf931c3586b2 274-275,303,333-334,338
+tests/core/work.test.ts
+  s_57aa7c46c6fe05::t_e8fe40ecc3f969 146
+tests/scripts/check-terminology.test.ts
+  s_57aa7c46c6fe05::t_60052adca22c3d 39
+tests/settings.test.ts
+  s_57aa7c46c6fe05::t_3d85e04068f420 32,39,85
+tests/telemetry/doctor.test.ts
+  s_57aa7c46c6fe05::t_f97fed2bb9de74 144
+tests/telemetry/review/project.test.ts
+  s_57aa7c46c6fe05::t_a036555ebb0973 3-12,16-36,39-41,43-46,48-59,61-63,65,67,69,72-73,75,77-80,83-91,94-103,105-109,112-113,115-116,120,122
+tests/telemetry/tracker/linear-complexity.ts
+  s_57aa7c46c6fe05::t_f0b4cb7dd2b45c 1-60
+tests/telemetry/tracker/options.test.ts
+  s_57aa7c46c6fe05::t_21866bc6debc02 10,93-95,97-115,117-120,128,131,137-138,147-162
+tests/tui/board/project-review.test.tsx
+  s_57aa7c46c6fe05::t_b336191809e69d 5-6,9,11-28,31-35,39,41,43-45,47,49-73,76-128,130-135
+tests/tui/cli/commands.test.ts
+  s_57aa7c46c6fe05::t_30fe6d2c1c5ea0 69-70
+tests/tui/cli/status.test.ts
+  s_57aa7c46c6fe05::t_c6f54c90b1dba8 6-8,71-90
+tests/tui/config/config-menu.test.ts
+  s_57aa7c46c6fe05::t_5be61acd6f0e01 36,57-59,68,80,131-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "70112c8188e203aec91dddaa82296c3f640d4fa7",
+  "prompts": {},
+  "sessions": {
+    "s_57aa7c46c6fe05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48bf24e4-73ba-4a1d-a864-a367358bc407",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_c5971a3e5d1641": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "6a5057b2cab2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
