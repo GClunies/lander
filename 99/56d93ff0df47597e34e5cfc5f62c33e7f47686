@@ -1,5 +1,6 @@
 tests/core/database.test.ts
   s_613e8320f2ba3d::t_edc48ab3bbaac3 71
+  s_dfcf21382ad570::t_eb4eaffdce75f3 67
 tests/telemetry/tracker/issues.test.ts
   s_613e8320f2ba3d::t_621744a8c48a49 7,17-23,120-121,125,188,190
 tests/core/work.test.ts
@@ -17,6 +18,7 @@ tests/config.test.ts
 src/core/agent.ts
   s_613e8320f2ba3d::t_1503b29507ecc4 18,24,77,180
   s_613e8320f2ba3d::t_7ae1014050cd8a 5-6
+  s_dfcf21382ad570::t_eb4eaffdce75f3 92
 src/core/config/next-step.ts
   s_613e8320f2ba3d::t_5bb878804f95a7 10-11
 tests/settings.test.ts
@@ -34,6 +36,7 @@ tests/core/migration.test.ts
   s_613e8320f2ba3d::t_8f0ff4c8230218 3-4,300-326,328-338
   s_613e8320f2ba3d::t_edc48ab3bbaac3 22,34,54-55,284
   s_613e8320f2ba3d::t_efe42f619cd98b 339-340
+  s_dfcf21382ad570::t_eb4eaffdce75f3 16,33,53,147,195,232,256,292,327
 src/board/board.tsx
   s_dfcf21382ad570::t_ec1022a75928cf 190
   s_613e8320f2ba3d::t_7ae1014050cd8a 182
@@ -120,12 +123,24 @@ tests/telemetry/supervise.test.ts
   s_613e8320f2ba3d::t_f894e755a184c9 24
 src/core/schema.sql
   s_613e8320f2ba3d::t_45cfdde825335f 536,574-575
+  s_dfcf21382ad570::t_d3d4568f9a20e9 576
+  s_dfcf21382ad570::t_d55bb1731ae650 579
 tests/telemetry/review/agent.test.ts
   s_613e8320f2ba3d::t_f894e755a184c9 52-53
 tests/core/merge.test.ts
   s_613e8320f2ba3d::t_f894e755a184c9 26
 tests/telemetry/review/poll.test.ts
   s_613e8320f2ba3d::t_f894e755a184c9 101
+src/telemetry/review/project.ts
+  s_dfcf21382ad570::t_eb4eaffdce75f3 61
+docs/data-model.md
+  s_dfcf21382ad570::t_eb4eaffdce75f3 49
+tests/tui/cli/agents.test.ts
+  s_dfcf21382ad570::t_eb4eaffdce75f3 66,183
+docs/architecture-intent/data-model.md
+  s_dfcf21382ad570::t_d3d4568f9a20e9 31
+tests/core/project-review.test.ts
+  s_dfcf21382ad570::t_eb4eaffdce75f3 72,204
 ---
 {
   "schema_version": "authorship/3.0.0",
