@@ -1,0 +1,38 @@
+src/board/board.tsx
+  s_fafeb40ccc99eb::t_d5329dd434e573 55-61
+  s_fafeb40ccc99eb::t_6ff33d47259faf 62
+src/board/newer.tsx
+  s_fafeb40ccc99eb::t_c956ec634d948a 22
+  s_fafeb40ccc99eb::t_f2778b95146423 19-21
+  s_fafeb40ccc99eb::t_f287f8ea299c72 23-25
+tests/tui/board/newer-database.test.ts
+  s_fafeb40ccc99eb::t_c956ec634d948a 30-32
+  s_fafeb40ccc99eb::t_a81f9e2523c593 27-29
+  s_fafeb40ccc99eb::t_18cee33ef98a6f 33-35
+docs/product-intent/cli.md
+  s_31ec6f160aad9a::t_187144f6d50a84 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4074653c3fb0f0eb845e9ce33dec565a35cf6fd4",
+  "prompts": {},
+  "sessions": {
+    "s_31ec6f160aad9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ee5-0e60-7f40-b6c4-61c1bf355878",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_fafeb40ccc99eb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "130f2c23376a",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
