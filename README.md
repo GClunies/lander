@@ -200,6 +200,19 @@ Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
 
+## End an agent
+
+When each Issue of an agent closes or is deleted in its Tracker before the agent opens a PR, telemetry ends the agent on its next poll with no failed read of GitHub or Linear. The Issue leaves the board. Telemetry writes the end to its log and sends a notification that names why the agent ended, its branch, and each commit there that is not on `origin/HEAD`. An agent with a PR stays until its Issues are done.
+
+To end an agent yourself, press `E` on the line of its Issue, or run `lander end`:
+
+```sh
+lander end '#14'
+lander end https://github.com/octocat/data/issues/14 --yes
+```
+
+The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. An open Issue then shows `planned · no agent yet`, so `⇧enter` can start it again.
+
 ## Review a PR by hand
 
 The review queue shows one PR at a time. To review another PR at once, give its URL or `owner/name#12` to `lander review`:
@@ -240,6 +253,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
+| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `planned · no agent yet`, and a closed Issue leaves the board. |
 
 ## Work on Lander
 

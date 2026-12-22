@@ -649,3 +649,15 @@ PRAGMA user_version = 22;
 ALTER TABLE agent DROP COLUMN start;
 
 PRAGMA user_version = 23;
+
+CREATE TABLE agent_end (
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issue (id),
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  harness TEXT NOT NULL,
+  started_at INTEGER,
+  ended_at INTEGER NOT NULL CHECK (started_at IS NULL OR ended_at >= started_at),
+  reason TEXT NOT NULL CHECK (reason IN ('closed', 'deleted', 'by_hand'))
+) STRICT;
+
+PRAGMA user_version = 24;

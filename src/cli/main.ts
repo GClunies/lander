@@ -11,6 +11,7 @@ import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { projectCommand } from "./delete.ts";
+import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
 import { qaReport } from "./qa.ts";
@@ -29,6 +30,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   status: (control) => printStatus(control, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
   start: (control) => startCommand(control, args),
+  end: (control) => endCommand(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
   issue: (control) => issueCommand(control, telemetry, args),

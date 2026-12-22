@@ -265,7 +265,8 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    expect(help.filter((line) => /^ {3}(e|n|x) /.test(line))).toEqual([
+    expect(help.filter((line) => /^ {3}(e|E|n|x) /.test(line))).toEqual([
+      "   E       end the agent of the selected Issue and close its tab, after a yes",
       "   e       edit a field of the selected Issue or Project in its Tracker",
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",

@@ -80,12 +80,14 @@ export async function agentHome() {
   fakeRex(join(bin, "rex"));
   mkdirSync(dataOf(folder), { recursive: true });
   const db = openDatabase(userDatabaseFile(folder));
-  // #14 is closed: the Repo names no GitHub repository, so telemetry would close an open #14 and deliver that signal too.
+  // #14 is closed: the Repo names no GitHub repository, so telemetry would close an open #14 and deliver that signal too. Its agent has
+  // the PR 12, which closed with no merge, so the agent runs after the close and gets no fact of a mergeable PR.
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'closed');
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', '04f6829ec2fe', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 12, 'change', 1, 1500, 'h12', 1500, 'closed');
     INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
   `);
   db.close();
