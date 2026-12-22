@@ -1,6 +1,7 @@
 src/board/board.tsx
   s_fafeb40ccc99eb::t_d5329dd434e573 55-61
   s_fafeb40ccc99eb::t_6ff33d47259faf 62
+  s_fafeb40ccc99eb::t_325b326696d8f6 28
 src/board/newer.tsx
   s_fafeb40ccc99eb::t_c956ec634d948a 22
   s_fafeb40ccc99eb::t_f2778b95146423 19-21
@@ -11,6 +12,14 @@ tests/tui/board/newer-database.test.ts
   s_fafeb40ccc99eb::t_18cee33ef98a6f 33-35
 docs/product-intent/cli.md
   s_31ec6f160aad9a::t_187144f6d50a84 26
+src/telemetry/process/run.ts
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 77
+src/board/README.md
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 3
+docs/product-intent/board.md
+  s_fafeb40ccc99eb::t_d5f27a8961c840 65
+docs/product-intent/telemetry.md
+  s_fafeb40ccc99eb::t_d5f27a8961c840 21
 ---
 {
   "schema_version": "authorship/3.0.0",
