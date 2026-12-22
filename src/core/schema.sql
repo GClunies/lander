@@ -519,3 +519,57 @@ DROP TABLE write;
 ALTER TABLE write_new RENAME TO write;
 
 PRAGMA user_version = 18;
+
+DELETE FROM work WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM comment WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM delivery WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM review_agent WHERE agent_id IN (SELECT agent_id FROM plan);
+
+DELETE FROM agent WHERE id IN (SELECT agent_id FROM plan);
+
+DROP TABLE plan;
+
+PRAGMA user_version = 19;
+
+CREATE TABLE project_review (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES project (id),
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  agent_id INTEGER UNIQUE REFERENCES agent (id),
+  made_at INTEGER NOT NULL,
+  ended_at INTEGER CHECK (ended_at >= made_at),
+  CHECK (agent_id IS NOT NULL OR ended_at IS made_at)
+) STRICT;
+
+CREATE TABLE project_review_pull_request (
+  project_review_id INTEGER NOT NULL REFERENCES project_review (id),
+  pull_request_id INTEGER NOT NULL REFERENCES pull_request (id),
+  PRIMARY KEY (project_review_id, pull_request_id)
+) STRICT;
+
+CREATE TABLE project_review_claim (
+  project_id INTEGER NOT NULL REFERENCES project (id),
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  pid INTEGER NOT NULL,
+  PRIMARY KEY (project_id, repo_id)
+) STRICT;
+
+INSERT INTO project_review (project_id, repo_id, made_at, ended_at)
+  SELECT merged.project_id, merged.repo_id, clock.now, clock.now FROM (
+    SELECT DISTINCT issue_project.project_id, issue.repo_id
+    FROM issue_project JOIN issue ON issue.id = issue_project.issue_id JOIN work ON work.issue_id = issue.id JOIN pull_request ON pull_request.work_id = work.id
+    WHERE pull_request.state = 'merged'
+  ) AS merged, (SELECT unixepoch() * 1000 AS now) AS clock
+  ORDER BY merged.project_id, merged.repo_id;
+
+INSERT INTO project_review_pull_request (project_review_id, pull_request_id)
+  SELECT project_review.id, pull_request.id
+  FROM project_review JOIN issue_project ON issue_project.project_id = project_review.project_id
+    JOIN issue ON issue.id = issue_project.issue_id AND issue.repo_id = project_review.repo_id
+    JOIN work ON work.issue_id = issue.id JOIN pull_request ON pull_request.work_id = work.id
+  WHERE pull_request.state = 'merged';
+
+PRAGMA user_version = 20;

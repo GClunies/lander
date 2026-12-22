@@ -117,7 +117,7 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
 }
 
 /** The skill keys of the table of each harness. */
-const skillKeys = ["plan_skill", "work_skill", "qa_skill", "review_skill", "writing_skill"] as const;
+const skillKeys = ["work_skill", "qa_skill", "review_skill", "writing_skill"] as const;
 
 /**
  * The findings of a skill of the harness in the shared skill folders. A skill in no shared folder belongs to the harness, which Lander does

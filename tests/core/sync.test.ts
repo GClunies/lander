@@ -271,8 +271,8 @@ test("a write that telemetry derives is added one time for its source ID, with n
  * #5, which is no link, the blocker #6 of acme/old, a source that the config does not name, which is no link, the Issues #3, #7, and #8
  * that it blocks, where #4 blocks #7 already, its sub-issue #9, the closed sub-issue #10, and the sub-issue #20 of the Repo web, which the
  * config does not name. An agent works on #12. The GitHub Project Billing has #7 and #8, the closed #10, which the board does not show,
- * the closed #11, which an agent works on, #6 of acme/old, and #20 of web, and #8 is in Next too. A plan agent of data and a plan agent of web run on
- * Billing. The Linear Project Import has DATA-30 and DATA-31, and the Linear Project Archive has none. A Linear Issue DATA-32 has no link.
+ * the closed #11, which an agent works on, #6 of acme/old, and #20 of web, and #8 is in Next too. The Linear Project Import has DATA-30
+ * and DATA-31, and the Linear Project Archive has none. A Linear Issue DATA-32 has no link.
  */
 function linked(db = openDatabase(":memory:")) {
   db.exec(`
@@ -300,9 +300,8 @@ function linked(db = openDatabase(":memory:")) {
       ('github', 'acme/data', 'project', NULL, 'p1', 'Billing'), ('github', 'acme/data', 'project', NULL, 'p2', 'Next'),
       ('linear', 'DATA', 'project', NULL, 'lp1', 'Import'), ('linear', 'DATA', 'project', NULL, 'lp2', 'Export');
     INSERT INTO agent (id, repo_id, harness, block, folder, started_at) VALUES
-      (1, 1, 'flywheel', 'block:1', '/tmp/lander-1', 1), (2, 1, 'flywheel', 'block:2', '/tmp/lander-2', 2), (3, 1, 'flywheel', 'block:3', '/tmp/lander-3', 3), (4, 2, 'flywheel', 'block:4', '/tmp/lander-4', 4);
+      (1, 1, 'flywheel', 'block:1', '/tmp/lander-1', 1), (2, 1, 'flywheel', 'block:2', '/tmp/lander-2', 2);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 12), (2, 11);
-    INSERT INTO plan (agent_id, issue_id, project_id) VALUES (3, NULL, 1), (4, NULL, 1);
   `);
   const issue = (id: number) => readDeleteSubject(db, { kind: "issue", id }, repos);
   const project = (id: number) => readDeleteSubject(db, { kind: "project", id }, repos);
@@ -331,12 +330,12 @@ test("the subject of a delete names each link to an Issue in a source of the con
   expect(deleteEffect(clean)).toBe("Linear moves DATA-32 to the trash for 30 days, with each of its sub-issues.");
   const billing = project(1);
   expect(billing.project).toEqual({ id: 1, tracker: "github", source_id: "p1", title: "Billing" });
-  expect([keys(billing.members), billing.agents.map(({ id }) => id)]).toEqual([["#7", "#8", "#11"], [3, 4]]);
-  expect(linkLines(billing)).toEqual(["Issues #7 Refunds, #8 Audit, #11 Spec", "Agent Plan of the Project Billing in data", "Agent Plan of the Project Billing in web", "Agent #11 Spec"]);
+  expect(keys(billing.members)).toEqual(["#7", "#8", "#11"]);
+  expect(linkLines(billing)).toEqual(["Issues #7 Refunds, #8 Audit, #11 Spec", "Agent #11 Spec"]);
   expect(deleteEffect(billing)).toBe('GitHub deletes the Project "Billing", and its Issues stay, with no item in it. Lander cannot count its Issues in Repos that Lander does not track.');
   expect(deleteEffect(project(3))).toBe('Linear moves the Project "Import" to the trash, and archives each of its Issues. Lander cannot count its Issues in Repos that Lander does not track.');
   expect(moveChoices(db, billing)).toEqual([{ id: "p2", name: "Next" }]);
-  expect([hasLinks(project(4)), linkLines(project(4)), project(4).agents]).toEqual([false, [], []]);
+  expect([hasLinks(project(4)), linkLines(project(4))]).toEqual([false, []]);
   expect(() => readDeleteSubject(db, { kind: "project", id: 99 }, repos)).toThrow("No Project has the ID 99.");
 });
 

@@ -1,7 +1,7 @@
 # Agent
 
 - `ARCH-AGENT-001` `launch` in `src/telemetry/launch.ts` is the one start of each kind of agent: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the agent when the tab opens.
-- `ARCH-AGENT-002` `recordAgent` in `src/core/agent.ts` writes the `agent` row and the rows of its subject in one transaction: the `work` rows, the `plan` row, or the `review_agent` row.
+- `ARCH-AGENT-002` `recordAgent` in `src/core/agent.ts` writes the `agent` row and the rows of its subject in one transaction: the `work` rows, the `review_agent` row, or the `project_review` row with its `project_review_pull_request` rows.
 - `ARCH-AGENT-003` `readAgents` in `src/core/agent.ts` gives each agent that runs, of each kind, so the board and telemetry watch, notify, and resume each kind with one code path.
 - `ARCH-AGENT-004` Each `git worktree add` of a Repo holds a lock of the kernel on a file in the data folder with `lockf`, so two starts from the board, `lander start`, or telemetry never add a worktree to one repo at the same time.
 - `ARCH-AGENT-005` `prepareAgent` reads the target of a start one time, so the question of the gate `start_project` and the start have the same Issues.

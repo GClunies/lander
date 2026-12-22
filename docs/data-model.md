@@ -32,9 +32,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker.
 - `agent.start` records how an agent started: `manual` with a key or with `lander start`, or `auto` with the label of `auto_start_label`. Each agent from before migration 3 is `manual`. `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names.
 - `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. An auto agent with a tab and no session when telemetry starts is a start that a stop of telemetry interrupted, because only telemetry starts an auto agent. Telemetry closes its tab and removes its rows, so the auto start runs again. `agent.started_at` is the time of the start. `block`, `folder`, and `started_at` each have a value, or each has none, and `session` has a value only with a tab. Each agent from before migration 4 has none. Migration 9 rebuilds the `agent` table for these rules, because SQLite cannot change the `CHECK` of a table.
-- `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A plan agent and a review agent work in a worktree at a detached HEAD, so they have no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
-- `agent.tab_name` holds the name of the Rex tab that Lander chose at the start of an agent for an Issue or a Project, also of its plan agent. A resume gives the new tab this name, because a lost tab can be gone from Rex, and no row of an agent for a Project keeps the Project. A request, a PR, and a review have none, and so does each agent from before migration 16.
-- An agent with a `plan` row is a plan agent. It plans one Issue, or one Project in the Repo of the agent, and it has no `work` row. Its `folder` is a worktree of the Repo at its HEAD with no branch, one for each Issue and each Project. A plan agent runs until a later agent has a `work` row of its Issue, or of an Issue of its Project in its Repo. A later agent has a higher ID.
+- `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
+- `agent.tab_name` holds the name of the Rex tab that Lander chose at the start of an agent for an Issue or a Project. A resume gives the new tab this name, because a lost tab can be gone from Rex, and no row of an agent for a Project keeps the Project. A request, a PR, and a review have none, and so does each agent from before migration 16.
+- Migration 19 removes the `plan` table, and the `agent` row of each of its rows with each row that names that agent.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.agent_id` names the agent that posted the text. A text is the text of an agent when the GitHub account of the user posted it on a change PR or a fix PR of an Issue or request of the agent, or on a promotion PR that carries an Issue or request of the agent, after the start of the agent. On a promotion PR, it is a text of the newest such agent. GitHub gives the account as `viewerDidAuthor`, because telemetry and each agent use the sign-in of the gh CLI.
 - A `merge_answer` row is the answer of the user on the board to the question whether a PR auto-merges, for a Repo with the merge gate `ask`. A PR has one answer. With `yes`, telemetry delivers the mergeable fact of the PR. With `no`, it never delivers that fact, whatever the gate is later, and the user merges the PR on GitHub. Migration 16 copies each `merge_yes` row as a `yes`, and drops the `merge_yes` table.
@@ -43,6 +43,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `review_agent.by_hand` is 1 for a review that the user started by hand with `lander review`. Each review agent from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `agent.started_at`. `s` on its line writes a `review_skip` row.
 - A `review_claim` row holds the start of a review agent of one PR while that start runs: from before its tab opens until it writes the `agent` row, or until it fails. So a second start of the PR finds the claim, and starts no second agent. `pid` is the process of the start. The claim of a process that does not run is stale, and the next start replaces it. `github_repo` is in lowercase, because GitHub matches the names of repositories in any case.
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
+- A `project_review` row is a Project review of one Project in one Repo: a start of its review agent, or a skip with no agent, whose `ended_at` is its `made_at`. Its `project_review_pull_request` rows are the merged change PRs and fix PRs that it covers. No column stores an offer: `src/core/project.ts` offers a review when the newest change PR or fix PR of each Issue of the Project in the Repo merged, or the Issue is closed and its newest PR is not open, the Issues have a merged PR, and no `project_review` row of the Project and the Repo covers each of these PRs. A review runs from its start until `s` on its line writes `ended_at`. A start whose harness gives no session removes its row with the agent, so the offer comes back.
+- A `project_review_claim` row holds the start of a Project review of one Project in one Repo while that start runs, as a `review_claim` row holds the start of a review of a PR.
+- Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
 
 ## Tables
 
@@ -191,14 +194,6 @@ erDiagram
     TEXT commit_sha
     TEXT state "the state of the newest status of the deployment, from GitHub"
   }
-  plan {
-    INTEGER agent_id FK, UK "the plan agent"
-    INTEGER issue_id FK "the Issue that the agent plans, else null"
-    INTEGER project_id FK "the Project that the agent plans in the Repo of the agent, else null"
-  }
-  agent ||--o| plan : "agent_id"
-  issue |o--o{ plan : "issue_id"
-  project |o--o{ plan : "project_id"
   required_check {
     INTEGER pull_request_id PK, FK
     TEXT name PK "the name of a check that GitHub requires before the merge of the PR"
@@ -329,6 +324,30 @@ erDiagram
   issue |o--o{ write : "issue_id"
   project |o--o{ write : "project_id"
   repo |o--o{ write : "repo_id"
+  project_review {
+    INTEGER id PK
+    INTEGER project_id FK
+    INTEGER repo_id FK "the Repo of the Issues of the Project that the review covers"
+    INTEGER agent_id FK, UK "the review agent, null for a skip"
+    INTEGER made_at "the time of the start or of the skip"
+    INTEGER ended_at "the time that the user ended the review, null while it runs, made_at for a skip"
+  }
+  project ||--o{ project_review : "project_id"
+  repo ||--o{ project_review : "repo_id"
+  agent |o--o| project_review : "agent_id"
+  project_review_pull_request {
+    INTEGER project_review_id PK, FK
+    INTEGER pull_request_id PK, FK "a merged change PR or fix PR that the review covers"
+  }
+  project_review ||--o{ project_review_pull_request : "project_review_id"
+  pull_request ||--o{ project_review_pull_request : "pull_request_id"
+  project_review_claim {
+    INTEGER project_id PK, FK
+    INTEGER repo_id PK, FK
+    INTEGER pid "the process whose start of a Project review of the Project in the Repo runs"
+  }
+  project ||--o{ project_review_claim : "project_id"
+  repo ||--o{ project_review_claim : "repo_id"
 ```
 
 ## Stages

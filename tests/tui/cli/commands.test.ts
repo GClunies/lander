@@ -7,7 +7,6 @@ import { configureRepos, type End, ends, openScreen } from "../screen.ts";
 
 const lander = join(import.meta.dir, "..", "..", "..", "dist", "lander");
 const startUsage = 'Usage: lander start <issue>\n       lander start --repo <repo> "<text>"\n       lander start --project <project>\n       lander start --pr <PR>\n';
-const planUsage = "Usage: lander plan <issue or project>\n";
 const issueUsage = `Usage: lander issue edit <issue> <change>...
        lander issue new --repo <repo> [--source <GitHub repository or Linear team>] --title <title> [<change>...]
          where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:
@@ -51,7 +50,6 @@ const each = [
   '       lander start --repo <repo> "<text>"',
   "       lander start --project <project>",
   "       lander start --pr <PR>",
-  "       lander plan <issue or project>",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),
@@ -68,8 +66,8 @@ test.each(["--help", "-h"])("lander %s prints the usage of each command, opens n
   expect(await bare(flag)).toEqual({ exitCode: 0, stdout: each, stderr: "", data: false });
 });
 
-test.each(["board", "--version", "help"])("lander %s is an unknown command, so lander prints the usage of each command and exits with 1", async (command) => {
-  expect(await bare(command)).toEqual({ exitCode: 1, stdout: "", stderr: each, data: false });
+test.each<string[]>([["board"], ["--version"], ["help"], ["plan", "#14"]])("lander %p is an unknown command, so lander prints the usage of each command and exits with 1", async (...args) => {
+  expect(await bare(...args)).toEqual({ exitCode: 1, stdout: "", stderr: each, data: false });
 });
 
 test.each<string[]>([["start"], ["status", "now"], ["stop", "--force"]])("lander telemetry %p gives the usage of telemetry and exits with 1", async (...args) => {
@@ -133,8 +131,6 @@ test.each<[string, ...string[]]>([
   [startUsage, "start", "--project", "Billing", "data"],
   [startUsage, "start", "--pr"],
   [startUsage, "start", "--pr", "acme/data#7", "acme/data#8"],
-  [planUsage, "plan"],
-  [planUsage, "plan", "#14", "#15"],
   [projectUsage, "project"],
   [projectUsage, "project", "delete"],
   [projectUsage, "project", "edit", "Billing"],
@@ -187,10 +183,6 @@ test("lander start --project asks for a yes that states the count of Issues, and
   });
   expect(db.query("SELECT count(*) AS n FROM agent").get()).toEqual({ n: 0 });
   db.close();
-});
-
-test("lander plan fails with the reason for an Issue or a Project that is not in the database", async () => {
-  expect(await run("plan", "#99")).toEqual({ exitCode: 1, stdout: "", stderr: "No Issue has the key or the URL #99, and no Project has the URL or the title #99.\n" });
 });
 
 const merge = "a".repeat(40);

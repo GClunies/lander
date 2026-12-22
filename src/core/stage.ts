@@ -16,8 +16,8 @@ export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
   | { kind: "working" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
-  /** No agent executes the Issue yet. It waits for an agent, for its open blockers, for its plan agent, or for an auto slot. */
-  | { kind: "planned"; waits: "agent" | "blockers" | "plan" | "slot"; reason: string }
+  /** No agent executes the Issue yet. It waits for an agent, for its open blockers, or for an auto slot. */
+  | { kind: "planned"; waits: "agent" | "blockers" | "slot"; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
   /**
@@ -37,10 +37,15 @@ export function isFinal({ kind }: Stage): boolean {
   return kind === "landed" || kind === "no-qa-rungs";
 }
 
+/** The newest of the change PRs and fix PRs of one Issue or request, which decides where it is, or undefined when it has no PR. */
+export function newestPullRequest<P extends Pick<PullRequestRow, "id" | "opened_at">>(pullRequests: readonly P[]): P | undefined {
+  return pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
+}
+
 /** The newest change PR or fix PR decides where the Issue or request is, so a new fix PR starts the climb again. An Issue that no agent has is planned. */
 export function stage(rows: WorkRows | UnstartedRows): Stage {
   if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "agent", reason: "no agent yet" };
-  const pullRequest = rows.pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
+  const pullRequest = newestPullRequest(rows.pullRequests);
   if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
   switch (pullRequest.state) {
     case "open":

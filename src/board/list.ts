@@ -2,15 +2,33 @@ import type { Stage } from "../core/stage.ts";
 import { type CreateWrite, trackerWords } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
-import { addsToStage, ago, contactOf, contactParts, contactText, contactWord, fit, type Line, line, outcomeParts, type Part, pendingParts, plain, stageParts, stageWord, widthOf, wrapParts } from "./lines.ts";
+import {
+  addsToStage,
+  ago,
+  contactOf,
+  contactParts,
+  contactText,
+  contactWord,
+  fit,
+  type Line,
+  line,
+  outcomeParts,
+  type Part,
+  pendingParts,
+  plain,
+  projectReviewCounts,
+  stageParts,
+  stageWord,
+  widthOf,
+  wrapParts,
+} from "./lines.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
  * The width of each column of the list. A column of width 0 does not show: the reason column on a narrow screen, the column of the mark
- * of a pending write with no pending write, and the status column with no agent. `project` is the width of the titles of the Project lines, and
- * `plan` the width of the status of their plan agents.
+ * of a pending write with no pending write, and the status column with no agent. `project` is the width of the titles of the Project lines.
  */
-type Columns = { key: number; mark: number; stage: number; reason: number; contact: number; project: number; plan: number };
+type Columns = { key: number; mark: number; stage: number; reason: number; contact: number; project: number };
 
 /** The width of the column of the mark of a pending write, so that a row with no mark keeps each column in line. */
 const markWidth = widthOf(pendingParts());
@@ -44,19 +62,15 @@ function doneText({ done, total }: { done: number; total: number }): string {
 /**
  * The width of each column, from the lines of the list. The reason column takes a share of the room of the title, and a narrow screen
  * drops it first. Then the status column narrows to the glyph and the word of each status. The titles of the Projects are cut so that
- * the bar and the tail of each Project fit, after the status of each plan agent narrows to its glyph and its word.
+ * the bar and the tail of each Project fit.
  */
 export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
   const rows = items.flatMap((item) => rowOf(item) ?? []);
   const known = items.flatMap((item) => (rowOf(item) === undefined ? [] : (contactOf(item, contacts) ?? [])));
   const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
   const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => Bun.stringWidth(text)));
-  const plans = projects.flatMap((item) => (item.plan === null ? [] : (contactOf(item, contacts) ?? [])));
-  const titles = widest(projects.map((item) => plain(item.title)));
   // Each tail counts the mark of a closed group, so that to close a group does not move the bars.
-  const titleRoom = (plan: number) => size - projectFixed - Math.max(0, ...projects.map((item) => widthOf(projectTail({ ...item, open: false }, contactOf(item, contacts), plan))));
-  const full = widest(plans.map(contactText));
-  const plan = titleRoom(full) >= Math.min(titles, least.title) ? full : widest(plans.map(contactWord));
+  const titleRoom = size - projectFixed - Math.max(0, ...projects.map((item) => widthOf(projectTail({ ...item, open: false }))));
   const marks = items.some((item) => item.kind === "create") || rows.some((row) => row.write_pending);
   const columns = {
     key: widest(rows.map((row) => plain(row.key))),
@@ -64,8 +78,7 @@ export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>,
     stage: 2 + widest(rows.map((row) => stageWord(row.stage))),
     reason: 0,
     contact: widest(known.map(contactText)),
-    project: Math.max(1, Math.min(titles, titleRoom(plan))),
-    plan,
+    project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title))), titleRoom)),
   };
   const room = size - fixedWidth(columns) - 2;
   const share = Math.floor(room * reasonShare);
@@ -144,20 +157,27 @@ function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: C
   return line([...marker(selected), ...head, ...pr, { text: fit(plain(item.pr.title), Math.max(1, Math.min(title, Bun.stringWidth(plain(item.pr.title))))), bold: selected }, ...tail], size, selected);
 }
 
+/** The line of a Project review, offered or running: its Project, its Repo, the counts of its Issues and merged PRs, and the status of its agent. */
+function projectReviewLine(item: Extract<Item, { kind: "project-offer" | "project-review" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+  const head: Part[] = [{ text: "◇", color: "accent" }, { text: " Project review" }, { text: "  " }];
+  const tail: Part[] = [{ text: "  " }, { text: `${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...(contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact)])];
+  const title = plain(item.review.project.title);
+  const room = size - 4 - widthOf([...head, ...tail]);
+  return line([...marker(selected), ...head, { text: fit(title, Math.max(1, Math.min(room, Bun.stringWidth(title)))), bold: selected }, ...tail], size, selected);
+}
+
 /** The bar of a Project: one cell for each tenth of its Issues that are done. */
 function bar(done: number, total: number): Part[] {
   const filled = total === 0 ? 0 : Math.round((done / total) * barWidth);
   return [{ text: "━".repeat(filled), color: "good" }, { text: "━".repeat(barWidth - filled), color: "line" }];
 }
 
-/** The parts of a Project line after its bar: the count, the plan agent with its status at most `width` wide, and the mark of a closed group. */
-function projectTail(item: Extract<Item, { kind: "project" }>, contact: Contact | undefined, width: number): Part[] {
-  const status = contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact, width)];
-  const plan = item.plan === null ? [] : [{ text: " · planning", color: "muted" as const }, ...status];
-  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...plan, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
+/** The parts of a Project line after its bar: the count, and the mark of a closed group. */
+function projectTail(item: Extract<Item, { kind: "project" }>): Part[] {
+  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
 }
 
-function projectLine(item: Extract<Item, { kind: "project" }>, contact: Contact | undefined, columns: Columns, size: number, selected: boolean): Line {
+function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean): Line {
   return line(
     [
       ...marker(selected),
@@ -165,7 +185,7 @@ function projectLine(item: Extract<Item, { kind: "project" }>, contact: Contact 
       { text: fit(plain(item.title), columns.project), ...(item.projectId === null ? { color: "muted" as const } : {}), bold: selected },
       { text: "  " },
       ...bar(item.done, item.total),
-      ...projectTail(item, contact, columns.plan),
+      ...projectTail(item),
     ],
     size,
     selected,
@@ -188,12 +208,15 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
     case "review":
     case "hand":
       return reviewLine(item, contactOf(item, contacts), size, selected);
+    case "project-offer":
+    case "project-review":
+      return projectReviewLine(item, contactOf(item, contacts), size, selected);
     case "repo":
       return repoLine(item, size, selected);
     case "create":
       return createLine(item.write, columns, now, size, selected);
     case "project":
-      return projectLine(item, contactOf(item, contacts), columns, size, selected);
+      return projectLine(item, columns, size, selected);
     case "issue":
       return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected);
     case "request":
@@ -222,6 +245,14 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
       ...shown([{ text: plain(item.pr.url), color: "faint" }]),
     ];
   }
+  if (item.kind === "project-offer" || item.kind === "project-review") {
+    const where = item.kind === "project-offer" ? "Project review offered" : "Project review";
+    return [
+      ...shown([{ text: plain(item.review.project.title), bold: true }]),
+      ...shown([{ text: `${where} · ${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...status]),
+      ...shown([{ text: plain(item.review.project.url), color: "faint" }]),
+    ];
+  }
   if (item.kind === "repo") {
     return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${item.count} ${item.count === 1 ? "Issue" : "Issues"} · ${item.done} done`, color: "muted" }]), ...shown([])];
   }
@@ -235,10 +266,9 @@ export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<numbe
   }
   if (item.kind === "project") {
     const url = work.projects.find((project) => project.id === item.projectId)?.url ?? "";
-    const plan: Part[] = item.plan === null ? [] : [{ text: " · planning", color: "muted" }, ...status];
     return [
       ...shown([{ text: plain(item.title), bold: true }]),
-      ...shown([{ text: `${plain(item.repo)} · ${doneText(item)}`, color: "muted" }, ...plan]),
+      ...shown([{ text: `${plain(item.repo)} · ${doneText(item)}`, color: "muted" }]),
       ...shown([{ text: plain(url), color: "faint" }]),
     ];
   }
