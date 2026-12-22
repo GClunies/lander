@@ -184,7 +184,7 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     { project: { id: "PVT_1", name: "Billing" }, option: { id: "o1", name: "In progress" } },
     { project: { id: "PVT_2", name: "Roadmap" }, option: null },
   ];
-  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status }, [], needsYou.get(7), now, 60));
+  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status }, [], [], needsYou.get(7), now, 60));
   expect(detail.slice(4, 10)).toEqual([
     " stage    ◑ CI failed",
     " reason   check `test` failed, check `lint` failed, check",
@@ -193,7 +193,7 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     "          Roadmap: no status",
     " agent    ◆ needs you · permission",
   ]);
-  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }] }, [], undefined, now, 60));
+  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }] }, [], [], undefined, now, 60));
   expect(linear[7]).toBe(" status   In Review");
   expect(text(keyLines([{ label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue" }], 60))).toEqual([
     " Keys",

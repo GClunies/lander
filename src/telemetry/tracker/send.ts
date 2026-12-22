@@ -2,23 +2,23 @@ import type { Database } from "bun:sqlite";
 import { repoNames } from "../../core/agent.ts";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { type Change, type CreateWrite, type IssueLinks, type NewIssue, priorities, type ProjectLinks, readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
-import { type Named, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
+import { type Change, type CreateWrite, type IssueLinks, type NewIssue, type ProjectLinks, readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
+import { type Named, type ProjectValues, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
 import { GitHubError, RateLimited, Refused } from "../github.ts";
 import type { Poll } from "../pull-request.ts";
-import { recordIssue } from "./issues.ts";
+import { recordIssue, writeProject } from "./issues.ts";
 import { LinearRefused, LinearRequestError } from "./linear.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
+import { done, type EditWrite, fieldVerdict, type FieldWrite, setOutcome, type Settled, statusVerdict, type StatusWrite, type TextWrite, type Verdict } from "./verdict.ts";
 
-/** A write that changes one field of an Issue. */
-type EditWrite = Exclude<Write, { kind: "create" | "delete" }>;
 /** The delete of an Issue or of a Project. */
 type DeleteWrite = Extract<Write, { kind: "delete" }>;
-type StatusWrite = Extract<EditWrite, { field: "status" }>;
-type FieldWrite = Exclude<EditWrite, { field: "status" }>;
 
-/** A change of one field of an Issue other than its status, which a Tracker sends with one mutation. */
-export type FieldChange = Exclude<Change, { field: "status" }>;
+/** A change of one field of an Issue other than its status and its texts, which a Tracker sends with one mutation. */
+export type FieldChange = Exclude<Change, { field: "status" | "title" | "body" }>;
+
+/** A change of a text of an Issue or of a Project, by its ID in the Tracker: the title or the body of an Issue, or the summary or the body of a Project. */
+export type TextChange = ({ kind: "issue"; field: "title" | "body" } | { kind: "project"; field: keyof ProjectValues }) & { id: string; value: string };
 
 /** A place of the status of an Issue: the item of a GitHub Issue in one open Project, or a Linear Issue in its team. */
 export type StatusPlace = {
@@ -54,8 +54,12 @@ export type TrackerLink = { kind: LinkKind; id: string; key: string; source: str
 export type Writer = {
   /** The read by ID of the Tracker, as a poll reads it. */
   current: Tracker["current"];
+  /** The read of Projects by ID of the Tracker, as a poll reads it. */
+  projects: Tracker["projects"];
   /** Sends the change to the Issue as the Tracker gives it now. */
   send(issue: TrackerIssue, change: FieldChange): Promise<void>;
+  /** Sets the text, and gives the text that the Tracker stored, from the answer of the mutation. Linear can store a rewrite of the text. */
+  setText(change: TextChange): Promise<string>;
   /** The places of the status of the Issue. */
   statuses(issue: TrackerIssue): Promise<StatusPlace[]>;
   /**
@@ -78,134 +82,20 @@ export type Writers = Record<TrackerName, Writer>;
 /** The Tracker has no way to take the write, for example a status that no place of the Issue has. */
 export class WriteRefused extends Error {}
 
-/** What a run does with a write, from the Issue as the Tracker gives it now: settle it, or send it. */
-type Verdict = { outcome: "done" } | { outcome: "skipped" | "failed"; reason: string } | { send: () => Promise<void> };
-type Settled = Exclude<Verdict, { send: unknown }>;
-
-const done: Settled = { outcome: "done" };
-const fieldWords = { title: "title", body: "body", state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", due_date: "due date" } as const;
-
-/** A value of the Tracker in a reason. */
-function shown(value: Named | string | number | null, field?: FieldWrite["field"]): string {
-  if (value === null) return "none";
-  if (typeof value === "number") return field === "priority" ? (priorities[value] ?? String(value)) : String(value);
-  return `"${typeof value === "string" ? value : value.name}"`;
-}
-
-/** A value of a field as a key to compare. A value of the Tracker with an ID compares by its ID. */
-function keyOf(value: { id: string } | string | number | null): string | number | null {
-  return value === null || typeof value !== "object" ? value : value.id;
-}
-
-/** The value of a field of an Issue as the Tracker gives it now. */
-function trackerValue(issue: TrackerIssue, field: Exclude<FieldWrite["field"], "labels" | "blockers">): Named | string | number | null {
-  switch (field) {
-    case "projects": {
-      const [first] = issue.projects;
-      return first === undefined ? null : { id: first.source_id, name: first.title };
-    }
-    case "assignees":
-      return issue.assignees[0] ?? null;
-    default:
-      return issue[field];
-  }
-}
-
-/** The IDs of the elements of a list field of an Issue as the Tracker gives it now. */
-function trackerIds(issue: TrackerIssue, field: "labels" | "projects" | "blockers" | "assignees"): string[] {
-  switch (field) {
-    case "projects":
-      return issue.projects.map(({ source_id }) => source_id);
-    case "blockers":
-      return issue.blockers;
-    default:
-      return issue[field].map(({ id }) => id);
-  }
-}
-
-/**
- * The last earlier write of the field to the place, when Lander sent its mutation and the Tracker showed it after this write was made:
- * the value that it gave is a base of this write too. A write that was done with no send proves no value of Lander, because a person
- * may have set that value.
- */
-function sentBefore<W extends Write>(earlier: readonly W[], write: Write, place: (each: W) => boolean): W | undefined {
-  const last = earlier.findLast(place);
-  return last?.outcome === "done" && last.sent_at !== null && last.settled_at >= write.made_at ? last : undefined;
-}
-
-/**
- * The verdict of a write of a field other than the status. A set is done when the Tracker has the new value, and skipped when the
- * Tracker has a value that is not a base. An add or a remove is done when the Tracker has or lacks the element, and else it goes out.
- */
-function fieldVerdict(writer: Writer, issue: TrackerIssue, key: string, write: FieldWrite, earlier: readonly Write[]): Verdict {
-  const send = { send: () => writer.send(issue, write) };
-  if (write.kind !== "set") {
-    const has = trackerIds(issue, write.field).includes(write.value.id);
-    return has === (write.kind === "add") ? done : send;
-  }
-  const now = trackerValue(issue, write.field);
-  if (keyOf(now) === keyOf(write.value)) return done;
-  const stored = Array.isArray(write.base) ? (write.base[0] ?? null) : write.base;
-  const before = sentBefore(earlier.filter((each): each is FieldWrite => each.field === write.field), write, () => true);
-  if ([keyOf(stored), ...(before?.kind === "set" ? [keyOf(before.value)] : [])].includes(keyOf(now))) return send;
-  // The body can be long, and the Tracker gives the parent by its ID, so the reason shows neither.
-  const to = write.field === "body" || write.field === "parent" ? "" : ` to ${shown(now, write.field)}`;
-  return { outcome: "skipped", reason: `The ${fieldWords[write.field]} of ${key} changed in ${trackerWords[write.tracker]}${to} after Lander read it, so Lander kept it.` };
-}
-
-/** Whether the place has the status of the name now. The name null stands for each status that closes the Issue. */
-function has(place: StatusPlace, name: string | null): boolean {
-  return name === null ? place.closing.ids.includes(place.option?.id ?? "") : place.option?.name === name;
-}
-
-/**
- * The verdict of a status write. A status with a Project goes to the item in that Project, and a status with no Project goes to each
- * place that has an option with the name, as the status of a rung, or to the first done state for the name null, as the close of a
- * landed Linear Issue. When a place whose status is not a base would get the status, the write is skipped and goes to no place, so
- * one write has one outcome. Else each place that needs the status gets it, and the write is done when no place needs it.
- */
-function statusVerdict(places: StatusPlace[], key: string, write: StatusWrite, earlier: readonly Write[]): Verdict {
-  const { project, name } = write.value;
-  const where = project === null ? places : places.filter((place) => place.project?.id === project.id);
-  if (where.length === 0) return { outcome: "skipped", reason: project === null ? `${key} is in no open Project, so it has no status.` : `${key} is no longer in the open Project "${project.name}".` };
-  const optionOf = (place: StatusPlace) => (name === null ? (place.closing.first ?? undefined) : place.options.find((each) => each.name === name));
-  if (!where.some((place) => has(place, name) || optionOf(place) !== undefined)) {
-    return { outcome: "failed", reason: `There is no ${name === null ? "done state" : `status "${name}"`} in ${where.map((place) => place.name).join(", ")}.` };
-  }
-  const targets = where.flatMap((place) => {
-    const option = optionOf(place);
-    return option === undefined || has(place, name) ? [] : [{ place, option }];
-  });
-  const statusWrites = earlier.filter((each): each is StatusWrite => each.field === "status");
-  const kept = targets.filter(({ place }) => {
-    const stored = write.base.find((each) => (each.project?.id ?? null) === (place.project?.id ?? null))?.option ?? null;
-    const before = sentBefore(statusWrites, write, (each) => each.value.project === null || each.value.project.id === place.project?.id);
-    return (place.option?.id ?? null) !== (stored?.id ?? null) && (before === undefined || !has(place, before.value.name));
-  });
-  if (kept.length > 0) {
-    const changes = kept.map(({ place }) => `The status of ${key} in ${place.name} changed to ${shown(place.option)} after Lander read it, so Lander kept it.`);
-    return { outcome: "skipped", reason: changes.join(" ") };
-  }
-  if (targets.length === 0) return done;
-  return {
-    send: async () => {
-      for (const { place, option } of targets) await place.set(option);
-    },
-  };
-}
-
-/**
- * Reads the Issue of the edit by ID, and gives the Issue as the Tracker gives it now with the verdict of the edit. An Issue that was
- * deleted, moved, trashed, or archived fails the edit, with no Issue.
- */
-async function look(writer: Writer, stored: StoredIssue, write: EditWrite, earlier: readonly Write[]): Promise<{ issue: TrackerIssue | null; verdict: Verdict }> {
+/** The Issue of the write as a read by ID gives it now, or the reason that fails the write: the Issue was deleted, moved, trashed, or archived. */
+async function readIssue(writer: Writer, stored: StoredIssue): Promise<TrackerIssue | { failed: string }> {
   const answer = (await writer.current([stored.source_id])).get(stored.source_id) ?? null;
   const where = trackerWords[stored.tracker];
-  const fails = (reason: string) => ({ issue: null, verdict: { outcome: "failed", reason } as const });
-  if (answer === null) return fails(`${stored.key} was deleted in ${where}.`);
-  if (answer.issue.source_id !== stored.source_id) return fails(`${stored.key} moved to ${answer.issue.source} as ${answer.issue.key}.`);
-  if (answer.hidden !== null) return fails(`${stored.key} was ${answer.hidden} in ${where}.`);
-  const { issue } = answer;
+  if (answer === null) return { failed: `${stored.key} was deleted in ${where}.` };
+  if (answer.issue.source_id !== stored.source_id) return { failed: `${stored.key} moved to ${answer.issue.source} as ${answer.issue.key}.` };
+  if (answer.hidden !== null) return { failed: `${stored.key} was ${answer.hidden} in ${where}.` };
+  return answer.issue;
+}
+
+/** Reads the Issue of the edit by ID, and gives the Issue as the Tracker gives it now with the verdict of the edit, or no Issue when the read fails the edit. */
+async function look(writer: Writer, stored: StoredIssue, write: FieldWrite | StatusWrite, earlier: readonly Write[]): Promise<{ issue: TrackerIssue | null; verdict: Verdict }> {
+  const issue = await readIssue(writer, stored);
+  if ("failed" in issue) return { issue: null, verdict: { outcome: "failed", reason: issue.failed } };
   const verdict = write.field === "status" ? statusVerdict(await writer.statuses(issue), stored.key, write, earlier) : fieldVerdict(writer, issue, stored.key, write, earlier);
   return { issue, verdict };
 }
@@ -214,14 +104,16 @@ async function look(writer: Writer, stored: StoredIssue, write: EditWrite, earli
 type Run = { poll: Poll; writers: Writers; repoIds: readonly number[]; sources: Record<TrackerName, ReadonlySet<string>> };
 
 /**
- * Settles a write with its outcome, and writes the Issue as the read of the run gives it through the one writer of the rows, in one
- * transaction, so a base of a later write is the value that the Tracker has. A create links to the row of its Issue.
+ * Settles a write with its outcome, in one transaction with `record`, which writes the target as the read of the run gives it through the
+ * one writer of the rows and gives the ID of the row of the Issue of the write, so a base of a later write is the value that the Tracker
+ * has, and a create links to the row of its Issue. A write that settles done deletes its draft in the same transaction, and a write that
+ * settles skipped or failed keeps its draft.
  */
-function settle({ poll, repoIds }: Run, write: Write, outcome: Settled, issue: TrackerIssue | null): void {
+function settle(poll: Poll, write: Write, outcome: Settled, record = (): number | null => write.issue_id): void {
   poll.db
     .transaction(() => {
-      // A delete settles with no Issue, and the delete of a Project has no Repo to write an Issue to.
-      const issueId = issue === null || write.kind === "delete" ? write.issue_id : recordIssue(poll, write.tracker, issue, write.repo_id, repoIds);
+      const issueId = record();
+      if (outcome.outcome === "done") poll.db.run("DELETE FROM draft WHERE write_id = ?", [write.id]);
       poll.db.run("UPDATE write SET issue_id = ?, settled_at = ?, outcome = ?, reason = ? WHERE id = ? AND outcome IS NULL", [
         issueId,
         poll.now(),
@@ -242,12 +134,17 @@ function markSent({ db, now }: Poll, write: Write): void {
   db.transaction(() => db.run("UPDATE write SET sent_at = ? WHERE id = ? AND sent_at IS NULL", [now(), write.id])).immediate();
 }
 
+/** The write of the Issue as a read of the run gives it, for `settle`, or of no row when the read gave no Issue. */
+function recording(run: Run, write: Pick<CreateWrite, "issue_id" | "tracker" | "repo_id">, issue: TrackerIssue | null): () => number | null {
+  return () => (issue === null ? write.issue_id : recordIssue(run.poll, write.tracker, issue, write.repo_id, run.repoIds));
+}
+
 /**
- * Sends one edit: reads the Issue, settles the write when the Tracker has the new value or a value that is not a base, and else sends the
- * mutation and reads the Issue again. Gives true when the write stays pending, because the read after the mutation does not show the
- * new value yet.
+ * Sends one edit of a field of an Issue other than its texts: reads the Issue, settles the write when the Tracker has the new value or a
+ * value that is not a base, and else sends the mutation and reads the Issue again. Gives true when the write stays pending, because the
+ * read after the mutation does not show the new value yet.
  */
-async function sendEdit(run: Run, write: EditWrite): Promise<boolean> {
+async function sendEdit(run: Run, write: FieldWrite | StatusWrite): Promise<boolean> {
   const writer = run.writers[write.tracker];
   const stored = readIssueValues(run.poll.db, write.issue_id);
   const earlier = readWrites(run.poll.db, { issue: stored.id }).filter((each) => each.id < write.id && each.field === write.field);
@@ -258,7 +155,70 @@ async function sendEdit(run: Run, write: EditWrite): Promise<boolean> {
     ({ issue, verdict } = await look(writer, stored, write, earlier));
     if ("send" in verdict) return true;
   }
-  settle(run, write, verdict, issue);
+  settle(run.poll, write, verdict, recording(run, write, issue));
+  return false;
+}
+
+/** A text of the target of a write as the Tracker gives it now, with the write of the target to the rows, or the reason that fails the write. */
+type Text = { now: string; record: () => number | null } | { failed: string };
+
+/** The target of a write of a text: its name in a reason, the change that sets the text of the write, and the read of its text by ID. */
+function textTarget(run: Run, write: TextWrite): { name: string; change: TextChange; read: () => Promise<Text> } {
+  const writer = run.writers[write.tracker];
+  if (write.issue_id === null) {
+    const { source_id: id, title } = write.project;
+    return {
+      name: `the Project "${title}"`,
+      change: { kind: "project", id, field: write.field, value: write.value },
+      read: async () => {
+        const project = (await writer.projects([id])).get(id) ?? null;
+        if (project === null) return { failed: `The Project "${title}" was deleted in ${trackerWords[write.tracker]}.` };
+        const record = () => {
+          writeProject(run.poll, write.tracker, project);
+          return null;
+        };
+        return { now: project[write.field], record };
+      },
+    };
+  }
+  const stored = readIssueValues(run.poll.db, write.issue_id);
+  return {
+    name: stored.key,
+    change: { kind: "issue", id: stored.source_id, field: write.field, value: write.value },
+    read: async () => {
+      const issue = await readIssue(writer, stored);
+      return "failed" in issue ? issue : { now: issue[write.field], record: recording(run, write, issue) };
+    },
+  };
+}
+
+/**
+ * Sends one write of a text of an Issue or a Project: reads the target by ID, and settles the write when the Tracker has the text of the
+ * write or a text that is not a base. Else it commits `sent_at`, sets the text, commits the text that the Tracker stored, from the answer of
+ * the mutation, as the value of the write as soon as the call returns, and reads the target again, and the write is done only when that
+ * read shows the stored text. A reason of a skip shows a title, and no body or summary, which can be long. Gives true when it stays pending.
+ */
+async function sendText(run: Run, write: TextWrite): Promise<boolean> {
+  const { db } = run.poll;
+  const target = textTarget(run, write);
+  const writes = readWrites(db, write.issue_id === null ? { project: write.project.id } : { issue: write.issue_id });
+  const earlier = writes.filter((each): each is TextWrite => each.id < write.id && each.field === write.field);
+  const outcomeOf = (text: Text, sent: TextWrite): Settled | null => {
+    if ("failed" in text) return { outcome: "failed", reason: text.failed };
+    const to = write.field === "title" ? ` to "${text.now}"` : "";
+    return setOutcome(text.now, sent, earlier, `The ${write.field} of ${target.name} changed in ${trackerWords[write.tracker]}${to} after Lander read it, so Lander kept it.`);
+  };
+  let text = await target.read();
+  let outcome = outcomeOf(text, write);
+  if (outcome === null) {
+    markSent(run.poll, write);
+    const value = await run.writers[write.tracker].setText(target.change);
+    db.transaction(() => db.run("UPDATE write SET value = ? WHERE id = ?", [JSON.stringify(value), write.id])).immediate();
+    text = await target.read();
+    outcome = outcomeOf(text, { ...write, value });
+    if (outcome === null) return true;
+  }
+  settle(run.poll, write, outcome, "failed" in text ? undefined : text.record);
   return false;
 }
 
@@ -283,14 +243,14 @@ async function sendCreate(run: Run, write: CreateWrite): Promise<boolean> {
   }
   const answer = (await writer.current([id])).get(id) ?? null;
   if (answer === null) return true;
-  settle(run, write, done, answer.issue);
+  settle(run.poll, write, done, recording(run, write, answer.issue));
   return false;
 }
 
 /** What a write goes to in a reason, for example `#12`, `the Project "Billing"`, or `a new Issue in acme/data`. */
 function targetText(db: Database, write: Write): string {
   if (write.kind === "create") return `a new Issue in ${write.source}`;
-  return write.field === "project" ? `the Project "${write.project.title}"` : readIssueValues(db, write.issue_id).key;
+  return write.issue_id === null ? `the Project "${write.project.title}"` : readIssueValues(db, write.issue_id).key;
 }
 
 /** Each link that the user agreed to drop: the base of the delete. */
@@ -357,7 +317,7 @@ async function sendDelete(run: Run, write: DeleteWrite): Promise<boolean> {
   const name = targetText(db, write);
   const reasons = unwired(db, write, rewires, name);
   if (reasons.length > 0) {
-    settle(run, write, { outcome: "skipped", reason: reasons.join(" ") }, null);
+    settle(run.poll, write, { outcome: "skipped", reason: reasons.join(" ") });
     return false;
   }
   const writer = run.writers[write.tracker];
@@ -366,7 +326,7 @@ async function sendDelete(run: Run, write: DeleteWrite): Promise<boolean> {
   if (links !== null) {
     const added = newLinks(run, write, name, links);
     if (added.length > 0) {
-      settle(run, write, { outcome: "skipped", reason: `${added.join(", ")} now in ${trackerWords[write.tracker]}, after Lander showed its links, so Lander kept ${name}.` }, null);
+      settle(run.poll, write, { outcome: "skipped", reason: `${added.join(", ")} now in ${trackerWords[write.tracker]}, after Lander showed its links, so Lander kept ${name}.` });
       return false;
     }
     markSent(run.poll, write);
@@ -376,14 +336,30 @@ async function sendDelete(run: Run, write: DeleteWrite): Promise<boolean> {
       return true;
     }
   }
-  settle(run, write, done, null);
+  settle(run.poll, write, done);
   return false;
 }
 
-/** The writes of one lane go out one at a time and in order: the writes of one field of one Issue, the creates of one source, or the deletes of one target. */
+/**
+ * The writes of one lane go out one at a time and in order: the writes of one field of one Issue, the writes of one text of one Project,
+ * the creates of one source, or the deletes of one target.
+ */
 function laneOf(write: Write): string {
   if (write.kind === "create") return `create:${write.tracker}:${write.source.toLowerCase()}`;
-  return write.field === "project" ? `project:${write.project.id}` : `${write.issue_id}:${write.field}`;
+  if (write.issue_id !== null) return `${write.issue_id}:${write.field}`;
+  return write.kind === "delete" ? `project:${write.project.id}` : `project:${write.project.id}:${write.field}`;
+}
+
+/** Whether the edit sets a text: the title or the body of an Issue, or a text of a Project. */
+function isText(write: EditWrite): write is TextWrite {
+  return write.issue_id === null || write.field === "title" || write.field === "body";
+}
+
+/** Sends one write with the send of its kind, and gives true when it stays pending. */
+function sendOne(run: Run, write: Write): Promise<boolean> {
+  if (write.kind === "create") return sendCreate(run, write);
+  if (write.kind === "delete") return sendDelete(run, write);
+  return isText(write) ? sendText(run, write) : sendEdit(run, write);
 }
 
 /** The reason of a refusal of the Tracker, or the problem of a failure that can pass. Each other error is a fault of Lander, and it throws. */
@@ -396,9 +372,9 @@ function refusalOf(error: unknown): { refused: string } | { passing: string } {
 }
 
 /**
- * Sends each pending write, oldest first, and settles each one with its outcome. The writes of one field of one Issue, and the creates
- * of one source, go out one at a time and in order, so a write waits while an earlier write of its field is pending, and a delete waits
- * while an earlier write of its Tracker is pending. A refusal of the Tracker settles the write failed with the reason and one warning,
+ * Sends each pending write, oldest first, and settles each one with its outcome. The writes of one field of one Issue or one Project, and
+ * the creates of one source, go out one at a time and in order, so a write waits while an earlier write of its field is pending, and a
+ * delete waits while an earlier write of its Tracker is pending. A refusal of the Tracker settles the write failed with the reason and one warning,
  * and a failure that can pass, for example of the network, keeps the write pending with a warning that the coalescer of the poll writes
  * one time. RateLimited of GitHub keeps each GitHub write of the run pending, with the warning of the poll. `repos` are the Repos of the
  * config: a settled write writes its Issue among their rows, and their sources decide which links of the target of a delete count.
@@ -415,8 +391,7 @@ export async function sendWrites(poll: Poll, writers: Writers, repos: readonly P
     const lane = laneOf(write);
     if (waiting.has(lane) || waiting.has(write.tracker)) continue;
     try {
-      const pending = write.kind === "create" ? await sendCreate(run, write) : write.kind === "delete" ? await sendDelete(run, write) : await sendEdit(run, write);
-      if (pending) waiting.add(lane);
+      if (await sendOne(run, write)) waiting.add(lane);
     } catch (error) {
       if (error instanceof RateLimited) {
         waiting.add(write.tracker);
@@ -424,7 +399,7 @@ export async function sendWrites(poll: Poll, writers: Writers, repos: readonly P
         continue;
       }
       const failure = refusalOf(error);
-      if ("refused" in failure) settle(run, write, { outcome: "failed", reason: failure.refused }, null);
+      if ("refused" in failure) settle(poll, write, { outcome: "failed", reason: failure.refused });
       else {
         waiting.add(lane);
         poll.warn(`Lander could not send the write ${write.id} to ${targetText(poll.db, write)}, so it tries again. ${failure.passing}`);

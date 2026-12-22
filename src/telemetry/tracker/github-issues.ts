@@ -29,6 +29,10 @@ const currentQuery = `query ($ids: [ID!]!) {
   nodes(ids: $ids) { ... on Issue { ${issueFields} } }
 }`;
 
+const projectsQuery = `query ($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on ProjectV2 { id title url shortDescription readme updatedAt } }
+}`;
+
 const time = z.iso.datetime();
 const repository = z.object({ nameWithOwner: z.string() });
 const named = z.object({ id: z.string(), name: z.string() });
@@ -62,6 +66,12 @@ const openIssues = z.object({
 
 /** The nodes of `count` IDs, in the order of the IDs. A deleted Issue gives null. */
 const currentIssues = (count: number) => z.object({ nodes: z.array(issue.nullable()).length(count) });
+
+/** A Project of the read by ID. GitHub gives a Project that never had a summary or a README null for it. */
+const project = z.object({ id: z.string(), title: z.string(), url: z.string(), shortDescription: z.string().nullable(), readme: z.string().nullable(), updatedAt: time });
+
+/** The nodes of `count` IDs of Projects, in the order of the IDs. A deleted Project gives null. */
+const currentProjects = (count: number) => z.object({ nodes: z.array(project.nullable()).length(count) });
 
 function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
   return {
@@ -111,6 +121,17 @@ export function githubIssues(github: GitHub): Tracker {
           hundred.map((id, index) => {
             const node = nodes[index] ?? null;
             return [id, node === null ? null : { issue: fromGitHub(node), hidden: null }];
+          }),
+        );
+      });
+    },
+    projects(ids) {
+      return inHundreds(ids, async (hundred) => {
+        const { nodes } = await github.graphql(projectsQuery, { ids: hundred }, currentProjects(hundred.length), { nullWhenNotFound: true });
+        return new Map(
+          hundred.map((id, index) => {
+            const node = nodes[index] ?? null;
+            return [id, node === null ? null : { source_id: node.id, title: node.title, url: node.url, updated_at: node.updatedAt, summary: node.shortDescription ?? "", body: node.readme ?? "" }];
           }),
         );
       });

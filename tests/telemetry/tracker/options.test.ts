@@ -7,6 +7,7 @@ import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { connectOptionReads, pollOptions } from "../../../src/telemetry/tracker/options.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
+import { withProjects } from "./fake-projects.ts";
 import { linearComplexity } from "./linear-complexity.ts";
 
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -16,7 +17,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   const request = 'POST /graphql {"owner":"GClunies","name":"lander"}';
   const recorded = responses[request] as { data: { repository: Record<string, { nodes: unknown[] }> } };
   let answer: unknown = recorded;
-  const github = fakeGitHub((asked) => (asked === request ? answer : responses[asked]));
+  const github = fakeGitHub(withProjects((asked) => (asked === request ? answer : responses[asked])));
   const reads = connectOptionReads(github.github, noLinear);
   const repos = [{ name: "lander", github: ["GClunies/lander"], linear: [] }];
   const db = openDatabase(":memory:");

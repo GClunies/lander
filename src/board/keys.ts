@@ -1,6 +1,6 @@
 import type { useKeyboard } from "@opentui/solid";
 import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
-import { type Form, formKeys, formLines, formTitle } from "./edit.ts";
+import { type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme/theme.ts";
 import type { Item } from "./tree.ts";

@@ -5,12 +5,13 @@ import { readWorkRows } from "../../core/rows.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import type { Named } from "../../core/sync/values.ts";
+import { shownIssue, shownProject } from "../../core/work.ts";
 import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
-import type { Current, Tracker, TrackerIssue, TrackerProject } from "./tracker.ts";
+import type { Current, Tracker, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
 
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
@@ -63,13 +64,16 @@ function json(value: Named | null): string | null {
   return value === null ? null : JSON.stringify(value);
 }
 
-/** Writes a Project, and gives the ID of its row. A new or a changed Project gets a signal. */
-function writeProject(poll: Poll, tracker: TrackerName, project: TrackerProject): number {
+/**
+ * Writes a Project, in the transaction of the caller, and gives the ID of its row: its title and its URL from a read of its Issues, and its
+ * summary and its body too from the read of Projects by ID. A new or a changed Project gets a signal.
+ */
+export function writeProject(poll: Poll, tracker: TrackerName, project: TrackerProject | TrackerProjectText): number {
   const old = poll.db
-    .query<{ id: number; title: string; url: string }, [string, string]>("SELECT id, title, url FROM project WHERE tracker = ? AND source_id = ?")
+    .query<{ id: number } & Record<string, string>, [string, string]>("SELECT id, title, url, summary, body FROM project WHERE tracker = ? AND source_id = ?")
     .get(tracker, project.source_id);
-  if (old !== null && old.title === project.title && old.url === project.url) return old.id;
-  const values = { title: project.title, url: project.url };
+  const values: Record<string, string> = { title: project.title, url: project.url, ...("summary" in project ? { summary: project.summary, body: project.body } : {}) };
+  if (old !== null && Object.entries(values).every(([column, value]) => old[column] === value)) return old.id;
   const id = save(poll.db, "project", old?.id ?? null, { ...values, tracker, source_id: project.source_id });
   signal(poll, {
     source_id: `project:${tracker}:${project.source_id}:${version(project.updated_at, values)}`,
@@ -280,9 +284,31 @@ async function pollTracker(poll: Poll, tracker: Tracker, sources: Source[], repo
 }
 
 /**
- * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and writes the Repos, the Projects, the Issues
- * with their labels, the blocked-by links, the parent of each Issue, and the PRs of each Issue that has an agent. Each row that changed
- * gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops the poll.
+ * Reads by ID, in one read, each Project of the Tracker that the board shows, which is the first Project of each Issue that the board shows
+ * of a Repo of the config, `repoIds`, and each Project with a pending write, and writes each one with its text. A Project that the Tracker
+ * no longer has changes nothing.
+ */
+async function pollProjects(poll: Poll, tracker: Tracker, repoIds: number[]): Promise<void> {
+  const ids = poll.db
+    .query<{ source_id: string }, [string, string]>(
+      `SELECT project.source_id FROM project WHERE project.tracker = ? AND (project.id IN (SELECT ${shownProject} FROM issue WHERE ${shownIssue})
+        OR EXISTS (SELECT 1 FROM write WHERE write.project_id = project.id AND write.outcome IS NULL)) ORDER BY project.id`,
+    )
+    .all(tracker.name, JSON.stringify(repoIds))
+    .map(({ source_id }) => source_id);
+  if (ids.length === 0) return;
+  const answers = await attempt(poll, () => tracker.projects(ids));
+  if (answers === undefined) return;
+  poll.db.transaction(() => {
+    for (const project of answers.values()) if (project !== null) writeProject(poll, tracker.name, project);
+  }).immediate();
+}
+
+/**
+ * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and then the Projects of the board by ID, and writes the
+ * Repos, the Projects with their text, the Issues with their labels, the blocked-by links, the parent of each Issue, and the PRs of each
+ * Issue that has an agent. Each row that changed gets one signal, so a poll that sees no change writes nothing. RateLimited of GitHub stops
+ * the poll.
  */
 export async function pollIssues(
   db: Database,
@@ -293,10 +319,12 @@ export async function pollIssues(
 ): Promise<void> {
   const poll: Poll = { db, github: clients.github, warn, now };
   const rows = repos.map((repo) => ({ repo, id: writeRepo(db, repo.name) }));
+  const repoIds = rows.map(({ id }) => id);
   for (const tracker of [githubIssues(clients.github), linearIssues(clients.linear)]) {
     const sources = rows.flatMap(({ repo, id }) => repo[tracker.name].map((source) => ({ source, repo_id: id })));
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
-    await pollTracker(poll, tracker, sources, rows.map(({ id }) => id));
+    await pollTracker(poll, tracker, sources, repoIds);
+    await pollProjects(poll, tracker, repoIds);
   }
 }
 

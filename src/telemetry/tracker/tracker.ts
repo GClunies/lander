@@ -1,15 +1,21 @@
 import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import type { Named } from "../../core/sync/values.ts";
+import type { Named, ProjectValues } from "../../core/sync/values.ts";
 
 /** A PR that a Tracker links to an Issue by typed data: the closing reference of GitHub, or the attachment of Linear. */
 export type PullRequestRef = { github_repo: string; number: number };
+
+/** A Project as a Tracker gives it: its ID in the Tracker, its title, its URL, and the time of its last change. */
+type ProjectHead = { source_id: string; title: string; url: string; updated_at: string };
 
 /**
  * A Project of an Issue. For a GitHub Project, `item_id` is the ID of the item of the Issue in the Project, which a write of its Status or
  * of its removal names, and `status` is the option of the Status field of that item. A Linear Project has neither.
  */
-export type TrackerProject = { source_id: string; title: string; url: string; updated_at: string; item_id: string | null; status: Named | null };
+export type TrackerProject = ProjectHead & { item_id: string | null; status: Named | null };
+
+/** A Project as the read of Projects by ID gives it, with its summary and its body. A text that the Tracker gives as null is empty. */
+export type TrackerProjectText = ProjectHead & ProjectValues;
 
 /** One Issue as a Tracker gives it. Each Tracker parses its responses into this one shape. A field that a Tracker does not have is null. */
 export type TrackerIssue = {
@@ -61,6 +67,8 @@ export type Tracker = {
   open(source: string): Promise<TrackerIssue[]>;
   /** The answer for each of these IDs, by the ID. */
   current(ids: string[]): Promise<Map<string, Current>>;
+  /** The answer for each of these IDs of Projects, by the ID: the Project, or null when the Tracker has none, or has it in the Linear trash. */
+  projects(ids: string[]): Promise<Map<string, TrackerProjectText | null>>;
 };
 
 /** The page info of a connection of the GraphQL APIs of GitHub and Linear. */

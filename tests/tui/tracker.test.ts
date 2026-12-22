@@ -6,6 +6,7 @@ import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
 import { noLinear } from "../telemetry/tracker/fake-linear.ts";
 import { configureRepos, openScreen } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
+import { withProjects } from "../telemetry/tracker/fake-projects.ts";
 
 /** The row of the Issue, whose ID is right-aligned in the column that ends at the tenth cell. */
 const rowOf = (lines: string[], key: string) => lines.find((line) => line.startsWith(`${key.padStart(10)} `))?.trimEnd();
@@ -16,7 +17,7 @@ test(
     const responses = await recording("github-GClunies-lander-issues");
     const before = githubBefore(responses);
     let view: "before" | "now" = "before";
-    const github = fakeGitHub((request) => (request.startsWith('POST /graphql {"owner":') && view === "before" ? before : responses[request]));
+    const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":') && view === "before" ? before : responses[request])));
     const home = scratchFolder("lander-home-");
     await configureRepos(home, { lander: "rungs = []\n" });
     const db = openUserDatabase(home);
