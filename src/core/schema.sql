@@ -641,3 +641,7 @@ CREATE TABLE draft (
 ) STRICT;
 
 PRAGMA user_version = 21;
+
+DROP TABLE merge_answer;
+
+PRAGMA user_version = 22;
