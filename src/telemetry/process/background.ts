@@ -95,8 +95,8 @@ export function pollWarnings(
 export type TelemetryState =
   /** The board has no answer from the socket yet: when it opens, and while a start of the board runs. */
   | { readonly kind: "waiting" }
-  /** Telemetry of this build runs. `failing` holds each read of its polls that keeps failing. */
-  | { readonly kind: "runs"; readonly failing: readonly FailingRead[] }
+  /** Telemetry of this build runs. `failing` holds each read of its polls that keeps failing, and `rexFound` whether it found rex at its start. */
+  | { readonly kind: "runs"; readonly failing: readonly FailingRead[]; readonly rexFound: boolean }
   /** The board stops telemetry of another build, and then starts telemetry of this build. */
   | { readonly kind: "restarting" }
   /** Telemetry of another build runs, so it does not run the code of this binary, and the board could not stop it. */
@@ -180,7 +180,7 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
       while (answer !== undefined) {
         connection = answer;
         if (!watching) return answer.end();
-        if (answer.identity?.build === build) answer.watchFailing((failing) => show({ kind: "runs", failing }));
+        if (answer.identity?.build === build) answer.watchFailing((failing, rexFound) => show({ kind: "runs", failing, rexFound }));
         else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
         await answer.closed;
         answer = watching ? await connectTelemetry(databaseFile) : undefined;

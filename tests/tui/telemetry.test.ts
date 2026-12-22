@@ -1,18 +1,13 @@
 import { expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectDatabase, openDatabase, userDatabaseFile } from "../../src/core/database.ts";
 import schema from "../../src/core/schema.sql" with { type: "text" };
 import { connectTelemetry } from "../../src/telemetry/process/socket.ts";
 import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
-import { scratchFolder } from "../scratch.ts";
+import { agentHome, dataOf, delivered, headerOf, home, logOf, markedLine, sending, signalLine, until } from "./telemetry-home.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
-
-/** A scratch home folder that the test removes at its end. */
-function home(): string {
-  return scratchFolder("lander-home-");
-}
 
 /** A copy of the sources that the test removes at its end. `change` edits the copy. */
 async function copy(change?: (folder: string) => void): Promise<string> {
@@ -24,16 +19,9 @@ async function copy(change?: (folder: string) => void): Promise<string> {
 /** Adds a comment to one source file of a copy, so its binary has the code of this repo and another build. */
 const changeOneSource = (folder: string) => appendFileSync(join(folder, "src", "cli", "main.ts"), "\n// A change of one source file.\n");
 
-const dataOf = (folder: string) => join(folder, ".local", "share", "lander");
-const logOf = (folder: string) => join(dataOf(folder), "telemetry.log");
 const started = "Telemetry runs. It polls GitHub and Linear every 60 seconds.";
 /** True when the board shows no Repo, and its header has no line of telemetry. */
 const emptyBoard = (lines: string[]) => lines[3]?.includes("No Repos yet.") === true;
-/** The first line of the header on a screen of 80 columns, with the status of telemetry at its right, with no spaces at its end. */
-const headerOf = (status: string) => {
-  const right = `${status}  read now`;
-  return ` ◆ Lander${" ".repeat(79 - " ◆ Lander".length - right.length)}${right}`;
-};
 
 /** The process ID of each `lander telemetry` process of the built binary. */
 function telemetryProcesses(): number[] {
@@ -45,16 +33,6 @@ function telemetryProcesses(): number[] {
 function pidOf(folder: string): number | undefined {
   const { exitCode, stdout } = telemetryOf(folder, "status");
   return exitCode === 0 ? Number(/process ID (\d+)/.exec(stdout)?.[1]) : undefined;
-}
-
-/** Waits until `check` gives a value, and gives the value. */
-async function until<T>(check: () => T | undefined, what: string): Promise<T> {
-  const deadline = Date.now() + 10_000;
-  for (let value = check(); ; value = check()) {
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await Bun.sleep(50);
-  }
 }
 
 /** Starts `lander telemetry` from the built binary with its own home folder and the variables, and gives its first line of output. */
@@ -174,79 +152,6 @@ test("the build stops with an error, and makes no binary, when a file that the b
   expect(errors).toContain("The build found no file for the pattern bun.lock");
   expect(existsSync(binary)).toBe(false);
 }, { timeout: 30_000 });
-
-const flywheel = join(import.meta.dir, "..", "harness", "flywheel");
-/** The line of the signal of #14, as the agent gets it, and the same line with the mark of a fact that can be a repeat. */
-const signalLine = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/pull/12";
-const markedLine = `${signalLine} (can be a repeat: telemetry stopped during its delivery)`;
-/** The delivery row of the signal of #14 while its send runs, and after the harness has the fact. */
-const sending = [{ signal_id: 1, agent_id: 1, finished: 0 }];
-const delivered = [{ signal_id: 1, agent_id: 1, finished: 1 }];
-
-/**
- * A home folder with the Repo `data`, and a Flywheel agent for #14 with one signal that the agent did not get. `variables` give a
- * PATH with a fake rex, whose tabs run until the process that asks exits and whose OSC 7501 root record of each tab is idle, and the
- * recorded Flywheel. Its ACP agent writes each prompt to a file, and it holds its answer until `release`, so the delivery of the signal
- * runs until then.
- */
-async function agentHome() {
-  const folder = home();
-  const repo = join(folder, "data");
-  await Bun.$`git init -q ${repo}`;
-  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
-  mkdirSync(join(folder, ".config", "lander"), { recursive: true });
-  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[agent]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\n`);
-  const bin = join(folder, "bin");
-  mkdirSync(bin);
-  const rex = [
-    "#!/bin/sh",
-    'case "$1 $5" in',
-    `  "api com.superlogical.terminal.process") echo '{"child":{"pid":1}}' ;;`,
-    `  "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;`,
-    '  "wait "*) while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;',
-    `  "events "*) echo '{"connected":true}'; while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;`,
-    "  *) exit 1 ;;",
-    "esac",
-    "",
-  ];
-  writeFileSync(join(bin, "rex"), rex.join("\n"));
-  chmodSync(join(bin, "rex"), 0o755);
-  mkdirSync(dataOf(folder), { recursive: true });
-  const db = openDatabase(userDatabaseFile(folder));
-  // #14 is closed: the Repo names no GitHub repository, so telemetry would close an open #14 and deliver that signal too.
-  db.exec(`
-    INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'closed');
-    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', '04f6829ec2fe', 'block-14', '${repo}', 1000);
-    INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
-    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
-  `);
-  db.close();
-  const prompts = join(folder, "prompts");
-  const release = join(folder, "release");
-  const variables = {
-    PATH: `${bin}:${join(flywheel, "bin")}:${process.env.PATH}`,
-    LANDER_ACP_TRANSCRIPT: join(flywheel, "fixtures", "acp-prompt.jsonl"),
-    LANDER_ACP_PROMPTS: prompts,
-    LANDER_ACP_HOLD: release,
-  };
-  const deliveries = () => {
-    const read = openDatabase(userDatabaseFile(folder));
-    try {
-      return read.query("SELECT signal_id, agent_id, finished FROM delivery").all();
-    } finally {
-      read.close();
-    }
-  };
-  return {
-    folder,
-    variables,
-    /** The prompt of each delivery that reached Flywheel, in order. */
-    prompts: (): string[] => (existsSync(prompts) ? readFileSync(prompts, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
-    release: () => writeFileSync(release, ""),
-    deliveries,
-  };
-}
 
 /** The lines of the output of a process, one at a time. */
 function linesOf(stream: ReadableStream<Uint8Array>) {

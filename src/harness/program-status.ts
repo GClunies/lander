@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { RexBlockId, Status } from "./contract.ts";
 import { lines } from "./lines.ts";
-import { isRunning, rex, waitForExit } from "./rex.ts";
+import { isRunning, rex, rexEvents, waitForExit } from "./rex.ts";
 import { stoppable } from "./stoppable.ts";
 
 // OSC 7501 is the program status protocol of Rex: https://www.superlogical.com/rex/docs/build/program-status
@@ -79,7 +79,7 @@ export function programStatuses(block: RexBlockId): AsyncIterable<Status> {
 
 async function* statusesOf(block: RexBlockId, stopped: Promise<void>): AsyncGenerator<Status> {
   const exit = waitForExit(block);
-  const events = Bun.spawn(["rex", "events", "-s", block, "--json"], { stdout: "pipe", stderr: "ignore" });
+  const events = rexEvents(block);
   try {
     if (!(await isRunning(block))) return;
     const stream = lines(events.stdout);
@@ -101,6 +101,6 @@ async function* statusesOf(block: RexBlockId, stopped: Promise<void>): AsyncGene
     }
   } finally {
     exit.stop();
-    events.kill();
+    events.stop();
   }
 }

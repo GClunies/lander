@@ -13,10 +13,10 @@ import { fakeLinear } from "./tracker/fake-linear.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
-/** The faults of an agent in the Repo of the fake Mac, with the harness that its config.toml gives, and the Linear teams of the Repo. */
-async function faults(mac: Mac, linear: string[] = []) {
+/** The faults of an agent in the Repo of the fake Mac, with the harness that its config.toml gives, the Linear teams of the Repo, and the environment of the checks. */
+async function faults(mac: Mac, linear: string[] = [], env = mac.env) {
   const repo: RepoEntry = { name: "repo", path: mac.repo, github: [], linear };
-  return agentFaults(await loadUserConfig(userConfigFile(mac.home)), repo, mac.env);
+  return agentFaults(await loadUserConfig(userConfigFile(mac.home)), repo, env);
 }
 
 const editConfig = (mac: Mac) => `$EDITOR '${userConfigFile(mac.home)}'`;
@@ -94,6 +94,22 @@ test("the Rex server must run, and the check never starts one", async () => {
   expect(await faults(mac)).toEqual([notRunning]);
 });
 
+test("the Rex check finds rex in $REX_BIN_DIR, in the folder where the Rex app installs it, and in Rex.app, when the PATH has none", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  rmSync(join(mac.bin, "rex"));
+  expect(await faults(mac)).toEqual([{ fault: "Rex does not run.", repair: "rex server start" }]);
+  const rexBinDir = join(mac.root, "rex-bin");
+  mac.program("rex", scripts.rexRuns, rexBinDir);
+  expect(await faults(mac, [], { ...mac.env, REX_BIN_DIR: rexBinDir })).toEqual([]);
+  const installed = join(mac.home, "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS");
+  mac.program("rex", scripts.rexRuns, installed);
+  expect(await faults(mac)).toEqual([]);
+  rmSync(join(installed, "rex"));
+  mac.program("rex", scripts.rexRuns, join(mac.env.applications, "Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS"));
+  expect(await faults(mac)).toEqual([]);
+});
+
 test("telemetry must run: a process listens on its socket", async () => {
   using mac = fakeMac();
   const notRunning = { fault: "Telemetry does not run.", repair: "lander" };
@@ -107,7 +123,7 @@ test("telemetry must run: a process listens on its socket", async () => {
 test("lander doctor reports each read that keeps failing in the telemetry that runs, with the sign-in of its Tracker as the repair, until the read works, and an agent start does not check the reads", async () => {
   using mac = fakeMac();
   mkdirSync(dirname(mac.database), { recursive: true });
-  const telemetry = await claim(openDatabase(mac.database));
+  const telemetry = await claim(openDatabase(mac.database), true);
   if (telemetry === undefined) throw new Error("another process has the socket");
   const options: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: 1_000 };
   const queue: FailingRead = { tracker: "github", source: "acme/data", read: "review queue", problem: "GitHub answered 502.", since: 2_000 };
@@ -124,10 +140,32 @@ test("lander doctor reports each read that keeps failing in the telemetry that r
   expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
 });
 
+test("lander doctor reports telemetry that did not find rex, with its restart as the repair, also with reads that keep failing, and an agent start does not check it", async () => {
+  using mac = fakeMac();
+  mkdirSync(dirname(mac.database), { recursive: true });
+  const telemetry = await claim(openDatabase(mac.database), false);
+  if (telemetry === undefined) throw new Error("another process has the socket");
+  const noRex = { fault: "Telemetry cannot find rex, so it cannot start or resume agents.", repair: "lander telemetry stop && lander" };
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [noRex], notes: [] });
+  expect(await faults(mac)).toEqual([]);
+  telemetry.failing([{ tracker: "github", source: "acme/data", read: "PRs", problem: "GitHub answered 502.", since: 1_000 }]);
+  expect(await doctorFindings(mac.env)).toEqual({
+    faults: [noRex, { fault: "Telemetry cannot read the PRs of the GitHub repository acme/data: GitHub answered 502.", repair: "gh auth refresh --hostname github.com --scopes project" }],
+    notes: [],
+  });
+});
+
 test("telemetry that writes no reads that keep failing, for example of an older build, gives no fault of a read", async () => {
   using mac = fakeMac();
   mac.telemetry([{ pid: process.pid, build: "older" }]);
   expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+});
+
+test("telemetry of an older build that writes the reads that keep failing and not whether it found rex gives the fault of each read and no fault of rex", async () => {
+  using mac = fakeMac();
+  const read: FailingRead = { tracker: "linear", source: "ENG", read: "Issues", problem: "Not signed in.", since: 1_000 };
+  mac.telemetry([{ pid: process.pid, build: "older" }, { failing: [read] }]);
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [{ fault: "Telemetry cannot read the Issues of the Linear team ENG: Not signed in.", repair: "linear auth login" }], notes: [] });
 });
 
 test("the .lander.toml of the Repo must exist and load", async () => {

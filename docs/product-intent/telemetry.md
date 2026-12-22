@@ -18,3 +18,4 @@
 - `PROD-TELEMETRY-017` A read of GitHub or Linear that fails in two polls of telemetry in a row keeps failing until a poll where it works, and telemetry tells the board and `lander doctor` each read that keeps failing, with its Tracker, its source, the error, and the time of its first failure, with no restart of telemetry.
 - `PROD-TELEMETRY-018` A read that fails in one poll only, for example at one GitHub 502, tells the board and `lander doctor` nothing.
 - `PROD-TELEMETRY-019` A rate limit of GitHub or Linear is a wait and not a read that fails, so it tells the board and `lander doctor` nothing.
+- `PROD-TELEMETRY-020` Telemetry that finds no rex at its start writes one line for it to its log, and it watches, delivers to, and resumes no agent, so the log gets no line for each agent.

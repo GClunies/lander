@@ -137,9 +137,14 @@ async function until(done: () => boolean): Promise<void> {
 /** Telemetry that supervises the agents of the scene, and the notifications that it sends. */
 function supervised(control: Control) {
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(control, () => undefined, async (notification) => {
-    notifications.push(notification);
-  });
+  const telemetry = superviseAgents(
+    control,
+    () => undefined,
+    async (notification) => {
+      notifications.push(notification);
+    },
+    true,
+  );
   return { telemetry, notifications };
 }
 

@@ -11,7 +11,7 @@ import { quote } from "../harness/command.ts";
 import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
 import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
-import { connectTelemetry, type FailingRead, telemetryRuns } from "./process/socket.ts";
+import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
@@ -27,14 +27,18 @@ type Note = { readonly note: string; readonly check: string; readonly repair: st
 /** The faults and the notes of the checks of `lander doctor`. */
 export type Findings = { readonly faults: Fault[]; readonly notes: Note[] };
 
-/** What the checks read from the Mac: the PATH that finds each program, and the home folder of `config.toml` and of the database. */
-type Environment = { readonly PATH: string; readonly home: string };
+/**
+ * What the checks read from the Mac: the PATH that finds each program, the REX_BIN_DIR that Rex sets in its own terminals, the home
+ * folder of `config.toml`, of the database, and of the folder where the Rex app installs rex, and the folder of the Mac apps, which holds
+ * `Rex.app`.
+ */
+type Environment = { readonly PATH: string; readonly REX_BIN_DIR: string | undefined; readonly home: string; readonly applications: string };
 
 /** The command of a harness that Lander runs, with its key in `config.toml`. */
 type HarnessCommand = { readonly key: string; readonly command: Command };
 
-/** A check that the owning module of a program runs with the PATH of Lander, and the fault when it does not pass. */
-type ProgramCheck = { readonly passes: (PATH: string) => Promise<boolean>; readonly fault: string; readonly repair: string };
+/** A check that the owning module of a program runs with the environment of Lander, and the fault when it does not pass. */
+type ProgramCheck = { readonly passes: (env: Environment) => Promise<boolean>; readonly fault: string; readonly repair: string };
 
 /** The sign-in of a Tracker, and whether the Repos of a check use the Tracker. */
 type SignIn = ProgramCheck & { readonly tracker: TrackerName; readonly usedBy: (repos: readonly RepoEntry[]) => boolean };
@@ -42,14 +46,14 @@ type SignIn = ProgramCheck & { readonly tracker: TrackerName; readonly usedBy: (
 /** The sign-in of each Tracker of the Repos, with the sign-in of gh and of linear that telemetry reads. */
 const signIns: readonly SignIn[] = [
   {
-    passes: ghSignedIn,
+    passes: ({ PATH }) => ghSignedIn(PATH),
     fault: "gh is not signed in to github.com.",
     repair: "gh auth login",
     tracker: "github",
     usedBy: () => true,
   },
   {
-    passes: linearSignedIn,
+    passes: ({ PATH }) => linearSignedIn(PATH),
     fault: "linear is not signed in to Linear.",
     repair: "linear auth login",
     tracker: "linear",
@@ -60,7 +64,7 @@ const signIns: readonly SignIn[] = [
 const rexServer: ProgramCheck = { passes: rexServerRuns, fault: "Rex does not run.", repair: "rex server start" };
 
 function userEnvironment(): Environment {
-  return { PATH: Bun.env.PATH ?? "", home: homedir() };
+  return { PATH: Bun.env.PATH ?? "", REX_BIN_DIR: Bun.env.REX_BIN_DIR, home: homedir(), applications: "/Applications" };
 }
 
 /** The command that opens a config file in the editor of the user. */
@@ -81,7 +85,7 @@ function harnessFault({ key, command }: HarnessCommand, env: Environment): Fault
 }
 
 async function programFault({ passes, fault, repair }: ProgramCheck, env: Environment): Promise<Fault | undefined> {
-  return (await passes(env.PATH)) ? undefined : { fault, repair };
+  return (await passes(env)) ? undefined : { fault, repair };
 }
 
 async function telemetryFault(env: Environment): Promise<Fault | undefined> {
@@ -152,25 +156,32 @@ async function skillFindingsOf({ agent, harness, repos }: UserConfig, env: Envir
  */
 const readRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
 
-/** How long the check waits for the reads that keep failing. Telemetry of this build writes them with its identity line, and telemetry of an older build writes none. */
+/**
+ * How long the check waits for the reads that keep failing and whether telemetry found rex. Telemetry of this build writes them with its
+ * identity line, and telemetry of an older build writes only the reads, or neither.
+ */
 const failingWait = 1000;
 
+/** The fault of telemetry that did not find rex. A telemetry that starts again looks for rex again. */
+const noRex: Fault = { fault: noRexNotice, repair: "lander telemetry stop && lander" };
+
 /**
- * The fault of each read that keeps failing in the telemetry that runs, with the repair of the sign-in of its Tracker. Telemetry that does
- * not run has a fault of its own, and telemetry that writes no reads that keep failing in time gives no fault.
+ * The faults that the telemetry that runs tells on its socket: rex that it did not find, and each read that keeps failing, with the repair
+ * of the sign-in of its Tracker. Telemetry that does not run has a fault of its own, and telemetry that tells neither in time gives no fault.
  */
-async function readFaults(env: Environment): Promise<Fault[]> {
+async function toldFaults(env: Environment): Promise<Fault[]> {
   const connection = await connectTelemetry(userDatabaseFile(env.home));
   if (connection === undefined) return [];
-  const failing = await new Promise<readonly FailingRead[]>((resolve) => {
-    const silent = setTimeout(() => resolve([]), failingWait);
-    connection.watchFailing((failing) => {
+  const told = await new Promise<{ failing: readonly FailingRead[]; rexFound: boolean }>((resolve) => {
+    const silent = setTimeout(() => resolve({ failing: [], rexFound: true }), failingWait);
+    connection.watchFailing((failing, rexFound) => {
       clearTimeout(silent);
-      resolve(failing);
+      resolve({ failing, rexFound });
     });
   });
   connection.end();
-  return failing.map(({ tracker, source, read, problem }) => ({ fault: `Telemetry cannot read the ${read} of ${placeOf(tracker, source)}: ${problem}`, repair: readRepairs[tracker] }));
+  const reads = told.failing.map(({ tracker, source, read, problem }) => ({ fault: `Telemetry cannot read the ${read} of ${placeOf(tracker, source)}: ${problem}`, repair: readRepairs[tracker] }));
+  return told.rexFound ? reads : [noRex, ...reads];
 }
 
 /** The `status` of each rung of the Repo, with its key, or none when the `.lander.toml` does not load, which is a fault of its own. */
@@ -231,7 +242,7 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 
 /**
  * The findings of each harness command, each Repo with the `status` of each of its rungs, each skill of the agent harness of `config.toml`,
- * and each read that keeps failing in telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads`
+ * whether telemetry found rex, and each read that keeps failing in telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads`
  * reads the statuses of the Trackers.
  */
 export async function doctorFindings(env = userEnvironment(), reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now))): Promise<Findings> {
@@ -239,13 +250,13 @@ export async function doctorFindings(env = userEnvironment(), reads = connectSta
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, failing] = await Promise.all([faultsOf([], [], env), readFaults(env)]);
+    const [faults, failing] = await Promise.all([faultsOf([], [], env), toldFaults(env)]);
     return { faults: [await configFault(error), ...faults, ...failing], notes: [] };
   }
   const signedOut = signInFaults(config.repos, env);
   const [faults, failing, statuses, skills] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
-    readFaults(env),
+    toldFaults(env),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut))),
     skillFindingsOf(config, env),
   ]);
