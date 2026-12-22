@@ -1,0 +1,21 @@
+docs/product-intent/board.md
+  s_de9780dc169d5a::t_16109671728810 14
+  s_de9780dc169d5a::t_9fd40b905f3c85 64
+  s_de9780dc169d5a::t_2f4089cd7e244a 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eae912a851e542c60e7398009aba7599ea8b84cb",
+  "prompts": {},
+  "sessions": {
+    "s_de9780dc169d5a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "3e395b60de37",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
