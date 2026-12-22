@@ -9,8 +9,8 @@ import { readWork } from "../../../src/core/work.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubEdited, linearBefore } from "./before.ts";
 import type { FailedRead } from "../../../src/telemetry/process/background.ts";
-import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
-import { fakeLinear, noLinear } from "./fake-linear.ts";
+import { failureOf, fakeGitHub, githubComments, recording } from "../fake-github.ts";
+import { fakeLinear, linearComments, noLinear } from "./fake-linear.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { withProjects } from "./fake-projects.ts";
 
@@ -149,7 +149,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
   const responses = await recording("linear-DATA-issues");
   const before = linearBefore(responses);
   let view: "before" | "now" = "before";
-  const linear = fakeLinear(withProjects((request) => (request.startsWith('POST /graphql {"team":') && view === "before" ? before : responses[request])));
+  const linear = fakeLinear(withProjects((request) => (request.startsWith('POST /graphql {"team":') && view === "before" ? before : (linearComments(request) ?? responses[request]))));
   afterAll(() => linear.stop());
   // The PR of DATA-159 is in a private repository, so this answer of GitHub stands in for the real one.
   const github = fakeGitHub(
@@ -294,7 +294,7 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
   let view: "before" | "now" = "before";
   const github = fakeGitHub(withProjects((request) => {
     if (request.startsWith('POST /graphql {"owner":') && view === "before") return before;
-    return request.startsWith('POST /graphql {"ids":') ? answers(request) : responses[request];
+    return request.startsWith('POST /graphql {"ids":') ? answers(request) : (githubComments(request) ?? responses[request]);
   }));
   const db = openDatabase(":memory:");
   let now = 1;

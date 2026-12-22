@@ -227,7 +227,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. |
+| `enter` | Open the selected Project or Issue in the detail pane. The detail pane of an Issue shows the account of the approach that its agent posted on the Issue. While the agent runs, the pane also says when it posted none yet. To answer, press `t` and write in the Rex tab of the agent. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID and title. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the done Issues: each Issue that is landed, or merged in a Repo with no QA rungs. |
@@ -239,7 +239,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
 | `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
-| `w` | Show the last texts that the agent of the selected line wrote. |
+| `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
 
 ## Work on Lander
 

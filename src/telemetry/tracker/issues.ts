@@ -11,8 +11,8 @@ import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import type { FailedRead } from "../process/background.ts";
-import { followedId, linkPullRequest, type Poll } from "../pull-request.ts";
-import type { Current, Tracker, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
+import { agentOfText, followedId, linkPullRequest, type Poll } from "../pull-request.ts";
+import type { Current, Tracker, TrackerComment, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
 
 /** What a write of a row needs: the database, and the clock of the signals. A poll and a send of a write both have them. */
 type Writing = Pick<Poll, "db" | "now">;
@@ -294,6 +294,35 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], r
 }
 
 /**
+ * Writes the comments of each Issue of the Tracker whose `work` row is not in a final stage, as `comment` rows of the Issue, so the board
+ * shows what its agent posted there, for example the account of its approach. An edit of a comment changes the body of its row. A comment
+ * is a text of the agent of the Issue by the rule of `agentOfText`, and it gives no signal. The write reads the `work` rows again in its
+ * transaction, so it writes no comment of an Issue whose `work` row the cleanup of a failed start removed during the read (`ARCH-TELEMETRY-002`).
+ * One read covers each source of those Issues, so a failure is a failed read of the comments of each of them.
+ */
+async function writeComments(poll: Reading, tracker: Tracker): Promise<void> {
+  const issues = poll.db
+    .query<{ source_id: string; source: string; work_id: number }, [string]>(
+      "SELECT issue.source_id, issue.source, work.id AS work_id FROM issue JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? ORDER BY issue.id",
+    )
+    .all(tracker.name)
+    .filter(({ work_id }) => !isFinal(stage(readWorkRows(poll.db, work_id))));
+  if (issues.length === 0) return;
+  const reads = [...new Set(issues.map(({ source }) => source))].map((source) => ({ tracker: tracker.name, source, read: "comments" as const }));
+  const comments = await attempt(poll, reads, () => tracker.comments(issues.map(({ source_id }) => source_id)));
+  if (comments === undefined) return;
+  const upsert = poll.db.query<never, Omit<TrackerComment, "by_user"> & { by_user: number; tracker: TrackerName; issue: string }>(
+    `INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at)
+      SELECT $source_id, issue.id, ${agentOfText("SELECT id FROM work WHERE work.issue_id = issue.id")}, $author, $author_kind, $body, $posted_at
+      FROM issue WHERE issue.tracker = $tracker AND issue.source_id = $issue AND EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+    ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
+  );
+  poll.db.transaction(() => {
+    for (const [issue, list] of comments) for (const comment of list) upsert.run({ ...comment, by_user: Number(comment.by_user), tracker: tracker.name, issue });
+  }).immediate();
+}
+
+/**
  * Reads by ID, in one read, each Project of the Tracker that the board shows, which is the first Project of each Issue that the board shows
  * of a Repo of the config, `repoIds`, and each Project with a pending write, and writes each one with its text. A Project that the Tracker
  * no longer has changes nothing. The read covers the Projects of each source whose Issues show a Project, so a failure is a failed read of
@@ -321,9 +350,9 @@ async function pollProjects(poll: Reading, tracker: Tracker, repoIds: number[]):
 
 /**
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and then the Projects of the board by ID, and writes the
- * Repos, the Projects with their text, the Issues with their labels, the blocked-by links, the parent of each Issue, and the PRs of each
- * Issue that has an agent. Each row that changed gets one signal, so a poll that sees no change writes nothing. A GitHubError or a LinearRequestError of a
- * read goes to `failed`, and RateLimited of GitHub stops the poll.
+ * Repos, the Projects with their text, the Issues with their labels, the blocked-by links, the parent of each Issue, the PRs of each Issue
+ * that has an agent, and the comments of each Issue whose agent runs. Each row that changed, except a comment, gets one signal, so a poll
+ * that sees no change writes nothing. A GitHubError or a LinearRequestError of a read goes to `failed`, and RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,
@@ -340,6 +369,7 @@ export async function pollIssues(
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
     await pollTracker(poll, tracker, sources, repoIds);
     await pollProjects(poll, tracker, repoIds);
+    await writeComments(poll, tracker);
   }
 }
 

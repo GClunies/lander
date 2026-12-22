@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
-import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerIssue } from "./tracker.ts";
+import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, and due date, the blocking
-// relations and the parent of Linear, the Project of each Issue, and the GitHub PRs that Linear attaches to each Issue. The
-// fields come from the schema of the Linear SDK.
+// relations and the parent of Linear, the Project of each Issue, the GitHub PRs that Linear attaches to each Issue, and the
+// comments of an Issue. The fields come from the schema of the Linear SDK.
 
 /** The types of the workflow states of a closed Linear Issue. */
 export const closedStates = ["completed", "canceled", "duplicate"];
@@ -33,6 +33,17 @@ const currentQuery = `query ($ids: [ID!]!, $after: String) {
   issues(first: 100, after: $after, includeArchived: true, filter: { id: { in: $ids } }) {
     pageInfo { hasNextPage endCursor }
     nodes { ${issueFields} trashed archivedAt }
+  }
+}`;
+
+/**
+ * `user.isMe` tells whether the signed-in user wrote a comment. A comment of a bot has no user. Linear gives the newest comments first.
+ * The variable is not `ids`, so the warning of a failed read of comments names its own request, and not the read by ID of the Issues.
+ */
+const commentsQuery = `query ($issues: [ID!]!, $after: String) {
+  issues(first: 100, after: $after, includeArchived: true, filter: { id: { in: $issues } }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { id comments(first: 100) { nodes { id body createdAt user { name isMe } botActor { name } } } }
   }
 }`;
 
@@ -85,6 +96,30 @@ const currentIssue = issue.extend({ trashed: z.boolean().nullable(), archivedAt:
 const currentIssues = z.object({
   issues: z.object({ pageInfo, nodes: z.array(currentIssue) }),
 });
+
+const comment = z.object({
+  id: z.string(),
+  body: z.string(),
+  createdAt: time,
+  user: z.object({ name: z.string(), isMe: z.boolean() }).nullable(),
+  botActor: z.object({ name: z.string().nullable() }).nullable(),
+});
+
+const issueComments = z.object({
+  issues: z.object({ pageInfo, nodes: z.array(z.object({ id: z.string(), comments: z.object({ nodes: z.array(comment) }) })) }),
+});
+
+/** A comment as a Tracker gives it. Linear gives no user for a comment of a deleted account, and a bot can have no name. */
+function commentOf(node: z.output<typeof comment>): TrackerComment {
+  return {
+    source_id: node.id,
+    author: node.user?.name ?? node.botActor?.name ?? "",
+    author_kind: node.botActor === null ? "person" : "bot",
+    by_user: node.user?.isMe === true,
+    body: node.body,
+    posted_at: Date.parse(node.createdAt),
+  };
+}
 
 /** A Project of the read by ID. Linear gives null for the content of a Project that never had one. */
 const currentProjects = z.object({
@@ -147,6 +182,12 @@ export function linearIssues(linear: Linear): Tracker {
         const nodes = await allPages(async (after) => (await linear.graphql(currentQuery, { ids: hundred, after }, currentIssues)).issues);
         const byId = new Map(nodes.map((node) => [node.id, node]));
         return new Map(hundred.map((id) => [id, current(byId.get(id))]));
+      });
+    },
+    comments(ids) {
+      return inHundreds(ids, async (hundred) => {
+        const nodes = await allPages(async (after) => (await linear.graphql(commentsQuery, { issues: hundred, after }, issueComments)).issues);
+        return new Map(nodes.map((node) => [node.id, node.comments.nodes.map(commentOf)]));
       });
     },
     projects(ids) {

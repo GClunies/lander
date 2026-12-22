@@ -201,8 +201,15 @@ export function Board(props: BoardProps) {
         if (lost) reload();
       });
   };
-  const goToTab = () => {
-    const row = selectedAgent();
+  /** The agent of the Issue of the detail pane, if it runs. */
+  const paneAgent = () => {
+    const pane = mode();
+    if (pane.kind !== "detail" || pane.target.kind !== "issue") return undefined;
+    const { id } = pane.target;
+    const agentId = data().work.issues.find((issue) => issue.id === id)?.agent_id;
+    return data().work.agents.find((row) => row.id === agentId);
+  };
+  const goToTab = (row: AgentRow | undefined) => {
     if (row !== undefined) goTo(row);
   };
   /** The Issue or the request of the selected line, with its stage and its agent. */
@@ -323,7 +330,7 @@ export function Board(props: BoardProps) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, the review of the PR of the review queue, or the Project review", list: startSelected, detail: startShown },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: goToTab },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },

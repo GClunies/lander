@@ -23,6 +23,9 @@ const rules = [
 ];
 /** The link that telemetry follows from a PR to its Issue. */
 const closing = "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
+/** The account of the approach that an Issue agent and a Project agent post on each Issue before they verify it. */
+const approach =
+  "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
 /** The preference for the writing skill of Lander, which follows it at the end of the prompt. */
 const landerWriting = [
   "For each PR title, PR body, thread reply, and Issue text, the user prefers the writing skill of Lander, at the end of this prompt.",
@@ -49,6 +52,8 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "",
     "The Issue is done when the change meets each of its acceptance criteria.",
     closing,
+    "",
+    approach,
     "",
     ...rules,
     "",
@@ -208,6 +213,8 @@ test("a Project start writes one agent row and one work row for each open Issue 
       "",
       "Each Issue is done when its change meets each of its acceptance criteria. Open one PR for each Issue.",
       closing,
+      "",
+      approach,
       "",
       "An Issue is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another Issue is ready.",
       "",

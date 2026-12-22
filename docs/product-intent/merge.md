@@ -9,7 +9,7 @@
 - `PROD-MERGE-007` The first prompt names, as preferences of the user, the work skill of the harness if the config names one, and the writing skill for each PR title, PR body, thread reply, and Issue text.
 - `PROD-MERGE-008` With no `writing_skill` in the config, the first prompt gives the writing skill of Lander, `skills/lander-writing/SKILL.md`, at its end.
 - `PROD-MERGE-009` The first prompt tells the agent to answer each review thread on its PR, and that a thread reply needs no approval of the user.
-- `PROD-MERGE-010` The body of a PR, each comment on it, and each comment in its review threads is a `comment` row, and `w` on the board shows the last texts that the agent of the selected line wrote, newest first.
+- `PROD-MERGE-010` The body of a PR, each comment on it, each comment in its review threads, and each comment on an Issue whose agent runs is a `comment` row, and `w` on the board shows the last texts that the agent of the selected line wrote, newest first, each with its place, for example `PR 12`, `a thread on PR 12`, or `Issue DATA-41`.
 - `PROD-MERGE-011` With the merge gate `auto`, the first prompt tells the agent to turn on auto-merge with `gh pr merge --auto` when the mergeable fact comes, so that GitHub decides the merge.
 - `PROD-MERGE-012` The board asks no question about a merge, and an agent that asks the user whether to turn on auto-merge shows `needs you` with the reason of its harness, as for each question of an agent.
 - `PROD-MERGE-013` Lander never changes the merge gate in `config.toml`, so the user stops the merge questions of the agents of a Repo with `merge = "auto"` in `config.toml` or the config menu.

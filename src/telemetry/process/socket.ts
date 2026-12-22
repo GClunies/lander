@@ -30,14 +30,14 @@ const stopLine = z.strictObject({ waits: z.array(pending) });
 
 /**
  * A read of a poll that failed in each of the last two complete polls: its Tracker, its source (a GitHub repository `owner/name` or the
- * key of a Linear team), what it reads (`Issues`, `Projects`, `options`, `PRs`, `review queue`, or `rungs`, as the board and doctor name it), the
+ * key of a Linear team), what it reads (`Issues`, `Projects`, `comments`, `options`, `PRs`, `review queue`, or `rungs`, as the board and doctor name it), the
  * first line of the problem of its first failure in the last poll, with no part of the request, and `since`, the time of the first failure of the run of
  * failures, in milliseconds since the Unix epoch.
  */
 const failingRead = z.strictObject({
   tracker: z.enum(["github", "linear"] satisfies TrackerName[]),
   source: z.string(),
-  read: z.enum(["Issues", "Projects", "options", "PRs", "review queue", "rungs"]),
+  read: z.enum(["Issues", "Projects", "comments", "options", "PRs", "review queue", "rungs"]),
   problem: z.string(),
   since: z.number(),
 });

@@ -4,7 +4,7 @@ import { type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
 import { changedText, type Drafted, draftState } from "./form/draft.ts";
-import { ago, contactParts, fit, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
+import { ago, contactParts, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 
 const labelWidth = 9;
@@ -33,6 +33,25 @@ function writesLines(writes: Write[], now: number, size: number): Line[] {
 }
 
 /**
+ * The block of the approach of the agent of an Issue: the age and the text of the account of it, the first text that the agent posted on
+ * the Issue. While the agent runs, the block also has the key that goes to its tab, where the user answers, and with no account yet it
+ * says so. An Issue whose agent does not run and that has no account gets no block, because no account comes.
+ */
+function approachLines(approach: IssueDetail["approach"], runs: boolean, now: number, size: number): Line[] {
+  if (approach === null && !runs) return [];
+  const head: Part[] = [
+    approach === null ? { text: "no account of the approach yet", color: "faint" } : { text: ago(approach.posted_at, now), color: "faint", whole: true },
+    ...(runs ? [{ text: "  " }, ...hintParts([["t", "answer in the tab of the agent"]])] : []),
+  ];
+  return [
+    blank(size),
+    heading("Approach", size),
+    ...wrapParts(head, size - 3).map((parts) => line([{ text: "  " }, ...parts], size)),
+    ...(approach === null ? [] : wrap(approach.body, size - 3).map((text) => textLine(` ${text}`, size))),
+  ];
+}
+
+/**
  * The drafts of the Issue or the Project under their heading, or none: one line for each, with its field, its state, the reason of a
  * kept draft, and whether the text changed in the Tracker since the user started.
  */
@@ -56,8 +75,8 @@ function textLines(title: string, text: string, size: number): Line[] {
 }
 
 /**
- * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then its
- * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then the
+ * approach of its agent, its signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
  */
 export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], contact: Contact | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
@@ -82,6 +101,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
     ...field("age", [{ text: ago(issue.changed_at, now) || "no signal yet", ...(issue.changed_at === null ? { color: "faint" as const } : {}) }], size),
+    ...approachLines(detail.approach, work.agents.some((agent) => agent.id === issue.agent_id), now, size),
     blank(size),
     heading("Signals", size),
     ...(signals.length === 0 ? field("", none, size) : signals),

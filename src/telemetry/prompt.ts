@@ -60,6 +60,9 @@ function mergeRule(merge: Gates["merge"], rungs: readonly RungSettings[]): strin
 
 const closeRule =
   "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
+/** The board shows the first comment of the agent on an Issue as the account of its approach, so the user can question it while the work can still change. */
+const approachRule =
+  "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
 
 /**
  * The climb after the merge and the promotion that the team prefers for each rung that has one, from the `.lander.toml` of the Repo.
@@ -123,14 +126,14 @@ function branchRule(branch: string): string {
 }
 
 /**
- * The Issues or the request, and what done means, in the Repo and on the branch of the worktree. A Project agent also gets its blocked-by
- * links and its ready Issues.
+ * The Issues or the request, and what done means, in the Repo and on the branch of the worktree. An Issue agent and a Project agent also get
+ * the account of the approach that they post on each Issue, and a Project agent gets its blocked-by links and its ready Issues.
  */
 function workLines(repo: string, branch: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
-      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule];
+      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule, "", approachRule];
     }
     case "request":
       return [`Your request in the Repo ${repo}:`, "", assignment.request, "", "The request is done when the change does what it asks.", branchRule(branch)];
@@ -157,6 +160,8 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
         "Each Issue is done when its change meets each of its acceptance criteria. Open one PR for each Issue.",
         closeRule,
         "",
+        approachRule,
+        "",
         `An Issue is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another Issue is ready.`,
       ];
     }
@@ -164,11 +169,11 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
 }
 
 /**
- * The first prompt: the Issues or the request, what done means, the rules of the signals, of the review threads, and of the merge with
- * the merge gate `merge` of the Repo, the promotion and the QA that the team prefers for each rung, the QA report that Lander needs, the
- * guidance on parallel parts, and the skills that the user prefers. A Project agent also gets its second result, no Rex tab for a
- * subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states
- * no stage and no method. The agent keeps the gate of its first prompt for its life.
+ * The first prompt: the Issues or the request, what done means, the account of the approach on each Issue, the rules of the signals, of
+ * the review threads, and of the merge with the merge gate `merge` of the Repo, the promotion and the QA that the team prefers for each
+ * rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that the user prefers. A Project agent also gets
+ * its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness
+ * gives, is false. The prompt states no stage and no method. The agent keeps the gate of its first prompt for its life.
  */
 export function firstPrompt(
   repo: string,

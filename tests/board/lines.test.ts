@@ -4,6 +4,7 @@ import { headerLines, itemText, type Line, type AgentNow } from "../../src/board
 import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
 import { issueLines, keyLines } from "../../src/board/panes.ts";
 import { itemsOf } from "../../src/board/tree.ts";
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
 import type { TelemetryState } from "../../src/telemetry/process/background.ts";
@@ -220,7 +221,7 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     { project: { id: "PVT_1", name: "Billing" }, option: { id: "o1", name: "In progress" } },
     { project: { id: "PVT_2", name: "Roadmap" }, option: null },
   ];
-  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status }, [], [], needsYou.get(7), now, 60));
+  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status, approach: null }, [], [], needsYou.get(7), now, 60));
   expect(detail.slice(4, 10)).toEqual([
     " stage    ◑ CI failed",
     " reason   check `test` failed, check `lint` failed, check",
@@ -229,13 +230,34 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     "          Roadmap: no status",
     " agent    ◆ needs you · permission",
   ]);
-  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }] }, [], [], undefined, now, 60));
+  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }], approach: null }, [], [], undefined, now, 60));
   expect(linear[7]).toBe(" status   In Review");
   expect(text(keyLines([{ label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue" }], 60))).toEqual([
     " Keys",
     "   ⇧enter  start an agent for the selected Issue or Project,",
     "           or the review of the PR of the review queue",
   ]);
+});
+
+test("the detail pane of an Issue whose agent runs shows the approach with its age and the key of the tab, or that none exists yet, and an Issue whose agent does not run shows only an approach that exists", () => {
+  const [first] = long.issues;
+  const [noAgent] = work.issues;
+  if (first === undefined || noAgent === undefined) throw new Error("The work has no Issue.");
+  const running: Work = { ...long, agents: [{ id: 7, repo: "data", harness: "claude", start: "manual", session: null, block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "#1 Add invoice export", tab_name: null }] };
+  const empty = { pullRequests: [], signals: [], status: [] };
+  const approach = { posted_at: now - 5 * 60_000, body: "Retry only the failed batch,\nbecause a retry of the whole export sends each invoice two times." };
+  const block = (pane: Work, given: typeof approach | null, size: number) => {
+    const lines = text(issueLines(first, pane, { ...empty, approach: given }, [], [], needsYou.get(7), now, size));
+    return lines.includes(" Approach") ? lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals")) : [];
+  };
+  expect(block(running, approach, 60)).toEqual([" Approach", "  5m  t answer in the tab of the agent", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
+  expect(block(running, null, 60)).toEqual([" Approach", "  no account of the approach yet", "  t answer in the tab of the agent", ""]);
+  // A narrow pane wraps the key with its action whole onto its own line.
+  expect(block(running, approach, 38).slice(0, 3)).toEqual([" Approach", "  5m", "  t answer in the tab of the agent"]);
+  // The agent of a landed Issue no longer runs: its approach stays, with no key, and with no approach the pane shows no block.
+  expect(block(long, approach, 60)).toEqual([" Approach", "  5m", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
+  expect(block(long, null, 60)).toEqual([]);
+  expect(text(issueLines(noAgent, work, { ...empty, approach: null }, [], [], undefined, now, 60))).not.toContain(" Approach");
 });
 
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the status before the title", () => {

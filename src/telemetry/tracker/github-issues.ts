@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
-import { allPages, inHundreds, pageInfo, type Tracker, type TrackerIssue } from "./tracker.ts";
+import { author, authorOf } from "../shapes.ts";
+import { allPages, inHundreds, pageInfo, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of GitHub, with their labels, assignees, and milestone, the native blocked-by links and the parent of GitHub,
-// each Project item of each Issue with its Status, and the PRs that close each Issue. The fields come from
+// each Project item of each Issue with its Status, the PRs that close each Issue, and the comments of an Issue. The fields come from
 // https://docs.github.com/en/graphql/reference/objects#issue.
 
 const issueFields = `id number title body url state updatedAt
@@ -27,6 +28,15 @@ const openQuery = `query ($owner: String!, $name: String!, $after: String) {
 
 const currentQuery = `query ($ids: [ID!]!) {
   nodes(ids: $ids) { ... on Issue { ${issueFields} } }
+}`;
+
+/**
+ * `viewerDidAuthor` tells whether the account of the gh CLI wrote a comment. `last` gives the newest comments, oldest first, so a comment
+ * that an agent posts on a long Issue is read. The variable is not `ids`, so the warning of a failed read of comments names its own
+ * request, and not the read by ID of the Issues.
+ */
+const commentsQuery = `query ($issues: [ID!]!) {
+  nodes(ids: $issues) { ... on Issue { comments(last: 100) { nodes { id body createdAt viewerDidAuthor author { login __typename } } } } }
 }`;
 
 const projectsQuery = `query ($ids: [ID!]!) {
@@ -66,6 +76,14 @@ const openIssues = z.object({
 
 /** The nodes of `count` IDs, in the order of the IDs. A deleted Issue gives null. */
 const currentIssues = (count: number) => z.object({ nodes: z.array(issue.nullable()).length(count) });
+
+const comment = z.object({ id: z.string(), body: z.string(), createdAt: time, viewerDidAuthor: z.boolean(), author });
+const issueComments = (count: number) => z.object({ nodes: z.array(z.object({ comments: z.object({ nodes: z.array(comment) }) }).nullable()).length(count) });
+
+function fromGitHubComment(node: z.output<typeof comment>): TrackerComment {
+  const { name, kind } = authorOf(node.author);
+  return { source_id: node.id, author: name, author_kind: kind, by_user: node.viewerDidAuthor, body: node.body, posted_at: Date.parse(node.createdAt) };
+}
 
 /** A Project of the read by ID. GitHub gives a Project that never had a summary or a README null for it. */
 const project = z.object({ id: z.string(), title: z.string(), url: z.string(), shortDescription: z.string().nullable(), readme: z.string().nullable(), updatedAt: time });
@@ -121,6 +139,19 @@ export function githubIssues(github: GitHub): Tracker {
           hundred.map((id, index) => {
             const node = nodes[index] ?? null;
             return [id, node === null ? null : { issue: fromGitHub(node), hidden: null }];
+          }),
+        );
+      });
+    },
+    comments(ids) {
+      // As for `current`, each node pairs with its ID by its place.
+      return inHundreds(ids, async (hundred) => {
+        const { nodes } = await github.graphql(commentsQuery, { issues: hundred }, issueComments(hundred.length), { nullWhenNotFound: true });
+        return new Map(
+          hundred.flatMap((id, index): [string, TrackerComment[]][] => {
+            const node = nodes[index] ?? null;
+            if (node === null) return [];
+            return [[id, node.comments.nodes.map(fromGitHubComment)]];
           }),
         );
       });

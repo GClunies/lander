@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { openDatabase } from "../../src/core/database.ts";
 import type { RungName } from "../../src/core/rows.ts";
 import { connectGitHub } from "../../src/telemetry/github.ts";
@@ -18,6 +19,18 @@ export function signedIn(viewer: string, recordings: Recording): (request: strin
     const body = recordings[request];
     return body === undefined ? undefined : JSON.parse(JSON.stringify(body).replaceAll('"viewer":{"login":"GClunies"}', `"viewer":{"login":"${viewer}"}`));
   };
+}
+
+/** The IDs of the Issues of a read of comments, from its request, or undefined for another request. */
+export function commentsAsked(request: string): string[] | undefined {
+  if (!request.startsWith('POST /graphql {"issues":')) return undefined;
+  return z.object({ issues: z.array(z.string()) }).parse(JSON.parse(request.slice("POST /graphql ".length))).issues;
+}
+
+/** The answer of GitHub to a read of the comments of Issues: the comments of each Issue by its ID, and none for another Issue. Another request gets undefined. */
+export function githubComments(request: string, comments: Record<string, unknown[]> = {}): { data: { nodes: { comments: { nodes: unknown[] } }[] } } | undefined {
+  const ids = commentsAsked(request);
+  return ids === undefined ? undefined : { data: { nodes: ids.map((id) => ({ comments: { nodes: comments[id] ?? [] } })) } };
 }
 
 /** A database with one request of a Repo with the given rungs, and one change PR of that request. */

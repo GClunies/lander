@@ -16,15 +16,15 @@ const width = 100;
 /** The rule on the last line of the board, with a notice at the left. */
 const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
-/** The board of a scene, drawn in this process with the fake harness. `focused` holds each tab that the board focused. */
-async function board() {
+/** The board of a scene, `height` lines high, drawn in this process with the fake harness. `focused` holds each tab that the board focused. */
+async function board(height = 9) {
   const world = await scene();
   const focused: string[] = [];
   const focus = async (block: string) => {
     focused.push(block);
   };
   const { configFile } = world;
-  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height: 9, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -78,6 +78,26 @@ test("shift+enter starts an agent for the selected Issue, its line shows each st
   expect(agent().session).toBe(lost.session);
   expect(agent().block).not.toBe(lost.block);
   expect<unknown>(focused).toEqual([lost.block, agent().block]);
+  setup.renderer.destroy();
+});
+
+test("the detail pane of an Issue whose agent runs says that the agent posted no account of its approach yet, then shows the account, and t there goes to the tab of the agent", async () => {
+  const { setup, db, focused, waitFor, agent } = await board(24);
+  await waitFor((lines) => lines[5]?.includes("#14") === true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter({ shift: true });
+  await waitFor((lines) => lines[5]?.includes("idle") === true);
+  setup.mockInput.pressEnter();
+  const block = (lines: string[]) => lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals"));
+  expect(block(await waitFor((lines) => lines.includes(" Approach")))).toEqual([" Approach", "  no account of the approach yet  t answer in the tab of the agent", ""]);
+  db.run("INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at) SELECT 'IC_plan', issue_id, agent_id, 'me', 'person', 'Retry only the failed batch.', ? FROM work", [Date.now()]);
+  // The board sees only the commits of other connections, so R reads the database again.
+  setup.mockInput.pressKey("R");
+  expect(block(await waitFor((lines) => lines.includes("  Retry only the failed batch.")))).toEqual([" Approach", "  now  t answer in the tab of the agent", "  Retry only the failed batch.", ""]);
+  setup.mockInput.pressKey("t");
+  await waitFor(() => focused.length > 0);
+  expect<unknown>(focused).toEqual([agent().block]);
   setup.renderer.destroy();
 });
 

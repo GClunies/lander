@@ -50,13 +50,15 @@ export type Work = {
 };
 
 /**
- * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, and the status of the Issue in
- * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it.
+ * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, the status of the Issue in
+ * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it, and the account of the approach of its agent: the first
+ * text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent.
  */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
   status: IssueValues["status"];
+  approach: { posted_at: number; body: string } | null;
 };
 
 /** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
@@ -119,21 +121,23 @@ export function readWork(db: Database, config: Config): Work {
   };
 }
 
-/** One text that an agent posted: where it is, for example "PR 12" or "a thread on PR 12", its time, and its body. */
+/** One text that an agent posted: where it is, for example "PR 12", "a thread on PR 12", or "Issue DATA-41", its time, and its body. */
 export type AgentText = { place: string; posted_at: number; body: string };
 
 /** The last texts that the agent posted, newest first. */
 export function readAgentTexts(db: Database, agentId: number, limit = 20): AgentText[] {
   return db
     .query<AgentText, [number, number]>(
-      `SELECT CASE WHEN comment.thread_id IS NULL THEN 'PR ' || pull_request.number ELSE 'a thread on PR ' || pull_request.number END AS place, comment.posted_at, comment.body
-      FROM comment LEFT JOIN thread ON thread.id = comment.thread_id JOIN pull_request ON pull_request.id = coalesce(comment.pull_request_id, thread.pull_request_id)
+      `SELECT CASE WHEN comment.issue_id IS NOT NULL THEN 'Issue ' || issue.key WHEN comment.thread_id IS NULL THEN 'PR ' || pull_request.number ELSE 'a thread on PR ' || pull_request.number END AS place,
+        comment.posted_at, comment.body
+      FROM comment LEFT JOIN issue ON issue.id = comment.issue_id LEFT JOIN thread ON thread.id = comment.thread_id
+        LEFT JOIN pull_request ON pull_request.id = coalesce(comment.pull_request_id, thread.pull_request_id)
       WHERE comment.agent_id = ? ORDER BY comment.posted_at DESC, comment.id DESC LIMIT ?`,
     )
     .all(agentId, limit);
 }
 
-/** The PRs and the signals of one Issue, newest first, and its status. Of the facts of the wait of a PR for one rung, only the newest one shows. */
+/** The PRs and the signals of one Issue, newest first, its status, and the account of the approach of its agent. Of the facts of the wait of a PR for one rung, only the newest one shows. */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   return {
     pullRequests: db
@@ -149,5 +153,10 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
       )
       .all(issueId),
     status: readIssueValues(db, issueId).values.status,
+    approach: db
+      .query<NonNullable<IssueDetail["approach"]>, [number]>(
+        "SELECT comment.posted_at, comment.body FROM comment JOIN work ON work.issue_id = comment.issue_id AND work.agent_id = comment.agent_id WHERE comment.issue_id = ? ORDER BY comment.posted_at, comment.id LIMIT 1",
+      )
+      .get(issueId),
   };
 }

@@ -283,24 +283,27 @@ const reviews: Source = async (github, pr) => {
 
 type Text = z.output<typeof shapes.conversation>["repository"]["pullRequest"]["comments"]["nodes"][number] | z.output<typeof shapes.conversation>["repository"]["pullRequest"];
 
-/** The login of the author of a text. The GraphQL API gives the login of a bot with no "[bot]" at its end. */
-function authorOf({ author }: Text): string {
-  return author.__typename === "Bot" ? `${author.login}[bot]` : author.login;
+/**
+ * The SQL of the agent of a text on a PR (`ARCH-MERGE-002`) or on an Issue (`ARCH-MERGE-007`): when `$by_user` tells that the signed-in user wrote the text, the newest agent of the
+ * `work` rows whose IDs the SQL `works` selects that started at or before `$posted_at`, because the agent uses the same sign-in, and else
+ * null. A write of a text reads the `work` rows in its own transaction, so a row that the cleanup of a failed start removed names no agent.
+ */
+export function agentOfText(works: string): string {
+  return `(SELECT agent.id FROM work JOIN agent ON agent.id = work.agent_id
+    WHERE $by_user AND agent.started_at <= $posted_at AND work.id IN (${works})
+    ORDER BY agent.started_at DESC, agent.id DESC LIMIT 1)`;
 }
 
 /**
  * Writes a text of the PR: its body, a comment on it, or a comment in the review thread `thread`, which is the GitHub ID of the
- * thread. A text that the account of the gh CLI wrote after the start of the agent of the PR is a text of that
- * agent, because the agent uses the same sign-in. On a promotion PR, it is a text of the newest such agent of an Issue or request that the PR carries.
+ * thread. It is a text of the agent of the PR, or on a promotion PR of the newest agent of an Issue or request that the PR carries.
  */
 function upsertText(row: PullRow, text: Text, thread: string | null): number {
+  const author = shapes.authorOf(text.author);
   return row.db
     .query<never, { source_id: string; pr: number; on_pull_request: number | null; thread: string | null; by_user: number; author: string; author_kind: string; body: string; posted_at: number }>(
       `INSERT INTO comment (source_id, pull_request_id, thread_id, agent_id, author, author_kind, body, posted_at) VALUES ($source_id, $on_pull_request, (SELECT id FROM thread WHERE source_id = $thread),
-        (SELECT agent.id FROM work JOIN agent ON agent.id = work.agent_id
-          WHERE $by_user AND agent.started_at <= $posted_at
-            AND work.id IN (SELECT work_id FROM pull_request WHERE id = $pr UNION SELECT work_id FROM promotion_work WHERE pull_request_id = $pr)
-          ORDER BY agent.started_at DESC, agent.id DESC LIMIT 1),
+        ${agentOfText("SELECT work_id FROM pull_request WHERE id = $pr UNION SELECT work_id FROM promotion_work WHERE pull_request_id = $pr")},
         $author, $author_kind, $body, $posted_at)
       ON CONFLICT (source_id) DO UPDATE SET body = excluded.body WHERE body IS NOT excluded.body`,
     )
@@ -310,8 +313,8 @@ function upsertText(row: PullRow, text: Text, thread: string | null): number {
       on_pull_request: thread === null ? row.id : null,
       thread,
       by_user: Number(text.viewerDidAuthor),
-      author: authorOf(text),
-      author_kind: authorKinds[text.author.__typename],
+      author: author.name,
+      author_kind: author.kind,
       body: text.body,
       posted_at: Date.parse(text.createdAt),
     }).changes;
@@ -330,7 +333,7 @@ const conversation: Source = async (github, pr) => {
     upsertText(row, pullRequest, null);
     for (const comment of pullRequest.comments.nodes) {
       const changes = upsertText(row, comment, null);
-      signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${authorOf(comment)} commented on PR ${pr.number}`, url: comment.url });
+      signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented on PR ${pr.number}`, url: comment.url });
     }
     for (const thread of pullRequest.reviewThreads.nodes) {
       const comments = thread.comments.nodes;
@@ -341,7 +344,7 @@ const conversation: Source = async (github, pr) => {
       signal(row, changes, { source_id: `thread:${thread.id}:${state}:${comments.length}`, fact: `a review thread on PR ${pr.number} is ${state}`, url: comments[0].url });
       for (const comment of comments) {
         const changes = upsertText(row, comment, thread.id);
-        signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${authorOf(comment)} commented in a review thread on PR ${pr.number}`, url: comment.url });
+        signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented in a review thread on PR ${pr.number}`, url: comment.url });
       }
     }
     for (const { commit } of pullRequest.commits.nodes) {

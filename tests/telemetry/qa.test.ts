@@ -7,7 +7,7 @@ import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
-import { fakeGitHub } from "./fake-github.ts";
+import { fakeGitHub, githubComments } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 import { withProjects } from "./tracker/fake-projects.ts";
@@ -109,6 +109,8 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   };
   const writes: string[] = [];
   const github = fakeGitHub(withProjects((request, query) => {
+    const comments = githubComments(request);
+    if (comments !== undefined) return comments;
     if (query.includes("closeIssue(")) {
       world.issue.state = "CLOSED";
       writes.push("close i14");
