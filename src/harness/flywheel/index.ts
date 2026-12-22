@@ -27,22 +27,26 @@ async function chatOfTab(folder: AbsolutePath, since: number): Promise<SessionId
 
 /**
  * Sends a prompt to the chat over ACP, and returns when the chat took the prompt, also into a turn that runs, or when Flywheel answered
- * it. A prompt that Flywheel refuses fails. The ACP connection stays until Flywheel answers the prompt, at the end of the turn that took it.
+ * it. A prompt that Flywheel refuses fails. The ACP connection ends when the send returns, so no process of Lander waits for the end of
+ * the turn: the turn that took the prompt runs on in Flywheel without the connection.
  */
 async function send(folder: AbsolutePath, chat: SessionId, prompt: string): Promise<void> {
   const since = Date.now();
   const connection = await openChat(folder, chat);
-  const answered = connection.prompt(prompt);
-  let settled = false;
-  const settle = () => {
-    settled = true;
+  try {
+    const answered = connection.prompt(prompt);
+    let settled = false;
+    const settle = () => {
+      settled = true;
+    };
+    answered.then(settle, settle);
+    // A search that fails tells nothing about the prompt, and a send that fails must mean that the chat did not take the prompt, so the
+    // send waits for the next search or for the answer of Flywheel.
+    while (!settled && !(await tookPrompt(folder, chat, prompt, since).catch(() => false))) await Bun.sleep(pollMs);
+    if (settled) await answered;
+  } finally {
     connection.close();
-  };
-  answered.then(settle, settle);
-  // A search that fails tells nothing about the prompt, and a send that fails must mean that the chat did not take the prompt, so the
-  // send waits for the next search or for the answer of Flywheel.
-  while (!settled && !(await tookPrompt(folder, chat, prompt, since).catch(() => false))) await Bun.sleep(pollMs);
-  if (settled) await answered;
+  }
 }
 
 /** Sends the first prompt to the chat of a new tab, and gives the chat when the chat took the prompt. */
