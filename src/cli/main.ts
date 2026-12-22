@@ -6,7 +6,7 @@ import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
 import { agentFaults, runDoctor } from "../telemetry/doctor.ts";
 import { connectGitHub, ghToken } from "../telemetry/github.ts";
-import { type Control, goToAgent, agentOf, prepareAgent, type Target } from "../telemetry/agent.ts";
+import { type Control, goToAgent, agentOf } from "../telemetry/agent.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
@@ -14,6 +14,7 @@ import { projectCommand } from "./delete.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
 import { qaReport } from "./qa.ts";
+import { startCommand } from "./start.ts";
 import { printStatus } from "./status.ts";
 import { stopBeforeMigration, telemetryCommand } from "./telemetry.ts";
 import { usageOf } from "./usage.ts";
@@ -27,7 +28,7 @@ const telemetry = watchTelemetry(userDatabaseFile(home), [process.execPath, "tel
 const commands: Record<string, (control: Control) => Promise<number>> = {
   status: (control) => printStatus(control, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
-  start: (control) => start(control, args),
+  start: (control) => startCommand(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
   review: (control) => review(control, args),
   issue: (control) => issueCommand(control, telemetry, args),
@@ -55,46 +56,6 @@ const config = await loadConfig(configFile).catch((error: unknown) => {
   console.error(error.message);
   process.exit(1);
 });
-
-/** The target of `lander start`: an Issue by its key or URL, a request with no Issue in a Repo, a Project by its title or URL, or a PR by its URL or owner/name#number. */
-function targetOf(args: string[]): Target | undefined {
-  const [first, second, third, ...rest] = args;
-  if (first === undefined || rest.length > 0) return undefined;
-  if (first === "--project") return second !== undefined && third === undefined ? { kind: "project", reference: second, repo: undefined } : undefined;
-  if (first === "--pr") return second !== undefined && third === undefined ? { kind: "pull_request", reference: second } : undefined;
-  if (first !== "--repo") return second === undefined ? { kind: "issue", reference: first } : undefined;
-  return second !== undefined && third !== undefined && third.trim() !== "" ? { kind: "request", repo: second, text: third } : undefined;
-}
-
-/** Starts the agent, after the yes of the user on the terminal when the start has a question. It gives undefined after a no. */
-async function confirmedStart(control: Control, target: Target) {
-  const prepared = await prepareAgent(control, target);
-  if (prepared.question !== undefined && !confirm(prepared.question)) return undefined;
-  return prepared.start();
-}
-
-async function start(control: Control, args: string[]): Promise<number> {
-  const target = targetOf(args);
-  if (target === undefined) {
-    console.error(usageOf("start"));
-    return 1;
-  }
-  return confirmedStart(control, target)
-    .then(async (result) => {
-      if (result === undefined) {
-        console.error("The agent did not start.");
-        return 1;
-      }
-      console.log(`Agent ${result.id} runs in the Rex tab ${result.tab.block}.`);
-      // Only this process writes the session, so it waits for the session, for example until the user answers a trust dialog in the tab.
-      await result.session;
-      return 0;
-    })
-    .catch((error: Error) => {
-      console.error(error.message);
-      return 1;
-    });
-}
 
 /**
  * `lander review <PR>` starts the review of the PR by hand. The shell has no selected line, so a PR is a URL or owner/name#number. For a PR

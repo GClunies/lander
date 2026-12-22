@@ -19,8 +19,11 @@ export function branchName(place: Extract<Place, { kind: "branch" }>): string {
   return `lander/${place.name}`;
 }
 
-/** An agent that started: its ID and its tab, and its session, which comes when the harness has taken the first prompt. */
-export type Launched = { readonly id: number; readonly tab: Tab; readonly session: Promise<SessionId> };
+/**
+ * An agent that started: its ID, its tab, the name of the tab if Lander chose one, the label of the Rex session of the tab, and its
+ * session, which comes when the harness has taken the first prompt.
+ */
+export type Launched = { readonly id: number; readonly tab: Tab; readonly tabName: string | undefined; readonly rexSession: string; readonly session: Promise<SessionId> };
 
 /**
  * What one kind of agent gives its start: the skill and the first prompt for the harness of the config, what the agent works on, and the
@@ -96,14 +99,15 @@ export async function launch(
   const settings = control.config.harness[harness];
   const { skill, prompt, subject, tabName } = brief(settings, adapter.subagents());
   const folder = await worktree(control.home, repo, place);
+  const rexSession = rexSessionOf(repo);
   const { tab, session } = await adapter.start({
     command: settings.command,
     folder,
-    rexSession: rexSessionOf(repo),
+    rexSession,
     ...(tabName === undefined ? {} : { tabName }),
     prompt,
     ...(skill === undefined ? {} : { skill }),
   });
   const id = recordAgent(control.db, { repo: repo.name, harness, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null, tab_name: tabName ?? null }, subject);
-  return { id, tab, session: sessionOf(control.db, id, session) };
+  return { id, tab, tabName, rexSession, session: sessionOf(control.db, id, session) };
 }
