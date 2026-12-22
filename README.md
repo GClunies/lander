@@ -158,7 +158,7 @@ Your agent can run in any place where it can run the `lander` CLI. One layout is
 |---|---|
 | `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
 | `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
-| `lander status` | Prints the board now: each line of the review queue, Repo, Project, Issue, and request, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent. It needs no board that runs. |
+| `lander status` | Prints the board now: each line of the review queue, Project review, Repo, Project, Issue, and request, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent. It needs no board that runs. |
 
 Each agent that Lander starts runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
 
@@ -213,6 +213,10 @@ Put `owner/name#12` in quotes, because `#` starts a comment in the shell. The PR
 
 Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, `y` gives the yes to post the review, and `s` ends the review and closes its tab. The line leaves the board after your review on GitHub, or when the PR closes or merges.
 
+## Review a Project after it merges
+
+When each Issue of a Project in a Repo is merged, or closed with no open PR, the board offers one Project review: a line `◇ Project review` above the Repos, with the title of the Project, the Repo, and the counts of its Issues and merged PRs. Lander never starts it by itself. `⇧enter` on the line starts a review agent in a new Rex tab, at the HEAD of the Repo. Its first prompt names each Issue and each merged PR, and asks how the merged changes fit together, with a file and lines for each finding. The agent posts nothing. `s` skips the offer. On a review that runs, `t` goes to its tab, and `s` ends the review and closes its tab. A later merge in the Project gives a new offer.
+
 ## Keys
 
 The board has these keys. Press `?` on the board to see the same list. The last line of the board shows the keys of the current view, and a notice takes their place until the next key.
@@ -231,9 +235,9 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |
 | `q` | Quit. |
-| `⇧enter` | Start an agent for the selected Issue or Project, or the review of the PR of the review queue. |
+| `⇧enter` | Start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review. |
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. |
-| `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
+| `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the draft review, or to the promotion to prod when its Repo asks for the yes. |
 | `m` | Answer whether a mergeable PR auto-merges. Each Repo asks by default, and the line of such a PR reads `● merge?`: `y` yes, or `n` no, so that you merge it on GitHub. To stop the questions for a Repo, set `merge = "auto"` for it in `config.toml`. A Repo whose `.lander.toml` sets `merge = "ask"` always asks. |
 | `w` | Show the last texts that the agent of the selected line wrote. |

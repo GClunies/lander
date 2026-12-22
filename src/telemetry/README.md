@@ -72,6 +72,8 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 
 `review/agent.ts` starts a review agent for one PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the harness, and the first prompt. A review of the queue then closes the tab of the review of the queue before it, so each review starts with a fresh context. A review by hand closes no tab. Each start claims its PR with a `review_claim` row before the tab opens, and removes the claim when the `agent` row is written or the start fails. So a second start of the PR during the first one fails with the reason, and starts no second agent. With the gate `post_review = "ask"`, the agent posts nothing before the yes of the user, and `giveYes` delivers that yes as a fact. The review agent of the PR on the line and each review by hand that runs get the notification of a stop and the resume of a lost agent as each agent does.
 
+`review/project.ts` starts the review agent of a Project review that the user starts on the board: a worktree at a detached HEAD of the Repo for each set of merged PRs, a new session in a new Rex tab with no skill, and a first prompt that names each Issue and each merged PR. It claims the Project in the Repo with a `project_review_claim` row before the tab opens, as a PR review claims its PR, so two starts give one agent.
+
 ## Doctor
 
 `lander doctor` runs the checks of `doctor.ts`. It prints one line for each fault, with the command that repairs it. It exits with 0 when it finds no fault, and with 1 when it finds one. It checks these things:
