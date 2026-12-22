@@ -3,6 +3,7 @@ import { z } from "zod";
 import { openDatabase } from "../../src/core/database.ts";
 import type { RungName } from "../../src/core/rows.ts";
 import { connectGitHub } from "../../src/telemetry/github.ts";
+import type { FailedRead } from "../../src/telemetry/process/background.ts";
 import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
 
 /** The responses that `bun run record:github` recorded for one PR, by request. */
@@ -46,6 +47,11 @@ export function seed(githubRepo: string, number: number, rungs: RungName[] = [])
   return db;
 }
 
+/** A failed read as a test asserts it: what it reads, where, and the warning that it writes to the log. */
+export function failureOf({ error, ...read }: FailedRead): Omit<FailedRead, "error"> & { message: string } {
+  return { ...read, message: error.message };
+}
+
 /**
  * A fake GitHub that answers each request with the response that `respond` gives, from the request and the GraphQL query of a
  * POST. It gives each body an ETag, and it answers 304 to a request whose If-None-Match is that ETag. A request with no
@@ -54,6 +60,12 @@ export function seed(githubRepo: string, number: number, rungs: RungName[] = [])
 export function fakeGitHub(respond: (request: string, query: string) => unknown) {
   const requests: { request: string; headers: Record<string, string>; status: number }[] = [];
   const warnings: string[] = [];
+  const failures: ReturnType<typeof failureOf>[] = [];
+  /** Records a failed read: its warning in `warnings`, and the read with its warning in `failures`. */
+  const failed = (failure: FailedRead) => {
+    warnings.push(failure.error.message);
+    failures.push(failureOf(failure));
+  };
   const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
     const { pathname, search } = new URL(url);
     const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
@@ -70,5 +82,5 @@ export function fakeGitHub(respond: (request: string, query: string) => unknown)
     return new Response(body, { headers: { etag, "content-type": "application/json" } });
   };
   const github = connectGitHub(async () => "test-token", fetch, () => 0);
-  return { requests, warnings, github, poll: (db: Database) => pollPullRequests(db, github, (message) => warnings.push(message), () => 1) };
+  return { requests, warnings, failures, failed, github, poll: (db: Database) => pollPullRequests(db, github, failed, () => 1) };
 }

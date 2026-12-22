@@ -71,7 +71,7 @@ const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 const list = [
   " ◆ Lander                                                                ● telemetry live  read now",
-  " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 merge?  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs",
+  " 8 Issues  ○ 2 planned  ◐ 1 working  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed",
   "",
   ` › data  5 Issues  ${"─".repeat(80)}`,
   "     Billing     ━━━━━━━━━━  1/4 done",
@@ -79,7 +79,7 @@ const list = [
   "       DATA-3  Show the invoice total                   ◑ CI failed  check `test` failed         5m",
   "       DATA-4  Email the invoice                        ○ planned    blocked by DATA-3",
   "     No Project  ━━━━━━━━━━  0/1 done",
-  "       DATA-9  Fix the typo in the footer               ● merge?     press m: auto-merge?        3h",
+  "       DATA-9  Fix the typo in the footer               ● mergeable  approved by alice           3h",
   "",
   `   lander  3 Issues  ${"─".repeat(78)}`,
   "     Lander      ━━━━━━━━━━  1/3 done",
@@ -88,7 +88,10 @@ const list = [
 ];
 /** The rule on the last line of the screen, with the key hints set into it at the right. */
 const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
-const listBottom = bottom("enter open  / filter  d show done  ? all keys  q quit");
+/** The rule of the list, with the action of `enter` on the selected line. */
+const listBottom = (enter = "open") => bottom(`enter ${enter}  / filter  d show done  ? all keys  q quit`);
+/** The lines `from` up to `to` of the list, with the marker on its line `chosen`. Line 0 is the Repo data. */
+const shownList = (chosen: number, from: number, to: number) => list.slice(3 + from, 3 + to).map((line, at) => (line === "" ? line : ` ${from + at === chosen ? "›" : " "}${line.slice(2)}`));
 /** What a terminal in SGR mouse mode sends for a press and a release of the left button, or for one turn of the wheel, over line `y` of the screen. */
 const click = (y: number) => `\x1b[<0;10;${y + 1}M\x1b[<0;10;${y + 1}m`;
 const wheel = (direction: "up" | "down", y: number) => `\x1b[<${direction === "up" ? 64 : 65};10;${y + 1}M`;
@@ -103,7 +106,7 @@ test(
     // The preview of the selected Repo line sits right above the rule. A Repo has no URL, so its last line is blank.
     const preview = ["   data", "   5 Issues · 1 done", ""];
     expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - preview.length }, () => ""), ...preview]);
-    expect(frame[rows - 1]).toBe(listBottom);
+    expect(frame[rows - 1]).toBe(listBottom("close Repo"));
 
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
@@ -119,7 +122,7 @@ test(
     const home = await seededHome(Date.now(), undefined, { data: bothRepos.data });
     await using screen = await openScreen(home, { cols, rows });
     const frame = trimmed(await screen.waitFor((l) => l[9]?.includes("DATA-9") === true));
-    expect(frame[1]).toBe(" 5 Issues  ○ 1 planned  ◑ 1 CI failed  ● 1 merge?  ◆ 1 QA  ✓ 1 landed");
+    expect(frame[1]).toBe(" 5 Issues  ○ 1 planned  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
     expect(frame.slice(3, 10)).toEqual(list.slice(3, 10));
     // The rows of the Repo lander stay in the database, and the board shows none of them: no Repo line, no group Lander, no #9 or #11.
     expect(frame.slice(1).filter((line) => /lander|#9 |#11 /i.test(line))).toEqual([]);
@@ -135,10 +138,13 @@ test(
     await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
     screen.press("j\r");
-    const project = trimmed(await screen.waitFor((l) => l[11]?.includes("blocked by DATA-3") === true));
-    expect(project.slice(3, 13)).toEqual([
+    const project = trimmed(await screen.waitFor((l) => l[14]?.includes("blocked by DATA-3") === true));
+    expect(project.slice(3, 18)).toEqual([
       " Billing  1/4 done",
       " https://linear.app/acme/project/billing",
+      "",
+      " Summary",
+      "  none",
       "",
       " Issues",
       "   DATA-1  Rate limit the login    ✓ landed",
@@ -147,8 +153,10 @@ test(
       "   DATA-4  Email the invoice       ○ planned",
       "           blocked by DATA-3",
       "",
+      " Body",
+      "  none",
     ]);
-    expect(project[rows - 1]).toBe(bottom("j k scroll  esc close  ? all keys  q quit"));
+    expect(project[rows - 1]).toBe(bottom("j k wheel scroll  esc close  ? all keys  q quit"));
 
     screen.press("\x1b");
     await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
@@ -184,7 +192,7 @@ test(
       `   data  5 Issues  ${"─".repeat(80)}`,
       " ›   Billing     ━━━━━━━━━━  1/4 done …",
       "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer                      ● merge?   press m: auto-merge?   3h",
+      "       DATA-9  Fix the typo in the footer                       ● mergeable  approved by alice   3h",
     ]);
     screen.press("l");
     expect(trimmed(await screen.waitFor((l) => l[5]?.includes("DATA-2") === true)).slice(4, 8)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 done", ...list.slice(5, 8)]);
@@ -194,9 +202,11 @@ test(
     const closedRepo = trimmed(await screen.waitFor((l) => l[3]?.includes("5 Issues …") === true));
     expect(closedRepo.slice(3, 6)).toEqual([` › data  5 Issues …  ${"─".repeat(78)}`, "", `   lander  3 Issues  ${"─".repeat(78)}`]);
     expect(closedRepo.some((line) => line.includes("Billing") || line.includes("DATA-"))).toBe(false);
+    expect(closedRepo[rows - 1]).toBe(listBottom("open Repo"));
     screen.press("\r");
     const openRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("Billing") === true));
     expect(openRepo.slice(3, 6)).toEqual([...list.slice(3, 4), "     Billing     ━━━━━━━━━━  1/4 done …", "     No Project  ━━━━━━━━━━  0/1 done"]);
+    expect(openRepo[rows - 1]).toBe(listBottom("close Repo"));
     screen.press("jl");
     await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true && l[5]?.includes("DATA-2") === true);
 
@@ -211,7 +221,7 @@ test(
       "       DATA-3  Show the invoice total                  ◑ CI failed    check `test` failed        5m",
       "       DATA-4  Email the invoice                       ○ planned      blocked by DATA-3",
       "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer              ● merge?       press m: auto-merge?       3h",
+      "       DATA-9  Fix the typo in the footer              ● mergeable    approved by alice          3h",
       "",
       `   lander  3 Issues  ${"─".repeat(78)}`,
       "     Lander      ━━━━━━━━━━  1/3 done",
@@ -220,7 +230,7 @@ test(
       "          #11  Telemetry for Issues                    ○ planned                                59m",
     ]);
     screen.press("d");
-    await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listBottom && l[5]?.includes("DATA-2") === true);
+    await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listBottom() && l[5]?.includes("DATA-2") === true);
 
     screen.press("/invoice");
     const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[7]?.trim() === ""));
@@ -256,13 +266,15 @@ test(
       "   q       quit",
     ]);
     expect(help.filter((line) => /^ {3}(e|n|x) /.test(line))).toEqual([
-      "   e       edit a field of the selected Issue in its Tracker",
+      "   e       edit a field of the selected Issue or Project in its Tracker",
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
     ]);
     expect(help.some((line) => /^ {3}(tab|c|p|\+|-) /.test(line))).toBe(false);
+    // The agent asks the user in its tab for a merge and for a draft review, so y says yes only to a promotion, and m does nothing.
+    expect(help.filter((line) => /^ {3}(y|m) /.test(line))).toEqual(["   y       say yes to the promotion to prod when its Repo asks for the yes"]);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
-    expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k scroll  other key close  q quit")]);
+    expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k wheel scroll  other key close  q quit")]);
     screen.press("x");
     await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
@@ -279,27 +291,28 @@ test(
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home);
     await screen.waitFor((l) => l[13]?.includes("#9") === true);
-    const hints = bottom("j k scroll  other key close  q quit", 80);
+    const hints = bottom("j k wheel scroll  other key close  q quit", 80);
 
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, or the review of", "           the PR of the review queue"]);
+    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, the review of the", "           PR of the review queue, or the offered Project review"]);
     expect(first[23]).toBe(hints);
 
-    // The eleventh j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(11));
+    // The thirteenth j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(13));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
-    expect(last.slice(19)).toEqual([
+    expect(last.slice(18)).toEqual([
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
-      "   wheel   scroll the list, the detail pane, the help, or the text of a popup",
+      "   wheel   move the selection with the scroll of the list, or scroll the detail",
+      "           pane, the help, or the text of a popup",
       "   click   select a line, and do what enter does on it",
       " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
       hints,
     ]);
 
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("   wheel ") === true))[20]).toStartWith("   x ");
+    expect(trimmed(await screen.waitFor((l) => l[21]?.startsWith("           pane, ") === true))[20]).toStartWith("   wheel ");
 
     // The wheel scrolls the help as j and k do, and a turn past an end does not count.
     screen.press(wheel("down", 10).repeat(3));
@@ -352,30 +365,56 @@ test(
 );
 
 test(
-  "the wheel scrolls a list taller than the screen with no move of the selection, and j shows the selected line again",
+  "in a list taller than the screen, the wheel moves the selection with the list so the selected line keeps its place, at each end it moves the selection to the first or the last line, and enter opens the line that it selected",
   async () => {
     const home = await seededHome(Date.now());
-    // The list has room for 8 of its 12 lines.
+    // The list has room for 8 of its 12 lines, and each turn of the wheel moves one line.
     await using screen = await openScreen(home, { cols, rows: 16 });
-    const first = trimmed(await screen.waitFor((l) => l[9]?.includes("DATA-9") === true));
-    expect(first.slice(3, 11)).toEqual(list.slice(3, 11));
-    const preview = ["   data", "   5 Issues · 1 done", ""];
-    expect(first.slice(12, 15)).toEqual(preview);
+    await screen.waitFor((l) => l[9]?.includes("DATA-9") === true);
+    screen.press("jjj");
+    expect(trimmed(await screen.waitFor((l) => l[6]?.startsWith(" ›     DATA-3") === true)).slice(3, 11)).toEqual(shownList(3, 0, 8));
 
-    screen.press(wheel("down", 5).repeat(2));
-    const below = trimmed(await screen.waitFor((l) => l[3]?.includes("DATA-2") === true));
-    expect(below.slice(3, 11)).toEqual(list.slice(5, 13));
-    expect(below.slice(12, 15)).toEqual(preview);
+    // Three turns down move the list and the selection three lines, so the selected line stays on line 6 of the screen, now on DATA-9.
+    screen.press(wheel("down", 5).repeat(3));
+    const below = trimmed(await screen.waitFor((l) => l[6]?.startsWith(" ›     DATA-9") === true));
+    expect(below.slice(3, 11)).toEqual(shownList(6, 3, 11));
+    expect(below[12]).toBe("   DATA-9  Fix the typo in the footer");
 
-    // The list stops at its last line, and a turn past the end does not count, so one turn up shows the line above at once.
+    // At the end of the list, the selection moves on over the blank line between the Repos to the last line, and stops there.
     screen.press(wheel("down", 5).repeat(10));
-    expect(trimmed(await screen.waitFor((l) => l[10]?.includes("#11") === true)).slice(3, 11)).toEqual(list.slice(7, 15));
-    screen.press(wheel("up", 5));
-    expect(trimmed(await screen.waitFor((l) => l[3]?.includes("Show the invoice total") === true)).slice(3, 11)).toEqual(list.slice(6, 14));
+    const last = trimmed(await screen.waitFor((l) => l[10]?.startsWith(" ›") === true));
+    expect(last.slice(3, 11)).toEqual(shownList(11, 4, 12));
+    expect(last[12]).toBe("   #11  Telemetry for Issues");
 
-    screen.press("j");
-    const followed = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›   Billing") === true));
-    expect(followed.slice(3, 11)).toEqual(list.slice(3, 11).map((line) => line.replace(" › data", "   data").replace("     Billing", " ›   Billing")));
+    screen.press(wheel("up", 5).repeat(20));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › data") === true)).slice(3, 11)).toEqual(list.slice(3, 11));
+
+    screen.press(wheel("down", 5).repeat(3));
+    const wheeled = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" ›     DATA-3") === true));
+    expect(wheeled.slice(3, 11)).toEqual(shownList(3, 3, 11));
+    expect(wheeled[12]).toBe("   DATA-3  Show the invoice total");
+    screen.press("\r");
+    await screen.waitFor((l) => l[3]?.trimEnd() === " DATA-3  Show the invoice total" && l[4]?.trimEnd() === " data · Billing");
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "in a list that fits on the screen, the wheel moves the selection line by line over the blank line between the Repos, down to the last line and up to the first",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = await openScreen(home, { cols, rows });
+    await screen.waitFor((l) => l[14]?.includes("#11") === true);
+    screen.press(wheel("down", 5).repeat(7));
+    const lander = trimmed(await screen.waitFor((l) => l[11]?.startsWith(" › lander") === true));
+    expect(lander.slice(3, 15)).toEqual(shownList(8, 0, 12));
+    expect(lander[rows - 1]).toBe(listBottom("close Repo"));
+    screen.press(wheel("up", 5));
+    await screen.waitFor((l) => l[9]?.startsWith(" ›     DATA-9") === true);
+    screen.press(wheel("down", 5).repeat(20));
+    expect(trimmed(await screen.waitFor((l) => l[14]?.startsWith(" ›") === true)).slice(3, 15)).toEqual(shownList(11, 0, 12));
+    screen.press(wheel("up", 5).repeat(20));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › data") === true)).slice(3, 15)).toEqual(list.slice(3));
   },
   { timeout: 20_000 },
 );
@@ -427,10 +466,10 @@ test(
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[6]?.includes("merge?") === true));
-    expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 merge?  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
-    expect(frame[6]).toBe("       DATA-3  Show the invoice total                    ● merge?   press m: auto-merge?         5m");
-    expect(frame[15]).toBe("          #15  Board chat input                          ○ planned  blocked by #9");
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[6]?.includes("mergeable") === true));
+    expect(frame[1]).toBe(" 9 Issues  ○ 3 planned  ◐ 1 working  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
+    expect(frame[6]).toBe("       DATA-3  Show the invoice total                   ● mergeable  waiting for a review        5m");
+    expect(frame[15]).toBe("          #15  Board chat input                         ○ planned    blocked by #9");
   },
   { timeout: 20_000 },
 );

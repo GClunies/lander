@@ -1,16 +1,20 @@
 import type { AgentRow } from "../core/agent.ts";
+import type { ProjectReview } from "../core/project.ts";
 import type { Candidate, ReviewQueue } from "../core/review-queue.ts";
 import { isFinal } from "../core/stage.ts";
 import type { CreateWrite } from "../core/sync/write.ts";
 import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, a Repo, a pending create of an Issue in the Repo, a Project group under its
- * Repo, an Issue, or a request. `repo` is the name of the Repo of the line, or of the PR of a review line.
+ * One line of the list: the review queue, a review by hand, an offered Project review, a Project review that runs, a Repo, a pending
+ * create of an Issue in the Repo, a Project group under its Repo, an Issue, or a request. `repo` is the name of the Repo of the line, of
+ * the PR of a review line, or of a Project review.
  */
 export type Item = { repo: string } & (
   | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
   | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
+  | { kind: "project-offer"; id: string; review: ProjectReview }
+  | { kind: "project-review"; id: string; review: ProjectReview; agent: AgentRow }
   | { kind: "repo"; id: string; count: number; done: number; open: boolean }
   | { kind: "create"; id: string; write: CreateWrite }
   | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; open: boolean }
@@ -22,14 +26,29 @@ export type Item = { repo: string } & (
 export type View = { closed: ReadonlySet<string>; filter: string; done: boolean };
 
 /**
- * The line of the review queue, with the count of its PRs and its first PR with the review agent of that PR, and under it the line of
- * each review by hand that runs. A queue with no PR shows no line, and a filter shows no review line.
+ * The line of the review queue, with the count of its PRs and its first PR with the review agent of that PR, under it the line of each
+ * review by hand that runs, and then the line of each Project review, offered or running. A queue with no PR shows no line, and a filter
+ * shows no review line.
  */
-export function reviewItems(queue: ReviewQueue, view: View): Item[] {
+export function reviewItems(queue: ReviewQueue, projectReviews: readonly ProjectReview[], view: View): Item[] {
   if (view.filter !== "") return [];
   const [pr] = queue.pullRequests;
   const line: Item[] = pr === undefined ? [] : [{ kind: "review", id: "review", repo: pr.repo, count: queue.pullRequests.length, pr, agent: queue.agent }];
-  return [...line, ...queue.byHand.map(({ pr, agent }): Item => ({ kind: "hand", id: `hand:${agent.id}`, repo: pr.repo, pr, agent }))];
+  return [
+    ...line,
+    ...queue.byHand.map(({ pr, agent }): Item => ({ kind: "hand", id: `hand:${agent.id}`, repo: pr.repo, pr, agent })),
+    ...projectReviews.map(
+      (review): Item =>
+        review.agent === undefined
+          ? { kind: "project-offer", id: `project-offer:${review.project.id}:${review.repo}`, repo: review.repo, review }
+          : { kind: "project-review", id: projectReviewLine(review.agent.id), repo: review.repo, review, agent: review.agent },
+    ),
+  ];
+}
+
+/** The ID of the line of the Project review of the agent. An offered Project review has no agent, so its line has another ID. */
+export function projectReviewLine(agentId: number): string {
+  return `project-review:${agentId}`;
 }
 
 /** The ID of the Project group of an Issue under its Repo. */
@@ -42,7 +61,9 @@ export function agentIdOf(item: Item): number | null {
   switch (item.kind) {
     case "review":
     case "hand":
+    case "project-review":
       return item.agent?.id ?? null;
+    case "project-offer":
     case "repo":
     case "create":
     case "project":

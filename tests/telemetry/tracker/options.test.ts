@@ -5,8 +5,11 @@ import { readIssueValues, readOptions } from "../../../src/core/sync/values.ts";
 import { addEdit } from "../../../src/core/sync/write.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { connectOptionReads, pollOptions } from "../../../src/telemetry/tracker/options.ts";
-import { fakeGitHub, recording } from "../fake-github.ts";
+import type { FailedRead } from "../../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
+import { withProjects } from "./fake-projects.ts";
+import { linearComplexity } from "./linear-complexity.ts";
 
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
 
@@ -15,11 +18,12 @@ describe("a poll of the options of GClunies/lander", async () => {
   const request = 'POST /graphql {"owner":"GClunies","name":"lander"}';
   const recorded = responses[request] as { data: { repository: Record<string, { nodes: unknown[] }> } };
   let answer: unknown = recorded;
-  const github = fakeGitHub((asked) => (asked === request ? answer : responses[asked]));
+  const github = fakeGitHub(withProjects((asked) => (asked === request ? answer : responses[asked])));
   const reads = connectOptionReads(github.github, noLinear);
   const repos = [{ name: "lander", github: ["GClunies/lander"], linear: [] }];
   const db = openDatabase(":memory:");
-  const poll = () => pollOptions(db, reads, repos, (message) => github.warnings.push(message));
+  const failures: FailedRead[] = [];
+  const poll = () => pollOptions(db, reads, repos, (failure) => failures.push(failure));
   await poll();
 
   test("writes the labels, the people to assign, each open Project, and the Status options of each, in the order of GitHub", () => {
@@ -47,7 +51,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   });
 
   test("a board edit can pick a label that telemetry read", async () => {
-    await pollIssues(db, { github: github.github, linear: noLinear }, repos, (message) => github.warnings.push(message), () => 1);
+    await pollIssues(db, { github: github.github, linear: noLinear }, repos, ({ error }) => github.warnings.push(error.message), () => 1);
     const issue = db.query<{ id: number }, []>("SELECT id FROM issue WHERE key = '#15'").get()?.id ?? 0;
     const bug = readOptions(db, "github", "GClunies/lander").find(({ name }) => name === "bug");
     expect(addEdit(db, readIssueValues(db, issue), { field: "labels", kind: "add", value: { id: String(bug?.id), name: "bug" } }, 2)).toBeGreaterThan(0);
@@ -83,53 +87,80 @@ describe("a poll of the options of GClunies/lander", async () => {
     answer = undefined;
     await poll();
     expect(readOptions(db, "github", "GClunies/lander")).toEqual(before);
-    expect(github.warnings).toEqual([`${request}: GitHub answered 404.`]);
+    expect(failures.map(failureOf)).toEqual([{ tracker: "github", source: "GClunies/lander", read: "options", message: `${request}: GitHub answered 404.` }]);
   });
 });
 
 describe("a poll of the options of the Linear team DATA", async () => {
   const named = (id: string) => ({ id, name: `Name ${id}` });
+  const milestone = (id: string, project: string) => ({ ...named(id), project: { id: project } });
+  const state = (id: string, type: string, position: number) => ({ ...named(id), type, position });
+  const more = (endCursor: string) => ({ hasNextPage: true, endCursor });
   const last = { hasNextPage: false, endCursor: null };
-  const team = {
-    members: { pageInfo: { hasNextPage: true, endCursor: "M1" }, nodes: [named("u1")] },
-    projects: { pageInfo: last, nodes: [{ ...named("p1"), projectMilestones: { nodes: [named("m1"), named("m2")] } }, { ...named("p2"), projectMilestones: { nodes: [] } }] },
-    states: {
-      nodes: [
-        { ...named("done"), type: "completed", position: 0 },
-        { ...named("review"), type: "started", position: 2 },
-        { ...named("todo"), type: "unstarted", position: 0 },
-        { ...named("doing"), type: "started", position: 1 },
-      ],
-    },
+  const request = (after?: string) => `POST /graphql ${JSON.stringify({ team: "DATA", after })}`;
+  // Each connection comes in two pages.
+  let teams: unknown[] = [{ members: { pageInfo: more("M1"), nodes: [named("u1")] }, states: { pageInfo: more("S1"), nodes: [state("done", "completed", 0), state("review", "started", 2)] } }];
+  const ofTeam = (nodes: unknown[]) => ({ data: { teams: { nodes: [{ connection: { pageInfo: last, nodes } }] } } });
+  const ofRoot = (nodes: unknown[]) => ({ data: { connection: { pageInfo: last, nodes } } });
+  const responses: Record<string, () => unknown> = {
+    [request()]: () => ({
+      data: {
+        teams: { nodes: teams },
+        issueLabels: { pageInfo: more("L1"), nodes: [named("l1")] },
+        projects: { pageInfo: more("P1"), nodes: [named("p1")] },
+        projectMilestones: { pageInfo: more("PM1"), nodes: [milestone("m1", "p1")] },
+      },
+    }),
+    [request("M1")]: () => ofTeam([named("u2")]),
+    [request("S1")]: () => ofTeam([state("todo", "unstarted", 0), state("doing", "started", 1)]),
+    [request("L1")]: () => ofRoot([named("l2")]),
+    [request("P1")]: () => ofRoot([named("p2")]),
+    [request("PM1")]: () => ofRoot([milestone("m2", "p2"), milestone("m3", "p1")]),
   };
-  let teams = [team];
-  const linear = fakeLinear((request) => {
-    if (request === 'POST /graphql {"team":"DATA"}') return { data: { teams: { nodes: teams }, issueLabels: { pageInfo: last, nodes: [named("l1")] } } };
-    // The members come in two pages.
-    if (request === 'POST /graphql {"team":"DATA","after":"M1"}') return { data: { teams: { nodes: [{ connection: { pageInfo: last, nodes: [named("u2")] } }] } } };
-    return undefined;
+  const queries: string[] = [];
+  const linear = fakeLinear((asked, query) => {
+    queries.push(query);
+    return responses[asked]?.();
   });
   afterAll(() => linear.stop());
   const db = openDatabase(":memory:");
-  const warnings: string[] = [];
-  const poll = () => pollOptions(db, connectOptionReads(fakeGitHub(() => undefined).github, linear.linear), [{ github: [], linear: ["DATA"] }], (message) => warnings.push(message));
+  const failures: FailedRead[] = [];
+  const poll = () => pollOptions(db, connectOptionReads(fakeGitHub(() => undefined).github, linear.linear), [{ github: [], linear: ["DATA"] }], (failure) => failures.push(failure));
   await poll();
 
-  test("writes the labels, the active members of each page, each Project with its milestones, and the workflow states in the order of their types", () => {
+  test("writes the labels, the active members, each Project, the milestones with the Project of each, and the workflow states in the order of their types, from each page", () => {
     expect(readOptions(db, "linear", "DATA").map(({ kind, parent, id }) => [kind, parent, id])).toEqual([
       ["label", null, "l1"],
+      ["label", null, "l2"],
       ["person", null, "u1"],
       ["person", null, "u2"],
       ["project", null, "p1"],
       ["project", null, "p2"],
       ["milestone", "p1", "m1"],
-      ["milestone", "p1", "m2"],
+      ["milestone", "p2", "m2"],
+      ["milestone", "p1", "m3"],
       ["status", null, "todo"],
       ["status", null, "doing"],
       ["status", null, "review"],
       ["status", null, "done"],
     ]);
-    expect(warnings).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  test("each request of the read is below the maximum complexity of Linear", () => {
+    const sent = [...new Set(queries)];
+    // The first request, and a page of each of the five connections.
+    expect(sent).toHaveLength(6);
+    for (const query of sent) expect(linearComplexity(query)).toBeLessThan(10_000);
+  });
+
+  test("the complexity model gives the score that Linear gave the query that it refused", () => {
+    const refused = `query ($team: String!) {
+  teams(filter: { key: { eq: $team } }) { nodes { members(first: 250, filter: { active: { eq: true } }) { pageInfo { hasNextPage endCursor } nodes { id name } } projects(first: 100) { pageInfo { hasNextPage endCursor } nodes { id name projectMilestones(first: 250) { nodes { id name } } } } states(first: 250) { nodes { id name type position } } } }
+  issueLabels(first: 250, filter: { isGroup: { eq: false }, or: [{ team: { key: { eq: $team } } }, { team: { null: true } }] }) { pageInfo { hasNextPage endCursor } nodes { id name } }
+}`;
+    // Linear answered "Query too complex. Complexity: 1560149.9999999998. Maximum allowed complexity: 10000."
+    expect(linearComplexity(refused)).toBe(1_560_150);
   });
 
   test("a team key that no team has keeps the options and gives a warning", async () => {
@@ -137,7 +168,7 @@ describe("a poll of the options of the Linear team DATA", async () => {
     teams = [];
     await poll();
     expect(readOptions(db, "linear", "DATA")).toEqual(before);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toStartWith('Linear {"team":"DATA"}: the response does not fit its shape.');
+    expect(failures.map(failureOf)).toMatchObject([{ tracker: "linear", source: "DATA", read: "options" }]);
+    expect(failures[0]?.error.message).toStartWith('Linear {"team":"DATA"}: the response does not fit its shape.');
   });
 });

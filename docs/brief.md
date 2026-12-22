@@ -105,9 +105,9 @@ Lander does these things:
 
 ### Merge
 
-- GitHub decides each merge. When CI passes, each review thread has an answer, and the merge gate permits it, Lander tells the agent that the PR is mergeable, and the agent runs `gh pr merge --auto`. Branch protection, auto-merge, and the merge queue of the repository decide the rest.
+- GitHub decides each merge. When CI passes and each review thread has an answer, Lander tells the agent that the PR is mergeable, and the agent runs `gh pr merge --auto` when the merge gate permits it. Branch protection, auto-merge, and the merge queue of the repository decide the rest.
 - A thread has an answer when the agent pushed a change, replied, or both. This applies to threads from people and from bots.
-- The merge gate is `ask` by default. When a PR is mergeable, the board asks whether it auto-merges: yes or no. No leaves the merge to the user on GitHub. To stop the questions for a Repo, the user sets `merge = "auto"` for it in `config.toml`.
+- The merge gate is `ask` by default. When a change PR or a fix PR is mergeable, the agent asks the user in its tab whether it auto-merges: yes or no. It runs `gh pr merge --auto` only after a yes. No leaves the merge to the user on GitHub. The board asks nothing. To stop the questions for a Repo, the user sets `merge = "auto"` for it in `config.toml`.
 - Thread replies on the PR of an agent post with no approval from the user.
 
 ### Writing in the name of the user
@@ -121,7 +121,7 @@ Lander does these things:
 
 - The queue holds one PR at a time. The next PR loads after the user finishes or skips the current one.
 - Each PR review starts with a fresh context. The spike tests two ways, a clear of the session and a new session in a new tab, and records the better one.
-- The agent writes a draft review. Nothing posts to GitHub before the yes of the user.
+- The agent writes a draft review. With `post_review = "ask"`, the default, it shows the draft in its tab and asks the user there, and nothing posts to GitHub before the yes of the user. The board asks nothing. With `post_review = "auto"`, it posts the review when the draft is done.
 - The queue leaves out each PR that the user or an agent opened.
 - Config holds an ordered list of priority rules. A rule can match a title regex, a GitHub team, an author, or changed paths. A PR that matches no rule goes last, or stays out with `only_matching = true`.
 - `enabled = false` turns the queue off.

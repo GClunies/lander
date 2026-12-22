@@ -2,12 +2,13 @@
 // A recorded Flywheel for the tests. `flywheel events search` prints the recorded facts of the file LANDER_EVENTS, or no fact.
 // Each other command is the recorded ACP agent: for each request, it sends the messages that Flywheel sent after the request
 // with the same method in the transcript LANDER_ACP_TRANSCRIPT. The reply gets the ID of the new request. With LANDER_ACP_PROMPTS, the
-// agent adds the text of each prompt to that file as one JSON line. With LANDER_ACP_HOLD, its answer to a prompt waits until that file
-// exists, or until the process that started the agent exits.
+// agent adds the text of each prompt to that file as one JSON line. With LANDER_ACP_TAKES, the agent takes each prompt as Flywheel does:
+// it adds to that file the store fact `chat.entries.appended` with the prompt as a user message of the chat, so LANDER_EVENTS can name
+// the same file. With LANDER_ACP_HOLD, its answer to a prompt waits until that file exists, or until the process that started the agent exits.
 import { appendFileSync, existsSync } from "node:fs";
 
 type Line = { dir: string; msg: { id?: number; method?: string } };
-type Request = { id: number; method: string; params?: { prompt?: { text: string }[] } };
+type Request = { id: number; method: string; params?: { sessionId?: string; prompt?: { text: string }[] } };
 
 if (Bun.argv[2] === "events") {
   process.stdout.write(Bun.env.LANDER_EVENTS === undefined ? "" : await Bun.file(Bun.env.LANDER_EVENTS).text());
@@ -33,8 +34,11 @@ function parentRuns(): boolean {
 
 async function hold(request: Request): Promise<void> {
   if (request.method !== "session/prompt") return;
-  const { LANDER_ACP_PROMPTS: prompts, LANDER_ACP_HOLD: release } = Bun.env;
-  if (prompts !== undefined) appendFileSync(prompts, `${JSON.stringify(request.params?.prompt?.[0]?.text)}\n`);
+  const { LANDER_ACP_PROMPTS: prompts, LANDER_ACP_TAKES: takes, LANDER_ACP_HOLD: release } = Bun.env;
+  const text = request.params?.prompt?.[0]?.text;
+  if (prompts !== undefined) appendFileSync(prompts, `${JSON.stringify(text)}\n`);
+  const entry = { kind: "message", message: { kind: "user", content: text } };
+  if (takes !== undefined) appendFileSync(takes, `${JSON.stringify({ source: "store", type: "chat.entries.appended", sessionId: request.params?.sessionId, payload: { entries: [entry] } })}\n`);
   while (release !== undefined && !existsSync(release) && parentRuns()) await Bun.sleep(50);
 }
 

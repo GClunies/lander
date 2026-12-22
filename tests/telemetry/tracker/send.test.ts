@@ -109,12 +109,16 @@ test("a create makes one Issue in its source, and its write links to the row of 
   expect(readIssueValues(db, madeInLinear?.issue_id ?? 0)).toMatchObject({ source_id: madeInLinear?.kind === "create" ? madeInLinear.value.id : "", key: "DATA-100" });
 });
 
-/** The writer, with a stop of telemetry right after each mutation and each create reaches the Tracker. */
+/** The writer, with a stop of telemetry right after each mutation and each create reaches the Tracker, before telemetry has its answer. */
 function stopsAfterEachCall(writer: Writer): Writer {
   return {
     ...writer,
     send: async (issue, change) => {
       await writer.send(issue, change);
+      throw new Stop();
+    },
+    setText: async (change) => {
+      await writer.setText(change);
       throw new Stop();
     },
     create: async (source, value) => {
@@ -275,7 +279,7 @@ test("a write that a failure of the network stops stays pending, with one warnin
   const world = syncWorld();
   const { db, idOf, sent, send, outcomes, writers, poll } = world;
   const lines: string[] = [];
-  const { warn, endPoll } = pollWarnings((line) => lines.push(line));
+  const { warn, endPoll } = pollWarnings((line) => lines.push(line), () => undefined, () => 0);
   poll.warn = warn;
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export all" }, 1_000);
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export each row" }, 1_000);

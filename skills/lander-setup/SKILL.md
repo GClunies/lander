@@ -47,7 +47,7 @@ Go through these parts in order, and let the user skip any part. When the next s
 1. Rungs: the `[[rungs]]` of the `.lander.toml` of each Repo: how Lander sees that a merge commit is live on each rung, and how the commit goes to the next rung.
 2. QA: the `qa` part of each rung, or `harness.<harness>.qa_skill` for each rung with no `qa` part.
 3. Skills: the work, review, and writing skills of the harness.
-4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories.
+4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories. Tell the user where each gate with `ask` waits for the yes, from the reference: for `merge` and `post_review`, the agent asks the user in its tab, not the board.
 5. Notifications: `[notifications]`.
 6. Auto agents: `agent.auto_start_label` and `agent.max_auto_agents`.
 7. The review queue: `[review_queue]` and its rules.

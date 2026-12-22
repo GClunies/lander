@@ -229,8 +229,6 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
   const issue = trackerIssue("github", { source_id: "I_1", key: "#1", parent: "I_3", projects: [{ source_id: "PVT_1", title: "Billing", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: "PVTI_1", status: null }] });
   const named = { id: "X_1", name: "x" };
   const changes: FieldChange[] = [
-    { field: "title", kind: "set", value: "Export" },
-    { field: "body", kind: "set", value: "All rows." },
     { field: "milestone", kind: "set", value: named },
     { field: "milestone", kind: "set", value: null },
     { field: "state", kind: "set", value: "closed" },
@@ -249,8 +247,6 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
   for (const change of changes) await writer.send(issue, change);
   await expect(writer.send(issue, { field: "priority", kind: "set", value: 1 })).rejects.toThrow(new WriteRefused("A GitHub Issue takes no set of priority."));
   expect(calls).toEqual([
-    'updateIssue {"id":"I_1","value":"Export"}',
-    'updateIssue {"id":"I_1","value":"All rows."}',
     'updateIssue {"id":"I_1","value":"X_1"}',
     'updateIssue {"id":"I_1","value":null}',
     'closeIssue {"id":"I_1"}',
@@ -379,8 +375,6 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
   const writer = connectWriters(fakeGitHub(() => undefined).github, linear.linear).linear;
   const issue = trackerIssue("linear", { source_id: "lin-7", key: "DATA-7" });
   const changes: FieldChange[] = [
-    { field: "title", kind: "set", value: "Import" },
-    { field: "body", kind: "set", value: "Each file." },
     { field: "priority", kind: "set", value: 2 },
     { field: "due_date", kind: "set", value: "2026-12-31" },
     { field: "due_date", kind: "set", value: null },
@@ -396,8 +390,6 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
   ];
   for (const change of changes) await writer.send(issue, change);
   expect(linear.requests).toEqual([
-    'POST /graphql {"id":"lin-7","value":"Import"}',
-    'POST /graphql {"id":"lin-7","value":"Each file."}',
     'POST /graphql {"id":"lin-7","value":2}',
     'POST /graphql {"id":"lin-7","value":"2026-12-31"}',
     'POST /graphql {"id":"lin-7","value":null}',
@@ -412,7 +404,7 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
     'POST /graphql {"id":"lin-7","value":"lin-1"}',
     'POST /graphql {"id":"lin-7","value":null}',
   ]);
-  await expect(writer.send(trackerIssue("linear", { source_id: "refused", key: "DATA-9" }), { field: "title", kind: "set", value: "Import" })).rejects.toThrow(new WriteRefused("Linear did not take the change."));
+  await expect(writer.send(trackerIssue("linear", { source_id: "refused", key: "DATA-9" }), { field: "priority", kind: "set", value: 1 })).rejects.toThrow(new WriteRefused("Linear did not take the change."));
 });
 
 test("the place of the status of a Linear Issue is its team, whose close is its first done state, a create goes out with the ID of the write, and an Issue with that ID is the Issue of the create", async () => {

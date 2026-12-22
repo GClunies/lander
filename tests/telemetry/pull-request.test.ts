@@ -8,7 +8,8 @@ import { readWork } from "../../src/core/work.ts";
 import { prepareAgent } from "../../src/telemetry/agent.ts";
 import type { GitHub } from "../../src/telemetry/github.ts";
 import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
-import { fakeGitHub, recording, seed } from "./fake-github.ts";
+import type { FailedRead } from "../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, recording, seed } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
@@ -228,9 +229,10 @@ test("a response that does not fit gives a warning that names the request, and t
   const key = "GET /repos/GClunies/lander/pulls/29/reviews?per_page=100";
   const db = seed("GClunies/lander", 29);
   const github = fakeGitHub((request) => (request === key ? [{ state: "SUPERSEDED" }] : responses[request]));
-  await github.poll(db);
-  expect(github.warnings).toHaveLength(1);
-  expect(github.warnings[0]).toStartWith(`${key}: the response does not fit its shape.`);
+  const failures: FailedRead[] = [];
+  await pollPullRequests(db, github.github, (failure) => failures.push(failure), () => 1);
+  expect(failures.map(failureOf)).toMatchObject([{ tracker: "github", source: "GClunies/lander", read: "PRs" }]);
+  expect(failures[0]?.error.message).toStartWith(`${key}: the response does not fit its shape.`);
   expect(db.query("SELECT count(*) AS n FROM check_run").get()).toEqual({ n: 2 });
   expect(db.query("SELECT count(*) AS n FROM workflow_run").get()).toEqual({ n: 2 });
 });
@@ -270,12 +272,12 @@ describe("the PRs of a request", () => {
     const { db, control } = await scene();
     await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
     const github = fakeGitHub((request) => responses[request]);
-    const link = () => linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    const link = () => linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
 
     await link();
     expect(db.query("SELECT number, role, work_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", work_id: 1 }]);
-    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, asks: false, reason: "waiting for a review" });
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
     expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
 
     await link();
@@ -291,7 +293,7 @@ describe("the PRs of a request", () => {
       if (request === "GET /repos/acme/data/pulls/7") forgetAgent(db, id);
       return responses[request];
     });
-    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    await linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 0 });
     expect(signals(db)).toEqual([]);
     expect(github.warnings).toEqual([]);
@@ -308,7 +310,7 @@ describe("the PRs of a request", () => {
       [request.id],
     );
     const github = fakeGitHub(() => []);
-    await linkBranchPullRequests(db, github.github, repos, (message) => github.warnings.push(message), () => 2_000);
+    await linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(github.requests).toEqual([]);
   });
 });
@@ -366,7 +368,7 @@ describe("the PR that a start for a PR names", () => {
   test("a start for a PR writes the work row with the PR as its change PR and the facts of its head, gives the PR in the first prompt, and each poll follows the PR", async () => {
     const world = { pull: pull7() as unknown, checks: [failed], threads: [thread(false)] };
     const github = pullGitHub(world);
-    const { db, starts, control } = await scene('[gates]\nmerge = "auto"\n', "rungs = []\n", ["Acme/Data"]);
+    const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
     const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
 
     // A PR has no tab name, so Rex shows the title of the harness.
@@ -403,7 +405,7 @@ describe("the PR that a start for a PR names", () => {
       { source_id: "comment:c1:2026-12-10T10:05:00Z", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
     ]);
     expect(stage(readWorkRows(db, 1)).kind).toBe("ci");
-    recordMergeableFacts(db, control.config, () => 1_500);
+    recordMergeableFacts(db, () => 1_500);
     expect(db.query("SELECT count(*) AS n FROM signal").get()).toEqual({ n: 4 });
     // A Tracker gives the name of the repository in another case, and the PR keeps its one row.
     await linkPullRequest(db, github.github, () => 1_500, () => 1, { github_repo: "acme/data", number: 7 });
@@ -412,7 +414,7 @@ describe("the PR that a start for a PR names", () => {
     world.checks = [{ ...failed, id: 2, conclusion: "success" }];
     world.threads = [thread(true)];
     await pollPullRequests(db, github.github, () => undefined, () => 2_000);
-    recordMergeableFacts(db, control.config, () => 2_000);
+    recordMergeableFacts(db, () => 2_000);
     expect(db.query("SELECT fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
       { fact: "check `test` passed on PR 7" },
       { fact: "a review thread on PR 7 is resolved" },

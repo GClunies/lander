@@ -6,7 +6,8 @@ import { recordAgent } from "../../../src/core/agent.ts";
 import { readReviewQueue } from "../../../src/core/review-queue.ts";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
-import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
+import type { FailedRead } from "../../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { holdLock } from "../../lock.ts";
 
@@ -153,9 +154,11 @@ test("a PR that changes more than 100 paths gets each page of its paths", async 
 
 test("a repository that GitHub does not give gets a warning, and the poll goes on with the next repository", async () => {
   const db = openDatabase(":memory:");
-  const warnings: string[] = [];
-  await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, [{ name: "gone", github: ["acme/gone"] }, ...repos], (message) => warnings.push(message));
-  expect(warnings).toEqual(['POST /graphql {"owner":"acme","name":"gone","after":null}: GitHub answered 404.']);
+  const failures: FailedRead[] = [];
+  await pollReviewQueue(db, fakeGitHub(signedIn("gibson042", temporal)).github, { enabled: true }, [{ name: "gone", github: ["acme/gone"] }, ...repos], (failure) => failures.push(failure));
+  expect(failures.map(failureOf)).toEqual([
+    { tracker: "github", source: "acme/gone", read: "review queue", message: 'POST /graphql {"owner":"acme","name":"gone","after":null}: GitHub answered 404.' },
+  ]);
   expect(rows(db)).toHaveLength(9);
 });
 

@@ -1,17 +1,19 @@
 import type { Database } from "bun:sqlite";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { useRenderer } from "@opentui/solid";
 import { type Accessor, createEffect, createSignal, on } from "solid-js";
 import type { Config } from "../core/config/load.ts";
-import { type DeleteTarget, readDeleteSubject } from "../core/sync/delete.ts";
-import { type Named, readIssueValues, readOptions, type StoredIssue } from "../core/sync/values.ts";
+import { readDeleteSubject } from "../core/sync/delete.ts";
+import { discardDraft, saveDraft, storeDraft } from "../core/sync/draft.ts";
+import { type Named, readIssueValues, readOptions, readProjectValues, type StoredIssue, type Target } from "../core/sync/values.ts";
 import { addCreate, addEdit, readWrites, type Write, writeText } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import { deletePrompt } from "./delete.ts";
-import { type Act, type Candidate, createForm, editForm, type Source, pressForm, scrollForm } from "./edit.ts";
+import { deletePrompt } from "./form/delete.ts";
+import { issueTexts, projectForm, projectTexts } from "./form/draft.ts";
+import { type Act, type Candidate, createForm, editForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { edited, type Key, type Mode, nameOf, type Notice, type Pane } from "./keys.ts";
 import type { Item } from "./tree.ts";
 
@@ -34,23 +36,42 @@ type Settled = Write & { outcome: "skipped" | "failed"; reason: string };
 
 /**
  * Opens the text in the editor of the user, `$VISUAL`, else `$EDITOR`, else `vi`, in a temporary file, with the board suspended so that
- * the editor has the terminal, and gives the text that the editor saved. An editor that exits with an error throws, as `git commit` does.
- * The temporary file goes in each case.
+ * the editor has the terminal, and gives the text that the editor saved, or undefined when it saved no file. The text keeps each byte of
+ * the file, also a byte order mark, except the line ending that an editor adds at the end of a text that had none: a newline, or the CRLF
+ * of an editor that keeps the CRLF line endings of the text. While the editor runs, and once after it exits, `saved` gets each text of the
+ * file that changed, so a board that closes in the meantime loses no save. An editor that exits with an error throws, as `git commit`
+ * does. The temporary file goes in each case.
  */
-async function runEditor(renderer: Context["renderer"], text: string): Promise<string> {
+async function runEditor(renderer: Context["renderer"], start: string, saved: (text: string) => void = () => undefined): Promise<string | undefined> {
   const file = join(tmpdir(), `lander-body-${crypto.randomUUID()}.md`);
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  const written = (text: string) => (start.endsWith("\n") ? text : text.replace(/\r?\n$/, ""));
+  // A save of the same text, such as `:w` to try a kept draft again, changes only the time or the inode of the file.
+  const stamp = () => stat(file, { bigint: true }).then(({ ino, mtimeNs }) => `${ino}:${mtimeNs}`, () => "");
+  let last = start;
+  // An editor can save by a rename, so a read can find no file for a moment, and a watch of the file can miss a save.
+  const read = async () => {
+    const text = await Bun.file(file).bytes().then((bytes) => written(decoder.decode(bytes)), () => last);
+    if (text !== last) saved(text);
+    last = text;
+    return text;
+  };
   try {
-    await Bun.write(file, text);
+    await Bun.write(file, start);
+    const opened = await stamp();
     const editor = process.env.VISUAL || process.env.EDITOR || "vi";
     await renderer.suspend();
     try {
       // The shell splits the command, as git does, so an editor with arguments, such as `code --wait`, works.
-      const code = await Bun.spawn(["sh", "-c", `${editor} "$1"`, "sh", file], { stdio: ["inherit", "inherit", "inherit"] }).exited;
+      const child = Bun.spawn(["sh", "-c", `${editor} "$1"`, "sh", file], { stdio: ["inherit", "inherit", "inherit"] });
+      while ((await Promise.race([child.exited, Bun.sleep(250)])) === undefined) await read();
+      const code = await child.exited;
+      const text = await read();
       if (code !== 0) throw new Error(`The editor ${editor} exited with code ${code}, so Lander wrote nothing.`);
+      return text !== start || (await stamp()) !== opened ? text : undefined;
     } finally {
       await renderer.resume();
     }
-    return await Bun.file(file).text();
   } finally {
     await rm(file, { force: true });
   }
@@ -88,6 +109,7 @@ export function boardWrites(context: Context) {
    * `delete the Project "Billing"`.
    */
   const described = (write: Write) => {
+    if ("project" in write) return write.kind === "delete" ? writeText(write) : `${writeText(write)} on the Project "${write.project.title}"`;
     // The row of the Issue, because a closed Issue, such as one that `x` deletes from its detail pane, has no line on the board.
     if (write.issue_id === null) return writeText(write);
     const { key } = readIssueValues(db, write.issue_id);
@@ -130,12 +152,26 @@ export function boardWrites(context: Context) {
       .map((other) => ({ id: other.source_id, key: other.key, title: other.values.title }))
       .toSorted((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
 
-  const edit = () => {
+  /**
+   * What `e` and `x` act on over the pane: the Issue or the Project of the detail pane, and nothing over the texts of an agent, or in the
+   * list the selected Issue, or the Project of the selected Project line when the line has one.
+   */
+  const targetOf = (pane: Pane): Target | undefined => {
+    if (pane.kind === "detail") return pane.target.kind === "texts" ? undefined : { kind: pane.target.kind, id: pane.target.id };
     const item = context.selected();
+    if (item?.kind === "issue") return { kind: "issue", id: item.issue.id };
+    return item?.kind === "project" && item.projectId !== null ? { kind: "project", id: item.projectId } : undefined;
+  };
+
+  /** Opens the form of `e`: each field of the Issue, or the summary and the body of the Project. */
+  const edit = () => {
     const under = context.mode();
-    if (item?.kind !== "issue" || "under" in under) return;
-    const issue = readIssueValues(db, item.issue.id);
-    context.setMode({ kind: "form", under, form: editForm(issue, readOptions(db, issue.tracker, issue.source), () => candidates(issue)) });
+    if ("under" in under) return;
+    const target = targetOf(under);
+    if (target === undefined) return;
+    if (target.kind === "project") return context.setMode({ kind: "form", under, form: projectForm(readProjectValues(db, target.id), () => projectTexts(db, target.id)) });
+    const issue = readIssueValues(db, target.id);
+    context.setMode({ kind: "form", under, form: editForm(issue, readOptions(db, issue.tracker, issue.source), () => candidates(issue), () => issueTexts(db, issue.id)) });
   };
 
   /** The Project of a selected Project line, as Lander last read it, when the source offers it for a new Issue. */
@@ -150,21 +186,10 @@ export function boardWrites(context: Context) {
     const item = context.selected();
     const under = context.mode();
     const repo = context.repos().find(({ name }) => name === item?.repo);
-    if (item === undefined || item.kind === "review" || item.kind === "hand" || repo === undefined || "under" in under) return;
+    if (item === undefined || !["repo", "create", "project", "issue", "request"].includes(item.kind) || repo === undefined || "under" in under) return;
     const sources = [...repo.github.map((source) => ({ tracker: "github" as const, source })), ...repo.linear.map((source) => ({ tracker: "linear" as const, source }))];
     if (sources.length === 0) return context.notify({ text: `The Repo ${repo.name} has no GitHub repository and no Linear team in config.toml.`, color: "bad" });
     context.setMode({ kind: "form", under, form: createForm(repo.name, sources.map((source) => ({ ...source, projects: projectOf(item, source) }))) });
-  };
-
-  /**
-   * What `x` deletes over the pane: the Issue or the Project of the detail pane, and nothing over the texts of an agent, or in the list
-   * the selected Issue, or the Project of the selected Project line when the line has one.
-   */
-  const deleteTarget = (pane: Pane): DeleteTarget | undefined => {
-    if (pane.kind === "detail") return pane.target.kind === "texts" ? undefined : { kind: pane.target.kind, id: pane.target.id };
-    const item = context.selected();
-    if (item?.kind === "issue") return { kind: "issue", id: item.issue.id };
-    return item?.kind === "project" && item.projectId !== null ? { kind: "project", id: item.projectId } : undefined;
   };
 
   /** Adds the writes of a delete, and gives their IDs, or the reason that the board or `src/core` refused them. */
@@ -174,7 +199,7 @@ export function boardWrites(context: Context) {
   const remove = () => {
     const under = context.mode();
     if ("under" in under) return;
-    const target = deleteTarget(under);
+    const target = targetOf(under);
     if (target === undefined) return;
     const refused = otherBuild(context.telemetry());
     if (refused !== undefined) return context.notify({ text: refused, color: "bad" });
@@ -188,25 +213,52 @@ export function boardWrites(context: Context) {
     context.setMode({ kind: "question", under, text: prompt.text, answers: [{ key: "y", label: "yes", does: yes }], other: "no" });
   };
 
-  /** Adds the writes of the form, or opens the editor for a body first. A refused edit or delete stays in the form with its reason. */
+  /**
+   * Edits the text of the draft in the editor. Each save of the editor stores the draft. An editor that saved no file, and a text that is
+   * its base, add no write, and a session that changed the text and then changed it back drops the draft, so the stored draft of an
+   * earlier session stays when the user saved nothing. Another saved text saves the draft, also the same text of a kept draft. An editor
+   * that exits with an error throws, and the draft keeps its last save.
+   */
+  const editText = async ({ draft, name }: Extract<Act, { kind: "editor" }>) => {
+    try {
+      const text = await runEditor(context.renderer, draft.text, (saved) => storeDraft(db, { ...draft, text: saved }, Date.now()));
+      if (text === undefined || text === draft.base) return context.notify({ text: `The ${draft.field} of ${name} did not change, so Lander wrote nothing.`, color: "muted" });
+      const ids = attempt(() => [saveDraft(db, { ...draft, text }, Date.now())]);
+      if (typeof ids === "string") context.notify({ text: ids, color: "bad" });
+      else made(ids);
+    } finally {
+      context.reload();
+    }
+  };
+
+  /** Adds the writes of an edit, of the save of a draft, or of a delete, and gives their IDs, or the reason that the board or `src/core` refused them. */
+  const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" }>): number[] | string => {
+    if (done.kind === "edit") return attempt(() => [addEdit(db, done.issue, done.change, Date.now())]);
+    if (done.kind === "save") return attempt(() => [saveDraft(db, done.draft, Date.now())]);
+    return addDeletes(done.add);
+  };
+
+  /**
+   * Adds the writes of the form, saves a draft, discards a draft and goes back to the fields, or opens the editor first. A refused write
+   * stays in the form with its reason, and a refused save keeps its draft.
+   */
   const act = async (pane: Extract<Mode, { kind: "form" }>, done: Act) => {
-    if (done.kind === "edit" || done.kind === "delete") {
-      const ids = done.kind === "edit" ? attempt(() => [addEdit(db, done.issue, done.change, Date.now())]) : addDeletes(done.add);
+    if (done.kind === "discard") {
+      discardDraft(db, done.draft.target, done.draft.field);
+      context.reload();
+      // As esc, back to the fields.
+      return context.setMode(pane.form.back === undefined ? pane.under : { ...pane, form: { ...pane.form.back, error: "" } });
+    }
+    if (done.kind === "edit" || done.kind === "save" || done.kind === "delete") {
+      const ids = added(done);
       if (typeof ids === "string") return context.setMode({ ...pane, form: { ...pane.form, error: ids } });
       context.setMode(pane.under);
       return made(ids);
     }
     context.setMode(pane.under);
-    const before = done.kind === "body" ? done.issue.values.body : "";
-    const text = await runEditor(context.renderer, before);
-    // An editor ends the file with a newline, so only the one newline that it added does not count.
-    const body = text.endsWith("\n") && !before.endsWith("\n") ? text.slice(0, -1) : text;
-    if (done.kind === "body" && body === before) return context.notify({ text: `The body of ${done.issue.key} did not change, so Lander wrote nothing.`, color: "muted" });
-    const ids = attempt(() => [
-      done.kind === "body"
-        ? addEdit(db, done.issue, { field: "body", kind: "set", value: body }, Date.now())
-        : addCreate(db, context.repos(), done.target, { title: done.title, body, labels: [], assignees: [], milestone: null, projects: done.projects, status: null, priority: null, due_date: null }, Date.now()),
-    ]);
+    if (done.kind === "editor") return editText(done);
+    const body = (await runEditor(context.renderer, "")) ?? "";
+    const ids = attempt(() => [addCreate(db, context.repos(), done.target, { title: done.title, body, labels: [], assignees: [], milestone: null, projects: done.projects, status: null, priority: null, due_date: null }, Date.now())]);
     if (typeof ids === "string") context.notify({ text: ids, color: "bad" });
     else made(ids);
   };
@@ -217,10 +269,23 @@ export function boardWrites(context: Context) {
     context.setMode({ ...pane, form: scrollForm(pane.form, delta, width, height) });
   };
 
+  /**
+   * Stores the text of a draft that the key changed in its text field, so a board that closes loses no change. It reads no work again,
+   * which takes long on a large board: the board reads no draft into its work, and the detail pane reads its drafts at each change of the
+   * mode, which follows each key.
+   */
+  const storeChange = (before: Form["step"], after: Form["step"]) => {
+    if (after.kind !== "text" || after.draft === undefined || before.kind !== "text" || before.text === after.text) return;
+    storeDraft(db, { ...after.draft, text: after.text }, Date.now());
+  };
+
   const press = (pane: Extract<Mode, { kind: "form" }>, key: Key) => {
     const pressed = pressForm(pane.form, nameOf(key), (text) => edited(text, key));
     if (pressed.kind === "close") context.setMode(pane.under);
-    if (pressed.kind === "form") context.setMode({ ...pane, form: pressed.form });
+    if (pressed.kind === "form") {
+      storeChange(pane.form.step, pressed.form.step);
+      context.setMode({ ...pane, form: pressed.form });
+    }
     if (pressed.kind === "scroll") scroll(pane, pressed.delta);
     if (pressed.kind === "act") act(pane, pressed.act).catch((error: Error) => context.notify({ text: error.message, color: "bad" }));
   };

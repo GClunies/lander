@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { LinearRequestError } from "../../../src/telemetry/tracker/linear.ts";
+import { LinearRateLimited, LinearRequestError } from "../../../src/telemetry/tracker/linear.ts";
 import { fakeLinear } from "./fake-linear.ts";
 
 const shape = z.object({ viewer: z.object({ id: z.string() }) });
@@ -23,16 +23,18 @@ describe("the Linear client", () => {
     await expect(fake.linear.graphql(query, { id: "b" }, shape)).rejects.toBeInstanceOf(LinearRequestError);
   });
 
-  test("after a rate limit error, no request goes out before the reset of the limit that is used up", async () => {
+  test("after a rate limit error, no request goes out before the reset of the limit that is used up, and each call is LinearRateLimited", async () => {
     answers.push(
       Response.json(
         { errors: [{ message: "Rate limit exceeded", extensions: { type: "ratelimited", code: "RATELIMITED" } }] },
         { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "60000", "x-ratelimit-complexity-remaining": "5000", "x-ratelimit-complexity-reset": "90000" } },
       ),
     );
-    await expect(fake.linear.graphql(query, { id: "c" }, shape)).rejects.toBeInstanceOf(LinearRequestError);
+    await expect(fake.linear.graphql(query, { id: "c" }, shape)).rejects.toBeInstanceOf(LinearRateLimited);
     const sent = fake.requests.length;
-    await expect(fake.linear.graphql(query, { id: "d" }, shape)).rejects.toThrow("the rate limit is used up, so telemetry reads Linear again at 1970-01-01T00:01:00.000Z.");
+    const waiting = fake.linear.graphql(query, { id: "d" }, shape);
+    await expect(waiting).rejects.toThrow("the rate limit is used up, so telemetry reads Linear again at 1970-01-01T00:01:00.000Z.");
+    await expect(waiting).rejects.toBeInstanceOf(LinearRateLimited);
     expect(fake.requests).toHaveLength(sent);
     now = 60_000;
     expect(await fake.linear.graphql(query, { id: "d" }, shape)).toEqual({ viewer: { id: "me" } });

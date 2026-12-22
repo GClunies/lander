@@ -20,11 +20,8 @@ export type Stage =
   | { kind: "planned"; waits: "agent" | "blockers" | "slot"; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
-  /**
-   * The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. `asks` is true while the PR waits
-   * for the answer of the user to its merge question, which only the merge gate of its Repo adds (`withMergeGate`).
-   */
-  | { kind: "mergeable"; pull_request_id: number; asks: boolean; reason: string }
+  /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
+  | { kind: "mergeable"; pull_request_id: number; reason: string }
   /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
   | { kind: "merged"; next: Climb; reason: string }
   | { kind: "qa-passed"; rung: RungName; next: Climb; reason: string }
@@ -37,10 +34,15 @@ export function isFinal({ kind }: Stage): boolean {
   return kind === "landed" || kind === "no-qa-rungs";
 }
 
+/** The newest of the change PRs and fix PRs of one Issue or request, which decides where it is, or undefined when it has no PR. */
+export function newestPullRequest<P extends Pick<PullRequestRow, "id" | "opened_at">>(pullRequests: readonly P[]): P | undefined {
+  return pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
+}
+
 /** The newest change PR or fix PR decides where the Issue or request is, so a new fix PR starts the climb again. An Issue that no agent has is planned. */
 export function stage(rows: WorkRows | UnstartedRows): Stage {
   if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "agent", reason: "no agent yet" };
-  const pullRequest = rows.pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
+  const pullRequest = newestPullRequest(rows.pullRequests);
   if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
   switch (pullRequest.state) {
     case "open":
@@ -142,7 +144,7 @@ export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): S
   if (waiting.length > 0) return { kind: "ci", failed: false, reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
   const authors = unanswered(rows, pullRequest);
   if (authors.length > 0) return { kind: "in-review", reason: `waiting for an answer to ${authors.join(", ")}` };
-  return { kind: "mergeable", pull_request_id: pullRequest.id, asks: false, reason: verdicts(rows.reviews, pullRequest) };
+  return { kind: "mergeable", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
 }
 
 /** The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung before it. */

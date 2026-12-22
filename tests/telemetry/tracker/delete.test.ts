@@ -11,6 +11,7 @@ import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
 import { commentsAsked, fakeGitHub } from "../fake-github.ts";
 import { fakeLinear } from "./fake-linear.ts";
 import { syncWorld, trackerIssue } from "./model.ts";
+import { withProjects } from "./fake-projects.ts";
 
 const repos = [{ name: "data", github: ["acme/data"], linear: ["DATA"] }];
 const keyOf = (tracker: TrackerName) => (number: number) => (tracker === "github" ? `#${number}` : `DATA-${number}`);
@@ -279,22 +280,22 @@ test("after a delete, the next poll closes the row of each Issue that the Tracke
     });
     return { data: { nodes }, errors: ids.flatMap((id, index) => (nodes[index] === null ? [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }] : [])) };
   };
-  const github = fakeGitHub((request) => {
+  const github = fakeGitHub(withProjects((request) => {
     if (request === 'POST /graphql {"owner":"acme","name":"data","after":null}') return { data: { repository: { issues: page([...world.github.world.values()].map(githubNode)) } } };
     const commented = commentsAsked(request);
     if (commented !== undefined) return nodesOf(commented, () => ({ comments: { nodes: [] } }));
     return request.startsWith('POST /graphql {"ids":') ? nodesOf(asked(request), githubNode) : undefined;
-  });
+  }));
   const open = [...world.linear.world.values()].filter(({ source_id }) => !world.linear.hidden.has(source_id));
-  const linear = fakeLinear((request) => {
+  const linear = fakeLinear(withProjects((request) => {
     if (request.startsWith('POST /graphql {"team":"DATA"')) return { data: { issues: page(open.map((issue) => linearNode(issue, undefined))) } };
     if (!request.startsWith('POST /graphql {"ids":')) return undefined;
     return { data: { issues: page(asked(request).flatMap((id) => world.linear.world.get(id) ?? []).map((issue) => linearNode(issue, world.linear.hidden.get(issue.source_id)))) } };
-  });
+  }));
   afterAll(() => linear.stop());
   const rows = () => world.db.query("SELECT count(*) AS n FROM issue").get();
   const before = rows();
-  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, (message) => world.warnings.push(message), () => 2_000);
+  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, ({ error }) => world.warnings.push(error.message), () => 2_000);
   expect(rows()).toEqual(before);
   const facts = world.db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 2000 AND fact LIKE '%was%' ORDER BY id").all().map(({ fact }) => fact);
   expect(facts).toEqual(["#12 was deleted", "DATA-12 was trashed", "DATA-19 was trashed"]);

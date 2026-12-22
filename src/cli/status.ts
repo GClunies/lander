@@ -1,6 +1,7 @@
 import { itemText, type AgentNow } from "../board/lines.ts";
 import { itemsOf, reviewItems } from "../board/tree.ts";
 import type { AgentRow } from "../core/agent.ts";
+import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
 import { readWork } from "../core/work.ts";
 import { type Contact, type Control, watchAgents } from "../telemetry/agent.ts";
@@ -31,7 +32,7 @@ async function contactsNow(control: Control, agents: readonly AgentRow[]): Promi
 }
 
 /**
- * `lander status`: prints the board now, from the database, so it needs no board that runs. Each line of the review queue, Repo, Project,
+ * `lander status`: prints the board now, from the database, so it needs no board that runs. Each line of the review queue, Project review, Repo, Project,
  * Issue, and request gives the text of `itemText`, with the done Issues too, and a line whose agent runs names the status of the
  * agent and the ID of its Rex tab.
  */
@@ -43,7 +44,7 @@ export async function printStatus(control: Control, args: readonly string[]): Pr
   const { db, config } = control;
   const work = readWork(db, config);
   const view = { closed: new Set<string>(), filter: "", done: true };
-  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), view), ...itemsOf(work, view)];
+  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), readProjectReviews(db, config.repos), view), ...itemsOf(work, view)];
   const contacts = await contactsNow(control, work.agents);
   const agents = new Map(work.agents.map((row): [number, AgentNow] => [row.id, { tab: row.block, contact: contacts.get(row.id) }]));
   console.log(items.length === 0 ? "No Repos yet." : items.map((item) => itemText(item, agents)).join("\n"));

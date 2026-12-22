@@ -7,6 +7,7 @@ import { itemsOf } from "../../src/board/tree.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
+import type { TelemetryState } from "../../src/telemetry/process/background.ts";
 
 const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
@@ -112,10 +113,64 @@ test("a narrow board leaves out the reason column first, and keeps the stage and
 });
 
 test("the header leaves out the last counts of the stages that do not fit in the width", () => {
-  const telemetry = { kind: "runs" } as const;
+  const telemetry = { kind: "runs", failing: [] } as const;
   const read = { at: now, now };
-  expect(text(headerLines(work, telemetry, "/home", read, 60)).slice(0, 2)).toEqual([" ◆ Lander                        ● telemetry live  read now", " 4 Issues  ○ 3 planned  ✓ 1 no QA rungs"]);
-  expect(text(headerLines(work, telemetry, "/home", read, 30))[1]).toBe(" 4 Issues  ○ 3 planned");
+  expect(text(headerLines(work, telemetry, "/home", read, { width: 60, height: 24 })).slice(0, 2)).toEqual([" ◆ Lander                        ● telemetry live  read now", " 4 Issues  ○ 3 planned  ✓ 1 no QA rungs"]);
+  expect(text(headerLines(work, telemetry, "/home", read, { width: 30, height: 24 }))[1]).toBe(" 4 Issues  ○ 3 planned");
+});
+
+const failing = {
+  kind: "runs",
+  failing: [
+    { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: now - 12 * 60_000 },
+    { tracker: "github", source: "GClunies/lander", read: "review queue", problem: "GitHub answered 401.", since: now - 3 * 60 * 60_000 },
+    { tracker: "github", source: "acme/web", read: "PRs", problem: "the request failed: TypeError: Unable to connect. Is the computer able to access the url?", since: now - 50_000 },
+  ],
+} as const;
+
+test("each read that keeps failing gives a notice in the color bad, with its source, what it reads, since when, and its whole problem in the width, until it reads again", () => {
+  const telemetry = failing;
+  const header = headerLines(work, telemetry, "/home", { at: now, now }, { width: 80, height: 24 });
+  expect(text(header).slice(2)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " Telemetry cannot read the review queue of the GitHub repository",
+    " GClunies/lander since 3h ago: GitHub answered 401.",
+    " Telemetry cannot read the PRs of the GitHub repository acme/web since just",
+    " now: the request failed: TypeError: Unable to connect. Is the computer able to",
+    " access the url?",
+    "",
+  ]);
+  expect(header.slice(2, 9).map((shown) => shown.parts[1]?.color)).toEqual(Array(7).fill("bad"));
+  expect(text(headerLines(work, { kind: "runs", failing: [] }, "/home", { at: now, now }, { width: 80, height: 24 })).slice(2)).toEqual([""]);
+});
+
+test("the notices of failing reads take at most a third of the rows, as whole notices, and a last line counts the notices left out", () => {
+  const notices = (height: number) => text(headerLines(work, failing, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
+  expect(notices(21)).toHaveLength(7);
+  expect(notices(18)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " Telemetry cannot read the review queue of the GitHub repository",
+    " GClunies/lander since 3h ago: GitHub answered 401.",
+    " and 1 more read keeps failing. Run lander doctor to see each one.",
+  ]);
+  expect(notices(12)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " and 2 more reads keep failing. Run lander doctor to see each one.",
+  ]);
+  const header = headerLines(work, failing, "/home", { at: now, now }, { width: 80, height: 12 });
+  expect(header[4]?.parts[1]?.color).toBe("bad");
+});
+
+test("a pane too short for one notice beside the summary line shows only the summary line", () => {
+  const summary = (telemetry: TelemetryState, height: number) => text(headerLines(work, telemetry, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
+  expect(summary(failing, 8)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
+  expect(summary(failing, 1)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
+  const one = { kind: "runs", failing: [failing.failing[2]] } as const;
+  expect(summary(one, 6)).toEqual([" 1 read keeps failing. Run lander doctor to see each one."]);
+  expect(summary(one, 9)).toHaveLength(3);
 });
 
 test("failed CI reads CI failed in its row, apart from CI that waits, and the header counts the two apart", () => {
@@ -131,26 +186,7 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
     "       #2  Backfill invoice totals                       ◑ CI failed  check `test` failed       now",
   ]);
   expect(shown[3]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
-  expect(text(headerLines(ci, { kind: "runs" }, "/home", { at: now, now }, 100))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
-});
-
-test("a mergeable PR that asks the user reads merge? in its row, also on a board too narrow for the reason, and the header counts it apart", () => {
-  const merging: Work = {
-    ...work,
-    issues: [
-      issue(1, "Add invoice export", { kind: "mergeable", pull_request_id: 1, asks: false, reason: "approved by alice" }),
-      issue(2, "Backfill invoice totals", { kind: "mergeable", pull_request_id: 2, asks: true, reason: "press m: auto-merge?" }),
-    ],
-  };
-  const lines = itemsOf(merging, { closed: new Set(), filter: "", done: true });
-  const columns = columnsOf(lines, new Map(), 60);
-  const shown = lines.map((item) => itemLine(item, new Map(), columns, now, 60, false));
-  expect(text(shown).slice(2)).toEqual([
-    "       #1  Add invoice export              ● mergeable  now",
-    "       #2  Backfill invoice totals         ● merge?     now",
-  ]);
-  expect(shown[3]?.parts.filter((part) => part.text.includes("●") || part.text.includes("merge?")).map((part) => part.color)).toEqual(["warn", "warn"]);
-  expect(text(headerLines(merging, { kind: "runs" }, "/home", { at: now, now }, 100))[1]).toBe(" 2 Issues  ● 1 mergeable  ● 1 merge?");
+  expect(text(headerLines(ci, { kind: "runs", failing: [] }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
 });
 
 const needsYou = new Map([[7, { kind: "needs_user", reason: "permission" } as const]]);
@@ -185,7 +221,7 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     { project: { id: "PVT_1", name: "Billing" }, option: { id: "o1", name: "In progress" } },
     { project: { id: "PVT_2", name: "Roadmap" }, option: null },
   ];
-  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status, approach: null }, [], needsYou.get(7), now, 60));
+  const detail = text(issueLines(first, long, { pullRequests: [], signals: [], status, approach: null }, [], [], needsYou.get(7), now, 60));
   expect(detail.slice(4, 10)).toEqual([
     " stage    ◑ CI failed",
     " reason   check `test` failed, check `lint` failed, check",
@@ -194,7 +230,7 @@ test("the detail pane wraps a long reason under its value, shows the status in e
     "          Roadmap: no status",
     " agent    ◆ needs you · permission",
   ]);
-  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }], approach: null }, [], undefined, now, 60));
+  const linear = text(issueLines(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }], approach: null }, [], [], undefined, now, 60));
   expect(linear[7]).toBe(" status   In Review");
   expect(text(keyLines([{ label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue" }], 60))).toEqual([
     " Keys",
@@ -211,7 +247,7 @@ test("the detail pane of an Issue whose agent runs shows the approach with its a
   const empty = { pullRequests: [], signals: [], status: [] };
   const approach = { posted_at: now - 5 * 60_000, body: "Retry only the failed batch,\nbecause a retry of the whole export sends each invoice two times." };
   const block = (pane: Work, given: typeof approach | null, size: number) => {
-    const lines = text(issueLines(first, pane, { ...empty, approach: given }, [], needsYou.get(7), now, size));
+    const lines = text(issueLines(first, pane, { ...empty, approach: given }, [], [], needsYou.get(7), now, size));
     return lines.includes(" Approach") ? lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals")) : [];
   };
   expect(block(running, approach, 60)).toEqual([" Approach", "  5m  t answer in the tab of the agent", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
@@ -221,7 +257,7 @@ test("the detail pane of an Issue whose agent runs shows the approach with its a
   // The agent of a landed Issue no longer runs: its approach stays, with no key, and with no approach the pane shows no block.
   expect(block(long, approach, 60)).toEqual([" Approach", "  5m", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
   expect(block(long, null, 60)).toEqual([]);
-  expect(text(issueLines(noAgent, work, { ...empty, approach: null }, [], undefined, now, 60))).not.toContain(" Approach");
+  expect(text(issueLines(noAgent, work, { ...empty, approach: null }, [], [], undefined, now, 60))).not.toContain(" Approach");
 });
 
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the status before the title", () => {
@@ -243,11 +279,30 @@ test("the status text of a line names the status of its agent and the ID of its 
   expect(line({ tab: "block-7", contact: undefined })).toEndWith(" · agent no status yet · tab block-7");
 });
 
-const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: "issue" } as const;
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: items.find((item) => item.kind === "issue") } as const;
+/** The rule `size` wide with `keys` set into it at the right. */
+const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
 test("the last line is a rule with the keys at the right, and keys that do not fit shrink to the help and the quit", () => {
   expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ───────────── enter open  / filter  d show done  ? all keys  q quit ──"]);
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
+});
+
+test("the keys of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+  const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, done: 1, open: true } as const;
+  const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
+  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 }, offset: 0 } } as const;
+  const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
+  const views = [{ ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
+  expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([
+    [rule("enter close Repo  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open Repo  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
+  ]);
+  expect(text(bottomLines(bottomOf(help), 80))).toEqual([rule("j k wheel scroll  other key close  q quit", 80)]);
+  expect(views.map((view) => text(bottomLines(bottomOf(view), 40)))).toEqual(views.map(() => [rule("? all keys  q quit", 40)]));
 });
 
 test("a kept filter never shrinks away, so keys too wide for the rule wrap above it with the filter", () => {
@@ -256,15 +311,13 @@ test("a kept filter never shrinks away, so keys too wide for the rule wrap above
 });
 
 test("a notice takes the place of the keys at the left of the rule, and a notice too wide for the rule wraps above it", () => {
-  const notice = { text: "The selected line waits for no answer to merge.", color: "muted" } as const;
-  expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no answer to merge. ───────"]);
-  expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no answer", " to merge.", ` ${"─".repeat(38)}`]);
+  const notice = { text: "The selected line waits for no yes to promote.", color: "muted" } as const;
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no yes to promote. ────────"]);
+  expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no yes to", " promote.", ` ${"─".repeat(38)}`]);
 });
 
-test("a question keeps its keys while a notice shows, shows the key of each answer and the label of each other key, and wraps each key whole with its action", () => {
+test("a question keeps its keys while a notice shows, shows the key of its answer and the label of each other key, and wraps each key whole with its action", () => {
   const answer = (key: string, label: string) => ({ key, label, does: () => undefined });
   const start = { kind: "question", under: { kind: "list" }, text: "Start one agent for 3 Issues of Billing in data?", answers: [answer("y", "yes")], other: "no" } as const;
   expect(text(bottomLines(bottomOf({ ...list, mode: start, notice: { text: "ignored" } }), 50))).toEqual([" Start one agent for 3 Issues of Billing in data?", " y yes  other key no", ` ${"─".repeat(48)}`]);
-  const merge = { kind: "question", under: { kind: "list" }, text: "Auto-merge PR 12 of acme/data?", answers: [answer("y", "yes"), answer("n", "no")], other: "later" } as const;
-  expect(text(bottomLines(bottomOf({ ...list, mode: merge }), 80))).toEqual([` ${"─".repeat(14)} Auto-merge PR 12 of acme/data?  y yes  n no  other key later ──`]);
 });

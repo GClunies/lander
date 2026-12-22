@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import type { TrackerName } from "../../core/config/user-file.ts";
 import { build } from "./build.ts";
 
 /** The line that a telemetry process writes on each connection to its socket: its process ID, and the build of its binary. */
@@ -28,14 +29,50 @@ export type Pending = z.output<typeof pending>;
 const stopLine = z.strictObject({ waits: z.array(pending) });
 
 /**
+ * A read of a poll that failed in each of the last two complete polls: its Tracker, its source (a GitHub repository `owner/name` or the
+ * key of a Linear team), what it reads (`Issues`, `Projects`, `comments`, `options`, `PRs`, `review queue`, or `rungs`, as the board and doctor name it), the
+ * first line of the problem of its first failure in the last poll, with no part of the request, and `since`, the time of the first failure of the run of
+ * failures, in milliseconds since the Unix epoch.
+ */
+const failingRead = z.strictObject({
+  tracker: z.enum(["github", "linear"] satisfies TrackerName[]),
+  source: z.string(),
+  read: z.enum(["Issues", "Projects", "comments", "options", "PRs", "review queue", "rungs"]),
+  problem: z.string(),
+  since: z.number(),
+});
+
+export type FailingRead = z.output<typeof failingRead>;
+
+/** The line that a telemetry process writes on each connection after the identity line, and again on each open connection when it changes: the reads that keep failing. */
+const failingLine = z.strictObject({ failing: z.array(failingRead) });
+
+/** Each line after the identity line. */
+const laterLine = z.union([stopLine, failingLine]);
+
+/**
  * A connection to the socket of telemetry. `identity` is undefined when the process writes no identity line, for example a process of
  * an older build. `waits` gives the steps that the process waits for when it starts to stop, or undefined when the connection closes
- * first, for example for a process of an older build. `closed` ends when the process stops, or when `end` ends the connection.
+ * first, for example for a process of an older build. `watchFailing` calls `onFailing` with the reads that keep failing at once when
+ * the process gave them, and again with each change, until the connection closes; a process of an older build gives none. `closed` ends
+ * when the process stops, or when `end` ends the connection.
  */
-export type Connection = { readonly identity: Identity | undefined; readonly waits: Promise<readonly Pending[] | undefined>; readonly closed: Promise<void>; end(): void };
+export type Connection = {
+  readonly identity: Identity | undefined;
+  readonly waits: Promise<readonly Pending[] | undefined>;
+  watchFailing(onFailing: (failing: readonly FailingRead[]) => void): void;
+  readonly closed: Promise<void>;
+  end(): void;
+};
 
-/** What a telemetry process that has its socket can do: tell each connection the steps that its stop waits for. */
-type Claim = { stops(waits: readonly Pending[]): void };
+/**
+ * What a telemetry process that has its socket can do: tell each connection the steps that its stop waits for, and the reads that keep
+ * failing. A connection that opens later gets the last of each.
+ */
+type Claim = { stops(waits: readonly Pending[]): void; failing(failing: readonly FailingRead[]): void };
+
+/** An open connection to the socket, as the process writes to it: `write` gives the number of bytes that the socket took, or -1 when it closed. */
+type Client = { write(bytes: Uint8Array): number };
 
 /** How long a connection waits for the identity line. A process of this build writes it at once. */
 const identityWait = 2000;
@@ -77,14 +114,30 @@ function parseLine<T>(schema: z.ZodType<T>, line: string): T | undefined {
 }
 
 /**
- * Connects to the socket of the telemetry of the database file, and reads the identity line of the process, and later the line of its
- * stop. Gives undefined when no process listens, or when the connection closes before the identity line.
+ * Connects to the socket of the telemetry of the database file, and reads the identity line of the process, and later the lines of the
+ * reads that keep failing and of its stop. Gives undefined when no process listens, or when the connection closes before the identity line.
  */
 export async function connectTelemetry(databaseFile: string): Promise<Connection | undefined> {
   const closed = Promise.withResolvers<void>();
   const said = Promise.withResolvers<string | undefined>();
   const waits = Promise.withResolvers<readonly Pending[] | undefined>();
-  const lines: string[] = [];
+  let failing: readonly FailingRead[] | undefined;
+  const watchers: ((failing: readonly FailingRead[]) => void)[] = [];
+  let heardIdentity = false;
+  const hear = (line: string) => {
+    if (!heardIdentity) {
+      heardIdentity = true;
+      said.resolve(line);
+      return;
+    }
+    const later = parseLine(laterLine, line);
+    if (later === undefined) return;
+    if ("waits" in later) return waits.resolve(later.waits);
+    failing = later.failing;
+    for (const watcher of watchers) watcher(later.failing);
+  };
+  // A line can come in more than one chunk, and a chunk can end inside a character, so the decoder keeps the bytes of a cut character.
+  const decoder = new TextDecoder();
   let text = "";
   let socket: Awaited<ReturnType<typeof Bun.connect>>;
   try {
@@ -92,14 +145,11 @@ export async function connectTelemetry(databaseFile: string): Promise<Connection
       unix: socketOf(databaseFile),
       socket: {
         data(_, data) {
-          text += data.toString();
+          text += decoder.decode(data, { stream: true });
           for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n")) {
-            lines.push(text.slice(0, end));
+            hear(text.slice(0, end));
             text = text.slice(end + 1);
           }
-          const [identity, stop] = lines;
-          if (identity !== undefined) said.resolve(identity);
-          if (stop !== undefined) waits.resolve(parseLine(stopLine, stop)?.waits);
         },
         close() {
           said.resolve(undefined);
@@ -115,39 +165,67 @@ export async function connectTelemetry(databaseFile: string): Promise<Connection
   const silent = setTimeout(() => said.resolve(""), identityWait);
   const line = await said.promise;
   clearTimeout(silent);
-  return line === undefined ? undefined : { identity: parseLine(identityLine, line), waits: waits.promise, closed: closed.promise, end: () => socket.end() };
+  if (line === undefined) return undefined;
+  return {
+    identity: parseLine(identityLine, line),
+    waits: waits.promise,
+    watchFailing(onFailing) {
+      watchers.push(onFailing);
+      if (failing !== undefined) onFailing(failing);
+    },
+    closed: closed.promise,
+    end: () => socket.end(),
+  };
 }
 
 /**
  * Listens on the socket of the telemetry of the database, so that one process runs for each database file. The process writes its
- * identity line on each connection, and after `stops` the line of its stop, also on each later connection. Gives undefined when another
- * process listens there. A process that stopped can leave its socket file, so the claim removes a file where no process answers. The
- * claim holds the write lock of the database, so two processes that start at the same time take turns, and the second one finds the first.
+ * identity line on each connection, then the line of the reads that keep failing, at first with no read, and after `stops` the line of its
+ * stop. A connection that opens later gets the last line of each kind, and `failing` and `stops` also write their line on each open
+ * connection. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
+ * drains. Gives undefined when another process listens there. A process that stopped can leave its socket file, so the claim removes a
+ * file where no process answers. The claim holds the write lock of the database, so two processes that start at the same time take turns,
+ * and the second one finds the first.
  */
 export async function claim(db: Database): Promise<Claim | undefined> {
   const socket = socketOf(db.filename);
-  const said = [`${JSON.stringify({ pid: process.pid, build } satisfies Identity)}\n`];
-  const clients = new Set<{ write(text: string): number }>();
-  const listen = () => {
+  const lineOf = (value: Identity | z.input<typeof laterLine>) => `${JSON.stringify(value)}\n`;
+  /** The last line of each kind, in the order that a new connection gets them. */
+  const said = new Map([
+    ["identity", lineOf({ pid: process.pid, build })],
+    ["failing", lineOf({ failing: [] })],
+  ]);
+  /** The bytes of each open connection that its socket did not take yet. */
+  const unsent = new Map<Client, Buffer>();
+  const flush = (client: Client) => {
+    const bytes = unsent.get(client);
+    if (bytes !== undefined && bytes.length > 0) unsent.set(client, bytes.subarray(Math.max(0, client.write(bytes))));
+  };
+  const send = (client: Client, text: string) => {
+    unsent.set(client, Buffer.concat([unsent.get(client) ?? Buffer.alloc(0), Buffer.from(text)]));
+    flush(client);
+  };
+  const say = (kind: "failing" | "stop", line: string) => {
+    said.set(kind, line);
+    for (const client of unsent.keys()) send(client, line);
+  };
+  const listen = (): Claim => {
     Bun.listen({
       unix: socket,
       socket: {
         open(client) {
-          clients.add(client);
-          for (const line of said) client.write(line);
+          send(client, [...said.values()].join(""));
         },
+        drain: flush,
         close(client) {
-          clients.delete(client);
+          unsent.delete(client);
         },
         data() {},
       },
     });
     return {
-      stops(waits: readonly Pending[]) {
-        const line = `${JSON.stringify({ waits })}\n`;
-        said.push(line);
-        for (const client of clients) client.write(line);
-      },
+      stops: (waits) => say("stop", lineOf({ waits: [...waits] })),
+      failing: (failing) => say("failing", lineOf({ failing: [...failing] })),
     };
   };
   db.exec("BEGIN IMMEDIATE");

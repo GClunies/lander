@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { addDelete, deleteEffect, type DeleteSubject, hasLinks, type IssueChoice, linkLines, moveChoices, type ProjectChoice, type ProjectSubject, rewireLines } from "../core/sync/delete.ts";
-import type { Named } from "../core/sync/values.ts";
+import { addDelete, deleteEffect, type DeleteSubject, hasLinks, type IssueChoice, linkLines, moveChoices, type ProjectChoice, type ProjectSubject, rewireLines } from "../../core/sync/delete.ts";
+import type { Named } from "../../core/sync/values.ts";
 import type { Choice, Form, Paragraph, Step } from "./edit.ts";
-import { plain } from "./lines.ts";
+import { plain } from "../lines.ts";
 
 /** Adds the writes of a delete, and gives their IDs, the delete last. */
 type Add = (now: number) => number[];

@@ -146,14 +146,14 @@ A review that you start by hand with `lander review` gets no rule and no filter 
 
 ## Gates
 
-Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, Lander waits for the yes of the user on the board. With `"auto"`, Lander goes on.
+Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step waits for the yes of the user. With `"auto"`, the step goes on. The table says where you give each yes. For `merge` and `post_review`, the agent asks you in its tab, and its line on the board shows that the agent needs you.
 
-| Gate | Default | With `"ask"`, Lander waits for the yes of the user before it |
+| Gate | Default | With `"ask"`, Lander or the agent waits for the yes of the user before it |
 |---|---|---|
-| `merge` | `"ask"` | lets the agent turn on auto-merge for a PR. The line of a mergeable PR asks: press `m`, then `y` for yes, or `n` for no, so that you merge the PR on GitHub. With `"auto"`, GitHub decides the merge. To stop the questions for a Repo, set `merge = "auto"` in its table, for example `[gates."crexi/data"]`. |
+| `merge` | `"ask"` | turns on auto-merge for a PR. When Lander tells the agent that its PR is mergeable, the agent asks you in its tab. After a yes, it runs `gh pr merge --auto`. After a no, you merge the PR on GitHub. A promotion PR asks no merge question: `promote_prod` gives the yes of a promotion to prod, and a promotion to another rung needs no yes. With `"auto"`, the agent turns on auto-merge as soon as Lander tells it that the PR is mergeable, and GitHub decides the merge. To stop the questions for a Repo, set `merge = "auto"` in its table, for example `[gates."crexi/data"]`. |
 | `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
-| `start_project` | `"ask"` | starts an agent for a Project. |
-| `post_review` | `"ask"` | posts a review of the PR of another person. |
+| `start_project` | `"ask"` | starts an agent for a Project. Press `y` at the question of the board or of `lander start`. |
+| `post_review` | `"ask"` | posts a review of the PR of another person. The review agent shows its draft in its tab and asks you there. Ask it for changes, or say yes, and it posts the review one time. With `"auto"`, it posts the review when the draft is done. A review keeps the gate that it had at its start. |
 
 `config.toml` sets the gates in three layers:
 
@@ -163,7 +163,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, Lander w
 
 For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
 
-Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, a gate is `"ask"` when the tables of one of them give `"ask"`. A Repo with no GitHub repository uses `[gates]`.
+Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, the gates `merge`, `promote_prod`, and `start_project` are `"ask"` when the tables of one of them give `"ask"`. A review uses the gate `post_review` of the GitHub repository of its PR. A Repo with no GitHub repository uses `[gates]`.
 
 This example gives the Repos of work more stops than personal Repos:
 

@@ -262,7 +262,7 @@ export async function prepareAgent(control: Control, target: Target, start: Star
       const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
       return launch(control, repo, place, start, (settings, support) => ({
         skill: settings.work_skill,
-        prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs),
+        prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "merge")),
         subject: { kind: "work", work: newWorkOf(assignment) },
         tabName: tabOf(assignment),
       }));

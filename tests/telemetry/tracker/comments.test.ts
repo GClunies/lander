@@ -7,6 +7,7 @@ import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, linearBefore } from "./before.ts";
 import { fakeGitHub, githubComments, recording } from "../fake-github.ts";
 import { fakeLinear, linearComments, noLinear } from "./fake-linear.ts";
+import { withProjects } from "./fake-projects.ts";
 
 const at = (time: string) => Date.parse(`2026-12-20T${time}:00Z`);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -32,14 +33,16 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
   const before = githubBefore(responses);
   const given: Record<string, ReturnType<typeof githubComment>[]> = {};
   let duringRead = () => {};
-  const github = fakeGitHub((request) => {
-    if (request.startsWith('POST /graphql {"owner":')) return before;
-    const read = githubComments(request, given);
-    if (read !== undefined) duringRead();
-    return read ?? responses[request];
-  });
+  const github = fakeGitHub(
+    withProjects((request) => {
+      if (request.startsWith('POST /graphql {"owner":')) return before;
+      const read = githubComments(request, given);
+      if (read !== undefined) duringRead();
+      return read ?? responses[request];
+    }),
+  );
   const db = openDatabase(":memory:");
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (message) => github.warnings.push(message), () => 1);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], github.failed, () => 1);
   await poll();
   // One Project agent with the Issues #15 and #16. Its first poll reads no comment yet.
   startAgent(db, 1, at("10:00"), ["#15", "#16"]);
@@ -104,11 +107,12 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
     expect(github.warnings).toEqual([]);
   });
 
-  test("a response that does not fit its shape gives a warning with no text of a comment, and writes no comment", async () => {
+  test("a response that does not fit its shape is a failed read of the comments of the repository, with a warning with no text of a comment, and writes no comment", async () => {
     const rows = comments(db);
     given[i15] = [{ ...githubComment("IC_secret", "SECRET plan of the agent", "14:00"), createdAt: "yesterday" }];
     await poll();
     expect(comments(db)).toEqual(rows);
+    expect(github.failures).toMatchObject([{ tracker: "github", source: "GClunies/lander", read: "comments" }]);
     expect(github.warnings).toHaveLength(1);
     expect(github.warnings[0]).toStartWith('POST /graphql {"issues":');
     expect(github.warnings.join("\n")).not.toContain("SECRET");
@@ -116,6 +120,7 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
 
   test("a comment read while the cleanup of a failed start removes the work row of its Issue writes no comment", async () => {
     github.warnings.length = 0;
+    github.failures.length = 0;
     startAgent(db, 3, at("14:00"), ["#16"]);
     given[i15] = [];
     given[i16] = [githubComment("IC_gone16", "Plan for #16 of an agent whose start failed.", "14:30")];
@@ -123,7 +128,7 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
     await poll();
     duringRead = () => {};
     expect(db.query("SELECT source_id FROM comment WHERE source_id = 'IC_gone16'").all()).toEqual([]);
-    expect(github.warnings).toEqual([]);
+    expect(github.failures).toEqual([]);
   });
 });
 
@@ -131,11 +136,11 @@ describe("the comments of an Issue of an agent of the Linear team DATA", async (
   const responses = await recording("linear-DATA-issues");
   const before = linearBefore(responses);
   const given: Record<string, unknown[]> = {};
-  const linear = fakeLinear((request) => (request.startsWith('POST /graphql {"team":') ? before : (linearComments(request, given) ?? responses[request])));
+  const linear = fakeLinear(withProjects((request) => (request.startsWith('POST /graphql {"team":') ? before : (linearComments(request, given) ?? responses[request]))));
   afterAll(() => linear.stop());
   const db = openDatabase(":memory:");
   const warnings: string[] = [];
-  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], (message) => warnings.push(message), () => 1);
+  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], ({ error }) => warnings.push(error.message), () => 1);
   await poll();
   startAgent(db, 1, at("10:00"), ["DATA-154"]);
   const comment = (id: string, body: string, time: string, by: { user?: { name: string; isMe: boolean } | null; botActor?: { name: string | null } | null }) => ({

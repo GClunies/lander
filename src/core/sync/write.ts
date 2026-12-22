@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
-import { type IssueRef, type IssueValues, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "./values.ts";
+import { type IssueRef, type IssueValues, type Named, type OptionKind, type ProjectValues, readIssueValues, readOptions, type StoredIssue, type StoredProject, type TrackerOption } from "./values.ts";
 
 /**
  * A status to set: the exact name of the option. `project` is the GitHub Project of the item. With no Project, the status is the workflow
@@ -91,15 +91,23 @@ export type DeleteValue = { rewire: number[] };
 /** The base of a delete is each link that the user agreed to drop: the links that the user saw, less each link that a re-wire write takes away. */
 type IssueDelete = { field: "issue"; kind: "delete"; issue_id: number; base: IssueLinks; value: DeleteValue };
 
-/** The Project of a delete, with its ID in the Tracker and its title. A Project belongs to no Repo and no source. */
-type ProjectDelete = { field: "project"; kind: "delete"; issue_id: null; project: { id: number; source_id: string; title: string }; repo_id: null; source: null; base: ProjectLinks; value: DeleteValue };
+/** The Project of a write, with the ID of its row, its ID in the Tracker, and its title. A Project belongs to no Repo and no source. */
+type ProjectRef = { id: number; source_id: string; title: string };
+
+type ProjectDelete = { field: "project"; kind: "delete"; issue_id: null; project: ProjectRef; repo_id: null; source: null; base: ProjectLinks; value: DeleteValue };
+
+/** A change of the text of a Project. Both Trackers take a set of the summary and of the body. */
+export type ProjectChange = { field: keyof ProjectValues; kind: "set"; value: string };
+
+/** A change of the text of a Project with its base: the text that Lander had stored when the write was made. */
+type ProjectEdit = ProjectChange & { issue_id: null; project: ProjectRef; repo_id: null; source: null; base: string };
 
 /** The Issue, the Repo, and the source of a write to an Issue: those of its Issue, or of its create. The Issue is null for a create that is not done. */
 type IssuePlace = { issue_id: number | null; repo_id: number; source: string };
 
 /**
- * One write of Lander to a Tracker, with its Tracker. A write to an Issue has the Repo and the source of its Issue, or of its create. The
- * delete of a Project has its Project, and the Tracker of its Project.
+ * One write of Lander to a Tracker, with its Tracker. A write to an Issue has the Repo and the source of its Issue, or of its create. A
+ * write to a Project, an edit of its text or its delete, has its Project, and the Tracker of its Project.
  */
 export type Write = {
   id: number;
@@ -110,10 +118,10 @@ export type Write = {
   /** The time that telemetry first sent the mutation, the create, or the delete of the write. Null for a write that it settled with no send. */
   sent_at: number | null;
 } & Settlement &
-  ((IssuePlace & (Edit | Create | IssueDelete)) | ProjectDelete);
+  ((IssuePlace & (Edit | Create | IssueDelete)) | ProjectDelete | ProjectEdit);
 
-/** Which writes to read: the writes of one Issue, the writes with these IDs, or each pending write. */
-export type WriteSelection = { issue: number } | { ids: readonly number[] } | "pending";
+/** Which writes to read: the writes of one Issue, the writes of one Project, the writes with these IDs, or each pending write. */
+export type WriteSelection = { issue: number } | { project: number } | { ids: readonly number[] } | "pending";
 
 /** A create of an Issue. */
 export type CreateWrite = Extract<Write, { kind: "create" }>;
@@ -145,6 +153,8 @@ export function writeText(write: Write): string {
       return `title "${write.value}"`;
     case "body":
       return "body";
+    case "summary":
+      return "summary";
     case "state":
       return `state ${write.value}`;
     case "status":
@@ -266,6 +276,16 @@ function refusal(db: Database, issue: StoredIssue, change: Change): string | und
   }
 }
 
+/**
+ * The reason to refuse the change of the text of the Project, or undefined when it fits. A change that changes nothing is refused, and so
+ * is an empty value of a field that the Tracker cannot clear: GitHub keeps the summary and the body of a Project, and Linear its body, for
+ * an empty value. Linear clears the summary of a Project.
+ */
+function projectRefusal({ tracker, title, values }: StoredProject, { field, value }: ProjectChange): string | undefined {
+  if (value.trim() === "" && (tracker === "github" || field === "body")) return `${trackerWords[tracker]} cannot clear the ${field} of a Project, so give it a text.`;
+  return value === values[field] ? `The Project "${title}" has this ${field} already.` : undefined;
+}
+
 /** The reason to refuse a create in the source, or undefined when each field fits the Tracker and each value is an option of the source. */
 function createRefusal(db: Database, tracker: TrackerName, source: string, fields: Omit<NewIssue, "id">): string | undefined {
   if (fields.title.trim() === "") return "The title of an Issue cannot be empty.";
@@ -301,7 +321,7 @@ export type NewRow = {
   repo_id: number | null;
   tracker: TrackerName | null;
   source: string | null;
-  field: Field | "issue" | "project";
+  field: Field | keyof ProjectValues | "issue" | "project";
   kind: Change["kind"] | "create" | "delete";
   base: string | null;
   value: string;
@@ -334,20 +354,37 @@ export function editRow(issue: StoredIssue, sourceId: string, change: Change): N
 }
 
 /**
- * Adds a write of the user from the board or the CLI to the Issue as the user saw it, and gives its ID. Telemetry sends it. The base of
- * the write is the value of the field that the user saw, which `readIssueValues` gave when the form or the command read the Issue, so a
- * newer value that a poll stored in the meantime is a change in the Tracker, and it wins. A change of a field that the Tracker of the
- * Issue does not have, a value that is not an option of the source of the Issue, a blocker that is not an Issue of the same source, and a
- * change that changes nothing each throw the reason, and add no write. It makes no network call.
+ * The columns of a write of the user to the Issue or the Project as the user saw it, with a new source ID. A change that `addEdit` refuses
+ * throws the reason. Call it in the transaction that adds the write.
  */
-export function addEdit(db: Database, seen: StoredIssue, change: Change, now: number): number {
-  return db
-    .transaction(() => {
-      const reason = refusal(db, seen, change);
-      if (reason !== undefined) throw new Error(reason);
-      return insertWrite(db, editRow(seen, `edit:${crypto.randomUUID()}`, change), now);
-    })
-    .immediate();
+export function userEditRow(db: Database, seen: StoredIssue, change: Change): NewRow;
+export function userEditRow(db: Database, seen: StoredProject, change: ProjectChange): NewRow;
+export function userEditRow(db: Database, seen: StoredIssue | StoredProject, change: Change | ProjectChange): NewRow;
+export function userEditRow(db: Database, seen: StoredIssue | StoredProject, change: Change | ProjectChange): NewRow {
+  const sourceId = `edit:${crypto.randomUUID()}`;
+  if ("key" in seen) {
+    const reason = refusal(db, seen, change as Change);
+    if (reason !== undefined) throw new Error(reason);
+    return editRow(seen, sourceId, change as Change);
+  }
+  const text = change as ProjectChange;
+  const reason = projectRefusal(seen, text);
+  if (reason !== undefined) throw new Error(reason);
+  return { source_id: sourceId, issue_id: null, project_id: seen.id, repo_id: null, tracker: null, source: null, field: text.field, kind: "set", base: JSON.stringify(seen.values[text.field]), value: JSON.stringify(text.value) };
+}
+
+/**
+ * Adds a write of the user from the board or the CLI to the Issue or the Project as the user saw it, and gives its ID. Telemetry sends it.
+ * The base of the write is the value of the field that the user saw, which `readIssueValues` or `readProjectValues` gave when the form or
+ * the command read it, so a newer value that a poll stored in the meantime is a change in the Tracker, and it wins. A change of a field
+ * that the Tracker of the Issue does not have, a value that is not an option of the source of the Issue, a blocker that is not an Issue of
+ * the same source, an empty text of a Project that its Tracker cannot clear, and a change that changes nothing each throw the reason, and
+ * add no write. It makes no network call.
+ */
+export function addEdit(db: Database, seen: StoredIssue, change: Change, now: number): number;
+export function addEdit(db: Database, seen: StoredProject, change: ProjectChange, now: number): number;
+export function addEdit(db: Database, seen: StoredIssue | StoredProject, change: Change | ProjectChange, now: number): number {
+  return db.transaction(() => insertWrite(db, userEditRow(db, seen, change), now)).immediate();
 }
 
 /** The ID of the row of the Repo with the name, which telemetry writes on its first poll of the Repo, or undefined before that poll. */
@@ -404,7 +441,9 @@ export function readWrites(db: Database, which: WriteSelection): Write[] {
       ? ["write.outcome IS NULL", []]
       : "issue" in which
         ? ["write.issue_id = ?", [which.issue]]
-        : ["write.id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.ids)]];
+        : "project" in which
+          ? ["write.project_id = ?", [which.project]]
+          : ["write.id IN (SELECT value FROM json_each(?))", [JSON.stringify(which.ids)]];
   return db
     .query<WriteRow, (number | string)[]>(
       `SELECT write.id, write.source_id, write.issue_id, coalesce(write.repo_id, issue.repo_id) AS repo_id, coalesce(write.tracker, issue.tracker, project.tracker) AS tracker,

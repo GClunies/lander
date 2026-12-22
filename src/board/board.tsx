@@ -7,23 +7,25 @@ import { changeSetting, readSettings, type Setting } from "../core/config/settin
 import { watchDatabase } from "../core/database.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
-import { readReviewQueue, skipPullRequest } from "../core/review-queue.ts";
+import { readProjectReviews } from "../core/project.ts";
+import { readReviewQueue } from "../core/review-queue.ts";
+import { readProjectValues } from "../core/sync/values.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
-import { type Contact, type Control, goToAgent, agentOf, permits, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
-import { giveYes, startReview } from "../telemetry/review/agent.ts";
+import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
 import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
+import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { askMerge } from "./merge.ts";
+import { boardReviews } from "./review.ts";
 import { groupOf, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
 
@@ -43,6 +45,7 @@ export function Board(props: BoardProps) {
     return {
       work: readWork(db, config),
       review: readReviewQueue(db, config.review_queue, config.repos),
+      projectReviews: readProjectReviews(db, config.repos),
       now: Date.now(),
     };
   };
@@ -86,7 +89,7 @@ export function Board(props: BoardProps) {
   }, 15_000);
   onCleanup(() => clearInterval(tick));
   const theme = followTheme(() => control().config.theme);
-  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size().width);
+  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size());
   // The contact of each agent that runs, from the status of its harness. A resume gives an agent a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
   const watches = watchAgents(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
@@ -104,12 +107,12 @@ export function Board(props: BoardProps) {
   const [filter, setFilter] = createSignal("");
   const [done, setDone] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
-  // The lines that the wheel moved the list away from the view that follows the selection.
-  const [scrolled, setScrolled] = createSignal(0);
+  // The line at the top of the list that the user last saw. The list moves from it only as far as the selected line needs to show.
+  const [seenTop, setSeenTop] = createSignal(0);
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), done: done() };
-    return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
+    return [...reviewItems(data().review, data().projectReviews, view), ...itemsOf(data().work, view)];
   });
   // A selected line that leaves the list gives the selection to the line at its place.
   const index = createMemo<number>((last) => {
@@ -121,11 +124,12 @@ export function Board(props: BoardProps) {
     const shown = "under" in pane ? pane.under : pane;
     if (shown.kind !== "detail") return [];
     const { work, now } = data();
-    if (shown.target.kind === "project") return projectLines(shown.target.id, work, size().width);
-    if (shown.target.kind === "texts") return textsLines(shown.target.id, readAgentTexts(db, shown.target.id), now, size().width);
-    const issue = work.issues.find((i) => i.id === shown.target.id);
+    const { id } = shown.target;
+    if (shown.target.kind === "project") return projectLines(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size().width);
+    if (shown.target.kind === "texts") return textsLines(id, readAgentTexts(db, id), now, size().width);
+    const issue = work.issues.find((i) => i.id === id);
     if (issue === undefined) return [];
-    return issueLines(issue, work, readIssueDetail(db, issue.id), readWrites(db, { issue: issue.id }), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
+    return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -151,43 +155,10 @@ export function Board(props: BoardProps) {
     setNotice({ text: text(launched.id) });
     watchStart(launched);
   };
-  /** Starts the review of the PR of the review queue in a new session in a new tab, and closes the tab of the review before it. */
-  const review = (item: Extract<Item, { kind: "review" }>) => {
-    if (item.agent !== undefined || starting().has(item.id)) return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    setStarting(new Set([...starting(), item.id]));
-    setNotice({ text: `Starting the review of ${name}…`, color: "muted" });
-    startReview(control(), item.pr, { kind: "queue", close: props.close })
-      .then((start) => (start.kind === "started" ? started((id) => `Agent ${id} reviews ${name}.`)(start.launched) : goTo(start.row)), fail)
-      .finally(() => {
-        startEnded(item.id);
-        reload();
-      });
+  const moveSelection = (from: string, to: string) => {
+    if (selected()?.id === from) select(to);
   };
-  /** Skips the PR of the review queue, so the next PR loads and the skipped PR goes to the end of the queue, or ends a review by hand and closes its tab. */
-  const skip = () => {
-    const item = selected();
-    if (item?.kind !== "review" && item?.kind !== "hand") return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    skipPullRequest(db, item.pr, Date.now());
-    if (item.kind === "hand") props.close(agentOf(item.agent).block).catch(fail);
-    setNotice({ text: item.kind === "hand" ? `Ended the review of ${name}.` : `Skipped ${name}. It goes to the end of the review queue.`, color: "muted" });
-    reload();
-  };
-  /** Gives the yes of the user to the draft review, while the review agent works or is idle, so the agent posts it. */
-  const approveDraft = () => {
-    const item = selected();
-    if ((item?.kind !== "review" && item?.kind !== "hand") || item.agent === undefined) return;
-    const name = `${item.pr.github_repo}#${item.pr.number}`;
-    if (!permits(contacts().get(item.agent.id))) {
-      setNotice({ text: "Lander gives the yes only while the review agent works or is idle. Press t to go to its tab.", color: "bad" });
-      return;
-    }
-    giveYes(control(), item.pr, item.agent).then(
-      (given) => setNotice({ text: given ? `The review agent posts the review of ${name}.` : `post_review is "auto", so the review agent posts the review of ${name} by itself.` }),
-      fail,
-    );
-  };
+  const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
@@ -207,7 +178,7 @@ export function Board(props: BoardProps) {
   /** Starts an agent for the selected Issue with no agent, or for the selected Project, after a yes when the start has a question. */
   const start = () => {
     const item = selected();
-    if (item?.kind === "review") return review(item);
+    if (item?.kind === "review" || item?.kind === "project-offer") return reviews.start(item);
     const chosen = item === undefined ? undefined : startOf(item);
     if (item === undefined || chosen === undefined || starting().has(item.id)) return;
     prepareAgent(control(), chosen.target, "manual").then((prepared) => {
@@ -245,11 +216,6 @@ export function Board(props: BoardProps) {
     if (item?.kind === "issue") return item.issue;
     return item?.kind === "request" ? item.request : undefined;
   };
-  /** Asks whether the mergeable PR of the selected line auto-merges, when its Repo asks, over the list or the detail pane. Telemetry tells the agent after a yes. */
-  const merge = () => {
-    const under = mode();
-    if (!("under" in under)) askMerge({ db, config: () => control().config, setMode, notify: setNotice, reload }, selectedWork()?.stage, under);
-  };
   /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the agent. */
   const promote = () => {
     const work = selectedWork();
@@ -262,10 +228,10 @@ export function Board(props: BoardProps) {
     if (agentId === undefined || agentId === null) setNotice({ text: "The selected line has no agent.", color: "muted" });
     else setMode({ kind: "detail", target: { kind: "texts", id: agentId }, offset: 0 });
   };
-  /** Selects the line `id` for the user, so the list follows the selection again. */
-  const select = (id: string) => {
+  /** Selects the line `id` for the user over the list that shows from the line `shown`, which keeps its place while the selected line shows. */
+  const select = (id: string, shown = top()) => {
+    setSeenTop(shown);
     setSelectedId(id);
-    setScrolled(0);
   };
   const move = (delta: number) => {
     const next = items()[Math.max(0, Math.min(items().length - 1, index() + delta))];
@@ -295,11 +261,18 @@ export function Board(props: BoardProps) {
     const length = pane.kind === "detail" ? detail().length : helpLines().length;
     setMode({ ...pane, offset: Math.max(0, Math.min(length - height(), pane.offset + delta)) });
   };
-  /** Scrolls the list with no move of the selection, or else the text of a form, the detail pane, or the help, by `delta` lines. */
+  /**
+   * Moves the selection and the list by `delta` lines, and one more past the blank line between two Repos, so the selected line keeps its
+   * place, and at an end of the list moves the selection alone. Else the wheel scrolls the text of a form, the detail pane, or the help.
+   */
   const wheel = (delta: number) => {
     const pane = mode();
-    if (pane.kind === "list" || pane.kind === "filter") setScrolled(Math.max(0, Math.min(rows().length - height(), top() + delta)) - follow());
-    else if (pane.kind === "form") writes.scroll(pane, delta);
+    if (pane.kind === "list" || pane.kind === "filter") {
+      const row = (step: number) => rows()[Math.max(0, Math.min(rows().length - 1, at() + step))];
+      const step = row(delta) === undefined ? delta + Math.sign(delta) : delta;
+      const item = row(step);
+      if (item !== undefined) select(item.id, Math.max(0, Math.min(rows().length - height(), top() + step)));
+    } else if (pane.kind === "form") writes.scroll(pane, delta);
     else scroll(delta);
   };
   /** Selects the line `at` of the shown list, and does what enter does on it. In the filter, the click keeps the filter as enter does. */
@@ -354,16 +327,15 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue", list: start },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review", list: start },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
-    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: skip },
-    { keys: ["y"], label: "y", does: "say yes to the draft review, or to the promotion to prod when its Repo asks for the yes", list: () => (selected()?.kind === "review" || selected()?.kind === "hand" ? approveDraft() : promote()) },
-    { keys: ["m"], label: "m", does: 'say yes or no to an auto-merge. Each Repo asks by default: see merge in config.toml', list: merge, detail: merge },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
+    { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
-    { keys: ["e"], label: "e", does: "edit a field of the selected Issue in its Tracker", list: writes.edit, detail: writes.edit },
+    { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
-    { keys: [], label: "wheel", does: "scroll the list, the detail pane, the help, or the text of a popup" },
+    { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
   const helpLines = () => keyLines(bindings, size().width);
@@ -419,7 +391,6 @@ export function Board(props: BoardProps) {
       .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), columns, data().now, width, item === chosen)));
   };
 
-
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
   const tip = (): Line[] => {
     const step = mode().kind === "help" ? nextStep(control().config) : undefined;
@@ -430,7 +401,7 @@ export function Board(props: BoardProps) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), done: done(), selected: selected()?.kind }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), done: done(), selected: selected() }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {
@@ -443,17 +414,13 @@ export function Board(props: BoardProps) {
     return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
   });
 
-  // The list scrolls over its lines with the blank lines between the Repos, so the selected line stays in its room.
+  /** The lines of the popup and its border, between the header and the rule. */
+  const popupHeight = () => size().height - header().length - bottom().length;
+  // The list scrolls over its lines with the blank lines between the Repos. It shows from `seenTop`, moved only as far as the selected line needs.
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
-  /** The lines of the popup and its border, between the header and the rule. */
-  const popupHeight = () => size().height - header().length - bottom().length;
-  const follow = createMemo<number>((last) => {
-    const shown = Math.min(Math.max(last, at() - height() + 1), at());
-    return Math.max(0, Math.min(shown, rows().length - height()));
-  }, 0);
-  const top = () => Math.max(0, Math.min(follow() + scrolled(), rows().length - height()));
+  const top = createMemo(() => Math.max(0, Math.min(Math.min(Math.max(seenTop(), at() - height() + 1), at()), rows().length - height())));
 
   return (
     <Colors.Provider value={theme}>

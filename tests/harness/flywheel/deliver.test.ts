@@ -13,14 +13,14 @@ const fact = [
 /**
  * Delivers the fact with the Flywheel adapter, in a process that finds a recorded Flywheel as flywheel: its ACP agent sends what the
  * transcript recorded, and `flywheel events search` prints the recorded facts, or no fact. It gives what deliver resolved to, or
- * "no result" when deliver did not return in 3 seconds.
+ * "no result" when the process did not end in 3 seconds. The process does not call exit, so it ends only when deliver returned and its
+ * ACP process ended.
  */
 async function deliverWith(transcript: string, facts: string | undefined): Promise<string> {
   const script = `
     import { registration } from ${JSON.stringify(adapter)};
     const agent = { block: "block", folder: process.cwd(), session: "04f6829ec2fe" };
     console.log(await registration.adapter.deliver(agent, ${JSON.stringify(fact)}).then(() => "delivered", (error) => error.message));
-    process.exit(0);
   `;
   const fixtures = `${import.meta.dir}/fixtures`;
   const events = facts === undefined ? {} : { LANDER_EVENTS: `${fixtures}/${facts}` };
@@ -31,7 +31,7 @@ async function deliverWith(transcript: string, facts: string | undefined): Promi
   return run.signalCode === null ? (output || errors).trim() : "no result";
 }
 
-test("deliver returns when the chat took the fact, while the turn runs and Flywheel has not answered the prompt", async () => {
+test("deliver returns and ends its ACP process when the chat took the fact, while the turn runs and Flywheel has not answered the prompt", async () => {
   expect(await deliverWith("acp-turn-runs.jsonl", "took-fact.jsonl")).toBe("delivered");
 });
 

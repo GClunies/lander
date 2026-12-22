@@ -6,7 +6,7 @@ import type { AgentRow } from "../../core/agent.ts";
 import type { RexBlockId } from "../../harness/contract.ts";
 import { type Launched, launch } from "../launch.ts";
 import { type Control, agentOf, repoNamed } from "../agent.ts";
-import { parallelRule, writingPreference } from "../prompt.ts";
+import { askRule, parallelRule, writingPreference } from "../prompt.ts";
 
 type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
 
@@ -15,11 +15,14 @@ function waitsForYes(config: Config, pr: PullRequest): boolean {
   return gatesOf(config.gates, pr.github_repo, repoNamed(config, pr.repo)).post_review === "ask";
 }
 
-/** The first prompt of a review: the PR, when to post, and the writing skill that the user prefers. It states no method. */
+/**
+ * The first prompt of a review: the PR, when to post with the gate `post_review` of the start, and the writing skill that the user
+ * prefers. It states no method. With "ask", the agent asks the user in its tab, and the harness shows the wait as a question.
+ */
 function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: boolean): string {
   const post = ask
-    ? "Post nothing to GitHub before the yes of the user. Show the draft in this chat, so that the user can read it and ask you to change it. When the user says yes, Lander tells you, and then you post the review on GitHub."
-    : "Post the review on GitHub when the draft is done.";
+    ? `The gate post_review of this Repo is "ask". So show the draft in this tab, and ask the user there whether to post it, with yes and no. ${askRule} Make each change that the user asks for, and ask again. Post the review on GitHub only after a yes, and post it one time for that yes. Post nothing to GitHub before the yes.`
+    : 'The gate post_review of this Repo is "auto". So post the review on GitHub when the draft is done.';
   return [
     `Your review is the PR ${pr.github_repo}#${pr.number} of ${pr.author}: ${pr.title}`,
     pr.url,
@@ -41,7 +44,7 @@ export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockI
 export type ReviewStart = { readonly kind: "started"; readonly launched: Launched } | { readonly kind: "running"; readonly row: AgentRow };
 
 /** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
-function isAlive(pid: number): boolean {
+export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -56,7 +59,8 @@ function isAlive(pid: number): boolean {
  * harness, and its first prompt. Then it writes the `agent` row and the `review_agent` row. A review of the queue closes the tab of
  * the review of the queue before it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A review by hand has its
  * own new session too, and it closes no tab, so it runs next to the review of the queue and the other reviews by hand. A fault of the
- * checks of `lander doctor` stops the start.
+ * checks of `lander doctor` stops the start. The start reads the gate `post_review` one time, and the first prompt keeps it for the
+ * life of the review, so a later change of the config changes neither the prompt nor the board.
  *
  * The start claims the PR before the tab opens, and it removes the claim when it wrote the `agent` row or failed. So a PR whose review
  * agent runs gets no second one, and a second start of the PR during the first one fails with the reason.
@@ -82,16 +86,4 @@ export async function startReview(control: Control, pr: PullRequest, origin: Ori
   } finally {
     releaseReview(db, pr, process.pid);
   }
-}
-
-/**
- * Gives the yes of the user to the review agent of the PR, so the agent posts its draft. It gives false and delivers nothing when the
- * gate `post_review` is "auto", because the agent posts by itself then.
- */
-export async function giveYes(control: Control, pr: PullRequest, row: AgentRow): Promise<boolean> {
-  if (!waitsForYes(control.config, pr)) return false;
-  const agent = agentOf(row);
-  if (!("session" in agent)) throw new Error(`Agent ${row.id} has no session yet, so it cannot get the yes. Try again when its harness has taken the first prompt.`);
-  await control.adapterFor(row.harness).deliver(agent, `The user says yes to your draft review of ${pr.github_repo}#${pr.number}. Post it on GitHub now.`);
-  return true;
 }

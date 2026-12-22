@@ -1,4 +1,5 @@
 import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
+import type { Gates } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import type { HarnessName } from "../core/config/user-file.ts";
 import type { IssueRow, SignalRow } from "../core/agent.ts";
@@ -33,10 +34,30 @@ export function factLine({ id, fact, url, interrupted }: SignalRow): string {
 }
 
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+/**
+ * How an agent asks the user a question of a gate. A harness reports the wait as a question only while its own question tool waits, so a
+ * question in plain chat shows the agent as idle on the board.
+ */
+export const askRule = "Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user.";
 const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
-const mergeRule =
-  "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is mergeable.";
+
+/**
+ * When to turn on auto-merge, for the merge gate of the Repo. With "ask", the agent asks the user in its tab, and the harness shows the
+ * wait as a question. A promotion PR has no merge gate, because the gate promote_prod decides when it is mergeable.
+ */
+function mergeRule(merge: Gates["merge"], rungs: readonly RungSettings[]): string {
+  const promotes = rungs.some(({ promote }) => kindOf("promote", promote.kind).pullRequests !== undefined);
+  const rule =
+    merge === "auto"
+      ? ['The merge gate of this Repo is "auto". So when Lander tells you that a PR is mergeable, turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge.']
+      : [
+          `The merge gate of this Repo is "ask". So when Lander tells you that a PR is mergeable, ask the user in this tab whether to turn on auto-merge, with yes and no. ${askRule} Run \`gh pr merge --auto\` only after a yes, so that GitHub decides the merge. After a no, leave the merge to the user.`,
+          ...(promotes ? ["A promotion PR has no merge gate, so turn on auto-merge for it with `gh pr merge --auto` when Lander tells you that it is mergeable."] : []),
+        ];
+  return ["Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer.", ...rule, "Do not merge a PR before Lander tells you that it is mergeable."].join(" ");
+}
+
 const closeRule =
   "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /** The board shows the first comment of the agent on an Issue as the account of its approach, so the user can question it while the work can still change. */
@@ -148,12 +169,21 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
 }
 
 /**
- * The first prompt: the Issues or the request, what done means, the account of the approach on each Issue, the rules of the signals, of the review threads, and of the merge, the promotion
- * and the QA that the team prefers for each rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that
- * the user prefers. A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when
- * `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no method.
+ * The first prompt: the Issues or the request, what done means, the account of the approach on each Issue, the rules of the signals, of
+ * the review threads, and of the merge with the merge gate `merge` of the Repo, the promotion and the QA that the team prefers for each
+ * rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that the user prefers. A Project agent also gets
+ * its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness
+ * gives, is false. The prompt states no stage and no method. The agent keeps the gate of its first prompt for its life.
  */
-export function firstPrompt(repo: string, branch: string, assignment: Assignment, subagents: boolean, skills: Skills, rungs: readonly RungSettings[]): string {
+export function firstPrompt(
+  repo: string,
+  branch: string,
+  assignment: Assignment,
+  subagents: boolean,
+  skills: Skills,
+  rungs: readonly RungSettings[],
+  merge: Gates["merge"],
+): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the Issues one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
     ...workLines(repo, branch, assignment),
@@ -162,7 +192,7 @@ export function firstPrompt(repo: string, branch: string, assignment: Assignment
     "",
     reviewRule,
     "",
-    mergeRule,
+    mergeRule(merge, rungs),
     ...promotionLines(rungs),
     ...qaLines(rungs, skills.qa_skill),
     "",

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../../src/board/board.tsx";
 import { lastReviewAgent } from "../../../src/core/review-queue.ts";
@@ -7,7 +7,10 @@ import { scene, withSession, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 
-/** The board of a scene whose Repo names acme/data, with two open PRs that ask the user for a review, drawn in this process with the fake harness. */
+/**
+ * The board of a scene whose Repo names acme/data, with two open PRs that ask the user for a review, drawn in this process with the fake
+ * harness. `tick` runs the 15 second tick of the board at once, which reads config.toml again.
+ */
 async function board(toml = "") {
   const world = await scene(toml, undefined, ["acme/data"]);
   const { control } = world;
@@ -19,7 +22,11 @@ async function board(toml = "") {
   const closed: RexBlockId[] = [];
   const tabs = { focus: async () => undefined, close: async (block: RexBlockId) => void closed.push(block) };
   const { configFile } = world;
+  const intervals = spyOn(globalThis, "setInterval");
   const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={control} {...tabs} />, { width, height: 9, kittyKeyboard: true });
+  const tick = intervals.mock.calls.find(([, delay]) => delay === 15_000)?.[0];
+  intervals.mockRestore();
+  if (typeof tick !== "function") throw new Error("The board has no 15 second tick.");
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -33,7 +40,7 @@ async function board(toml = "") {
     if (row === undefined) throw new Error("No review agent.");
     return withSession(row);
   };
-  return { ...world, setup, closed, waitFor, review };
+  return { ...world, setup, closed, waitFor, review, tick: () => tick() };
 }
 
 /** The selected line of the review queue. */
@@ -42,11 +49,17 @@ const line = (text: string, author = "mona", contact = "") => ` › ◇ Review q
 const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
-test("the board shows the count of the review queue and its PR, reviews it on shift+enter, gives the yes on y, and loads the next PR only after a finish or a skip", async () => {
-  const { db, setup, fake, closed, waitFor, review } = await board();
+/** Line 6 of a first prompt of a review: when the agent posts the review. */
+const post = (prompt: string | undefined) => prompt?.split("\n")[5];
+const askPost =
+  'The gate post_review of this Repo is "ask". So show the draft in this tab, and ask the user there whether to post it, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Make each change that the user asks for, and ask again. Post the review on GitHub only after a yes, and post it one time for that yes. Post nothing to GitHub before the yes.';
+const autoPost = 'The gate post_review of this Repo is "auto". So post the review on GitHub when the draft is done.';
+
+test("the board shows the count of the review queue and its PR, reviews it on shift+enter, keeps the line and the prompt of the review after a change of post_review in config.toml, shows needs you while the agent asks the user in its tab, gives no yes on y, and loads the next PR only after a finish or a skip", async () => {
+  const { db, setup, fake, closed, waitFor, review, configFile, tick } = await board();
   const first = await waitFor((lines) => lines[3]?.includes("Review queue") === true);
   expect(first[3]).toBe(line("2  acme/data#12  Fix the totals"));
-  expect(first[8]).toBe(keys("⇧enter review  t tab  y post  s skip  ? all keys  q quit"));
+  expect(first[8]).toBe(keys("⇧enter review  t tab  s skip  ? all keys  q quit"));
 
   setup.mockInput.pressEnter({ shift: true });
   const idle = await waitFor((lines) => lines[3]?.endsWith("idle") === true);
@@ -54,14 +67,23 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect(idle[8]).toBe(notice("Agent 1 reviews acme/data#12."));
   const reviewOf12 = review();
 
+  expect(post(fake.prompts(reviewOf12.session)[0])).toBe(askPost);
+
   // An older PR that asks for a review comes first in the order, but the PR under review stays first until the user finishes or skips it.
   db.run("INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths) VALUES ('acme/data', 11, 'Old fix', 'lisa', 'https://github.com/acme/data/pull/11', 50, 0, 1, NULL, '[]', '[]')");
-  setup.mockInput.pressKey("R");
+  // The user sets post_review = "auto" in config.toml during the review. The tick reads the new config, and only that read loads the new row.
+  await Bun.write(configFile, `[gates]\npost_review = "auto"\n${await Bun.file(configFile).text()}`);
+  tick();
   expect((await waitFor((lines) => lines[3]?.startsWith(" › ◇ Review queue 3") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ○ idle"));
 
+  // The agent shows its draft in its tab and asks the user there, and its harness reports the question.
+  fake.report(reviewOf12, { kind: "needs_user", reason: "question" });
+  expect((await waitFor((lines) => lines[3]?.includes("needs you") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ◆ needs you · question"));
+  // The board gives the agent no yes: the user answers in the tab.
   setup.mockInput.pressKey("y");
-  expect((await waitFor((lines) => lines[8]?.includes("posts") === true))[8]).toBe(notice("The review agent posts the review of acme/data#12."));
-  expect(fake.prompts(reviewOf12.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
+  await waitFor((lines) => lines[8] === notice("The selected line waits for no yes to promote."));
+  // The review keeps its first prompt, and it gets no other prompt.
+  expect(fake.prompts(reviewOf12.session).map(post)).toEqual([askPost]);
 
   // The review is on GitHub: telemetry sees that GitHub no longer asks the user, and that the user has a review of the PR.
   db.run("UPDATE review_candidate SET requested = 0, reviewed_at = 5000 WHERE number = 12");
@@ -76,6 +98,8 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[3]?.endsWith("idle") === true);
   expect(review().session).not.toBe(reviewOf12.session);
+  // The next review starts with the gate of the new config.
+  expect(fake.prompts(review().session).map(post)).toEqual([autoPost]);
   expect(closed).toEqual([reviewOf12.block]);
   setup.renderer.destroy();
 }, 20_000);

@@ -1,0 +1,199 @@
+import { expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { scratchFolder } from "../../scratch.ts";
+import { ends, openScreen } from "../screen.ts";
+
+const lander = join(import.meta.dir, "..", "..", "..", "dist", "lander");
+
+const flywheel = join(import.meta.dir, "..", "..", "harness", "flywheel", "bin", "flywheel");
+
+/**
+ * A fake rex. As in the real Rex, the program of each tab runs until its tab closes, so `rex wait` and `rex events` run until the process
+ * that started them stops them. The OSC 7501 root record of each tab is idle. Each tab is in the window `window-12` of the session
+ * `session-data`. `rex block focus` writes the block, and the client action `session.select` writes its arguments, to the file `focused`
+ * in the folder of the fake, and `rex block close` writes the block to the file `closed`. The server runs, and it has no session, so a new
+ * tab makes a session whose one tab is `block-new`.
+ */
+const rex = `#!/bin/sh
+case "$1 $5" in
+  "--autostart=false ") ;;
+  "api ") case "$3" in
+      session.list) echo '{"sessions":[]}' ;;
+      session.create) echo '{"initial_windows":[{"block_ids":["block-new"]}]}' ;;
+      *) exit 1 ;;
+    esac ;;
+  "api com.superlogical.terminal.process") echo '{"child":{"pid":1}}' ;;
+  "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;
+  "wait "*) while :; do sleep 0.1; done ;;
+  "events "*) echo '{"connected":true}'; while :; do sleep 0.1; done ;;
+  "block "*) case "$2" in
+      focus) echo "$5" >> "$(dirname "$0")/focused" ;;
+      inspect) echo '{"session_id":"session-data","block":{"block_id":"'"$5"'","window_id":"window-12"}}' ;;
+      close) echo "$5" >> "$(dirname "$0")/closed" ;;
+      *) exit 1 ;;
+    esac ;;
+  "do "*) echo "$2 $3 $4" >> "$(dirname "$0")/focused" ;;
+  *) exit 1 ;;
+esac
+`;
+
+type Harness = "flywheel" | "claude" | "openai";
+const harnesses: Harness[] = ["flywheel", "claude", "openai"];
+
+/**
+ * A home folder with the Repo `data` of the GitHub repositories `github`, and one agent of the harness for #14. Its `bin` folder holds
+ * the fake rex and a link to the recorded Flywheel, so the command line of each process of a fake program holds the path of that folder.
+ */
+function agentHome(harness: Harness, github: string[] = []) {
+  const folder = scratchFolder("lander-home-");
+  const repo = join(folder, "data");
+  mkdirSync(repo);
+  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
+  mkdirSync(join(folder, ".config", "lander"), { recursive: true });
+  writeFileSync(join(folder, ".config", "lander", "config.toml"), `[agent]\nharness = "${harness}"\n\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`);
+  const bin = join(folder, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "rex"), rex);
+  chmodSync(join(bin, "rex"), 0o755);
+  symlinkSync(flywheel, join(bin, "flywheel"));
+  mkdirSync(join(folder, ".local", "share", "lander"), { recursive: true });
+  const db = openDatabase(userDatabaseFile(folder));
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, '${harness}', 'manual', 'session-14', 'block-14', '${repo}', 1000);
+    INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
+  `);
+  db.close();
+  /** The process ID of each process of a fake program. */
+  const processes = () => Bun.spawnSync(["pgrep", "-f", `${bin}/`]).stdout.toString().split("\n").filter((line) => line !== "");
+  return {
+    folder,
+    bin,
+    path: `${bin}:${process.env.PATH}`,
+    processes,
+    /** Waits up to 1 second for each fake program to end, as a process does after a signal, and gives the processes that still run. */
+    async left(): Promise<string[]> {
+      for (const deadline = Date.now() + 1000; processes().length > 0 && Date.now() < deadline; ) await Bun.sleep(50);
+      return processes();
+    },
+    /** Stops each process of a fake program, so a failed test leaves none. */
+    stop: () => Bun.spawnSync(["pkill", "-f", `${bin}/`]),
+  };
+}
+
+/** Waits up to 5 seconds for the exit of the process after `end`, and gives its exit code and the time to the exit in milliseconds. */
+async function exitAfter(process: { exited: Promise<number> }, end: () => void) {
+  const ended = Date.now();
+  end();
+  const code = await Promise.race([process.exited, Bun.sleep(5000).then(() => "runs")]);
+  return { code, fast: Date.now() - ended <= 2000 };
+}
+
+test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as const)))(
+  "a board that watches a %s agent exits with 0 in 2 seconds after %s, and leaves no process",
+  async (harness, end) => {
+    const world = agentHome(harness);
+    await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
+    try {
+      // The row of #14 shows the status of its agent.
+      await screen.waitFor((lines) => lines[5]?.includes("○ idle") === true);
+      expect(world.processes()).not.toEqual([]);
+      expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
+      expect(await world.left()).toEqual([]);
+    } finally {
+      // A board that still runs would hold the end of the screen.
+      screen.board.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test(
+  "a board whose Flywheel agent for an Issue started and runs its first turn exits with 0 in 2 seconds after q, leaves no process, and keeps the agent and its tab",
+  async () => {
+    const world = agentHome("flywheel");
+    const repo = join(world.folder, "data");
+    // A start needs a commit for its worktree, and the checks of `lander doctor` need a gh that is signed in.
+    await Bun.$`git init -q ${repo} && git -C ${repo} -c user.name=Lander -c user.email=lander@example.com -c commit.gpgsign=false commit -q --allow-empty -m start`;
+    writeFileSync(join(world.bin, "gh"), '#!/bin/sh\n[ "$1 $2" = "auth status" ]\n');
+    chmodSync(join(world.bin, "gh"), 0o755);
+    const db = openDatabase(userDatabaseFile(world.folder));
+    db.exec("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'A second Issue', '', 'https://github.com/acme/data/issues/15', 'open')");
+    // The TUI of the new tab makes the chat, and the ACP agent takes the first prompt with no answer, so the turn runs.
+    const facts = join(world.folder, "facts.jsonl");
+    writeFileSync(facts, `${JSON.stringify({ source: "store", type: "chat.tree.created", sessionId: "0613aca13bd7" })}\n`);
+    const acp = [`LANDER_EVENTS=${facts}`, `LANDER_ACP_TAKES=${facts}`, `LANDER_ACP_TRANSCRIPT=${join(flywheel, "..", "..", "fixtures", "acp-turn-runs.jsonl")}`];
+    await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`, ...acp] });
+    const agent = () => db.query("SELECT id, session, block FROM agent WHERE id = 2").get();
+    // The start writes the session when the chat took the first prompt.
+    const started = { id: 2, session: "0613aca13bd7", block: "block-new" };
+    try {
+      await screen.waitFor((lines) => lines.some((line) => line.includes("#15")));
+      screen.press("jjj");
+      await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#15")));
+      // shift+enter, in the keyboard protocol of kitty.
+      screen.press("\x1b[13;2u");
+      for (const deadline = Date.now() + 10_000; !Bun.deepEquals(agent(), started) && Date.now() < deadline; ) await Bun.sleep(50);
+      expect(agent()).toEqual(started);
+      expect(await exitAfter(screen.board, () => screen.press("q"))).toEqual({ code: 0, fast: true });
+      expect(await world.left()).toEqual([]);
+      expect(existsSync(join(world.bin, "closed"))).toBe(false);
+      expect(agent()).toEqual(started);
+    } finally {
+      screen.board.kill("SIGKILL");
+      world.stop();
+      db.close();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test.each(harnesses)(
+  "telemetry that watches a %s agent exits with 0 in 2 seconds after SIGTERM, and leaves no process",
+  async (harness) => {
+    const world = agentHome(harness);
+    const telemetry = Bun.spawn([lander, "telemetry"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe" });
+    try {
+      await telemetry.stdout.getReader().read();
+      // Telemetry starts the watch of the agent after its first line.
+      for (const deadline = Date.now() + 10_000; world.processes().length === 0 && Date.now() < deadline; ) await Bun.sleep(50);
+      expect(world.processes()).not.toEqual([]);
+      expect(await exitAfter(telemetry, () => telemetry.kill("SIGTERM"))).toEqual({ code: 0, fast: true });
+      expect(await world.left()).toEqual([]);
+    } finally {
+      telemetry.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test(
+  "lander review of a PR whose review agent runs in a Flywheel tab with no session goes to that tab at once",
+  async () => {
+    const world = agentHome("flywheel", ["acme/data"]);
+    const db = openDatabase(userDatabaseFile(world.folder));
+    db.exec(`
+      INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, mine, requested, reviewed_at, teams, paths)
+        VALUES ('acme/data', 12, 'Export', 'mona', 'https://github.com/acme/data/pull/12', 0, 0, 0, NULL, '[]', '[]');
+      INSERT INTO agent (id, repo_id, harness, start, block, folder, started_at) VALUES (2, 1, 'flywheel', 'manual', 'block-12', '${join(world.folder, "data")}', 2000);
+      INSERT INTO review_agent (agent_id, github_repo, number, by_hand) VALUES (2, 'acme/data', 12, 1);
+    `);
+    db.close();
+    const review = Bun.spawn([lander, "review", "acme/data#12"], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdout: "pipe", stderr: "pipe" });
+    try {
+      expect(await exitAfter(review, () => undefined)).toEqual({ code: 0, fast: true });
+      expect(await review.stdout.text()).toBe("acme/data#12 has the review agent 2 already, in the Rex tab block-12.\n");
+      expect(readFileSync(join(world.bin, "focused"), "utf8")).toBe("block-12\nsession.select session_id=session-data window_id=window-12\n");
+      expect(await world.left()).toEqual([]);
+    } finally {
+      review.kill("SIGKILL");
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);

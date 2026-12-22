@@ -9,12 +9,15 @@ import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "../fake-github.ts";
 import { billing, scene, startAgent, withSubagents } from "../scene.ts";
 
+/** The merge rule with the merge gate "ask", which each Repo has by default. */
+const askMergeRule =
+  'Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The merge gate of this Repo is "ask". So when Lander tells you that a PR is mergeable, ask the user in this tab whether to turn on auto-merge, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Run `gh pr merge --auto` only after a yes, so that GitHub decides the merge. After a no, leave the merge to the user. Do not merge a PR before Lander tells you that it is mergeable.';
 const rules = [
   "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
   "",
-  "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. Then turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is mergeable.",
+  askMergeRule,
   "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
 ];
@@ -93,6 +96,19 @@ test("a start for a request with no Issue gives the request in the first prompt,
   expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("lander/fix-the-typo-in-the-readme-rs");
   expect(db.query("SELECT branch, tab_name FROM agent").all()).toEqual([{ branch: "lander/fix-the-typo-in-the-readme-rs", tab_name: null }]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: null, request: "Fix the typo in the README" }]);
+});
+
+test('the first prompt names the merge gate of the Repo: with merge = "auto" the agent turns on auto-merge when Lander tells it, and an "ask" in .lander.toml over it makes the agent ask the user', async () => {
+  const autoMerge =
+    'Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The merge gate of this Repo is "auto". So when Lander tells you that a PR is mergeable, turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is mergeable.';
+  for (const [landerToml, rule] of [
+    ["rungs = []\n", autoMerge],
+    ['rungs = []\nmerge = "ask"\n', askMergeRule],
+  ] as const) {
+    const { starts, control } = await scene('[gates]\nmerge = "auto"\n', landerToml);
+    await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
+    expect(starts[0]?.prompt.split("\n")).toContain(rule);
+  }
 });
 
 test("the first prompt names the writing skill of the config, and gives no text of the writing skill of Lander", async () => {
