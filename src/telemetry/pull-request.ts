@@ -6,6 +6,7 @@ import { ciPhrases, type CiState, readWorkRows } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
 import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
+import type { FailedRead } from "./process/background.ts";
 import * as shapes from "./shapes.ts";
 import type { PullRequestRef } from "./tracker/tracker.ts";
 
@@ -145,7 +146,7 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
   };
 }
 
-async function pullRequestState(poll: Poll, pr: PullRequest): Promise<PullRequest> {
+async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest> {
   const { row, change } = await readPull(poll.github, pr.github_repo, pr.number);
   poll.db.transaction(() => {
     const { changes } = poll.db
@@ -216,10 +217,9 @@ export async function linkBranchPullRequests(
   db: Database,
   github: GitHub,
   repos: readonly Pick<Config["repos"][number], "name" | "github">[],
-  warn: (message: string) => void,
+  failed: (failure: FailedRead) => void,
   now: () => number,
 ): Promise<void> {
-  const poll: Poll = { db, github, warn, now };
   const work = db
     .query<{ id: number; branch: string; repo: string }, []>(
       "SELECT work.id, agent.branch, repo.name AS repo FROM work JOIN agent ON agent.id = work.agent_id JOIN repo ON repo.id = agent.repo_id WHERE work.issue_id IS NULL AND agent.branch IS NOT NULL ORDER BY work.id",
@@ -232,9 +232,9 @@ export async function linkBranchPullRequests(
   for (const { branch, repo } of work) {
     for (const githubRepo of repos.find(({ name }) => name === repo)?.github ?? []) {
       const query = new URLSearchParams({ state: "all", head: `${ownerAndName(githubRepo).owner}:${branch}`, per_page: "100" });
-      const pulls = (await attempt(poll, () => github.get(`/repos/${githubRepo}/pulls?${query}`, shapes.pullNumbers))) ?? [];
+      const pulls = (await attempt(failed, githubRepo, () => github.get(`/repos/${githubRepo}/pulls?${query}`, shapes.pullNumbers))) ?? [];
       for (const { number } of pulls) {
-        if (followedId(db, githubRepo, number) === undefined) await attempt(poll, () => linkPullRequest(db, github, now, () => workOf.get(branch)?.id, { github_repo: githubRepo, number }));
+        if (followedId(db, githubRepo, number) === undefined) await attempt(failed, githubRepo, () => linkPullRequest(db, github, now, () => workOf.get(branch)?.id, { github_repo: githubRepo, number }));
       }
     }
   }
@@ -407,13 +407,13 @@ export async function readFacts(github: GitHub, pr: PullCommits): Promise<FactsW
   };
 }
 
-/** Runs one source of facts. A GitHubError gives a warning, and the poll goes on with the next source. */
-async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undefined> {
+/** Runs one read of the PRs of the GitHub repository. A GitHubError goes to `failed`, and the poll goes on with the next read. */
+async function attempt<T>(failed: (failure: FailedRead) => void, githubRepo: string, read: () => Promise<T>): Promise<T | undefined> {
   try {
     return await read();
   } catch (error) {
     if (!(error instanceof GitHubError)) throw error;
-    poll.warn(error.message);
+    failed({ tracker: "github", source: githubRepo, read: "PRs", error });
     return undefined;
   }
 }
@@ -422,12 +422,12 @@ async function attempt<T>(poll: Poll, read: () => Promise<T>): Promise<T | undef
  * Reads each fact of each PR from GitHub, and writes it as a typed row. Each row that changed gets one signal, so a
  * poll that sees no change writes nothing. RateLimited stops the poll.
  */
-export async function pollPullRequests(db: Database, github: GitHub, warn: (message: string) => void, now: () => number): Promise<void> {
-  const poll: Poll = { db, github, warn, now };
+export async function pollPullRequests(db: Database, github: GitHub, failed: (failure: FailedRead) => void, now: () => number): Promise<void> {
+  const poll = { db, github, now };
   for (const followed of db.query<PullRequest, []>("SELECT id, github_repo, number, head_sha, merge_sha FROM pull_request ORDER BY id").all()) {
-    const pr = (await attempt(poll, () => pullRequestState(poll, followed))) ?? followed;
+    const pr = (await attempt(failed, followed.github_repo, () => pullRequestState(poll, followed))) ?? followed;
     for (const source of sources) {
-      const write = await attempt(poll, () => source(github, pr));
+      const write = await attempt(failed, pr.github_repo, () => source(github, pr));
       if (write !== undefined) writeIfFollowed(db, pr.id, () => write({ db, now, id: pr.id }));
     }
   }

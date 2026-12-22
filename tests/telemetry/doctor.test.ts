@@ -5,6 +5,7 @@ import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { doctorFindings, agentFaults } from "../../src/telemetry/doctor.ts";
+import { claim, type FailingRead } from "../../src/telemetry/process/socket.ts";
 import { connectStatusReads } from "../../src/telemetry/tracker/statuses.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
@@ -101,6 +102,32 @@ test("telemetry must run: a process listens on its socket", async () => {
   expect(await faults(mac)).toEqual([]);
   telemetry.stop(true);
   expect(await faults(mac)).toEqual([notRunning]);
+});
+
+test("lander doctor reports each read that keeps failing in the telemetry that runs, with the sign-in of its Tracker as the repair, until the read works, and an agent start does not check the reads", async () => {
+  using mac = fakeMac();
+  mkdirSync(dirname(mac.database), { recursive: true });
+  const telemetry = await claim(openDatabase(mac.database));
+  if (telemetry === undefined) throw new Error("another process has the socket");
+  const options: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: 1_000 };
+  const queue: FailingRead = { tracker: "github", source: "acme/data", read: "review queue", problem: "GitHub answered 502.", since: 2_000 };
+  telemetry.failing([options, queue]);
+  expect(await doctorFindings(mac.env)).toEqual({
+    faults: [
+      { fault: "Telemetry cannot read the options of the Linear team PD: Authentication required, not authenticated.", repair: "linear auth login" },
+      { fault: "Telemetry cannot read the review queue of the GitHub repository acme/data: GitHub answered 502.", repair: "gh auth refresh --hostname github.com --scopes project" },
+    ],
+    notes: [],
+  });
+  expect(await faults(mac)).toEqual([]);
+  telemetry.failing([]);
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+});
+
+test("telemetry that writes no reads that keep failing, for example of an older build, gives no fault of a read", async () => {
+  using mac = fakeMac();
+  mac.telemetry([{ pid: process.pid, build: "older" }]);
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
 });
 
 test("the .lander.toml of the Repo must exist and load", async () => {

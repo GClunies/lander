@@ -33,7 +33,8 @@ const stopLimit = 30_000;
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
  * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
- * written once, and once more when it stops.
+ * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
+ * connection the reads that keep failing.
  * First it ends each auto start that the stop of the process before it interrupted. On SIGTERM or SIGINT, it starts no new poll, no new
  * delivery, and no new agent start, tells each connection to the socket what it waits for, and exits when each step that runs ends.
  */
@@ -48,7 +49,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   const linear = connectLinear(linearToken, Date.now);
   const writers = connectWriters(github, linear);
   const optionReads = connectOptionReads(github, linear);
-  const { warn, endPoll } = pollWarnings((message) => console.warn(`warning: ${message}`));
+  const { warn, failed, endPoll, retryPoll } = pollWarnings((message) => console.warn(`warning: ${message}`), claimed.failing, Date.now);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
@@ -80,12 +81,12 @@ export async function runTelemetry(start: Control): Promise<void> {
         config = next;
         agents.configure(config);
       }
-      await turns(() => pollIssues(db, { github, linear }, config.repos, warn, Date.now));
-      await pollOptions(db, optionReads, config.repos, warn);
-      await linkBranchPullRequests(db, github, config.repos, warn, Date.now);
-      await pollPullRequests(db, github, warn, Date.now);
-      await pollReviewQueue(db, github, config.review_queue, config.repos, warn);
-      await pollRungs(db, github, config, warn, Date.now);
+      await turns(() => pollIssues(db, { github, linear }, config.repos, failed, Date.now));
+      await pollOptions(db, optionReads, config.repos, failed);
+      await linkBranchPullRequests(db, github, config.repos, failed, Date.now);
+      await pollPullRequests(db, github, failed, Date.now);
+      await pollReviewQueue(db, github, config.review_queue, config.repos, failed);
+      await pollRungs(db, github, config, failed, Date.now);
       await sendWrites();
       endPoll();
       agents.reconcile();
@@ -93,6 +94,7 @@ export async function runTelemetry(start: Control): Promise<void> {
     } catch (error) {
       if (!(error instanceof RateLimited)) throw error;
       warn(error.message);
+      retryPoll();
       await Bun.sleep(error.until - Date.now());
     }
   }

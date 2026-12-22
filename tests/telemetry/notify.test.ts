@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
+import { openDatabase } from "../../src/core/database.ts";
 import { isQuiet } from "../../src/telemetry/notify.ts";
-import { pollWarnings } from "../../src/telemetry/process/background.ts";
+import { GitHubError } from "../../src/telemetry/github.ts";
+import { type FailedRead, pollWarnings, type TelemetryState, watchTelemetry } from "../../src/telemetry/process/background.ts";
+import { LinearRateLimited, LinearRequestError } from "../../src/telemetry/tracker/linear.ts";
+import { claim, type Connection, connectTelemetry, type FailingRead } from "../../src/telemetry/process/socket.ts";
 import { scratchFolder } from "../scratch.ts";
 
 const time = (hour: number, minute: number) => new Date(2026, 11, 10, hour, minute).getTime();
@@ -46,7 +50,7 @@ test("a macOS notification runs osascript with the title and the message as argu
 /** Runs one poll for each list of messages, and gives each line that the polls write. */
 function linesOf(polls: readonly (readonly string[])[]): string[] {
   const lines: string[] = [];
-  const warnings = pollWarnings((line) => lines.push(line));
+  const warnings = pollWarnings((line) => lines.push(line), () => undefined, () => 0);
   for (const messages of polls) {
     for (const message of messages) warnings.warn(message);
     warnings.endPoll();
@@ -73,4 +77,172 @@ test("a repeated warning that a poll does not give gets one line with the number
 
 test("a warning of one poll only gets no stop line", () => {
   expect(linesOf([["GitHub is down."], [], []])).toEqual(["GitHub is down."]);
+});
+
+const minute = 60_000;
+
+/** A failed read of the options of the Linear team `team`, with the problem. */
+const options = (problem: string, team = "PD"): FailedRead => ({ tracker: "linear", source: team, read: "options", error: new LinearRequestError(`Linear {"team":"${team}"}`, problem) });
+
+/** Runs one poll for each list of failed reads, the poll `n` at minute `n`, and gives each line of the log and each list of the reads that keep failing that the polls gave. */
+function failingOf(polls: readonly (readonly FailedRead[])[]): { lines: string[]; failing: (readonly FailingRead[])[] } {
+  const lines: string[] = [];
+  const failing: (readonly FailingRead[])[] = [];
+  let now = 0;
+  const warnings = pollWarnings((line) => lines.push(line), (reads) => failing.push(reads), () => now);
+  for (const [index, reads] of polls.entries()) {
+    now = index * minute;
+    for (const read of reads) warnings.failed(read);
+    warnings.endPoll();
+  }
+  return { lines, failing };
+}
+
+test("a read that fails in one poll only is never failing, and its warning is written once", () => {
+  expect(failingOf([[options("Linear answered 502.")], [], []])).toEqual({ lines: ['Linear {"team":"PD"}: Linear answered 502.'], failing: [] });
+});
+
+test("a read that fails in two complete polls in a row keeps failing from its first failure, until a poll where it does not fail, and the log gets the lines of a warning", () => {
+  const failed = options("Linear answered 401.");
+  expect(failingOf([[failed], [failed], [failed], []])).toEqual({
+    lines: [failed.error.message, `stopped after 2 more polls: ${failed.error.message}`],
+    failing: [[{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 0 }], []],
+  });
+});
+
+test("a failing read whose problem changes keeps the time of its first failure, and a poll with the same failing reads gives no change", () => {
+  const { failing } = failingOf([[options("Linear answered 502.")], [options("Linear answered 502.")], [options("Linear answered 401.")], [options("Linear answered 401.")]]);
+  expect(failing).toEqual([
+    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 502.", since: 0 }],
+    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 0 }],
+  ]);
+});
+
+test("each read of each source fails on its own, the source in any case, and one failure in a poll counts once", () => {
+  const issues: FailedRead = { tracker: "github", source: "acme/data", read: "Issues", error: new GitHubError("POST /graphql", "GitHub answered 502.") };
+  const { failing } = failingOf([[options("Linear answered 401."), options("Linear answered 401.")], [issues, options("Linear answered 401.", "pd")], [issues]]);
+  expect(failing).toEqual([
+    [{ tracker: "linear", source: "pd", read: "options", problem: "Linear answered 401.", since: 0 }],
+    [{ tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", since: minute }],
+  ]);
+});
+
+test("a failing read gives the first line of its problem, and the log gets the whole message", () => {
+  const shape = options("the response does not fit its shape.\n✖ Invalid input: expected string, received undefined\n  → at teams.nodes[0].id");
+  const { lines, failing } = failingOf([[shape], [shape]]);
+  expect(lines).toEqual([shape.error.message]);
+  expect(failing).toEqual([[{ tracker: "linear", source: "PD", read: "options", problem: "the response does not fit its shape.", since: 0 }]]);
+});
+
+test("a read that a rate limit of Linear stops is not failing, and its warning is written once", () => {
+  const limited: FailedRead = { tracker: "linear", source: "PD", read: "options", error: new LinearRateLimited('Linear {"team":"PD"}', "the rate limit is used up.") };
+  expect(failingOf([[limited], [limited], [limited]])).toEqual({ lines: [limited.error.message], failing: [] });
+});
+
+test("the failed reads of a poll that a GitHub rate limit stops do not count, and its warnings count in the poll of its retry", () => {
+  const lines: string[] = [];
+  const failing: (readonly FailingRead[])[] = [];
+  const warnings = pollWarnings((line) => lines.push(line), (reads) => failing.push(reads), () => 0);
+  const failed = options("Linear answered 502.");
+  warnings.failed(failed);
+  warnings.endPoll();
+  // The read fails again before the rate limit stops the poll, and works in the retry after the wait.
+  warnings.failed(failed);
+  warnings.retryPoll();
+  warnings.endPoll();
+  warnings.endPoll();
+  expect(failing).toEqual([]);
+  expect(lines).toEqual([failed.error.message, `stopped after 1 more poll: ${failed.error.message}`]);
+});
+
+const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 1_000 };
+const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", since: 2_000 };
+
+/** A database file in a new folder, whose socket the test claims, so no telemetry of the user answers there. */
+async function claimed() {
+  const db = openDatabase(join(scratchFolder("lander-socket-"), "lander.db"));
+  const telemetry = await claim(db);
+  if (telemetry === undefined) throw new Error("another process has the socket");
+  return { file: db.filename, telemetry };
+}
+
+async function connect(file: string): Promise<Connection> {
+  const connection = await connectTelemetry(file);
+  if (connection === undefined) throw new Error("no telemetry answers");
+  return connection;
+}
+
+/** Gives each list of the reads that keep failing that the connection gets, one at a time, in order. */
+function listsOf(connection: Connection): () => Promise<readonly FailingRead[]> {
+  const heard: (readonly FailingRead[])[] = [];
+  const waiting: ((failing: readonly FailingRead[]) => void)[] = [];
+  connection.watchFailing((failing) => {
+    const waiter = waiting.shift();
+    if (waiter === undefined) heard.push(failing);
+    else waiter(failing);
+  });
+  return () => {
+    const failing = heard.shift();
+    return failing === undefined ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(failing);
+  };
+}
+
+test("a connection gets the reads that keep failing after the identity line and at each change, a later connection gets the last list, and the stop line still gives its waits", async () => {
+  const { file, telemetry } = await claimed();
+  const first = await connect(file);
+  expect(first.identity?.pid).toBe(process.pid);
+  const next = listsOf(first);
+  expect(await next()).toEqual([]);
+
+  telemetry.failing([failingOptions, failingIssues]);
+  expect(await next()).toEqual([failingOptions, failingIssues]);
+  const second = await connect(file);
+  expect(await listsOf(second)()).toEqual([failingOptions, failingIssues]);
+
+  telemetry.stops([{ kind: "delivery", agent: 1 }]);
+  telemetry.failing([failingIssues]);
+  expect(await next()).toEqual([failingIssues]);
+  expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+  const third = await connect(file);
+  expect(await third.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+  expect(await listsOf(third)()).toEqual([failingIssues]);
+  for (const connection of [first, second, third]) connection.end();
+});
+
+test("a large list of the reads that keep failing, with characters of more than one byte, arrives whole on each connection, and the stop line after it too", async () => {
+  const { file, telemetry } = await claimed();
+  const first = await connect(file);
+  const next = listsOf(first);
+  expect(await next()).toEqual([]);
+  // Each ✖ takes three bytes, so the chunks of the socket cut some of them, and the list is larger than the buffer of the socket.
+  const large = Array.from({ length: 50 }, (_, index): FailingRead => ({ ...failingOptions, source: `T${index}`, problem: "✖ é ".repeat(1_000) }));
+  telemetry.failing(large);
+  telemetry.stops([{ kind: "delivery", agent: 1 }]);
+  expect(await next()).toEqual(large);
+  expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+  const second = await connect(file);
+  expect(await listsOf(second)()).toEqual(large);
+  expect(await second.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+  for (const connection of [first, second]) connection.end();
+});
+
+test("the board shows telemetry of this build as running from its first list of the reads that keep failing, and shows each change", async () => {
+  const { file, telemetry } = await claimed();
+  const states: TelemetryState[] = [];
+  const shown = async (count: number) => {
+    while (states.length < count) await Bun.sleep(10);
+  };
+  // Telemetry answers on the socket, so the board starts no command.
+  const end = watchTelemetry(file, ["false"])((state) => states.push(state));
+  await shown(1);
+  telemetry.failing([failingOptions]);
+  await shown(2);
+  telemetry.failing([]);
+  await shown(3);
+  end();
+  expect(states).toEqual([
+    { kind: "runs", failing: [] },
+    { kind: "runs", failing: [failingOptions] },
+    { kind: "runs", failing: [] },
+  ]);
 });

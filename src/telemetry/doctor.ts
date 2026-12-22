@@ -5,12 +5,13 @@ import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../co
 import { folderName, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
 import type { Command, HarnessName, RepoEntry, SkillName, TrackerName } from "../core/config/user-file.ts";
 import { userDatabaseFile } from "../core/database.ts";
+import { placeOf } from "../core/sync/write.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
 import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
 import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
-import { telemetryRuns } from "./process/socket.ts";
+import { connectTelemetry, type FailingRead, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
@@ -146,10 +147,31 @@ async function skillFindingsOf({ agent, harness, repos }: UserConfig, env: Envir
 }
 
 /**
- * The command that repairs a read of the statuses of each Tracker that fails: the sign-in, with the scope `project` of GitHub, which reads
- * and sets the Status field of a GitHub Project.
+ * The command that repairs a read of each Tracker that fails, of the statuses or of telemetry: the sign-in, with the scope `project` of
+ * GitHub, which reads and sets the Status field of a GitHub Project.
  */
-const statusRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
+const readRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
+
+/** How long the check waits for the reads that keep failing. Telemetry of this build writes them with its identity line, and telemetry of an older build writes none. */
+const failingWait = 1000;
+
+/**
+ * The fault of each read that keeps failing in the telemetry that runs, with the repair of the sign-in of its Tracker. Telemetry that does
+ * not run has a fault of its own, and telemetry that writes no reads that keep failing in time gives no fault.
+ */
+async function readFaults(env: Environment): Promise<Fault[]> {
+  const connection = await connectTelemetry(userDatabaseFile(env.home));
+  if (connection === undefined) return [];
+  const failing = await new Promise<readonly FailingRead[]>((resolve) => {
+    const silent = setTimeout(() => resolve([]), failingWait);
+    connection.watchFailing((failing) => {
+      clearTimeout(silent);
+      resolve(failing);
+    });
+  });
+  connection.end();
+  return failing.map(({ tracker, source, read, problem }) => ({ fault: `Telemetry cannot read the ${read} of ${placeOf(tracker, source)}: ${problem}`, repair: readRepairs[tracker] }));
+}
 
 /** The `status` of each rung of the Repo, with its key, or none when the `.lander.toml` does not load, which is a fault of its own. */
 async function rungStatuses(entry: RepoEntry): Promise<{ status: string; key: string }[]> {
@@ -188,7 +210,7 @@ async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: Rea
         return [...missing, ...noLanded];
       } catch (error) {
         if (!(error instanceof GitHubError || error instanceof LinearRequestError || error instanceof RateLimited)) throw error;
-        return [{ fault: `Lander could not read the statuses of ${source}. ${error.message}`, repair: statusRepairs[tracker] }];
+        return [{ fault: `Lander could not read the statuses of ${source}. ${error.message}`, repair: readRepairs[tracker] }];
       }
     }),
   );
@@ -208,23 +230,26 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 }
 
 /**
- * The findings of each harness command, each Repo with the `status` of each of its rungs, and each skill of the agent harness of
- * `config.toml`. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers.
+ * The findings of each harness command, each Repo with the `status` of each of its rungs, each skill of the agent harness of `config.toml`,
+ * and each read that keeps failing in telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads`
+ * reads the statuses of the Trackers.
  */
 export async function doctorFindings(env = userEnvironment(), reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now))): Promise<Findings> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    return { faults: [await configFault(error), ...(await faultsOf([], [], env))], notes: [] };
+    const [faults, failing] = await Promise.all([faultsOf([], [], env), readFaults(env)]);
+    return { faults: [await configFault(error), ...faults, ...failing], notes: [] };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, statuses, skills] = await Promise.all([
+  const [faults, failing, statuses, skills] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
+    readFaults(env),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut))),
     skillFindingsOf(config, env),
   ]);
-  return { faults: [...faults, ...statuses.flat(), ...skills.faults], notes: skills.notes };
+  return { faults: [...faults, ...failing, ...statuses.flat(), ...skills.faults], notes: skills.notes };
 }
 
 /**

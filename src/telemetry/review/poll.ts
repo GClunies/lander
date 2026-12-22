@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import { type PullRequestName, readHandReviews } from "../../core/review-queue.ts";
 import { type GitHub, GitHubError, NotFound, ownerAndName } from "../github.ts";
+import type { FailedRead } from "../process/background.ts";
 import { allPages, pageInfo } from "../tracker/tracker.ts";
 
 // The review queue reads the open PRs of each GitHub repository of the config with the GraphQL API, and a review by hand reads one PR. A response
@@ -187,15 +188,15 @@ function sourcesToRead(db: Database, enabled: boolean, repos: Repos): readonly s
 /**
  * Reads the open PRs in each GitHub repository of the config, and writes each one as a `review_candidate` row. A PR that closed, or that
  * is in no repository that the poll reads, loses its row, and a poll that sees no change writes nothing. With `enabled = false`, it reads
- * only each repository with a review by hand that runs. A GitHubError gives a warning, and the poll goes on with the next repository.
+ * only each repository with a review by hand that runs. A GitHubError goes to `failed`, and the poll goes on with the next repository.
  */
-export async function pollReviewQueue(db: Database, github: GitHub, settings: Pick<Config["review_queue"], "enabled">, repos: Repos, warn: (message: string) => void): Promise<void> {
+export async function pollReviewQueue(db: Database, github: GitHub, settings: Pick<Config["review_queue"], "enabled">, repos: Repos, failed: (failure: FailedRead) => void): Promise<void> {
   for (const source of sourcesToRead(db, settings.enabled, repos)) {
     try {
       writeRepository(db, source, await readRepository(github, source));
     } catch (error) {
       if (!(error instanceof GitHubError)) throw error;
-      warn(error.message);
+      failed({ tracker: "github", source, read: "review queue", error });
     }
   }
 }

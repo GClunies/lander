@@ -5,7 +5,8 @@ import { readIssueValues, readOptions } from "../../../src/core/sync/values.ts";
 import { addEdit } from "../../../src/core/sync/write.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { connectOptionReads, pollOptions } from "../../../src/telemetry/tracker/options.ts";
-import { fakeGitHub, recording } from "../fake-github.ts";
+import type { FailedRead } from "../../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 import { withProjects } from "./fake-projects.ts";
 import { linearComplexity } from "./linear-complexity.ts";
@@ -21,7 +22,8 @@ describe("a poll of the options of GClunies/lander", async () => {
   const reads = connectOptionReads(github.github, noLinear);
   const repos = [{ name: "lander", github: ["GClunies/lander"], linear: [] }];
   const db = openDatabase(":memory:");
-  const poll = () => pollOptions(db, reads, repos, (message) => github.warnings.push(message));
+  const failures: FailedRead[] = [];
+  const poll = () => pollOptions(db, reads, repos, (failure) => failures.push(failure));
   await poll();
 
   test("writes the labels, the people to assign, each open Project, and the Status options of each, in the order of GitHub", () => {
@@ -49,7 +51,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   });
 
   test("a board edit can pick a label that telemetry read", async () => {
-    await pollIssues(db, { github: github.github, linear: noLinear }, repos, (message) => github.warnings.push(message), () => 1);
+    await pollIssues(db, { github: github.github, linear: noLinear }, repos, ({ error }) => github.warnings.push(error.message), () => 1);
     const issue = db.query<{ id: number }, []>("SELECT id FROM issue WHERE key = '#15'").get()?.id ?? 0;
     const bug = readOptions(db, "github", "GClunies/lander").find(({ name }) => name === "bug");
     expect(addEdit(db, readIssueValues(db, issue), { field: "labels", kind: "add", value: { id: String(bug?.id), name: "bug" } }, 2)).toBeGreaterThan(0);
@@ -85,7 +87,7 @@ describe("a poll of the options of GClunies/lander", async () => {
     answer = undefined;
     await poll();
     expect(readOptions(db, "github", "GClunies/lander")).toEqual(before);
-    expect(github.warnings).toEqual([`${request}: GitHub answered 404.`]);
+    expect(failures.map(failureOf)).toEqual([{ tracker: "github", source: "GClunies/lander", read: "options", message: `${request}: GitHub answered 404.` }]);
   });
 });
 
@@ -122,8 +124,8 @@ describe("a poll of the options of the Linear team DATA", async () => {
   });
   afterAll(() => linear.stop());
   const db = openDatabase(":memory:");
-  const warnings: string[] = [];
-  const poll = () => pollOptions(db, connectOptionReads(fakeGitHub(() => undefined).github, linear.linear), [{ github: [], linear: ["DATA"] }], (message) => warnings.push(message));
+  const failures: FailedRead[] = [];
+  const poll = () => pollOptions(db, connectOptionReads(fakeGitHub(() => undefined).github, linear.linear), [{ github: [], linear: ["DATA"] }], (failure) => failures.push(failure));
   await poll();
 
   test("writes the labels, the active members, each Project, the milestones with the Project of each, and the workflow states in the order of their types, from each page", () => {
@@ -142,7 +144,7 @@ describe("a poll of the options of the Linear team DATA", async () => {
       ["status", null, "review"],
       ["status", null, "done"],
     ]);
-    expect(warnings).toEqual([]);
+    expect(failures).toEqual([]);
   });
 
   test("each request of the read is below the maximum complexity of Linear", () => {
@@ -166,7 +168,7 @@ describe("a poll of the options of the Linear team DATA", async () => {
     teams = [];
     await poll();
     expect(readOptions(db, "linear", "DATA")).toEqual(before);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toStartWith('Linear {"team":"DATA"}: the response does not fit its shape.');
+    expect(failures.map(failureOf)).toMatchObject([{ tracker: "linear", source: "DATA", read: "options" }]);
+    expect(failures[0]?.error.message).toStartWith('Linear {"team":"DATA"}: the response does not fit its shape.');
   });
 });

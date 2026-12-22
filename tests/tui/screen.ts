@@ -33,7 +33,7 @@ const socketOf = (home: string) => join(home, ".local", "share", "lander", "tele
 /** The first line that the socket of telemetry in the home folder gives. */
 async function identityOf(home: string): Promise<string> {
   const line = Promise.withResolvers<string>();
-  const socket = await Bun.connect({ unix: socketOf(home), socket: { data: (_, data) => line.resolve(data.toString().trim()) } });
+  const socket = await Bun.connect({ unix: socketOf(home), socket: { data: (_, data) => line.resolve(data.toString().split("\n", 1).join("")) } });
   const text = await line.promise;
   socket.end();
   return text;
@@ -76,13 +76,13 @@ export function buildOf(binary: string): Promise<string> {
 }
 
 /**
- * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, but polls nothing. So the
- * board starts no telemetry, and no process writes to the database while a test reads the board. It makes the data folder of the home
- * folder first, because the socket is in that folder.
+ * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, with no read that keeps
+ * failing, but polls nothing. So the board starts no telemetry, and no process writes to the database while a test reads the board. It
+ * makes the data folder of the home folder first, because the socket is in that folder.
  */
 export async function quietTelemetry(home: string, binary: string) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
-  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n";
+  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n" + JSON.stringify({ failing: [] }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });

@@ -149,8 +149,8 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const writers = connectWriters(github.github, noLinear);
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
-    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, warn, () => 2_000);
-    await pollRungs(scenery.db, github.github, scenery.control.config, warn, () => 2_000);
+    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, ({ error }) => warn(error.message), () => 2_000);
+    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warn(error.message), () => 2_000);
     await writeTrackers({ db: scenery.db, github: github.github, warn, now: () => 3_000 }, writers, scenery.control.config);
     telemetry.reconcile();
     await Bun.sleep(30);

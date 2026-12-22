@@ -15,6 +15,9 @@ export class LinearRequestError extends Error {
 /** Linear refused the request, for example an input that it does not accept, a missing permission, or a feature of another plan. Another send gets the same answer. */
 export class LinearRefused extends LinearRequestError {}
 
+/** Linear accepts no request before a rate limit resets. Telemetry waits, so a read that it stops does not fail. */
+export class LinearRateLimited extends LinearRequestError {}
+
 /** The GraphQL API of Linear. Each call parses the response into its shape, or throws a LinearRequestError. */
 export type Linear = {
   graphql<S extends z.ZodType>(query: string, variables: Record<string, string | number | string[] | null>, shape: S): Promise<z.output<S>>;
@@ -61,7 +64,7 @@ function blockedUntil(error: RatelimitedLinearError, at: number): number {
 
 /**
  * A client of Linear for one caller, through the Linear SDK. After Linear says that a rate limit is used up, each call
- * throws a LinearRequestError until the limit resets. `apiUrl` is the URL of the GraphQL API, the URL of Linear when
+ * throws LinearRateLimited until the limit resets. `apiUrl` is the URL of the GraphQL API, the URL of Linear when
  * it is not given.
  */
 export function connectLinear(token: () => Promise<string>, now: () => number, apiUrl?: string): Linear {
@@ -84,13 +87,14 @@ export function connectLinear(token: () => Promise<string>, now: () => number, a
   return {
     async graphql(query, variables, shape) {
       const request = `Linear ${JSON.stringify(variables)}`;
-      if (now() < waitUntil) throw new LinearRequestError(request, `the rate limit is used up, so telemetry reads Linear again at ${new Date(waitUntil).toISOString()}.`);
+      if (now() < waitUntil) throw new LinearRateLimited(request, `the rate limit is used up, so telemetry reads Linear again at ${new Date(waitUntil).toISOString()}.`);
       const { sdk, client } = await connected();
       const response = await client.client.rawRequest(query, variables).catch((error: unknown) => {
         if (error instanceof sdk.RatelimitedLinearError) waitUntil = blockedUntil(error, now());
         if (error instanceof sdk.AuthenticationLinearError) connection = undefined;
         const problem = error instanceof Error ? error.message : String(error);
         const refusals = [sdk.InvalidInputLinearError, sdk.ForbiddenLinearError, sdk.FeatureNotAccessibleLinearError, sdk.GraphqlLinearError, sdk.UserLinearError, sdk.UsageLimitExceededLinearError];
+        if (error instanceof sdk.RatelimitedLinearError) throw new LinearRateLimited(request, problem);
         throw refusals.some((refusal) => error instanceof refusal) ? new LinearRefused(request, problem) : new LinearRequestError(request, problem);
       });
       const parsed = shape.safeParse(response.data);

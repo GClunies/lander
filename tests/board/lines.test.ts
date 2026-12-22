@@ -6,6 +6,7 @@ import { issueLines, keyLines } from "../../src/board/panes.ts";
 import { itemsOf } from "../../src/board/tree.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
+import type { TelemetryState } from "../../src/telemetry/process/background.ts";
 
 const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
@@ -111,10 +112,64 @@ test("a narrow board leaves out the reason column first, and keeps the stage and
 });
 
 test("the header leaves out the last counts of the stages that do not fit in the width", () => {
-  const telemetry = { kind: "runs" } as const;
+  const telemetry = { kind: "runs", failing: [] } as const;
   const read = { at: now, now };
-  expect(text(headerLines(work, telemetry, "/home", read, 60)).slice(0, 2)).toEqual([" ◆ Lander                        ● telemetry live  read now", " 4 Issues  ○ 3 planned  ✓ 1 no QA rungs"]);
-  expect(text(headerLines(work, telemetry, "/home", read, 30))[1]).toBe(" 4 Issues  ○ 3 planned");
+  expect(text(headerLines(work, telemetry, "/home", read, { width: 60, height: 24 })).slice(0, 2)).toEqual([" ◆ Lander                        ● telemetry live  read now", " 4 Issues  ○ 3 planned  ✓ 1 no QA rungs"]);
+  expect(text(headerLines(work, telemetry, "/home", read, { width: 30, height: 24 }))[1]).toBe(" 4 Issues  ○ 3 planned");
+});
+
+const failing = {
+  kind: "runs",
+  failing: [
+    { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: now - 12 * 60_000 },
+    { tracker: "github", source: "GClunies/lander", read: "review queue", problem: "GitHub answered 401.", since: now - 3 * 60 * 60_000 },
+    { tracker: "github", source: "acme/web", read: "PRs", problem: "the request failed: TypeError: Unable to connect. Is the computer able to access the url?", since: now - 50_000 },
+  ],
+} as const;
+
+test("each read that keeps failing gives a notice in the color bad, with its source, what it reads, since when, and its whole problem in the width, until it reads again", () => {
+  const telemetry = failing;
+  const header = headerLines(work, telemetry, "/home", { at: now, now }, { width: 80, height: 24 });
+  expect(text(header).slice(2)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " Telemetry cannot read the review queue of the GitHub repository",
+    " GClunies/lander since 3h ago: GitHub answered 401.",
+    " Telemetry cannot read the PRs of the GitHub repository acme/web since just",
+    " now: the request failed: TypeError: Unable to connect. Is the computer able to",
+    " access the url?",
+    "",
+  ]);
+  expect(header.slice(2, 9).map((shown) => shown.parts[1]?.color)).toEqual(Array(7).fill("bad"));
+  expect(text(headerLines(work, { kind: "runs", failing: [] }, "/home", { at: now, now }, { width: 80, height: 24 })).slice(2)).toEqual([""]);
+});
+
+test("the notices of failing reads take at most a third of the rows, as whole notices, and a last line counts the notices left out", () => {
+  const notices = (height: number) => text(headerLines(work, failing, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
+  expect(notices(21)).toHaveLength(7);
+  expect(notices(18)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " Telemetry cannot read the review queue of the GitHub repository",
+    " GClunies/lander since 3h ago: GitHub answered 401.",
+    " and 1 more read keeps failing. Run lander doctor to see each one.",
+  ]);
+  expect(notices(12)).toEqual([
+    " Telemetry cannot read the options of the Linear team PD since 12m ago:",
+    " Authentication required, not authenticated.",
+    " and 2 more reads keep failing. Run lander doctor to see each one.",
+  ]);
+  const header = headerLines(work, failing, "/home", { at: now, now }, { width: 80, height: 12 });
+  expect(header[4]?.parts[1]?.color).toBe("bad");
+});
+
+test("a pane too short for one notice beside the summary line shows only the summary line", () => {
+  const summary = (telemetry: TelemetryState, height: number) => text(headerLines(work, telemetry, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
+  expect(summary(failing, 8)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
+  expect(summary(failing, 1)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
+  const one = { kind: "runs", failing: [failing.failing[2]] } as const;
+  expect(summary(one, 6)).toEqual([" 1 read keeps failing. Run lander doctor to see each one."]);
+  expect(summary(one, 9)).toHaveLength(3);
 });
 
 test("failed CI reads CI failed in its row, apart from CI that waits, and the header counts the two apart", () => {
@@ -130,7 +185,7 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
     "       #2  Backfill invoice totals                       ◑ CI failed  check `test` failed       now",
   ]);
   expect(shown[3]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
-  expect(text(headerLines(ci, { kind: "runs" }, "/home", { at: now, now }, 100))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
+  expect(text(headerLines(ci, { kind: "runs", failing: [] }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
 });
 
 const needsYou = new Map([[7, { kind: "needs_user", reason: "permission" } as const]]);
