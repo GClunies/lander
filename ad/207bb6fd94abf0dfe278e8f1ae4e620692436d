@@ -9,6 +9,12 @@ tests/telemetry/doctor.test.ts
   s_31b94f25d7b935::t_164e02d1677cfc 209-211
 README.md
   s_31b94f25d7b935::t_43afcc921196d4 179
+docs/product-intent/review-queue.md
+  s_31b94f25d7b935::t_e5e3f278d0a5c1 9
+docs/product-intent/doctor.md
+  s_31b94f25d7b935::t_e5e3f278d0a5c1 18
+src/telemetry/review/project.ts
+  s_31b94f25d7b935::t_49b511663b9904 24
 ---
 {
   "schema_version": "authorship/3.0.0",
