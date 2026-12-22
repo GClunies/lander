@@ -114,6 +114,7 @@ tests/telemetry/agent/session.test.ts
   s_a6d0d0cefddd8c::t_02c31dfb36473c 6,8,81-111
 src/telemetry/README.md
   s_a6d0d0cefddd8c::t_1b7f3aeddf7afd 63
+  s_dfcf21382ad570::t_c8cce3cd8f2f27 31,65
 tests/telemetry/qa.test.ts
   s_613e8320f2ba3d::t_f894e755a184c9 98,187
 tests/tui/board/delete.test.tsx
