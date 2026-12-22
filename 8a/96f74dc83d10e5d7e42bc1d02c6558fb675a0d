@@ -1,0 +1,33 @@
+src/cli/start.ts
+  s_9292b4202aab08::t_f4654235ff21a3 1-56
+src/cli/README.md
+  s_9292b4202aab08::t_535395b2f1c0d1 10
+src/cli/main.ts
+  s_9292b4202aab08::t_ecb83a98cdeaa0 9,17,31
+README.md
+  s_9292b4202aab08::t_535395b2f1c0d1 199
+tests/tui/cli/start.test.ts
+  s_9292b4202aab08::t_c8033b69ca33cd 2-6,8-11,13,17-30,32-44,46-48,50,52-61,65-72,100-107,109-110,112
+  s_9292b4202aab08::t_18be9124c98e7c 7,74-99
+  s_9292b4202aab08::t_d6c001aca96811 1,12,14-16,31,45,49,51,62-64,73,108,111
+src/telemetry/launch.ts
+  s_9292b4202aab08::t_1bf91d65b3be56 22-26,120,124,130
+docs/product-intent/start.md
+  s_9292b4202aab08::t_1573e77bc87d71 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8a96f74dc83d10e5d7e42bc1d02c6558fb675a0d",
+  "prompts": {},
+  "sessions": {
+    "s_9292b4202aab08": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "f8004538f8c3",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
