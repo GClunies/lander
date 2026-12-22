@@ -147,8 +147,8 @@ async function crexiData() {
   const clock = { now: 2_000 };
   /** One poll of telemetry: the PRs, then the rungs, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
-    await pollPullRequests(scenery.db, github.github, (message) => warnings.push(message), () => clock.now);
-    await pollRungs(scenery.db, github.github, scenery.control.config, (message) => warnings.push(message), () => clock.now);
+    await pollPullRequests(scenery.db, github.github, ({ error }) => warnings.push(error.message), () => clock.now);
+    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warnings.push(error.message), () => clock.now);
     telemetry.reconcile();
     await Bun.sleep(30);
   };
@@ -238,6 +238,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
       "- prod: a promotion PR from `develop` to `main`. An open promotion PR carries each new commit of `develop`, so open no second one.",
     ].join("\n"),
   );
+  expect(starts[0]?.prompt).toContain("After a no, leave the merge to the user. A promotion PR has no merge gate, so turn on auto-merge for it with `gh pr merge --auto` when Lander tells you that it is mergeable.");
 
   // PR 12 merged to develop, and the deploy workflow of develop runs. develop holds the commit, so only the workflow holds dev.
   await poll();
@@ -383,7 +384,7 @@ test("the deployment kind holds when the newest deployment to the environment th
     [2, "in_progress"],
     [1, "pending"],
   ]);
-  const { github, warnings } = fakeGitHub((request) => {
+  const { github, warnings, failed } = fakeGitHub((request) => {
     if (request === `GET ${repo}/deployments?environment=dev&per_page=10`) {
       return [
         { id: 2, sha: sha("c"), environment: "dev" },
@@ -395,7 +396,7 @@ test("the deployment kind holds when the newest deployment to the environment th
     if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
     return undefined;
   });
-  const poll = () => pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000);
   await poll();
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   statuses.set(1, "success");
@@ -409,8 +410,8 @@ test("the command kind holds when the command exits with 0 in the folder of the 
   await Bun.write(`${folder}/is-live.sh`, '#!/bin/sh\ngrep -qx "$1" live.txt\n');
   await Bun.$`chmod +x ${folder}/is-live.sh`;
   await Bun.write(`${folder}/live.txt`, `${sha("c")}\n`);
-  const { github, warnings } = fakeGitHub(() => undefined);
-  const poll = () => pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  const { github, warnings, failed } = fakeGitHub(() => undefined);
+  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000);
   await poll();
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   await Bun.write(`${folder}/live.txt`, `${sha("c")}\n${merge}\n`);
@@ -423,8 +424,8 @@ test('with promote_prod = "ask" and the kind command, the wait for prod starts a
   const { db, repo: folder, control, merge, stageOf } = await mergedWork('[[rungs]]\nname = "prod"\nlive = [{ kind = "command", command = "./is-live.sh" }]\npromote = { kind = "command", command = "./promote.sh" }\n');
   await Bun.write(`${folder}/is-live.sh`, "#!/bin/sh\nexit 1\n");
   await Bun.$`chmod +x ${folder}/is-live.sh`;
-  const { github, warnings } = fakeGitHub(() => undefined);
-  const poll = (now: number) => pollRungs(db, github, control.config, (message) => warnings.push(message), () => now);
+  const { github, warnings, failed } = fakeGitHub(() => undefined);
+  const poll = (now: number) => pollRungs(db, github, control.config, failed, () => now);
   const waits = () => db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all();
   const minutes = (n: number) => n * 60_000;
   // Two hours after the merge, the promotion still waits for the yes, so the agent gets no fact of the wait.
@@ -441,11 +442,11 @@ test('with promote_prod = "ask" and the kind command, the wait for prod starts a
   expect(warnings).toEqual([]);
 }, 20_000);
 
-test("a live check that GitHub refuses gives a warning, and telemetry still writes the fact that the merge commit is not live after 30 minutes", async () => {
+test("a live check that GitHub refuses is a failed read of the rungs, and telemetry still writes the fact that the merge commit is not live after 30 minutes", async () => {
   const { db, control, merge } = await mergedWork('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
-  const { github, warnings } = fakeGitHub(() => undefined);
-  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 1_500 + 30 * 60_000);
-  expect(warnings).toEqual([`GET ${repo}/deployments?environment=dev&per_page=10: GitHub answered 404.`]);
+  const { github, failed, failures } = fakeGitHub(() => undefined);
+  await pollRungs(db, github, control.config, failed, () => 1_500 + 30 * 60_000);
+  expect(failures).toEqual([{ tracker: "github", source: "acme/data", read: "rungs", message: `GET ${repo}/deployments?environment=dev&per_page=10: GitHub answered 404.` }]);
   expect(db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all()).toEqual([
     { source_id: `wait:1:${merge}:1`, fact: "the merge commit aaaaaaa of PR 12 is still not live on dev after 30 minutes" },
   ]);
@@ -453,7 +454,7 @@ test("a live check that GitHub refuses gives a warning, and telemetry still writ
 
 test("a merge commit whose work row the cleanup of a failed start removes while telemetry checks the rung gets no deployment, and the poll goes on", async () => {
   const { db, control, id, merge } = await mergedWork('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
-  const { github, warnings } = fakeGitHub((request) => {
+  const { github, warnings, failed } = fakeGitHub((request) => {
     if (request === `GET ${repo}/deployments?environment=dev&per_page=10`) {
       // The start of the agent failed, and its cleanup removes the agent with its work row and its PR while telemetry reads GitHub.
       forgetAgent(db, id);
@@ -463,7 +464,7 @@ test("a merge commit whose work row the cleanup of a failed start removes while 
     if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
     return undefined;
   });
-  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  await pollRungs(db, github, control.config, failed, () => 2_000);
   expect(db.query("SELECT count(*) AS n FROM deployment").get()).toEqual({ n: 0 });
   expect(warnings).toEqual([]);
 });
@@ -471,7 +472,7 @@ test("a merge commit whose work row the cleanup of a failed start removes while 
 test("a merged PR whose work row the cleanup of a failed start removes while telemetry reads a promotion PR joins no promotion PR, and the poll goes on", async () => {
   const { db, control, id, merge } = await mergedWork(crexiRungs);
   const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", title: "Promote to prod", body: null, state: "open", head: { sha: merge, ref: "main", repo: { full_name: "acme/data" } }, merged: false };
-  const { github, warnings } = fakeGitHub((request) => {
+  const { github, warnings, failed } = fakeGitHub((request) => {
     if (request === `GET ${repo}/pulls/20/commits?per_page=100&page=1`) {
       // The start of the agent failed, and its cleanup removes the agent with its work row and its PR while telemetry reads GitHub.
       forgetAgent(db, id);
@@ -483,7 +484,7 @@ test("a merged PR whose work row the cleanup of a failed start removes while tel
       [`GET ${repo}/git/commits/${merge}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
     }[request];
   });
-  await pollRungs(db, github, control.config, (message) => warnings.push(message), () => 2_000);
+  await pollRungs(db, github, control.config, failed, () => 2_000);
   expect(db.query("SELECT number, role FROM pull_request").all()).toEqual([{ number: 20, role: "promotion" }]);
   expect(db.query("SELECT count(*) AS n FROM promotion_work").get()).toEqual({ n: 0 });
   expect(warnings).toEqual([]);

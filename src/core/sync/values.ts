@@ -41,6 +41,28 @@ export type IssueValues = {
 /** An Issue as Lander last read it, with its Tracker, its source (the GitHub repository or the Linear team), and its ID in the Tracker. */
 export type StoredIssue = { id: number; repo_id: number; tracker: TrackerName; source: string; source_id: string; key: string; values: IssueValues };
 
+/** An Issue or a Project, by the ID of its row. */
+export type Target = { kind: "issue"; id: number } | { kind: "project"; id: number };
+
+/**
+ * The text of a Project, as Lander last read it: the summary, which is the short description of a GitHub Project and the description of a
+ * Linear Project, and the body, which is the README of a GitHub Project and the content of a Linear Project. A write keeps it as its base.
+ */
+export type ProjectValues = { summary: string; body: string };
+
+/** A Project as Lander last read it, with its Tracker and its ID in the Tracker. A Project belongs to no Repo and no source. */
+export type StoredProject = { id: number; tracker: TrackerName; source_id: string; title: string; url: string; values: ProjectValues };
+
+/** The Project with the ID as Lander last read it. An ID with no Project throws. */
+export function readProjectValues(db: Database, projectId: number): StoredProject {
+  const row = db
+    .query<Omit<StoredProject, "values"> & ProjectValues, [number]>("SELECT id, tracker, source_id, title, url, summary, body FROM project WHERE id = ?")
+    .get(projectId);
+  if (row === null) throw new Error(`No Project has the ID ${projectId}.`);
+  const { summary, body, ...project } = row;
+  return { ...project, values: { summary, body } };
+}
+
 /** The kinds of value that a user can pick for a write. A `status` is the option of the Status field of a GitHub Project, or a Linear workflow state. */
 export type OptionKind = "label" | "person" | "milestone" | "project" | "status";
 

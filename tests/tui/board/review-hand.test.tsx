@@ -7,7 +7,7 @@ import type { Control } from "../../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, recording } from "../../telemetry/fake-github.ts";
-import { scene, noTelemetry, withSession } from "../../telemetry/scene.ts";
+import { scene, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
 const height = 16;
@@ -47,8 +47,8 @@ const repoLine = (marker: string) => ` ${marker} data  1 Issue  ${"─".repeat(8
 const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmeticall…  Goldloli  ○ idle";
 const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how to ha…  ptomato  ○ idle";
 
-test("a review by hand from lander review shows on its own line next to the review of the queue, y gives the yes, and s ends it and closes its tab", async () => {
-  const { control, setup, fake, waitFor, focused, closed, agents } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
+test("a review by hand from lander review shows on its own line next to the review of the queue, and s ends it and closes its tab", async () => {
+  const { control, setup, waitFor, focused, closed, agents } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
   await waitFor((lines) => lines[3]?.includes("Review queue") === true);
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[3]?.endsWith("idle") === true);
@@ -69,10 +69,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   expect(focused).toEqual([]);
 
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[15]?.includes("t tab") === true))[15]).toBe(keys("t tab  y post  s end  ? all keys  q quit"));
-  setup.mockInput.pressKey("y");
-  await waitFor((lines) => lines[15]?.includes("posts") === true);
-  expect(fake.prompts(withSession(byHand).session).slice(1)).toEqual(["The user says yes to your draft review of tc39/proposal-temporal#2894. Post it on GitHub now."]);
+  expect((await waitFor((lines) => lines[15]?.includes("t tab") === true))[15]).toBe(keys("t tab  s end  ? all keys  q quit"));
   setup.mockInput.pressKey("s");
   const ended = await waitFor((lines) => lines[15]?.includes("Ended") === true);
   expect(ended[15]).toBe(notice("Ended the review of tc39/proposal-temporal#2894."));

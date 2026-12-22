@@ -2,9 +2,8 @@ import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
-import { giveYes, startReview } from "../../../src/telemetry/review/agent.ts";
+import { startReview } from "../../../src/telemetry/review/agent.ts";
 import { readAgents } from "../../../src/core/agent.ts";
-import { lastReviewAgent } from "../../../src/core/review-queue.ts";
 import type { Control } from "../../../src/telemetry/agent.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
@@ -13,6 +12,10 @@ import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: 
 
 const pr = { repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
+/** When a review posts, with the gate post_review "ask", which each Repo has by default, and with "auto". */
+const askPost =
+  'The gate post_review of this Repo is "ask". So show the draft in this tab, and ask the user there whether to post it, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Make each change that the user asks for, and ask again. Post the review on GitHub only after a yes, and post it one time for that yes. Post nothing to GitHub before the yes.';
+const autoPost = 'The gate post_review of this Repo is "auto". So post the review on GitHub when the draft is done.';
 
 /** A scene whose Repo names the GitHub repository acme/data. `closed` holds each tab that a review closed. */
 async function reviews(toml = "") {
@@ -26,7 +29,7 @@ async function reviews(toml = "") {
   return { ...world, control, closed, close };
 }
 
-test("a review starts a new session in a new tab, in a worktree at the HEAD of the Repo, with the review skill, and the first prompt names the PR, the writing skill, and the yes", async () => {
+test("a review starts a new session in a new tab, in a worktree at the HEAD of the Repo, with the review skill, and the first prompt names the PR, the writing skill, and the gate post_review", async () => {
   const { home, repo, db, fake, starts, control, close } = await reviews('[harness.flywheel]\nreview_skill = "pr-review"\nwriting_skill = "simple-english"\n');
   const { id, agent } = await settled(reviewLaunched(startReview(control, pr, { kind: "queue", close })));
 
@@ -40,7 +43,7 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
     "",
     "Write a draft review of the PR.",
     "",
-    "Post nothing to GitHub before the yes of the user. Show the draft in this chat, so that the user can read it and ask you to change it. When the user says yes, Lander tells you, and then you post the review on GitHub.",
+    askPost,
     "",
     parallelRule,
     "",
@@ -67,7 +70,7 @@ test("with no writing skill, the first prompt gives the writing skill of Lander,
         "",
         "Write a draft review of the PR.",
         "",
-        "Post the review on GitHub when the draft is done.",
+        autoPost,
         "",
         parallelRule,
         "",
@@ -92,20 +95,18 @@ test("each review has a fresh context: a new session in a new tab, and then the 
   expect(fake.prompts(second.agent.session)[0]).toStartWith("Your review is the PR acme/data#13 of mona: Add the export");
 });
 
-test("the yes of the user goes to the review agent as a fact, and with post_review = auto Lander gives nothing", async () => {
-  const ask = await reviews();
-  const { agent } = await settled(reviewLaunched(startReview(ask.control, pr, { kind: "queue", close: ask.close })));
-  const row = lastReviewAgent(ask.db);
-  if (row === undefined) throw new Error("No review agent.");
-  expect(await giveYes(ask.control, pr, row)).toBe(true);
-  expect(ask.fake.prompts(agent.session).slice(1)).toEqual(["The user says yes to your draft review of acme/data#12. Post it on GitHub now."]);
-
-  const auto = await reviews('[gates."acme/*"]\npost_review = "auto"\n');
-  const started = await settled(reviewLaunched(startReview(auto.control, pr, { kind: "queue", close: auto.close })));
-  const autoRow = lastReviewAgent(auto.db);
-  if (autoRow === undefined) throw new Error("No review agent.");
-  expect(await giveYes(auto.control, pr, autoRow)).toBe(false);
-  expect(auto.fake.prompts(started.agent.session)).toHaveLength(1);
+test("a review of the queue and a review by hand keep the gate post_review of their start for their life, and a review that starts after a change of the gate gets the new gate", async () => {
+  const { fake, control, close } = await reviews();
+  const queued = await settled(reviewLaunched(startReview(control, pr, { kind: "queue", close })));
+  const byHand = await settled(reviewLaunched(startReview(control, { ...pr, number: 13, title: "Add the export" }, { kind: "hand" })));
+  // The user sets post_review = "auto" in config.toml while both reviews run.
+  const { gates } = control.config;
+  const changed = { ...control, config: { ...control.config, gates: { ...gates, each: { ...gates.each, post_review: "auto" as const } } } };
+  const later = await settled(reviewLaunched(startReview(changed, { ...pr, number: 14, title: "Fix the dates" }, { kind: "queue", close })));
+  const laterByHand = await settled(reviewLaunched(startReview(changed, { ...pr, number: 15, title: "Fix the names" }, { kind: "hand" })));
+  // Each agent got only its first prompt, and its line 6 says when to post.
+  const posts = ({ agent }: typeof queued) => fake.prompts(agent.session).map((prompt) => prompt.split("\n")[5]);
+  expect([queued, byHand, later, laterByHand].map(posts)).toEqual([[askPost], [askPost], [autoPost], [autoPost]]);
 });
 
 test("a fault of lander doctor, or a PR of a Repo that is not in the config, stops the review before it opens a tab", async () => {

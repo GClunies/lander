@@ -7,8 +7,8 @@
 - `PROD-REVIEW-QUEUE-005` The board shows the queue as one line above the Repos, with the count of its PRs and one PR with its author, and it shows no line for an empty queue.
 - `PROD-REVIEW-QUEUE-006` `shift+enter` on the line starts a review agent for its PR in a new session in a new Rex tab, and then closes the tab of the review of the queue before it, so each review starts with a fresh context.
 - `PROD-REVIEW-QUEUE-007` A review agent loads the `review_skill` of the harness when the config names one, and its first prompt names the `writing_skill` that the user prefers for the draft review, or gives the writing skill of Lander when the config names none.
-- `PROD-REVIEW-QUEUE-008` With `post_review = "ask"`, the first prompt tells the agent to post nothing to GitHub before the yes and to show the draft in its tab, where the user can ask for changes.
-- `PROD-REVIEW-QUEUE-009` `y` on the line gives the yes of the user to the review agent as a fact while the agent works or is idle, and with `post_review = "auto"` the first prompt tells the agent to post the review when the draft is done.
+- `PROD-REVIEW-QUEUE-008` With `post_review = "ask"`, the first prompt tells the agent to show the draft in its tab, to ask the user there whether to post it, with its own tool for a question, to make the changes that the user asks for, and to post the review on GitHub only after a yes, one time for that yes.
+- `PROD-REVIEW-QUEUE-009` With `post_review = "auto"`, the first prompt tells the agent to post the review on GitHub when the draft is done.
 - `PROD-REVIEW-QUEUE-010` The PR of a review agent stays on the line until the user finishes it, that is, until GitHub has a review of the user and asks for no new one, or until the user skips it.
 - `PROD-REVIEW-QUEUE-011` `s` skips the PR on the line, so it goes to the end of the queue and the next PR loads.
 - `PROD-REVIEW-QUEUE-012` With `enabled = false`, telemetry reads no PR for the queue, and the board shows no queue line.
@@ -24,7 +24,9 @@
 - `PROD-REVIEW-QUEUE-022` `lander review` for a PR whose review agent runs, by hand or on the queue line, starts no second agent, and it goes to the tab of that agent and resumes a lost agent first.
 - `PROD-REVIEW-QUEUE-028` Two starts of a review of one PR at the same time start one agent in one tab, and the second says that the first start runs, and a start that fails lets the user try again.
 - `PROD-REVIEW-QUEUE-023` The board shows each review by hand that runs as its own line under the queue line, with the PR, its author, and the status of its agent.
-- `PROD-REVIEW-QUEUE-024` On the line of a review by hand, `t` goes to its tab and resumes a lost agent first, `y` gives the yes to post the review, and `s` ends the review, closes its tab, and removes the line.
+- `PROD-REVIEW-QUEUE-024` On the line of a review by hand, `t` goes to its tab and resumes a lost agent first, and `s` ends the review, closes its tab, and removes the line.
 - `PROD-REVIEW-QUEUE-025` The line of a review by hand leaves the board when GitHub has a review of the user that is newer than the start, or when the PR closes or merges.
-- `PROD-REVIEW-QUEUE-026` A review by hand writes its draft, waits for the yes, and gets the notification of a stop and the resume of a lost agent in the same way as the review agent of the queue.
+- `PROD-REVIEW-QUEUE-026` A review by hand writes its draft, follows the gate `post_review` in its first prompt, and gets the notification of a stop and the resume of a lost agent in the same way as the review agent of the queue.
 - `PROD-REVIEW-QUEUE-027` The reviews by hand stay after a restart of the board and of telemetry.
+- `PROD-REVIEW-QUEUE-029` The start of a review reads the gate `post_review` of its Repo one time, and the first prompt keeps that gate for the life of the review, so a change of `post_review` in `config.toml` during the review changes neither its first prompt nor what the board shows for it.
+- `PROD-REVIEW-QUEUE-030` No key of the board gives a yes to a review, and a review agent that asks the user whether to post its draft shows `needs you` with the reason of its harness, as for each question of an agent.

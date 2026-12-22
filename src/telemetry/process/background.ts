@@ -1,8 +1,10 @@
 import type { Subprocess } from "bun";
 import { closeSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { GitHubError } from "../github.ts";
+import { type LinearRequestError, LinearRateLimited } from "../tracker/linear.ts";
 import { build } from "./build.ts";
-import { type Connection, connectTelemetry } from "./socket.ts";
+import { type Connection, connectTelemetry, type FailingRead } from "./socket.ts";
 
 /** The log of telemetry, next to the database file. The telemetry that the board starts writes its output and its warnings there. */
 export function logOf(databaseFile: string): string {
@@ -20,29 +22,71 @@ export function trimLog(log: string): void {
   writeFileSync(log, newer.subarray(newer.indexOf("\n") + 1));
 }
 
+/** A read of a poll that failed: its Tracker, its source, and what it reads, as `FailingRead` names them, and the error of the read. */
+export type FailedRead = Pick<FailingRead, "tracker" | "source" | "read"> & { readonly error: GitHubError | LinearRequestError };
+
 /**
  * Coalesces the warnings of telemetry by poll, so a failure that each poll repeats writes no line per poll to the log. `warn` gives a
  * message to `write` at once, unless the poll before gave the same message. `endPoll` ends a poll: for each message that later polls
  * repeated and that this poll did not give, it writes one line with the number of polls that repeated it. A warning between two polls,
  * for example of a delivery to an agent, counts in the poll after it.
+ *
+ * `failed` warns with the message of the error of a read, and keeps the read, unless a rate limit of Linear stopped it: a rate limit is a
+ * wait, and not a failure. At `endPoll`, the reads that keep failing are each read, by its Tracker, its source in any case, and what it
+ * reads, that failed in this poll and in the poll before, with the first line of the problem of its first failure in this poll, and the
+ * time of `now` at the first failure of the run. `onFailing` gets them when they changed. `retryPoll` starts a poll again that a GitHub
+ * rate limit stopped: its warnings keep counting in the poll, and its failed reads do not, because the poll reads each one again.
  */
-export function pollWarnings(write: (message: string) => void): { readonly warn: (message: string) => void; readonly endPoll: () => void } {
+export function pollWarnings(
+  write: (message: string) => void,
+  onFailing: (failing: readonly FailingRead[]) => void,
+  now: () => number,
+): { readonly warn: (message: string) => void; readonly failed: (failure: FailedRead) => void; readonly endPoll: () => void; readonly retryPoll: () => void } {
   /** The number of polls after its first that repeated each message, for the poll before and for the poll that runs. */
   let before = new Map<string, number>();
-  let now = new Map<string, number>();
+  let current = new Map<string, number>();
+  /** The time of the first failure of the run of failures of each read that failed in the poll before. */
+  let runs = new Map<string, number>();
+  /** The first failure of each read in the poll that runs, with its time. */
+  let failures = new Map<string, Omit<FailingRead, "since"> & { at: number }>();
+  /** The reads that keep failing that `onFailing` got last. */
+  let failing: readonly FailingRead[] = [];
+  const warn = (message: string) => {
+    if (current.has(message)) return;
+    const repeats = before.get(message);
+    current.set(message, repeats === undefined ? 0 : repeats + 1);
+    if (repeats === undefined) write(message);
+  };
   return {
-    warn(message) {
-      if (now.has(message)) return;
-      const repeats = before.get(message);
-      now.set(message, repeats === undefined ? 0 : repeats + 1);
-      if (repeats === undefined) write(message);
+    warn,
+    failed({ tracker, source, read, error }) {
+      warn(error.message);
+      if (error instanceof LinearRateLimited) return;
+      const key = JSON.stringify([tracker, source.toLowerCase(), read]);
+      const [problem = ""] = error.problem.split("\n", 1);
+      if (!failures.has(key)) failures.set(key, { tracker, source, read, problem, at: now() });
+    },
+    retryPoll() {
+      failures = new Map();
     },
     endPoll() {
       for (const [message, repeats] of before) {
-        if (repeats > 0 && !now.has(message)) write(`stopped after ${repeats} more ${repeats === 1 ? "poll" : "polls"}: ${message}`);
+        if (repeats > 0 && !current.has(message)) write(`stopped after ${repeats} more ${repeats === 1 ? "poll" : "polls"}: ${message}`);
       }
-      before = now;
-      now = new Map();
+      before = current;
+      current = new Map();
+      const next = new Map<string, number>();
+      const lasting: FailingRead[] = [];
+      for (const [key, { at, ...failure }] of failures) {
+        const since = runs.get(key);
+        next.set(key, since ?? at);
+        if (since !== undefined) lasting.push({ ...failure, since });
+      }
+      runs = next;
+      failures = new Map();
+      if (Bun.deepEquals(lasting, failing)) return;
+      failing = lasting;
+      onFailing(failing);
     },
   };
 }
@@ -51,8 +95,8 @@ export function pollWarnings(write: (message: string) => void): { readonly warn:
 export type TelemetryState =
   /** The board has no answer from the socket yet: when it opens, and while a start of the board runs. */
   | { readonly kind: "waiting" }
-  /** Telemetry of this build runs. */
-  | { readonly kind: "runs" }
+  /** Telemetry of this build runs. `failing` holds each read of its polls that keeps failing. */
+  | { readonly kind: "runs"; readonly failing: readonly FailingRead[] }
   /** The board stops telemetry of another build, and then starts telemetry of this build. */
   | { readonly kind: "restarting" }
   /** Telemetry of another build runs, so it does not run the code of this binary, and the board could not stop it. */
@@ -90,7 +134,8 @@ async function reasonOf(child: Subprocess): Promise<string> {
  * telemetry of its own binary. The board keeps one connection to the socket, and the connection closes when telemetry stops. Then the
  * board asks the socket again, and it starts telemetry again one time when no process answers. The socket claim of telemetry decides
  * which process runs, so two boards that start at the same time give one process. When telemetry of another build answers, the board
- * sends SIGTERM to it one time, so that it stops cleanly, and then the board starts telemetry of its own build.
+ * sends SIGTERM to it one time, so that it stops cleanly, and then the board starts telemetry of its own build. Telemetry of this build
+ * runs from its first line of the reads that keep failing, and each change of that line gives a new state.
  */
 export function watchTelemetry(databaseFile: string, command: readonly string[]): TelemetryWatch {
   return (onState) => {
@@ -135,7 +180,7 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
       while (answer !== undefined) {
         connection = answer;
         if (!watching) return answer.end();
-        if (answer.identity?.build === build) show({ kind: "runs" });
+        if (answer.identity?.build === build) answer.watchFailing((failing) => show({ kind: "runs", failing }));
         else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
         await answer.closed;
         answer = watching ? await connectTelemetry(databaseFile) : undefined;

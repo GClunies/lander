@@ -4,6 +4,7 @@ import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { readOptions, type TrackerOption } from "../../core/sync/values.ts";
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
+import type { FailedRead } from "../process/background.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { statusField } from "./statuses.ts";
 import { allPages, pageInfo } from "./tracker.ts";
@@ -178,9 +179,9 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
 /**
  * Reads the options of each source of each Repo, and replaces the stored options of each source whose read gave them and changed, in
  * one transaction, so the board and the CLI offer them with no network call. A source whose read fails keeps its options, and a
- * GitHubError or a LinearRequestError gives a warning. RateLimited of GitHub stops the poll.
+ * GitHubError or a LinearRequestError goes to `failed`. RateLimited of GitHub stops the poll.
  */
-export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<Config["repos"][number], "github" | "linear">[], warn: (message: string) => void): Promise<void> {
+export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<Config["repos"][number], "github" | "linear">[], failed: (failure: FailedRead) => void): Promise<void> {
   for (const tracker of ["github", "linear"] as const) {
     const sources = new Map(repos.flatMap((repo) => repo[tracker]).map((source) => [source.toLowerCase(), source]));
     for (const source of sources.values()) {
@@ -189,7 +190,7 @@ export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<
         options = await reads[tracker](source);
       } catch (error) {
         if (!(error instanceof GitHubError || error instanceof LinearRequestError)) throw error;
-        warn(error.message);
+        failed({ tracker, source, read: "options", error });
         continue;
       }
       db.transaction(() => {

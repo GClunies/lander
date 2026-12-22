@@ -58,6 +58,18 @@ describe("the rate limit", () => {
     expect(await refused(new Response(null, { status: 429 }))).toEqual(new RateLimited(61_000));
     expect(await refused(new Response(null, { status: 403 }))).toBeInstanceOf(GitHubError);
   });
+
+  test("a GraphQL error of the type RATE_LIMITED waits for the reset, or for one minute, as a refusal does", async () => {
+    let now = 1_000;
+    const limited = { errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded for user ID 1." }] };
+    const { fetch, sent } = answers(Response.json(limited), Response.json(limited, { headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "300" } }));
+    const github = connectGitHub(token, fetch, () => now);
+    await expect(github.graphql("query { viewer { login } }", {}, shape)).rejects.toEqual(new RateLimited(61_000));
+    await expect(github.graphql("query { viewer { login } }", {}, shape)).rejects.toEqual(new RateLimited(61_000));
+    expect(sent).toHaveLength(1);
+    now = 61_000;
+    await expect(github.graphql("query { viewer { login } }", {}, shape)).rejects.toEqual(new RateLimited(300_000));
+  });
 });
 
 describe("the sign-in of the gh CLI", () => {

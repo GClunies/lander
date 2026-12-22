@@ -97,7 +97,7 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
   // The key clears the notice, and no notice of a start and no question takes its place.
-  expect(setup.captureCharFrame().split("\n")[8]?.trimEnd()).toEndWith(" j k scroll  esc close  ? all keys  q quit ──");
+  expect(setup.captureCharFrame().split("\n")[8]?.trimEnd()).toEndWith(" j k wheel scroll  esc close  ? all keys  q quit ──");
   expect({ starts: starts.length, agents: readAgents(db, control.config).length }).toEqual({ starts: 1, agents: 1 });
   setup.renderer.destroy();
 });
@@ -251,14 +251,11 @@ test("each key of an agent acts in 1 second or less while its harness gives no s
   expect(issueAgent?.session).toBeNull();
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 1)).toBeLessThanOrEqual(1000);
   expect(focused).toEqual([issueAgent?.block ?? ""]);
-  expect(await timeOf(() => setup.mockInput.pressKey("m"), () => shows("The selected line waits for no answer to merge."))).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("y"), () => shows("The selected line waits for no yes to promote."))).toBeLessThanOrEqual(1000);
 
   setup.mockInput.pressKey("k");
   setup.mockInput.pressKey("k");
   setup.mockInput.pressKey("k");
-  const notWorking = "Lander gives the yes only while the review agent works or is idle. Press t to go to its tab.";
-  expect(await timeOf(() => setup.mockInput.pressKey("y"), () => shows(notWorking))).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("t"), () => focused.length === 2)).toBeLessThanOrEqual(1000);
   expect(await timeOf(() => setup.mockInput.pressKey("s"), () => shows("Ended the review of tc39/proposal-temporal#2894."))).toBeLessThanOrEqual(1000);
   expect(focused[1]).toBe(review.launched.tab.block);

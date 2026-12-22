@@ -7,6 +7,10 @@ import { scratchFolder } from "../scratch.ts";
 const repo = join(import.meta.dir, "..", "..");
 const lander = join(repo, "dist", "lander");
 
+/** The ends of the board: the key q, and the signals of a stop and of a closed tab. */
+export type End = "q" | "SIGTERM" | "SIGHUP";
+export const ends: End[] = ["q", "SIGTERM", "SIGHUP"];
+
 /**
  * Writes the `config.toml` of the home folder with one Repo for each name of `repos`, in the folder `repos/<name>` of the home folder with
  * the text of its `.lander.toml`, so the board shows the rows of these Repos.
@@ -29,7 +33,7 @@ const socketOf = (home: string) => join(home, ".local", "share", "lander", "tele
 /** The first line that the socket of telemetry in the home folder gives. */
 async function identityOf(home: string): Promise<string> {
   const line = Promise.withResolvers<string>();
-  const socket = await Bun.connect({ unix: socketOf(home), socket: { data: (_, data) => line.resolve(data.toString().trim()) } });
+  const socket = await Bun.connect({ unix: socketOf(home), socket: { data: (_, data) => line.resolve(data.toString().split("\n", 1).join("")) } });
   const text = await line.promise;
   socket.end();
   return text;
@@ -72,13 +76,13 @@ export function buildOf(binary: string): Promise<string> {
 }
 
 /**
- * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, but polls nothing. So the
- * board starts no telemetry, and no process writes to the database while a test reads the board. It makes the data folder of the home
- * folder first, because the socket is in that folder.
+ * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, with no read that keeps
+ * failing, but polls nothing. So the board starts no telemetry, and no process writes to the database while a test reads the board. It
+ * makes the data folder of the home folder first, because the socket is in that folder.
  */
 export async function quietTelemetry(home: string, binary: string) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
-  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n";
+  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n" + JSON.stringify({ failing: [] }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
@@ -147,7 +151,8 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
+  // The board runs `$VISUAL` before `$EDITOR`, so the editor of the person who runs the tests never takes the place of the editor of a test.
+  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, VISUAL: undefined, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,

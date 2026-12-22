@@ -35,9 +35,12 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
 - `agent.tab_name` holds the name of the Rex tab that Lander chose at the start of an agent for an Issue or a Project. A resume gives the new tab this name, because a lost tab can be gone from Rex, and no row of an agent for a Project keeps the Project. A request, a PR, and a review have none, and so does each agent from before migration 16.
 - Migration 19 removes the `plan` table, and the `agent` row of each of its rows with each row that names that agent.
+- `project.summary` and `project.body` hold the text of a Project as the last poll read it: the `shortDescription` and the `readme` of a GitHub Project, and the `description` and the `content` of a Linear Project. A text that the Tracker gives as null is an empty string. An edit of either is a write of the kind `set` and the field `summary` or `body`, with the `project_id` of its Project and no Issue. Each mutation of a title, a body, or a summary asks for the text that the Tracker stored, and telemetry commits that text as the `value` of the write as soon as the call returns, because Linear rewrites Markdown.
+- A `draft` row holds the text of the user for one title or body of an Issue, or one summary or body of a Project, with `base`, the text in the Tracker that the edit started from. The board writes it at each change of the title field and at each save of the editor file. A save adds the write and sets `write_id` in one transaction, and a further change sets `write_id` to null. Telemetry deletes the draft in the transaction that settles its write done. A skipped or failed write keeps its draft.
+- Migration 20 adds `project.summary`, `project.body`, and the `draft` table, and rebuilds the `write` table for the set of the summary and the body of a Project. Each `write` row keeps its ID.
 - A `required_check` row names a check that GitHub requires before the merge of the PR. GitHub gives this as `isRequired` on a check run of the head commit. The row stays after a new push, so the new head commit waits for a run of the check.
 - A `comment` row holds a text on a PR: the body of the PR, a comment on the PR, or a comment in a review thread. `comment.agent_id` names the agent that posted the text. A text is the text of an agent when the GitHub account of the user posted it on a change PR or a fix PR of an Issue or request of the agent, or on a promotion PR that carries an Issue or request of the agent, after the start of the agent. On a promotion PR, it is a text of the newest such agent. GitHub gives the account as `viewerDidAuthor`, because telemetry and each agent use the sign-in of the gh CLI.
-- A `merge_answer` row is the answer of the user on the board to the question whether a PR auto-merges, for a Repo with the merge gate `ask`. A PR has one answer. With `yes`, telemetry delivers the mergeable fact of the PR. With `no`, it never delivers that fact, whatever the gate is later, and the user merges the PR on GitHub. Migration 16 copies each `merge_yes` row as a `yes`, and drops the `merge_yes` table.
+- No table holds an answer of the user to a merge. With the merge gate `ask`, the agent asks the user in its tab. Migration 22 drops the table of the answers of the user on the board, with its rows.
 - A `review_candidate` row is an open PR in a GitHub repository of the config, as telemetry read it. `mine` is 1 for a PR that the signed-in user opened. A PR that closed loses its row. `teams` and `paths` are JSON arrays of names. Migration 11 makes the table again with `mine`, and with `reviewed_at` in place of `reviewed`. The new table has no rows, and the next poll of telemetry writes them.
 - A `review_skip` row is a skip of the user, not a fact from GitHub. A `review_agent` row links an agent to the PR that it reviews. A review agent has no `work` row. No column stores the place of a PR in the review queue: `src/core/review-queue.ts` gives the order from the rows and the rules of the config.
 - `review_agent.by_hand` is 1 for a review that the user started by hand with `lander review`. Each review agent from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `agent.started_at`. `s` on its line writes a `review_skip` row.
@@ -67,6 +70,8 @@ erDiagram
     TEXT source_id "the ID in the Tracker, unique with tracker"
     TEXT title
     TEXT url
+    TEXT summary "the shortDescription of a GitHub Project or the description of a Linear Project"
+    TEXT body "the readme of a GitHub Project or the content of a Linear Project"
   }
   blocked_by {
     INTEGER issue_id PK, FK
@@ -297,33 +302,6 @@ erDiagram
     TEXT source_id "the ID of the value in the Tracker"
     TEXT name
   }
-  merge_answer {
-    INTEGER pull_request_id PK, FK "the PR whose merge the user answered"
-    TEXT answer "yes or no"
-    INTEGER said_at "the time of the answer"
-  }
-  pull_request ||--o| merge_answer : "pull_request_id"
-  write {
-    INTEGER id PK
-    TEXT source_id UK "edit:<UUID>, create:<UUID>, delete:<UUID>, or the ID of a write that telemetry derives from the stage"
-    INTEGER issue_id FK "the Issue of the write, null for a create that is not done and for the delete of a Project"
-    INTEGER project_id FK "the Project of the delete of a Project, else null"
-    INTEGER repo_id FK "the Repo of a create, else null"
-    TEXT tracker "the Tracker of a create, else null"
-    TEXT source "the source of a create, else null"
-    TEXT field "the field that the write changes, issue for a create or the delete of an Issue, or project for the delete of a Project"
-    TEXT kind "set, add, remove, create, or delete"
-    TEXT base "the stored value of the field when the write was made, or the links that a delete drops, as JSON"
-    TEXT value "the new value, the fields of a create, or the IDs of the re-wire writes of a delete, as JSON"
-    INTEGER made_at
-    INTEGER sent_at "the time that telemetry first sent the write, else null"
-    INTEGER settled_at "the time of the outcome, null while the write is pending"
-    TEXT outcome "done, skipped, or failed, from the answer of the Tracker"
-    TEXT reason "why the write was skipped or failed"
-  }
-  issue |o--o{ write : "issue_id"
-  project |o--o{ write : "project_id"
-  repo |o--o{ write : "repo_id"
   project_review {
     INTEGER id PK
     INTEGER project_id FK
@@ -348,6 +326,40 @@ erDiagram
   }
   project ||--o{ project_review_claim : "project_id"
   repo ||--o{ project_review_claim : "repo_id"
+  write {
+    INTEGER id PK
+    TEXT source_id UK "edit:<UUID>, create:<UUID>, delete:<UUID>, or the ID of a write that telemetry derives from the stage"
+    INTEGER issue_id FK "the Issue of the write, null for a create that is not done and for each write of a Project"
+    INTEGER project_id FK "the Project of the delete of a Project or of an edit of its summary or body, else null"
+    INTEGER repo_id FK "the Repo of a create, else null"
+    TEXT tracker "the Tracker of a create, else null"
+    TEXT source "the source of a create, else null"
+    TEXT field "the field that the write changes, issue for a create or the delete of an Issue, or project for the delete of a Project"
+    TEXT kind "set, add, remove, create, or delete"
+    TEXT base "the stored value of the field when the write was made, or the links that a delete drops, as JSON"
+    TEXT value "the new value, the fields of a create, or the IDs of the re-wire writes of a delete, as JSON"
+    INTEGER made_at
+    INTEGER sent_at "the time that telemetry first sent the write, else null"
+    INTEGER settled_at "the time of the outcome, null while the write is pending"
+    TEXT outcome "done, skipped, or failed, from the answer of the Tracker"
+    TEXT reason "why the write was skipped or failed"
+  }
+  issue |o--o{ write : "issue_id"
+  project |o--o{ write : "project_id"
+  repo |o--o{ write : "repo_id"
+  draft {
+    INTEGER id PK
+    INTEGER issue_id FK "the Issue of a draft of a title or a body, else null"
+    INTEGER project_id FK "the Project of a draft of a summary or a body, else null"
+    TEXT field "title, body, or summary"
+    TEXT base "the text in the Tracker that the edit started from"
+    TEXT text "the text of the user"
+    INTEGER write_id FK, UK "the write that saves this text, null after a further change"
+    INTEGER changed_at
+  }
+  issue |o--o{ draft : "issue_id"
+  project |o--o{ draft : "project_id"
+  write |o--o| draft : "write_id"
 ```
 
 ## Stages
@@ -358,7 +370,7 @@ The newest change PR or fix PR of the Issue or request decides the stage. "Newes
 
 CI passed when each check that counts passed on the head commit. The `required_check` rows of the PR count. A PR with no `required_check` row counts each `check_run` and each `workflow_run` of its head commit, because `gh pr merge --auto` merges such a PR at once.
 
-A review thread has an answer when it is resolved, or when the agent answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the agent is after it, or both. Only the `pull_request.state` that GitHub gives moves an Issue or request to merged. A `merge_answer` row and a `promote_yes` row change no stage.
+A review thread has an answer when it is resolved, or when the agent answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the agent is after it, or both. Only the `pull_request.state` that GitHub gives moves an Issue or request to merged. A `promote_yes` row changes no stage.
 
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|

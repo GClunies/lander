@@ -1,7 +1,9 @@
 import { isFinal } from "../core/stage.ts";
+import type { StoredProject } from "../core/sync/values.ts";
 import { type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
+import { changedText, type Drafted, draftState } from "./form/draft.ts";
 import { ago, contactParts, fit, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 
@@ -25,11 +27,39 @@ function writeLines(write: Write, now: number, size: number): Line[] {
   return [head, ...(write.reason === null ? [] : wrap(write.reason, size - 19).map((text) => textLine(`${" ".repeat(17)}${text}`, size, "muted")))];
 }
 
+/** The writes of Lander to the Issue or the Project, with the newest first, under their heading, or none. */
+function writesLines(writes: Write[], now: number, size: number): Line[] {
+  return writes.length === 0 ? [] : [blank(size), heading("Writes", size), ...writes.toReversed().flatMap((write) => writeLines(write, now, size))];
+}
+
 /**
- * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then its signals, the writes of
- * Lander to it with the newest first, when it has one, and its body.
+ * The drafts of the Issue or the Project under their heading, or none: one line for each, with its field, its state, the reason of a
+ * kept draft, and whether the text changed in the Tracker since the user started.
  */
-export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], contact: Contact | undefined, now: number, size: number): Line[] {
+function draftLines(drafts: Drafted[], size: number): Line[] {
+  if (drafts.length === 0) return [];
+  return [
+    blank(size),
+    heading("Drafts", size),
+    ...drafts.flatMap((text) => {
+      const { word, color, reason, changed } = draftState(text);
+      const notes = [...(reason === null ? [] : [plain(reason)]), ...(changed ? [changedText(text)] : [])].join(" ");
+      return field(text.stored.field, [{ text: word.padEnd(10), color }, { text: notes }], size);
+    }),
+  ];
+}
+
+/** The lines of a text under its heading, as the Tracker holds it, or `none`. */
+function textLines(title: string, text: string, size: number): Line[] {
+  if (text === "") return [heading(title, size), textLine(" none", size, "faint")];
+  return [heading(title, size), ...wrap(text, size - 3).map((shown) => textLine(` ${shown}`, size))];
+}
+
+/**
+ * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then its
+ * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ */
+export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], contact: Contact | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
   const project = projectTitle(work, issue.project_id);
   const none: Part[] = [{ text: "none", color: "faint" }];
@@ -55,10 +85,10 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     blank(size),
     heading("Signals", size),
     ...(signals.length === 0 ? field("", none, size) : signals),
-    ...(writes.length === 0 ? [] : [blank(size), heading("Writes", size), ...writes.toReversed().flatMap((write) => writeLines(write, now, size))]),
+    ...draftLines(drafts, size),
+    ...writesLines(writes, now, size),
     blank(size),
-    heading("Body", size),
-    ...wrap(issue.body, size - 3).map((text) => textLine(` ${text}`, size)),
+    ...textLines("Body", issue.body, size),
   ];
 }
 
@@ -71,17 +101,21 @@ export function textsLines(agentId: number, texts: AgentText[], now: number, siz
   return [textLine(`Texts of agent ${agentId}, newest first`, size, "text", true), blank(size), ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown)];
 }
 
-/** The detail pane of a Project: each of its Issues, with its stage and the Issues that block it. */
-export function projectLines(projectId: number, work: Work, size: number): Line[] {
-  const project = work.projects.find((p) => p.id === projectId);
-  const issues = work.issues.filter((issue) => issue.project_id === projectId).toSorted(byKey);
+/**
+ * The detail pane of a Project: its title with its progress and its URL, its summary, each of its Issues with its stage and the Issues
+ * that block it, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ */
+export function projectLines(project: StoredProject, work: Work, writes: Write[], drafts: Drafted[], now: number, size: number): Line[] {
+  const issues = work.issues.filter((issue) => issue.project_id === project.id).toSorted(byKey);
   const keys = new Map(work.issues.map((issue) => [issue.id, plain(issue.key)]));
   const key = Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key))));
   const title = Math.min(Math.floor(size / 2), Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.title)))));
   const done = issues.filter((issue) => isFinal(issue.stage)).length;
   return [
-    line([{ text: " " }, { text: plain(project?.title ?? ""), bold: true }, { text: `  ${done}/${issues.length} done`, color: "muted" }], size),
-    textLine(plain(project?.url ?? ""), size, "faint"),
+    line([{ text: " " }, { text: plain(project.title), bold: true }, { text: `  ${done}/${issues.length} done`, color: "muted" }], size),
+    textLine(plain(project.url), size, "faint"),
+    blank(size),
+    ...textLines("Summary", project.values.summary, size),
     blank(size),
     heading("Issues", size),
     ...issues.flatMap((issue) => {
@@ -91,6 +125,10 @@ export function projectLines(projectId: number, work: Work, size: number): Line[
         ...(blockers.length === 0 ? [] : [textLine(`  ${" ".repeat(key)}  blocked by ${blockers.toSorted().join(", ")}`, size, "muted")]),
       ];
     }),
+    ...draftLines(drafts, size),
+    ...writesLines(writes, now, size),
+    blank(size),
+    ...textLines("Body", project.values.body, size),
   ];
 }
 

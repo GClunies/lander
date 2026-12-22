@@ -573,3 +573,75 @@ INSERT INTO project_review_pull_request (project_review_id, pull_request_id)
   WHERE pull_request.state = 'merged';
 
 PRAGMA user_version = 20;
+
+ALTER TABLE project ADD COLUMN summary TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE project ADD COLUMN body TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE write_new (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  issue_id INTEGER REFERENCES issue (id),
+  project_id INTEGER REFERENCES project (id),
+  repo_id INTEGER REFERENCES repo (id),
+  tracker TEXT CHECK (tracker IN ('github', 'linear')),
+  source TEXT COLLATE NOCASE,
+  field TEXT NOT NULL CHECK (field IN ('issue', 'project', 'title', 'body', 'summary', 'state', 'status', 'labels', 'projects', 'blockers', 'parent', 'assignees', 'milestone', 'priority', 'due_date')),
+  kind TEXT NOT NULL CHECK (kind IN ('create', 'delete', 'set', 'add', 'remove')),
+  base TEXT CHECK (json_valid(base)),
+  value TEXT CHECK (json_valid(value)),
+  made_at INTEGER NOT NULL,
+  sent_at INTEGER,
+  settled_at INTEGER,
+  outcome TEXT CHECK (outcome IN ('done', 'skipped', 'failed')),
+  reason TEXT,
+  CHECK ((kind IN ('create', 'delete')) = (field IN ('issue', 'project'))),
+  CHECK (kind <> 'create' OR field = 'issue'),
+  CHECK (field <> 'project' OR kind = 'delete'),
+  CHECK (field NOT IN ('project', 'summary') OR project_id IS NOT NULL),
+  CHECK (project_id IS NULL OR (issue_id IS NULL AND field IN ('project', 'summary', 'body'))),
+  CHECK (field <> 'summary' OR kind = 'set'),
+  CHECK (kind NOT IN ('add', 'remove') OR field IN ('labels', 'projects', 'blockers', 'assignees')),
+  CHECK (kind <> 'set' OR field NOT IN ('labels', 'blockers')),
+  CHECK (field <> 'parent' OR kind = 'set'),
+  CHECK (kind <> 'delete' OR (json_type(value, '$.rewire') IS 'array' AND json_type(base) IS 'object')),
+  CHECK (field <> 'parent' OR (
+    (json_type(base) IS 'null' OR (json_type(base, '$.id') IS 'text' AND json_type(base, '$.key') IS 'text'))
+    AND (json_type(value) IS 'null' OR (json_type(value, '$.id') IS 'text' AND json_type(value, '$.key') IS 'text')))),
+  CHECK ((kind = 'create') = (repo_id IS NOT NULL) AND (repo_id IS NULL) = (tracker IS NULL) AND (tracker IS NULL) = (source IS NULL)),
+  CHECK (issue_id IS NOT NULL OR (kind = 'create' AND outcome IS NOT 'done') OR project_id IS NOT NULL),
+  CHECK (sent_at IS NULL OR value IS NOT NULL),
+  CHECK (value IS NOT NULL OR outcome IS 'done'),
+  CHECK ((base IS NULL) = (kind = 'create' OR value IS NULL)),
+  CHECK ((settled_at IS NULL) = (outcome IS NULL)),
+  CHECK ((reason IS NULL) = (outcome IS NULL OR outcome = 'done'))
+) STRICT;
+
+INSERT INTO write_new (id, source_id, issue_id, project_id, repo_id, tracker, source, field, kind, base, value, made_at, sent_at, settled_at, outcome, reason)
+  SELECT id, source_id, issue_id, project_id, repo_id, tracker, source, field, kind, base, value, made_at, sent_at, settled_at, outcome, reason FROM write;
+
+DROP TABLE write;
+
+ALTER TABLE write_new RENAME TO write;
+
+CREATE TABLE draft (
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER REFERENCES issue (id),
+  project_id INTEGER REFERENCES project (id),
+  field TEXT NOT NULL CHECK (field IN ('title', 'body', 'summary')),
+  base TEXT NOT NULL,
+  text TEXT NOT NULL,
+  write_id INTEGER UNIQUE REFERENCES write (id),
+  changed_at INTEGER NOT NULL,
+  UNIQUE (issue_id, field),
+  UNIQUE (project_id, field),
+  CHECK ((issue_id IS NULL) <> (project_id IS NULL)),
+  CHECK (field <> 'title' OR issue_id IS NOT NULL),
+  CHECK (field <> 'summary' OR project_id IS NOT NULL)
+) STRICT;
+
+PRAGMA user_version = 21;
+
+DROP TABLE merge_answer;
+
+PRAGMA user_version = 22;

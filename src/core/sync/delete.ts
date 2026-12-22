@@ -2,11 +2,8 @@ import type { Database } from "bun:sqlite";
 import { type AgentRow, agentsWithWork } from "../agent.ts";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
-import { type IssueRef, type Named, readIssueValues, readOptions, type StoredIssue } from "./values.ts";
+import { type IssueRef, type Named, readIssueValues, readOptions, type StoredIssue, type Target } from "./values.ts";
 import { type DeleteValue, editRow, insertWrite, type IssueLinks, type NewRow, placeOf, type ProjectLinks, unoffered } from "./write.ts";
-
-/** What to delete: the row of an Issue or of a Project. */
-export type DeleteTarget = { kind: "issue"; id: number } | { kind: "project"; id: number };
 
 /** The Repos of the config with their sources: each GitHub repository and Linear team that a Repo names. */
 type SourceRepos = readonly Pick<Config["repos"][number], "github" | "linear">[];
@@ -71,10 +68,10 @@ function agentOn(db: Database, agents: readonly AgentRow[], issueId: number): Ag
  * on it. It reads only SQLite, in one read transaction, so a commit of telemetry between two of its reads cannot tear it. A target with no
  * row throws.
  */
-export function readDeleteSubject(db: Database, target: Extract<DeleteTarget, { kind: "issue" }>, repos: SourceRepos): IssueSubject;
-export function readDeleteSubject(db: Database, target: Extract<DeleteTarget, { kind: "project" }>, repos: SourceRepos): ProjectSubject;
-export function readDeleteSubject(db: Database, target: DeleteTarget, repos: SourceRepos): DeleteSubject;
-export function readDeleteSubject(db: Database, target: DeleteTarget, repos: SourceRepos): DeleteSubject {
+export function readDeleteSubject(db: Database, target: Extract<Target, { kind: "issue" }>, repos: SourceRepos): IssueSubject;
+export function readDeleteSubject(db: Database, target: Extract<Target, { kind: "project" }>, repos: SourceRepos): ProjectSubject;
+export function readDeleteSubject(db: Database, target: Target, repos: SourceRepos): DeleteSubject;
+export function readDeleteSubject(db: Database, target: Target, repos: SourceRepos): DeleteSubject {
   return db.transaction((): DeleteSubject => {
     const agents = agentsWithWork(db);
     /** The Issues of the sources of the config that the condition selects, oldest first. `?1` in the condition is the ID of the target. */

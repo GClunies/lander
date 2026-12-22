@@ -35,7 +35,7 @@ function tables(db: ReturnType<typeof openDatabase>) {
 
 test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, the tables of the review queue, the tables of the sync with the Trackers, and the tables of the Project reviews, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_work", "workflow_run", "github_deployment", "required_check", "merge_answer", "review_candidate", "review_skip", "review_agent", "promote_yes", "review_claim", "issue_project", "option", "write", "project_review", "project_review_pull_request", "project_review_claim"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_work", "workflow_run", "github_deployment", "required_check", "review_candidate", "review_skip", "review_agent", "promote_yes", "review_claim", "issue_project", "option", "write", "project_review", "project_review_pull_request", "project_review_claim", "draft"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -64,7 +64,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 20 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 22 });
   second.close();
 });
 

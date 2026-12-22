@@ -10,6 +10,7 @@ import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write
 import { fakeGitHub } from "./fake-github.ts";
 import { scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
+import { withProjects } from "./tracker/fake-projects.ts";
 
 /**
  * Three rungs: the merge puts a commit on dev, a workflow promotes it to staging, and a command promotes it to prod. Each rung has its own qa part, or
@@ -107,7 +108,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     pulls: new Map<number, { head: string; created_at: string }>(),
   };
   const writes: string[] = [];
-  const github = fakeGitHub((request, query) => {
+  const github = fakeGitHub(withProjects((request, query) => {
     if (query.includes("closeIssue(")) {
       world.issue.state = "CLOSED";
       writes.push("close i14");
@@ -140,7 +141,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     }
     if (/^GET \/repos\/acme\/data\/git\/commits\/\w+$/.test(request)) return { committer: { date: "2026-12-10T13:00:00Z" } };
     return undefined;
-  });
+  }));
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
   const telemetry = superviseAgents(scenery.control, warn, undefined);
@@ -148,8 +149,8 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const writers = connectWriters(github.github, noLinear);
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
-    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, warn, () => 2_000);
-    await pollRungs(scenery.db, github.github, scenery.control.config, warn, () => 2_000);
+    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, ({ error }) => warn(error.message), () => 2_000);
+    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warn(error.message), () => 2_000);
     await writeTrackers({ db: scenery.db, github: github.github, warn, now: () => 3_000 }, writers, scenery.control.config);
     telemetry.reconcile();
     await Bun.sleep(30);

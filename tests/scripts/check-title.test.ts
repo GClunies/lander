@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 const script = `${import.meta.dir}/../../scripts/check-title.ts`;
 
-function check(title: string): number {
+function check(title: string): number | null {
   return Bun.spawnSync([process.execPath, script, title]).exitCode;
 }
 

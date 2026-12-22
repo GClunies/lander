@@ -72,7 +72,7 @@ test("shift+enter in the detail pane of a Project asks the same yes over the pan
   expect((await waitFor((lines) => lines[height - 1] === question))[3]).toBe(title);
 
   setup.mockInput.pressKey("n");
-  expect((await waitFor((lines) => lines[height - 1] === keys("j k scroll  esc close  ? all keys  q quit")))[3]).toBe(title);
+  expect((await waitFor((lines) => lines[height - 1] === keys("j k wheel scroll  esc close  ? all keys  q quit")))[3]).toBe(title);
   expect(starts).toEqual([]);
 
   setup.mockInput.pressEnter({ shift: true });
@@ -136,7 +136,7 @@ test("shift+enter in the detail pane starts nothing for the line that takes the 
   await waitFor((lines) => lines[3] === "");
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
-  expect(setup.captureCharFrame().split("\n")[height - 1]?.trimEnd()).toBe(keys("j k scroll  esc close  ? all keys  q quit"));
+  expect(setup.captureCharFrame().split("\n")[height - 1]?.trimEnd()).toBe(keys("j k wheel scroll  esc close  ? all keys  q quit"));
   expect(starts).toEqual([]);
   setup.renderer.destroy();
 });
