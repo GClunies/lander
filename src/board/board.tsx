@@ -15,18 +15,18 @@ import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
-import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, type Target, watchAgents } from "../telemetry/agent.ts";
+import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
 import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
 import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
-import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { boardReviews } from "./review.ts";
-import { groupOf, type Item, itemsOf, agentIdOf, reviewItems } from "./tree.ts";
+import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
@@ -168,23 +168,25 @@ export function Board(props: BoardProps) {
       .then(started((id) => `Agent ${id} runs for ${name}.`), fail)
       .finally(() => startEnded(id));
   };
-  /** What `shift+enter` starts on the line, with its name for the notice: an Issue with no agent, or the Project in the Repo of its group. */
-  const startOf = (item: Item): { name: string; target: Target } | undefined => {
-    if (item.kind === "issue") return item.issue.agent_id === null ? { name: item.issue.key, target: { kind: "issue", reference: item.issue.url } } : undefined;
-    if (item.kind !== "project") return undefined;
-    const project = data().work.projects.find(({ id }) => id === item.projectId);
-    return project === undefined ? undefined : { name: item.title, target: { kind: "project", reference: project.url, repo: item.repo } };
-  };
-  /** Starts an agent for the selected Issue with no agent, or for the selected Project, after a yes when the start has a question. */
-  const start = () => {
-    const item = selected();
-    if (item?.kind === "review" || item?.kind === "project-offer") return reviews.start(item);
-    const chosen = item === undefined ? undefined : startOf(item);
-    if (item === undefined || chosen === undefined || starting().has(item.id)) return;
+  /** Starts an agent for the Issue with no agent or the Project, after a yes when the start has a question, which goes back to the pane `under`. */
+  const start = (opened: Opened | undefined, under: Pane) => {
+    const chosen = opened === undefined ? undefined : startOf(data().work, opened);
+    if (chosen === undefined || starting().has(chosen.id)) return;
     prepareAgent(control(), chosen.target, "manual").then((prepared) => {
-      if (prepared.question === undefined) launch(item.id, chosen.name, prepared);
-      else setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(item.id, chosen.name, prepared) }], other: "no" });
+      if (prepared.question === undefined) launch(chosen.id, chosen.name, prepared);
+      else setMode({ kind: "question", under, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(chosen.id, chosen.name, prepared) }], other: "no" });
     }, fail);
+  };
+  /** Starts an agent for the selected line, the review of the PR of the review queue, or the offered Project review. */
+  const startSelected = () => {
+    const item = selected();
+    if (item?.kind === "review" || item?.kind === "project-offer") reviews.start(item);
+    else start(openedOf(item), { kind: "list" });
+  };
+  /** Starts an agent for the Issue or Project of the detail pane, and the question of the start goes back to the pane. */
+  const startShown = () => {
+    const pane = mode();
+    if (pane.kind === "detail" && pane.target.kind !== "texts") start(pane.target, pane);
   };
   /** Moves the focus to the tab of the agent. The last contact of its watch tells if the agent is lost, so the key waits for no status. */
   const goTo = (row: AgentRow) => {
@@ -252,8 +254,8 @@ export function Board(props: BoardProps) {
   const enter = () => {
     const item = selected();
     if (item?.kind === "repo") (item.open ? closeGroup : openGroup)();
-    if (item?.kind === "issue") setMode({ kind: "detail", target: { kind: "issue", id: item.issue.id }, offset: 0 });
-    if (item?.kind === "project" && item.projectId !== null) setMode({ kind: "detail", target: { kind: "project", id: item.projectId }, offset: 0 });
+    const opened = openedOf(item);
+    if (opened !== undefined) setMode({ kind: "detail", target: opened, offset: 0 });
   };
   const scroll = (delta: number) => {
     const pane = mode();
@@ -327,7 +329,7 @@ export function Board(props: BoardProps) {
     { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review", list: start },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, the review of the PR of the review queue, or the Project review", list: startSelected, detail: startShown },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },

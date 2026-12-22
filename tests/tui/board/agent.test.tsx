@@ -101,6 +101,27 @@ test("the detail pane of an Issue whose agent runs says that the agent posted no
   setup.renderer.destroy();
 });
 
+test("shift+enter in the detail pane of an Issue starts its agent as on its line, and once the Issue has the agent it starts nothing more", async () => {
+  const { db, control, starts, setup, waitFor } = await board();
+  await waitFor((lines) => lines[5]?.includes("#14") === true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter();
+  const title = " #14  One agent for one Issue";
+  await waitFor((lines) => lines[3] === title);
+  setup.mockInput.pressEnter({ shift: true });
+  // The stage of the pane is working once the board reads the agent of #14.
+  const started = await waitFor((lines) => lines[8] === notice("Agent 1 runs for #14.") && lines[7] === " stage    ◐ working");
+  expect(started[3]).toBe(title);
+
+  setup.mockInput.pressEnter({ shift: true });
+  for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
+  // The key clears the notice, and no notice of a start and no question takes its place.
+  expect(setup.captureCharFrame().split("\n")[8]?.trimEnd()).toEndWith(" j k wheel scroll  esc close  ? all keys  q quit ──");
+  expect({ starts: starts.length, agents: readAgents(db, control.config).length }).toEqual({ starts: 1, agents: 1 });
+  setup.renderer.destroy();
+});
+
 test("a request shows last in No Project with its text as the title, and t goes to its tab", async () => {
   const world = await scene();
   await startAgent(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
