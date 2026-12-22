@@ -75,7 +75,7 @@ export async function startReview(control: Control, pr: PullRequest, origin: Ori
     const ask = waitsForYes(config, pr);
     const before = origin.kind === "queue" ? lastReviewAgent(db) : undefined;
     const place = { kind: "detached", name: `review-${pr.github_repo.replace("/", "-").toLowerCase()}-${pr.number}` } as const;
-    const launched = await launch(control, repo, place, "manual", (settings) => ({
+    const launched = await launch(control, repo, place, (settings) => ({
       skill: settings.review_skill,
       prompt: firstPrompt(pr, settings.writing_skill, ask),
       subject: { kind: "review", github_repo: pr.github_repo, number: pr.number, by_hand: origin.kind === "hand" },

@@ -64,22 +64,19 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 22 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 23 });
   second.close();
 });
 
-test("an agent row records manual or auto, and an issue row holds its labels as a JSON array", () => {
+test("an issue row holds its labels as a JSON array", () => {
   const db = openDatabase(":memory:");
   db.exec("INSERT INTO repo (id, name) VALUES (1, 'lander')");
-  db.run("INSERT INTO agent (repo_id, harness, start) VALUES (1, 'fake', 'auto')");
   db.run(
     "INSERT INTO issue (repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'acme/data', 'i1', '#33', 't', '', 'u', 'open', ?)",
     [JSON.stringify(["lander", "config"])],
   );
-  expect(db.query("SELECT start FROM agent").all()).toEqual([{ start: "auto" }]);
   expect(db.query("SELECT value FROM issue, json_each(issue.labels)").all()).toEqual([{ value: "lander" }, { value: "config" }]);
   const refused = expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" });
-  expect(() => db.run("INSERT INTO agent (repo_id, harness, start) VALUES (1, 'fake', 'label')")).toThrow(refused);
   expect(() => db.run("INSERT INTO issue (repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'acme/data', 'i2', '#34', 't', '', 'u', 'open', 'lander')")).toThrow(refused);
   expect(() => db.run("INSERT INTO issue (repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (1, 'github', 'acme/data', 'i3', '#35', 't', '', 'u', 'open', '{}')")).toThrow(refused);
 });

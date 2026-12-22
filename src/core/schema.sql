@@ -645,3 +645,7 @@ PRAGMA user_version = 21;
 DROP TABLE merge_answer;
 
 PRAGMA user_version = 22;
+
+ALTER TABLE agent DROP COLUMN start;
+
+PRAGMA user_version = 23;

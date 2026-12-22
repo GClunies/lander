@@ -33,7 +33,7 @@ async function until(done: () => boolean): Promise<void> {
 /** The agent of #14 with its PR 12, which merged and passed QA on the rungs before `rung`, and telemetry that supervises it. */
 async function passedBefore(rung: "staging" | "prod", toml = "") {
   const world = await scene(toml, threeRungs);
-  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" });
   world.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, 'h1', 1500, 'merged', ?)",
     [id, merge],

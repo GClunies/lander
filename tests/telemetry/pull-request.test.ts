@@ -270,7 +270,7 @@ describe("the PRs of a request", () => {
 
   test("telemetry links each PR whose head branch is the branch of the agent of the request, one time", async () => {
     const { db, control } = await scene();
-    await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
     const github = fakeGitHub((request) => responses[request]);
     const link = () => linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
     expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
@@ -288,7 +288,7 @@ describe("the PRs of a request", () => {
 
   test("a PR whose work row the cleanup of a failed start removes while telemetry reads the PR gets no row, and the poll goes on", async () => {
     const { db, control } = await scene();
-    const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
     const github = fakeGitHub((request) => {
       if (request === "GET /repos/acme/data/pulls/7") forgetAgent(db, id);
       return responses[request];
@@ -301,8 +301,8 @@ describe("the PRs of a request", () => {
 
   test("telemetry reads the branch of no agent of an Issue, and of no request in a final stage", async () => {
     const { db, control } = await scene();
-    await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
-    const request = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+    await startAgent(control, { kind: "issue", reference: "#14" });
+    const request = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
     expect(db.query("SELECT branch FROM agent ORDER BY id").all()).toEqual([{ branch: "lander/14" }, { branch: "lander/fix-the-typo-in-the-readme-rs" }]);
     // The PR of the request merged in a Repo with no QA rungs, so the request is in a final stage.
     db.run(
@@ -369,7 +369,7 @@ describe("the PR that a start for a PR names", () => {
     const world = { pull: pull7() as unknown, checks: [failed], threads: [thread(false)] };
     const github = pullGitHub(world);
     const { db, starts, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
-    const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" }, "manual");
+    const { id } = await startAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "https://github.com/acme/data/pull/7" });
 
     // A PR has no tab name, so Rex shows the title of the harness.
     expect(starts[0]).not.toHaveProperty("tabName");
@@ -432,7 +432,7 @@ describe("the PR that a start for a PR names", () => {
     const scened = await scene("", promotedByPull, ["acme/data"]);
     const { db, starts } = scened;
     const control = { ...scened.control, github: pullGitHub(world).github };
-    const failure = (reference: string) => startAgent(control, { kind: "pull_request", reference }, "manual").then(() => "started", (error: Error) => error.message);
+    const failure = (reference: string) => startAgent(control, { kind: "pull_request", reference }).then(() => "started", (error: Error) => error.message);
 
     expect(await failure("the export PR")).toBe("the export PR is not a PR. Give a URL of a PR, or owner/name#12.");
     expect(await failure("acme/web#7")).toBe("No Repo of config.toml has the GitHub repository acme/web. An agent works in the folder of a Repo.");
@@ -457,7 +457,7 @@ describe("the PR that a start for a PR names", () => {
   test("a start for a PR that a Tracker links to another Issue, in another case, after the checks of the start fails with the reason and writes no row", async () => {
     const github = pullGitHub({ pull: pull7() });
     const { db, control } = await scene("", "rungs = []\n", ["acme/data"]);
-    const prepared = await prepareAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" }, "manual");
+    const prepared = await prepareAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" });
     db.run("INSERT INTO agent (id, repo_id, harness) VALUES (9, 1, 'fake')");
     db.run("INSERT INTO work (id, agent_id, issue_id) VALUES (9, 9, 1)");
     await linkPullRequest(db, github.github, () => 900, () => 9, { github_repo: "Acme/Data", number: 7 });

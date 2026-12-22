@@ -35,7 +35,7 @@ const landerWriting = [
 
 test("a start makes a worktree on a new branch, opens one tab with the first prompt and the work skill, and writes one agent row and one work row", async () => {
   const { home, repo, db, fake, starts, control } = await scene('[harness.flywheel]\nwork_skill = "pstack:poteto-mode"\n');
-  const { id, agent } = await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(control, { kind: "issue", reference: "#14" });
 
   const folder = join(home, ".local", "share", "lander", "worktrees", "data", "14");
   expect<unknown>(agent.folder).toBe(folder);
@@ -63,15 +63,15 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
   expect<unknown>(starts).toEqual([{ command: "flywheel", folder, rexSession: "data", tabName: "#14 One agent for one Issue", prompt, skill: "pstack:poteto-mode" }]);
   expect(fake.prompts(agent.session)).toEqual([prompt]);
 
-  expect(db.query("SELECT id, repo_id, harness, start, session, block, folder, started_at, tab_name FROM agent").all()).toEqual([
-    { id, repo_id: 1, harness: "flywheel", start: "manual", session: agent.session, block: agent.block, folder, started_at: 1_000, tab_name: "#14 One agent for one Issue" },
+  expect(db.query("SELECT id, repo_id, harness, session, block, folder, started_at, tab_name FROM agent").all()).toEqual([
+    { id, repo_id: 1, harness: "flywheel", session: agent.session, block: agent.block, folder, started_at: 1_000, tab_name: "#14 One agent for one Issue" },
   ]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: 1, request: null }]);
 });
 
 test("a start for a request with no Issue gives the request in the first prompt, with no skill when the config names none", async () => {
   const { db, starts, control } = await scene();
-  const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+  const { id } = await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
     {
       prompt: [
@@ -106,14 +106,14 @@ test('the first prompt names the merge gate of the Repo: with merge = "auto" the
     ['rungs = []\nmerge = "ask"\n', askMergeRule],
   ] as const) {
     const { starts, control } = await scene('[gates]\nmerge = "auto"\n', landerToml);
-    await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
+    await startAgent(control, { kind: "issue", reference: "#14" });
     expect(starts[0]?.prompt.split("\n")).toContain(rule);
   }
 });
 
 test("the first prompt names the writing skill of the config, and gives no text of the writing skill of Lander", async () => {
   const { starts, control } = await scene('[harness.flywheel]\nwriting_skill = "simple-english"\n');
-  await startAgent(control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(control, { kind: "issue", reference: "#14" });
   const prompt = starts[0]?.prompt ?? "";
   expect(prompt.split("\n").slice(-1)).toEqual(["For each PR title, PR body, thread reply, and Issue text, the user prefers the skill `simple-english`."]);
   expect(prompt).not.toContain(writingSkill.trimEnd());
@@ -121,8 +121,8 @@ test("the first prompt names the writing skill of the config, and gives no text 
 
 test("a start fails with a reason and opens no tab for an Issue that has an agent, an unknown Issue, an Issue of a Repo that is not in the config, or an unknown Repo", async () => {
   const { db, starts, control } = await scene();
-  await startAgent(control, { kind: "issue", reference: "https://github.com/acme/data/issues/14" }, "manual");
-  const failure = (target: Parameters<typeof startAgent>[1]) => startAgent(control, target, "manual").then(() => "started", (error: Error) => error.message);
+  await startAgent(control, { kind: "issue", reference: "https://github.com/acme/data/issues/14" });
+  const failure = (target: Parameters<typeof startAgent>[1]) => startAgent(control, target).then(() => "started", (error: Error) => error.message);
   // The Repo web is not in the config, so its #14 makes the key #14 name no second Issue.
   db.exec("INSERT INTO repo (id, name) VALUES (2, 'web'); INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 2, 'github', 'acme/web', 'w14', '#14', 'Site header', '', 'https://github.com/acme/web/issues/14', 'open')");
   expect(await failure({ kind: "issue", reference: "#14" })).toBe("The Issue #14 has the agent 1 already.");
@@ -138,7 +138,7 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
     { fault: "Rex does not run.", repair: "rex server start" },
     { fault: "Telemetry does not run.", repair: "lander" },
   ];
-  const failure = await startAgent({ ...control, faultsOf }, { kind: "issue", reference: "#14" }, "manual").then(() => "started", (error: Error) => error.message);
+  const failure = await startAgent({ ...control, faultsOf }, { kind: "issue", reference: "#14" }).then(() => "started", (error: Error) => error.message);
   expect(failure).toBe("The agent did not start. Rex does not run. Repair: rex server start Telemetry does not run. Repair: lander");
   expect(starts).toEqual([]);
   expect(await Bun.file(join(home, ".local", "share", "lander", "worktrees", "data", "14")).exists()).toBe(false);
@@ -158,7 +158,7 @@ test("two starts in one Repo never run git worktree add at the same time", async
   const path = process.env.PATH;
   process.env.PATH = `${shims}:${path}`;
   try {
-    await Promise.all([startAgent(control, { kind: "issue", reference: "#14" }, "manual"), startAgent(control, { kind: "request", repo: "data", text: "Fix the typo" }, "manual")]);
+    await Promise.all([startAgent(control, { kind: "issue", reference: "#14" }), startAgent(control, { kind: "request", repo: "data", text: "Fix the typo" })]);
   } finally {
     process.env.PATH = path;
   }
@@ -189,7 +189,7 @@ function mergedGitHub(numbers = [31]) {
 test("a Project start writes one agent row and one work row for each open Issue of the Project that has no agent, and the first prompt gives the Issues, the ready Issues, and the two results", async () => {
   const { db, starts, control } = await billing();
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (24, 1, 'github', 'acme/data', 'i24', '#24', 'Old invoices', '', 'u24', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (24, 1, 0)");
-  const { id } = await startAgent(withSubagents(control), project, "manual");
+  const { id } = await startAgent(withSubagents(control), project);
 
   expect(starts.map(({ prompt }) => prompt)).toEqual([
     [
@@ -226,7 +226,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
   ]);
   expect(starts[0]?.folder.endsWith("/worktrees/data/billing-rs")).toBe(true);
   expect(starts[0]?.tabName).toBe("PROJ: Billing");
-  expect(db.query("SELECT id, start, tab_name FROM agent").all()).toEqual([{ id, start: "manual", tab_name: "PROJ: Billing" }]);
+  expect(db.query("SELECT id, tab_name FROM agent").all()).toEqual([{ id, tab_name: "PROJ: Billing" }]);
   expect(db.query("SELECT agent_id, issue_id, request FROM work ORDER BY issue_id").all()).toEqual([
     { agent_id: id, issue_id: 21, request: null },
     { agent_id: id, issue_id: 22, request: null },
@@ -236,7 +236,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
 
 test("with no blocked-by links, each Issue is ready, and a harness with no subagents executes the Issues one at a time", async () => {
   const { starts, control } = await billing("", false);
-  await startAgent(control, project, "manual");
+  await startAgent(control, project);
   const prompt = starts[0]?.prompt ?? "";
   const preference = `\n\n${landerWriting.join("\n")}`;
   const tail = [
@@ -254,7 +254,7 @@ test("with no blocked-by links, each Issue is ready, and a harness with no subag
 test("a Project of three Issues with one dependency: two Issues start at once, and the third starts after the merge signal of its blocker", async () => {
   const { db, fake, control } = await billing();
   const supervised = withSubagents(control);
-  const { id, agent } = await startAgent(supervised, project, "manual");
+  const { id, agent } = await startAgent(supervised, project);
   const telemetry = superviseAgents(supervised, () => undefined, undefined);
   telemetry.reconcile();
   const stages = () => Object.fromEntries(readWork(db, control.config).issues.filter((issue) => issue.agent_id === id).map((issue) => [issue.key, issue.stage]));
@@ -318,7 +318,7 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
       };
     },
   });
-  const { id, agent } = await startAgent(counted, project, "manual");
+  const { id, agent } = await startAgent(counted, project);
   const telemetry = superviseAgents(counted, () => undefined, undefined);
   telemetry.reconcile();
   const facts = () => fake.prompts(agent.session).slice(1).join("\n");
@@ -355,8 +355,8 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
 test("the resume of a lost agent of a Linear Issue or of a Project opens its new tab with the tab name of its first tab, also after a rename of the Issue and the Project", async () => {
   const { db, starts, resumes, control } = await billing();
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (30, 1, 'linear', 'DATA', 'i30', 'DATA-7', 'Refunds', '', 'https://linear.app/acme/issue/DATA-7', 'open')");
-  await startAgent(control, { kind: "issue", reference: "DATA-7" }, "manual");
-  await startAgent(control, project, "manual");
+  await startAgent(control, { kind: "issue", reference: "DATA-7" });
+  await startAgent(control, project);
   db.run("UPDATE issue SET title = 'Refund audit' WHERE id = 30");
   db.run("UPDATE project SET title = 'Billing v2' WHERE title = 'Billing'");
   for (const row of readAgents(db, control.config)) await resumeAgent(control, row);
@@ -368,14 +368,14 @@ test("the resume of a lost agent of a Linear Issue or of a Project opens its new
 
 test("a PR that telemetry links after its merge makes the Issues that it unblocks ready too", async () => {
   const { db, control } = await billing();
-  await startAgent(control, project, "manual");
+  await startAgent(control, project);
   await linkPullRequest(db, mergedGitHub(), () => 2_000, () => 1, { github_repo: "acme/data", number: 31 });
   expect(db.query("SELECT issue_id, fact FROM signal WHERE issue_id IS NOT NULL").all()).toEqual([{ issue_id: 23, fact: "#23 is ready, because no Issue blocks it now" }]);
 });
 
 test("a Project start asks for a yes that states the count of Issues when the gate start_project of the Repo is ask, and asks nothing with auto", async () => {
   const ask = await billing();
-  const question = async (control: typeof ask.control, target: Target) => (await prepareAgent(control, target, "manual")).question;
+  const question = async (control: typeof ask.control, target: Target) => (await prepareAgent(control, target)).question;
   expect(await question(ask.control, project)).toBe("Start one agent for 3 Issues of Billing in data?");
   expect(await question(ask.control, { kind: "issue", reference: "#14" })).toBeUndefined();
   const auto = await billing('[gates]\nstart_project = "auto"\n');
@@ -384,7 +384,7 @@ test("a Project start asks for a yes that states the count of Issues when the ga
 
 test("an Issue start asks for a yes that names each open blocker, and asks nothing when each blocker is closed or has a merged PR", async () => {
   const { db, control } = await billing();
-  const question = async (reference: string) => (await prepareAgent(control, { kind: "issue", reference }, "manual")).question;
+  const question = async (reference: string) => (await prepareAgent(control, { kind: "issue", reference })).question;
   expect(await question("#22")).toBeUndefined();
   db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 22)");
   expect(await question("#23")).toBe("#23 is blocked by #21, #22. Start an agent for #23 anyway?");
@@ -392,7 +392,7 @@ test("an Issue start asks for a yes that names each open blocker, and asks nothi
   db.run("UPDATE issue SET state = 'closed' WHERE id = 22");
   expect(await question("#23")).toBe("#23 is blocked by #21. Start an agent for #23 anyway?");
 
-  const { id } = await startAgent(control, { kind: "issue", reference: "#21" }, "manual");
+  const { id } = await startAgent(control, { kind: "issue", reference: "#21" });
   db.run(
     "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 31, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, 'h1', 1500, 'merged', 'm1')",
     [id],
@@ -402,7 +402,7 @@ test("an Issue start asks for a yes that names each open blocker, and asks nothi
 
 test("the start of a Project starts the Issues that its question counted, also when a new Issue of the Project comes before the yes", async () => {
   const { db, control } = await billing();
-  const prepared = await prepareAgent(control, project, "manual");
+  const prepared = await prepareAgent(control, project);
   expect(prepared.question).toBe("Start one agent for 3 Issues of Billing in data?");
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (24, 1, 'github', 'acme/data', 'i24', '#24', 'Invoice archive', '', 'u24', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (24, 1, 0)");
   const { id } = await prepared.start();
@@ -411,7 +411,7 @@ test("the start of a Project starts the Issues that its question counted, also w
 
 test("a Project start fails with the reason and opens no tab for an unknown Project, a title of two Projects, a Project with no open Issue that has no agent in the Repos of the config, and a Project in two Repos", async () => {
   const { db, starts, control } = await billing();
-  const failure = (target: Target, using = control) => startAgent(using, target, "manual").then(() => "started", (error: Error) => error.message);
+  const failure = (target: Target, using = control) => startAgent(using, target).then(() => "started", (error: Error) => error.message);
   expect(await failure({ kind: "project", reference: "Payments", repo: undefined })).toBe("No Project has the title or the URL Payments.");
 
   db.exec(`

@@ -131,7 +131,7 @@ function readCandidates(db: Database, repos: Repos): Candidate[] {
 function reviewAgents(db: Database, byHand: 0 | 1): ReviewAgent[] {
   return db
     .query<ReviewAgent, [number]>(
-      `SELECT agent.id, repo.name AS repo, agent.harness, agent.start, agent.session, agent.block, agent.folder, agent.tab_name, agent.started_at, review_agent.github_repo, review_agent.number,
+      `SELECT agent.id, repo.name AS repo, agent.harness, agent.session, agent.block, agent.folder, agent.tab_name, agent.started_at, review_agent.github_repo, review_agent.number,
         'Review of ' || review_agent.github_repo || '#' || review_agent.number AS label
       FROM review_agent JOIN agent ON agent.id = review_agent.agent_id JOIN repo ON repo.id = agent.repo_id WHERE review_agent.by_hand = ? ORDER BY agent.id`,
     )

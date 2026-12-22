@@ -69,7 +69,7 @@ function offerOf(db: Database, title: string): ProjectReview {
 
 /** Starts the Project review of the offer as an agent, as `launch` writes it, and gives the ID of the agent. */
 function start(db: Database, review: ProjectReview): number {
-  const tab = { repo: review.repo, harness: "flywheel", start: "manual", block: `block:${review.project.id}`, folder: "/tmp/review" as AbsolutePath, started_at: 5, branch: null, tab_name: null } as const;
+  const tab = { repo: review.repo, harness: "flywheel", block: `block:${review.project.id}`, folder: "/tmp/review" as AbsolutePath, started_at: 5, branch: null, tab_name: null } as const;
   return recordAgent(db, tab, { kind: "project_review", project_id: review.project.id, pull_request_ids: pullRequestIdsOf(review) });
 }
 
@@ -201,7 +201,7 @@ test("migration 20 marks each set of merges from before it as skipped, so an upg
   pullRequest(old, 31, 7, "open");
   old.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 22 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 23 });
   expect(db.query("SELECT project_id, repo_id, agent_id, made_at = ended_at AS skipped FROM project_review ORDER BY id").all()).toEqual([
     { project_id: 1, repo_id: 1, agent_id: null, skipped: 1 },
     { project_id: 2, repo_id: 1, agent_id: null, skipped: 1 },

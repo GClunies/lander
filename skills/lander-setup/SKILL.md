@@ -1,6 +1,6 @@
 ---
 name: lander-setup
-description: Set up or tune Lander for the user, in three stages. Use when the user asks to set up Lander, to tune Lander, or to add a Repo, rungs, QA, gates, auto agents, or the review queue to Lander.
+description: Set up or tune Lander for the user, in three stages. Use when the user asks to set up Lander, to tune Lander, or to add a Repo, rungs, QA, gates, or the review queue to Lander.
 ---
 
 # The setup of Lander
@@ -38,7 +38,7 @@ Lander moves an Issue or request only on a signal from GitHub or Linear, and the
 
 These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check with them that each one is on.
 
-Then offer stage 3: "Lander can follow each deploy, check QA, auto-merge the PRs of the Repos that you choose, start agents by itself, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
+Then offer stage 3: "Lander can follow each deploy, check QA, auto-merge the PRs of the Repos that you choose, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
 
 ## Stage 3: tune
 
@@ -49,8 +49,7 @@ Go through these parts in order, and let the user skip any part. When the next s
 3. Skills: the work, review, and writing skills of the harness.
 4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories. Tell the user where each gate with `ask` waits for the yes, from the reference: for `merge` and `post_review`, the agent asks the user in its tab, not the board.
 5. Notifications: `[notifications]`.
-6. Auto agents: `agent.auto_start_label` and `agent.max_auto_agents`.
-7. The review queue: `[review_queue]` and its rules.
-8. The theme of the board: `theme`, `"lander"` for the built-in colors or `"system"` for the colors of the terminal theme. Write it above the first table of the file.
+6. The review queue: `[review_queue]` and its rules.
+7. The theme of the board: `theme`, `"lander"` for the built-in colors or `"system"` for the colors of the terminal theme. Write it above the first table of the file.
 
 After the last part, run `lander doctor`. Tell the user that `lander guide` and the help screen of the board name the next setup step while the config does not have it, and that they can come back at any time: ask your agent to tune Lander.

@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { dataFolder } from "../../../src/core/database.ts";
-import { forgetAgent, readAgents } from "../../../src/core/agent.ts";
+import { forgetAgent, readAgents, recordAgent } from "../../../src/core/agent.ts";
 import { recordSignal } from "../../../src/core/signal.ts";
-import { type Contact, agentOf, prepareAgent, watchContact } from "../../../src/telemetry/agent.ts";
+import { type Contact, agentOf, goToAgent, prepareAgent, watchContact } from "../../../src/telemetry/agent.ts";
 import { linkPullRequest } from "../../../src/telemetry/pull-request.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
@@ -30,7 +30,7 @@ async function asking() {
 
 test("a start where the harness asks first writes the agent with its tab and no session, shows needs_user, holds each signal, and writes the session after the user answers", async () => {
   const { db, fake, control, telemetry, rows } = await asking();
-  const { id, tab, session } = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  const { id, tab, session } = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   expect(rows()).toEqual([{ id, session: null, block: tab.block }]);
 
   const [row] = readAgents(db, control.config);
@@ -59,7 +59,7 @@ test("a start where the harness asks first writes the agent with its tab and no 
 
 test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again", async () => {
   const { fake, control, telemetry, warnings, rows, work } = await asking();
-  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   telemetry.reconcile();
   await Bun.sleep(20);
   fake.exit(first.tab);
@@ -71,11 +71,44 @@ test("a start whose tab closes before the harness gives a session fails, removes
   await Bun.sleep(20);
   expect(warnings).toEqual([]);
 
-  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   fake.answer(again.tab);
   const session = await again.session;
   expect({ rows: rows(), work: work() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], work: [{ issue_id: 1 }] });
   telemetry.stop();
+});
+
+test("the way to a lost agent with a tab and no session closes its tab and removes its rows, so the Issue can start again, and a close that fails keeps the rows", async () => {
+  const { db, fake, control, home, rows, work } = await asking();
+  // The process of the start stopped before the harness gave a session, so no process writes the session or removes the rows.
+  const folder = join(dataFolder(home), "worktrees", "data", "14") as AbsolutePath;
+  const tab = { repo: "data", harness: control.config.agent.harness, block: "block:stopped", folder, started_at: 1_000, branch: "lander/14", tab_name: null };
+  const id = recordAgent(db, tab, { kind: "work", work: [{ issue_id: 1, request: null }] });
+  const [row] = readAgents(db, control.config);
+  if (row === undefined) throw new Error("No agent runs.");
+  const focused: string[] = [];
+  const focus = async (block: string) => void focused.push(block);
+
+  const refuse = async (block: string) => {
+    throw new Error(`Rex could not close the tab ${block}.`);
+  };
+  expect(await goToAgent(control, row, true, { focus, close: refuse }).catch((error: Error) => error.message)).toBe(
+    `Agent ${id} has no session, and Lander could not close its tab, so it keeps the agent. Error: Rex could not close the tab block:stopped.`,
+  );
+  expect({ rows: rows(), work: work() }).toEqual({ rows: [{ id, session: null, block: "block:stopped" }], work: [{ issue_id: 1 }] });
+
+  // The close of a tab that is gone already succeeds, as `closeTab` of Rex does.
+  const closed: string[] = [];
+  expect(await goToAgent(control, row, true, { focus, close: async (block) => void closed.push(block) })).toEqual({
+    kind: "removed",
+    text: `Agent ${id} had no session, so Lander closed its tab and removed it. Its work can start again.`,
+  });
+  expect({ rows: rows(), work: work(), closed, focused }).toEqual({ rows: [], work: [], closed: ["block:stopped"], focused: [] });
+
+  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
+  fake.answer(again.tab);
+  const session = await again.session;
+  expect({ rows: rows(), work: work() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], work: [{ issue_id: 1 }] });
 });
 
 /** The tables that hold a row, by name. */
@@ -96,7 +129,7 @@ test("a start whose session never comes removes its rows with the PR that teleme
   expect(filledTables(db)).toEqual(["issue", "repo"]);
 
   // The PR closes #14 already, so telemetry links it to the new work row and reads its facts before the harness gives a session.
-  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   await link(first.id);
   await github.poll(db);
   expect(filledTables(db)).toEqual(["agent", "check_run", "comment", "issue", "pull_request", "repo", "signal", "work", "workflow_run"]);
@@ -111,7 +144,7 @@ test("a start whose session never comes removes its rows with the PR that teleme
   forgetAgent(db, first.id);
   expect(filledTables(db)).toEqual(["issue", "repo", "workflow_run"]);
 
-  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" }, "manual")).start();
+  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   fake.answer(again.tab);
   await again.session;
   await link(again.id);

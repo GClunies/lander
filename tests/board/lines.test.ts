@@ -23,7 +23,7 @@ const work: Work = {
     issue(1, "Add invoice export", { kind: "planned", waits: "agent", reason: "no agent yet" }),
     issue(2, "Backfill invoice totals", { kind: "planned", waits: "blockers", reason: "blocked by #1" }),
     issue(3, "Round each line to cents", { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }),
-    issue(4, "Show the currency", { kind: "planned", waits: "slot", reason: "waiting for an auto slot (2/2)" }),
+    issue(4, "Show the currency", { kind: "planned", waits: "blockers", reason: "blocked by #1000, #1001, #1002" }),
   ],
   requests: [],
   blockedBy: [],
@@ -43,7 +43,7 @@ test("a row leaves out the reason that only repeats its stage, and the preview a
     "       #1  Add invoice export                                        ○ planned                                      now",
     "       #2  Backfill invoice totals                                   ○ planned      blocked by #1                   now",
     "       #3  Round each line to cents                                  ✓ no QA rungs                                  now",
-    "       #4  Show the currency                                         ○ planned      waiting for an auto slot (2/2)  now",
+    "       #4  Show the currency                                         ○ planned      blocked by #1000, #1001, #1002  now",
   ]);
   const [, , first, , third] = items;
   if (first === undefined || third === undefined) throw new Error("The list has no Issue lines.");
@@ -243,7 +243,7 @@ test("the detail pane of an Issue whose agent runs shows the approach with its a
   const [first] = long.issues;
   const [noAgent] = work.issues;
   if (first === undefined || noAgent === undefined) throw new Error("The work has no Issue.");
-  const running: Work = { ...long, agents: [{ id: 7, repo: "data", harness: "claude", start: "manual", session: null, block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "#1 Add invoice export", tab_name: null }] };
+  const running: Work = { ...long, agents: [{ id: 7, repo: "data", harness: "claude", session: null, block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "#1 Add invoice export", tab_name: null }] };
   const empty = { pullRequests: [], signals: [], status: [] };
   const approach = { posted_at: now - 5 * 60_000, body: "Retry only the failed batch,\nbecause a retry of the whole export sends each invoice two times." };
   const block = (pane: Work, given: typeof approach | null, size: number) => {

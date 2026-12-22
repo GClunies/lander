@@ -21,7 +21,7 @@ async function until(done: () => boolean): Promise<void> {
 /** A scene with an agent for #14 that started at the time 1000, its PR 12 with a running check, and telemetry that supervises it. */
 async function supervised(change: (control: Control) => Control = (control) => control, toml = "") {
   const world = await scene(toml);
-  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" });
   world.db.run(
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, 'h1', 1500, 'open')",
     [id],
@@ -58,9 +58,9 @@ async function supervised(change: (control: Control) => Control = (control) => c
   return { ...world, id, agent, telemetry, warnings, notifications, signal, facts, delivered, finished, block, current };
 }
 
-test("telemetry delivers each new signal of the Issue one time, as a line with the ID of the signal, the fact, and a link, and finishes its delivery row", async () => {
+test("telemetry delivers each new signal of the Issue one time, as a line with the ID of the signal, the fact, and a link, finishes its delivery row, and starts no agent for an open Issue with the label lander", async () => {
   const { db, telemetry, signal, facts, delivered, finished } = await supervised();
-  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Board chat input', '', 'u', 'open')");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Board chat input', '', 'u', 'open', '[\"lander\"]')");
   signal("opened", 500, { issue_id: 1 }, "#14 opened");
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
@@ -82,6 +82,7 @@ test("telemetry delivers each new signal of the Issue one time, as a line with t
   telemetry.reconcile();
   await until(() => facts().length === 2);
   expect(facts()[1]).toBe("[signal 5] PR 12 merged as abc1234: https://github.com/acme/data/merged");
+  expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
   telemetry.stop();
 });
 
@@ -379,8 +380,7 @@ test("a stop that does not end before the limit exits with 1 at the limit", asyn
 const src = join(import.meta.dir, "..", "..", "src");
 
 /**
- * A home folder with the Repo `data` of the GitHub repository acme/data and the label `lander` for auto agents, and an agent for #14
- * with one signal that it did not get.
+ * A home folder with the Repo `data` of the GitHub repository acme/data, and an agent for #14 with one signal that it did not get.
  */
 async function agentHome() {
   const home = scratchFolder("lander-home-");
@@ -390,13 +390,13 @@ async function agentHome() {
   writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
   await Bun.write(
     join(home, ".config", "lander", "config.toml"),
-    `[agent]\nharness = "flywheel"\nauto_start_label = "lander"\nmax_auto_agents = 1\n\n[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\n`,
+    `[agent]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\n`,
   );
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO agent (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'manual', 's14', 'block-14', '${repo}', 1000);
+    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's14', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
   `);
@@ -453,7 +453,7 @@ function telemetryOf(home: string, delivery: "release" | "fail" = "release") {
   return { child, lines };
 }
 
-test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new agent start, and it exits with 0 when the delivery that runs finishes", async () => {
+test("after SIGTERM, telemetry starts no new poll and no new delivery, and it exits with 0 when the delivery that runs finishes", async () => {
   const { home, db } = await agentHome();
   const { child, lines } = telemetryOf(home);
   try {
@@ -461,11 +461,8 @@ test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new a
     expect(lines[0]).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
     child.kill("SIGTERM");
     await until(() => lines.includes("SIGTERM"));
-    // A new signal of #14 and an Issue with the label of auto agents, written by another process, as a poll of a board writes them.
-    db.exec(`
-      INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14');
-      INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (21, 1, 'github', 'acme/data', 'i21', '#21', 'Auto', '', 'https://github.com/acme/data/issues/21', 'open', '["lander"]');
-    `);
+    // A new signal of #14, written by another process, as a poll of a board writes it.
+    db.exec("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')");
     // Two times the wait that GitHub asks for, and many reads of the database by telemetry.
     await Bun.sleep(2_500);
     writeFileSync(join(home, "release"), "");
@@ -473,7 +470,6 @@ test("after SIGTERM, telemetry starts no new poll, no new delivery, and no new a
     expect(lines.slice(lines.indexOf("SIGTERM") + 1)).toEqual([]);
     expect(exit).toBe(0);
     expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
-    expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
   } finally {
     child.kill("SIGKILL");
     await child.exited;

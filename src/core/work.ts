@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import { autoQueue, type AgentRow, readAgents, repoNames } from "./agent.ts";
+import { type AgentRow, readAgents, repoNames } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows } from "./rows.ts";
 import { stage, type Stage } from "./stage.ts";
@@ -76,19 +76,10 @@ export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
 export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
-/** The stage of each Issue that waits for an auto slot: each Issue of the queue after the free slots. */
-function waitingForSlots(db: Database, { agent, repos }: Config): Map<number, Stage> {
-  if (agent.auto_start_label === undefined) return new Map();
-  const { ready, running } = autoQueue(db, agent.auto_start_label, repos);
-  const waiting: Stage = { kind: "planned", waits: "slot", reason: `waiting for an auto slot (${running}/${agent.max_auto_agents})` };
-  return new Map(ready.slice(Math.max(0, agent.max_auto_agents - running)).map(({ id }) => [id, waiting]));
-}
-
-/** The planned work. An Issue that waits for an auto slot shows that reason, and so does a promotion to prod that waits for the yes of the user. */
+/** The planned work. A promotion to prod that waits for the yes of the user shows that reason. */
 export function readWork(db: Database, config: Config): Work {
   const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
-  const waiting = waitingForSlots(db, config);
   const issues = db
     .query<Omit<IssueWork, "stage" | "write_pending"> & { write_pending: number }, [string]>(
       `SELECT id, repo_id, ${shownProject} AS project_id, key, title, body, url,
@@ -103,7 +94,7 @@ export function readWork(db: Database, config: Config): Work {
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: waiting.get(issue.id) ?? withPromoteGate(db, config, stage(readIssueRows(db, issue.id))) })),
+    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: withPromoteGate(db, config, stage(readIssueRows(db, issue.id))) })),
     requests: db
       .query<Omit<RequestWork, "stage">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,

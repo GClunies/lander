@@ -124,7 +124,7 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
 
 test("a request shows last in No Project with its text as the title, and t goes to its tab", async () => {
   const world = await scene();
-  await startAgent(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" }, "manual");
+  await startAgent(world.control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
   const focused: string[] = [];
   const setup = await testRender(
     () => (

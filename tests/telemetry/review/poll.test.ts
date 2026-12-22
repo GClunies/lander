@@ -99,7 +99,7 @@ test("with enabled = false, telemetry reads only each repository with a review b
   await pollReviewQueue(db, fake.github, { enabled: false }, both, () => undefined);
   expect(fake.requests).toEqual([]);
   await pollReviewQueue(db, fake.github, { enabled: true }, both, () => undefined);
-  const tab = { repo: "temporal", harness: "flywheel", start: "manual", block: "block-1", folder: "/tmp/review" as AbsolutePath, started_at: 1_000, branch: null, tab_name: null } as const;
+  const tab = { repo: "temporal", harness: "flywheel", block: "block-1", folder: "/tmp/review" as AbsolutePath, started_at: 1_000, branch: null, tab_name: null } as const;
   recordAgent(db, tab, { kind: "review", github_repo: "tc39/proposal-temporal", number: 2894, by_hand: true });
   const before = fake.requests.length;
 

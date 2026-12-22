@@ -58,7 +58,7 @@ export async function startProjectReview(control: Control, review: ProjectReview
     const ids = pullRequestIdsOf(review);
     const set = Bun.hash(ids.toSorted((a, b) => a - b).join(",")).toString(36);
     const place = { kind: "detached", name: `review-project-${review.project.id}-${set}` } as const;
-    const launched = await launch(control, repoNamed(config, review.repo), place, "manual", (settings) => ({
+    const launched = await launch(control, repoNamed(config, review.repo), place, (settings) => ({
       skill: undefined,
       prompt: firstPrompt(review, settings.writing_skill),
       subject: { kind: "project_review", project_id: review.project.id, pull_request_ids: ids },

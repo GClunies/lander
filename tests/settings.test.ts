@@ -26,7 +26,7 @@ async function change(file: string, key: string, text: string): Promise<Setting[
 
 const commented = `# My settings
 [agent]
-max_auto_agents = 4 # a few auto agents
+auto_resume = false # resume by hand
 
 [harness.flywheel]
 work_skill = "grilling"
@@ -41,9 +41,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
   const gate = (name: string, text: string) => ({ key: `gates.${name}`, text, isDefault: true, options: ["ask", "auto"] });
   expect(shown).toEqual([
     { key: "agent.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
-    { key: "agent.auto_resume", text: "true", isDefault: true, options: ["true", "false"] },
-    { key: "agent.auto_start_label", text: "", isDefault: true, options: [] },
-    { key: "agent.max_auto_agents", text: "4", isDefault: false, options: [] },
+    { key: "agent.auto_resume", text: "false", isDefault: false, options: ["true", "false"] },
     ...harness("flywheel", "flywheel"),
     ...harness("claude", "claude"),
     ...harness("openai", "codex"),
@@ -81,9 +79,9 @@ test("the menu shows each gate table of config.toml after the fixed keys, and a 
 
 test("a change keeps the comments and the order of the file", async () => {
   const { file, text } = await folder(commented);
-  await change(file, "agent.max_auto_agents", "5");
+  await change(file, "agent.auto_resume", "true");
   await change(file, "harness.flywheel.work_skill", "pstack:poteto-mode");
-  expect(await text()).toBe(commented.replace("= 4", "= 5").replace('"grilling"', '"pstack:poteto-mode"'));
+  expect(await text()).toBe(commented.replace("= false", "= true").replace('"grilling"', '"pstack:poteto-mode"'));
 });
 
 test("a key that takes a string gets the text, and another key gets the TOML value of the text", async () => {
@@ -117,8 +115,8 @@ test("the empty option of a key that can have no value removes the key", async (
 test("a bad value throws the error of the loader and writes nothing", async () => {
   const { root, file, text } = await folder(commented);
   const bad = [
-    { key: "agent.max_auto_agents", value: "120", message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100." },
-    { key: "agent.max_auto_agents", value: "tall", message: "<root>/config.toml: agent.max_auto_agents must be an integer from 1 to 100." },
+    { key: "agent.auto_resume", value: "1", message: "<root>/config.toml: agent.auto_resume must be true or false." },
+    { key: "agent.auto_resume", value: "tall", message: "<root>/config.toml: agent.auto_resume must be true or false." },
     { key: "review_queue.enabled", value: "yes", message: "<root>/config.toml: review_queue.enabled must be true or false." },
     {
       key: "review_queue.rules",

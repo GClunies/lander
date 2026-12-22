@@ -7,7 +7,7 @@ import { scene, startAgent, noTelemetry } from "../../telemetry/scene.ts";
 /** The board of an agent for #14 with its mergeable PR 12 of acme/data, with no [gates] table, so the merge gate of the Repo asks. */
 async function mergeBoard() {
   const world = await scene();
-  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" });
   world.db.exec(`
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'open');
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed');
@@ -86,7 +86,7 @@ promote = { kind = "command", command = "./scripts/promote.sh" }
 
 test('with promote_prod = "ask", the line of a merge commit that can go to prod waits for the yes, and y says yes', async () => {
   const world = await scene("", rungs);
-  await startAgent(world.control, { kind: "issue", reference: "#14" }, "manual");
+  await startAgent(world.control, { kind: "issue", reference: "#14" });
   recordRungs(world.db, world.control.config.repos);
   world.db.exec(`
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');

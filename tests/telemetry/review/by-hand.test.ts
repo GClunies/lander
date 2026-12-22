@@ -98,10 +98,13 @@ test("for a PR whose review agent runs, goToAgent focuses the tab of that agent,
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
   const focused: string[] = [];
   const focus = async (block: string) => void focused.push(block);
-  expect<string>(await goToAgent(control, running.row, false, focus)).toBe(running.row.block);
+  const tabs = { focus, close: async () => undefined };
+  expect<object>(await goToAgent(control, running.row, false, tabs)).toEqual({ kind: "tab", block: running.row.block });
 
   fake.exit(agentOf(running.row));
-  const resumed: string = await goToAgent(control, running.row, true, focus);
+  const arrival = await goToAgent(control, running.row, true, tabs);
+  if (arrival.kind !== "tab") throw new Error("The agent did not resume.");
+  const resumed: string = arrival.block;
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
   expect(resumes.map(({ rexSession }) => rexSession)).toEqual(["tc39/proposal-temporal"]);
