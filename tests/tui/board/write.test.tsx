@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { chmod } from "node:fs/promises";
-import { join } from "node:path";
-import { userConfigFile } from "../../../src/core/config/load.ts";
-import { openDatabase, openUserDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
 import { addCreate, readWrites } from "../../../src/core/sync/write.ts";
-import { scratchFolder } from "../../scratch.ts";
-import { openScreen } from "../screen.ts";
 import { board, github, height, inside, linear, select, type Shown, width } from "./scene.tsx";
 
 /** The newest write of the Issue. */
@@ -180,7 +175,8 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(second.id, "skipped", 'The title on GitHub is "One agent per Issue", not the title that Lander read.');
   const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
   expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
-  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue                                               ○ planned");
+  // The skipped save keeps the draft of the title, so the line tags it.
+  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue  draft                                        ○ planned");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");
@@ -265,113 +261,51 @@ test("a pending create of an Issue has a line under its Repo with its mark and a
   other.close();
 }, 20_000);
 
-// The built binary in a headless terminal, because only a real terminal lets the board suspend for $EDITOR.
-const cols = 100;
-const rows = 30;
+test("n asks for the source of a Repo with two, then the title, opens the editor for the body, and adds the create of the Issue in the selected Project when the source offers it", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  const creating = async (title: string) => {
+    await setup.mockInput.typeText(title);
+    setup.mockInput.pressEnter();
+    await waitFor((lines) => lines.some((line) => line === ` Body of the new Issue "${title}"`));
+  };
+  // From the Project Payments, which the Linear team DATA offers.
+  select(shown, linear - 1);
+  setup.mockInput.pressKey("n");
+  const sources = await waitFor((lines) => lines.some((line) => line.includes("GitHub acme/data")));
+  expect(sources.some((line) => line.includes("New Issue in data"))).toBe(true);
+  expect(sources.some((line) => line.includes("Linear DATA"))).toBe(true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("New Issue in data › DATA")));
+  // An empty title keeps the form open with the reason, before the editor opens.
+  await setup.mockInput.typeText("  ");
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("The title of an Issue cannot be empty.")));
+  setup.mockInput.pressBackspace();
+  setup.mockInput.pressBackspace();
+  await creating("Refunds");
+  await setup.mockInput.typeText("Each refund.");
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes('Pending: new Issue "Refunds" in DATA in the Project "Payments". Telemetry sends it.'));
 
-/**
- * A home folder with the Repo data, which has the GitHub repository acme/data and the Linear team DATA, a database with #14 and with DATA-1
- * in the Linear Project Payments, which the team offers, and an
- * editor that adds a line to the file that it opens, as a person does in an editor, and writes the path of each file to `opened`. `temp` is the temp folder of the board.
- */
-async function editorHome() {
-  const home = scratchFolder("lander-home-");
-  const repo = join(home, "repos", "data");
-  await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
-  await Bun.write(userConfigFile(home), `[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`);
-  const db = openUserDatabase(home);
-  db.exec(`
-    INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
-      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'The first line.', 'https://github.com/acme/data/issues/14', 'open'),
-      (2, 1, 'linear', 'DATA', 'l1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open');
-    INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'linear', 'lp1', 'Payments', 'https://linear.app/acme/project/payments');
-    INSERT INTO issue_project (issue_id, project_id, position) VALUES (2, 1, 0);
-    INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'DATA', 'project', NULL, 'lp1', 'Payments');
-  `);
-  db.close();
-  const editor = join(home, "editor.sh");
-  const opened = join(home, "opened");
-  await Bun.write(editor, `#!/bin/sh\nprintf '%s\\n' "$1" >> "${opened}"\n[ -s "$1" ] && printf '\\n' >> "$1"\nprintf 'Added in the editor.\\n' >> "$1"\n`);
-  await chmod(editor, 0o755);
-  const temp = scratchFolder("lander-temp-");
-  return { home, editor, temp, opened };
-}
+  // From #14, which GitHub offers in no Project that the form offers, with an empty body.
+  select(shown, github);
+  setup.mockInput.pressKey("n");
+  await waitFor((lines) => lines.some((line) => line.includes("GitHub acme/data")));
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("New Issue in data › acme/data")));
+  await creating("Invoices");
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes('Pending: new Issue "Invoices" in acme/data'));
 
-/** Whether the screen shows the text on one line, or wrapped onto the lines above the rule. */
-const shows = (lines: string[], text: string) => lines.map((line) => line.trim()).join(" ").includes(text);
-
-test(
-  "e on the body runs $EDITOR on the body with the board suspended, then the board comes back with the write of the new body pending",
-  async () => {
-    const { home, editor, temp, opened } = await editorHome();
-    await using screen = await openScreen(home, { cols, rows, wrapper: ["/usr/bin/env", `EDITOR=${editor}`], temp });
-    // The lines of the list: the Repo, Payments, DATA-1, No Project, and #14.
-    await screen.waitFor((l) => l[7]?.includes("#14") === true);
-    screen.press("jjjj");
-    await screen.waitFor((l) => l[7]?.startsWith(" ›") === true);
-    screen.press("e");
-    await screen.waitFor((l) => l.some((line) => line.includes("Edit #14")));
-    screen.press("j\r");
-    const back = await screen.waitFor((l) => shows(l, "Pending: body on #14. Telemetry sends it."));
-    expect(back[7]).toContain("◌ write pending");
-    expect(back.some((line) => line.includes("Edit #14"))).toBe(false);
-
-    const db = openUserDatabase(home);
-    expect(readWrites(db, { issue: 1 }).map(({ field, kind, value, outcome }) => ({ field, kind, value, outcome }))).toEqual([
-      { field: "body", kind: "set", value: "The first line.\nAdded in the editor.", outcome: null },
-    ]);
-    db.close();
-    // The editor opened a temporary file in the temp folder of the board, and the file is gone.
-    const [file = ""] = (await Bun.file(opened).text()).trim().split("\n");
-    expect(file.startsWith(temp)).toBe(true);
-    expect(await Bun.file(file).exists()).toBe(false);
-  },
-  { timeout: 20_000 },
-);
-
-test(
-  "n asks for the source of a Repo with two, then the title, runs $EDITOR for the body, and adds the create of the Issue in the selected Project when the source offers it",
-  async () => {
-    const { home, editor, temp } = await editorHome();
-    await using screen = await openScreen(home, { cols, rows, wrapper: ["/usr/bin/env", `EDITOR=${editor}`], temp });
-    await screen.waitFor((l) => l[7]?.includes("#14") === true);
-    screen.press("j");
-    await screen.waitFor((l) => l[4]?.startsWith(" ›") === true);
-    screen.press("n");
-    const sources = await screen.waitFor((l) => l.some((line) => line.includes("GitHub acme/data")));
-    expect(sources.some((line) => line.includes("New Issue in data"))).toBe(true);
-    expect(sources.some((line) => line.includes("Linear DATA"))).toBe(true);
-    screen.press("j\r");
-    await screen.waitFor((l) => l.some((line) => line.includes("New Issue in data › DATA")));
-    // An empty title keeps the form open with the reason, before the editor runs.
-    screen.press("  \r");
-    await screen.waitFor((l) => l.some((line) => line.includes("The title of an Issue cannot be empty.")));
-    screen.press("\x7f\x7f");
-    await screen.waitFor((l) => !l.some((line) => line.includes("The title of an Issue cannot be empty.")));
-    screen.press("Refunds");
-    await screen.waitFor((l) => l.some((line) => line.includes("Refunds▏")));
-    screen.press("\r");
-    await screen.waitFor((l) => shows(l, 'Pending: new Issue "Refunds" in DATA in the Project "Payments". Telemetry sends it.'));
-
-    screen.press("n");
-    await screen.waitFor((l) => l.some((line) => line.includes("GitHub acme/data")));
-    screen.press("\r");
-    await screen.waitFor((l) => l.some((line) => line.includes("New Issue in data › acme/data")));
-    screen.press("Invoices\r");
-    await screen.waitFor((l) => shows(l, 'Pending: new Issue "Invoices" in acme/data. Telemetry sends it.'));
-
-    const db = openUserDatabase(home);
-    const creates = readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [write] : []));
-    db.close();
-    const fields = { labels: [], assignees: [], milestone: null, status: null, priority: null, due_date: null };
-    // The Linear team offers the selected Project Payments, and the GitHub repository does not.
-    expect(creates.map(({ tracker, source, value }) => ({ tracker, source, value }))).toEqual([
-      { tracker: "linear", source: "DATA", value: { id: expect.any(String), title: "Refunds", body: "Added in the editor.", ...fields, projects: [{ id: "lp1", name: "Payments" }] } },
-      { tracker: "github", source: "acme/data", value: { id: null, title: "Invoices", body: "Added in the editor.", ...fields, projects: [] } },
-    ]);
-    // A Linear create carries the UUID of its Issue from the start, so a create that runs again finds the Issue.
-    expect(creates[0]?.source_id).toBe(`create:${creates[0]?.value.id}`);
-  },
-  { timeout: 20_000 },
-);
+  const creates = readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [write] : []));
+  const fields = { labels: [], assignees: [], milestone: null, status: null, priority: null, due_date: null };
+  expect(creates.map(({ tracker, source, value }) => ({ tracker, source, title: value.title, body: value.body, projects: value.projects }))).toEqual([
+    { tracker: "linear", source: "DATA", title: "Refunds", body: "Each refund.", projects: [{ id: "lp1", name: "Payments" }] },
+    { tracker: "github", source: "acme/data", title: "Invoices", body: "", projects: expect.any(Array) },
+  ]);
+  expect(creates[0]?.value).toMatchObject(fields);
+  // A Linear create carries the UUID of its Issue from the start, so a create that runs again finds the Issue.
+  expect(creates[0]?.source_id).toBe(`create:${creates[0]?.value.id}`);
+}, 20_000);

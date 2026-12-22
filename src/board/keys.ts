@@ -1,6 +1,6 @@
 import type { useKeyboard } from "@opentui/solid";
 import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
-import { type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
+import { type Act, type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme/theme.ts";
 import type { Item, Opened } from "./tree.ts";
@@ -10,19 +10,25 @@ export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: Opened | { kind: "texts"; id: number }; offset: number };
+/** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
+export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;
 /**
- * What the board shows and how it reads keys. The help, the config menu, the form of an edit, of a new Issue, or of a delete, and a
- * question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
- * the question with the label `other`, for example "no".
+ * What the board shows and how it reads keys. The help, the config menu, the form of an edit, of a new Issue, or of a delete, the editor,
+ * and a question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
+ * the question with the label `other`, for example "no". The editor takes the place of the pane, and its question shows over it, so
+ * the text and the cursor stay, and only the key of an answer acts.
  */
 export type Mode =
   | Pane
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
   | { kind: "form"; under: Pane; form: Form }
-  | { kind: "question"; under: Pane; text: string; answers: readonly Answer[]; other: string };
-/** An answer to a question of the board: its key, its label, and what it does. */
-type Answer = { key: string; label: string; does: () => void };
+  | { kind: "editor"; under: Pane; act: EditorAct; question: Question | undefined }
+  | ({ kind: "question"; under: Pane; other: string } & Question);
+/** A question of the board, with its answers. */
+type Question = { text: string; answers: readonly Answer[] };
+/** An answer to a question of the board: its key as `nameOf` names it, its label, and what it does. */
+export type Answer = { key: string; label: string; does: () => void };
 /** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
 
@@ -44,6 +50,11 @@ export function popupOf(mode: Mode): PopupContent | undefined {
 export function nameOf(key: Key): string {
   if (key.shift && key.name === "return") return "shift+return";
   return key.shift && /^[a-z]$/.test(key.name) ? key.name.toUpperCase() : key.name;
+}
+
+/** The answer whose key is the key. A key with ctrl, meta, or super is another key, so a chord such as ctrl+n or cmd+x answers nothing. */
+export function answerOf(answers: readonly Answer[], key: Key): Answer | undefined {
+  return key.ctrl || key.meta || key.super ? undefined : answers.find((answer) => answer.key === nameOf(key));
 }
 
 /** The text after a key of a text input: backspace removes the last character, and a key with one character adds it. */
@@ -70,7 +81,9 @@ const short = hintParts([["?", "all keys"], ["q", "quit"]]);
  */
 export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
-  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && mode.kind !== "question") return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
+  const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
+  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
+  const asked = ({ text, answers }: Question, more: Hint[] = []) => keys([{ text, color: "warn" }, { text: "  " }, ...hintParts([...answers.map(({ key, label }): Hint => [key === "escape" ? "esc" : key, label]), ...more])]);
   switch (mode.kind) {
     case "filter":
       return keys([{ text: `/${filter}▏`, color: "accent" }, { text: "  " }, ...hintParts([["enter", "keep"], ["esc", "clear"]])]);
@@ -81,7 +94,9 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "form":
       return keys(hintParts(formKeys(mode.form)));
     case "question":
-      return keys([{ text: mode.text, color: "warn" }, { text: "  " }, ...hintParts([...mode.answers.map(({ key, label }): Hint => [key, label]), ["other key", mode.other]])]);
+      return asked(mode, [["other key", mode.other]]);
+    case "editor":
+      return mode.question === undefined ? keys(hintParts([["ctrl+s", mode.act.kind === "create" ? "create" : "save"], ["esc", "leave"]])) : asked(mode.question);
     case "detail":
       return keys(hintParts([["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
     case "list":

@@ -1,6 +1,6 @@
 import { isFinal } from "../core/stage.ts";
 import type { StoredProject } from "../core/sync/values.ts";
-import { type Write, writeText } from "../core/sync/write.ts";
+import { trackerWords, type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { Contact } from "../telemetry/agent.ts";
 import { changedText, type Drafted, draftState } from "./form/draft.ts";
@@ -53,10 +53,12 @@ function approachLines(approach: IssueDetail["approach"], runs: boolean, now: nu
 
 /**
  * The drafts of the Issue or the Project under their heading, or none: one line for each, with its field, its state, the reason of a
- * kept draft, and whether the text changed in the Tracker since the user started.
+ * kept draft, and whether the text changed in the Tracker since the user started, then the keys that resend, revert, and edit a draft.
  */
 function draftLines(drafts: Drafted[], size: number): Line[] {
-  if (drafts.length === 0) return [];
+  const [first] = drafts;
+  if (first === undefined) return [];
+  const keys = hintParts([["r", "resend my text"], ["v", `revert to the text of ${trackerWords[first.tracker]}`], ["e", "edit"]]);
   return [
     blank(size),
     heading("Drafts", size),
@@ -65,6 +67,7 @@ function draftLines(drafts: Drafted[], size: number): Line[] {
       const notes = [...(reason === null ? [] : [plain(reason)]), ...(changed ? [changedText(text)] : [])].join(" ");
       return field(text.stored.field, [{ text: word.padEnd(10), color }, { text: notes }], size);
     }),
+    ...wrapParts(keys, size - 1 - labelWidth).map((parts) => line([{ text: " ".repeat(1 + labelWidth) }, ...parts], size)),
   ];
 }
 

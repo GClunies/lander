@@ -1,5 +1,5 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
-import type { Draft, DraftText } from "../../core/sync/draft.ts";
+import type { DraftText } from "../../core/sync/draft.ts";
 import type { Named, StoredIssue, TrackerOption } from "../../core/sync/values.ts";
 import { type Change, type CreateTarget, editable, priorities } from "../../core/sync/write.ts";
 import { type IssueTexts, openText } from "./draft.ts";
@@ -8,16 +8,15 @@ import { broken, type Hint, type Line, line, type Part, plain } from "../lines.t
 type Field = keyof (typeof editable)["github"] | keyof (typeof editable)["linear"];
 
 /**
- * What the board does at the end of a form: add the write of a change, save the draft of a title, edit a text of the target `name` in
- * `$EDITOR` from the text of the draft, discard a draft, ask `$EDITOR` for the body of a new Issue, or add the writes of a delete. An edit
- * carries the Issue as the form read it, and a draft the text that its session started from as its base, so the write keeps the value
- * that the user saw as its base, and a delete adds its writes with the links that the user saw.
+ * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
+ * `name` in its Tracker from the text of its draft, open the editor for the body of a new Issue, or add the writes of a delete. An edit carries the Issue
+ * as the form read it, and a draft its base, so the write keeps the value that the user saw as its base, and a delete adds its writes with
+ * the links that the user saw.
  */
 export type Act =
   | { kind: "edit"; issue: StoredIssue; change: Change }
   | { kind: "save"; draft: DraftText }
-  | { kind: "editor"; draft: DraftText; name: string }
-  | { kind: "discard"; draft: Draft }
+  | { kind: "editor"; draft: DraftText; name: string; tracker: TrackerName }
   | { kind: "create"; target: CreateTarget; title: string; projects: Named[] }
   | { kind: "delete"; add: (now: number) => number[] };
 
@@ -38,11 +37,10 @@ type About = { paragraphs: Paragraph[]; top: number };
  * with no filter moves with `j` and `k`, or with the arrows when it has a text, which `j` and `k` scroll. `about` holds the text above the
  * choices, and `empty` says why a list has no values. A text step holds the text that the user types, `done` names what enter does,
  * `refuse` gives the reason that enter keeps the form open, or undefined, and `draft` the field and the base of the session of a draft,
- * whose text each change stores. `again` reads a list again from SQLite when `esc` goes back to it, because a later step can change what
- * it shows, and gives what enter on the choice that opened the list gives now.
+ * whose text each change stores.
  */
 export type Step =
-  | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string; again?: () => Step | Act }
+  | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string }
   | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText };
 
 /** The popup of `e`, `n`, and `x`: the step that it shows, the form that `esc` goes back to, and the reason that the board refused the last write. */
@@ -143,7 +141,7 @@ function fieldStep(issue: StoredIssue, options: TrackerOption[], blockers: () =>
   switch (field) {
     case "title":
     case "body":
-      return openText(title, () => texts()[field]);
+      return openText(title, texts()[field]);
     case "due_date":
       return { kind: "text", title, text: values.due_date ?? "", done: "save", ends: (text) => edit({ field, kind: "set", value: text.trim() === "" ? null : text.trim() }) };
     case "state":
@@ -242,24 +240,12 @@ function scrolled(step: Extract<Step, { kind: "list" }>): boolean {
   return step.about !== undefined && step.filter === undefined;
 }
 
-/**
- * The form that `esc` goes back to, with the list of a step that has `again` built again on the same choice. When enter on its field no
- * longer gives a list, for example the draft step of a draft that the session dropped, `esc` goes back past it.
- */
-function backTo(form: Form | undefined): Form | undefined {
-  if (form === undefined || form.step.kind !== "list" || form.step.again === undefined) return form;
-  const step = form.step.again();
-  if (step.kind !== "list") return backTo(form.back);
-  return { ...form, step: { ...step, index: Math.min(form.step.index, step.choices.length - 1) } };
-}
-
 /** What the key with the name does in the form. `typed` gives the text after the key in a text input or a filter. */
 export function pressForm(form: Form, name: string, typed: (text: string) => string): Press {
   const { step } = form;
   const next = (changed: Step): Press => ({ kind: "form", form: { ...form, step: changed, error: "" } });
   if (name === "escape") {
-    const back = backTo(form.back);
-    return back === undefined ? { kind: "close" } : { kind: "form", form: { ...back, error: "" } };
+    return form.back === undefined ? { kind: "close" } : { kind: "form", form: { ...form.back, error: "" } };
   }
   if (step.kind === "text") {
     if (name !== "return") return next({ ...step, text: typed(step.text) });

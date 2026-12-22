@@ -9,6 +9,7 @@ import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
+import { readDraftWrites } from "../core/sync/draft.ts";
 import { readProjectValues } from "../core/sync/values.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
@@ -21,8 +22,9 @@ import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
-import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
-import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { Editor } from "./editor/editor.tsx";
+import { draftsOf, draftTags, issueTexts, projectTexts } from "./form/draft.ts";
+import { answerOf, bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { boardReviews } from "./review.ts";
@@ -46,6 +48,7 @@ export function Board(props: BoardProps) {
       work: readWork(db, config),
       review: readReviewQueue(db, config.review_queue, config.repos),
       projectReviews: readProjectReviews(db, config.repos),
+      drafts: draftTags(readDraftWrites(db)),
       now: Date.now(),
     };
   };
@@ -135,7 +138,7 @@ export function Board(props: BoardProps) {
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
   const room = () => popupRoom(size().width, popupHeight());
-  const writes = boardWrites({ db, renderer, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
+  const writes = boardWrites({ db, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
@@ -338,6 +341,8 @@ export function Board(props: BoardProps) {
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
+    { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: writes.resend },
+    { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
     { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
@@ -361,13 +366,22 @@ export function Board(props: BoardProps) {
   useKeyboard((key) => {
     setNotice(undefined);
     const pane = mode();
+    if (pane.kind === "editor") {
+      // The editor reads each key itself, and while it asks, only the key of an answer acts.
+      if (pane.question === undefined) return;
+      key.preventDefault();
+      return writes.answer(pane, key);
+    }
+    // No renderable outside the editor reads keys, so the key that opens the editor does not reach it.
+    key.preventDefault();
+    // ctrl+c quits, except in the editor, so the board quits on it itself.
+    if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
     else if (pane.kind === "form") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
-      // A key with ctrl or meta is another key, so a chord such as ctrl+n closes the question with no answer.
-      if (!key.ctrl && !key.meta) pane.answers.find((answer) => answer.key === nameOf(key))?.does();
+      answerOf(pane.answers, key)?.does();
     }
     else {
       const action = bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind];
@@ -387,11 +401,12 @@ export function Board(props: BoardProps) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const columns = columnsOf(items(), contacts(), width);
+    const { drafts, now } = data();
+    const columns = columnsOf(items(), contacts(), drafts, width);
     const chosen = selected();
     return rows()
       .slice(top(), top() + height())
-      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), columns, data().now, width, item === chosen)));
+      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), drafts, columns, now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -411,7 +426,7 @@ export function Board(props: BoardProps) {
     const pane = mode();
     const shown = "under" in pane ? pane.under : pane;
     const item = selected();
-    if (pane.kind === "help" || shown.kind === "detail" || item === undefined) return [];
+    if (pane.kind === "help" || pane.kind === "editor" || shown.kind === "detail" || item === undefined) return [];
     const lines = previewLines(item, data().work, contacts(), size().width);
     // A blank line keeps the preview apart from the selected line when the list fills its room.
     return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
@@ -424,6 +439,12 @@ export function Board(props: BoardProps) {
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
   const top = createMemo(() => Math.max(0, Math.min(Math.min(Math.max(seenTop(), at() - height() + 1), at()), rows().length - height())));
+  // The question of the editor changes the mode and keeps its act, so the editor stays with its text and its cursor.
+  const editorPane = createMemo<Extract<Mode, { kind: "editor" }> | undefined>((last) => {
+    const pane = mode();
+    if (pane.kind !== "editor") return undefined;
+    return last?.act === pane.act ? last : pane;
+  });
 
   return (
     <Colors.Provider value={theme}>
@@ -438,7 +459,9 @@ export function Board(props: BoardProps) {
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <box flexDirection="column" flexGrow={1}>
-          <Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>
+          <Show when={editorPane()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
+            {(pane: Extract<Mode, { kind: "editor" }>) => <Editor {...writes.editor(pane)} />}
+          </Show>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
         <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} />}</Show>
@@ -447,8 +470,11 @@ export function Board(props: BoardProps) {
   );
 }
 
+/** The config of the renderer of the board. The board quits on ctrl+c itself, so that ctrl+c in the editor does not quit. */
+export const boardRenderer = { exitOnCtrlC: false } as const;
+
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
 export function openBoard(props: BoardProps): Promise<void> {
   removeLibraryCopies();
-  return render(() => <Board {...props} />);
+  return render(() => <Board {...props} />, boardRenderer);
 }

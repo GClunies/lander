@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
 import { userConfigFile } from "../../src/core/config/load.ts";
@@ -151,8 +151,7 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
-  // The board runs `$VISUAL` before `$EDITOR`, so the editor of the person who runs the tests never takes the place of the editor of a test.
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, VISUAL: undefined, HOME: home, TMPDIR: temp } });
+  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,
@@ -191,6 +190,8 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
       if (quiet === undefined) return stopTelemetry(home, binary);
       quiet.kill();
       await quiet.exited;
+      // A killed listener leaves its socket, so a later screen in the same home folder can listen again.
+      await rm(socketOf(home), { force: true });
     },
   };
 }
