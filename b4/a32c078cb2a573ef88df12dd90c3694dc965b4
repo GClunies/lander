@@ -48,6 +48,7 @@ tests/core/stage.test.ts
   s_24909d752c0c3e::t_07c2e503412bd1 28
 docs/data-model.md
   s_24909d752c0c3e::t_61e44eda079061 355
+  s_ba57651123c611::t_fc6832530afca2 40
 src/telemetry/README.md
   s_24909d752c0c3e::t_72dad2341f6bf9 63,65,73
 src/board/keys.ts
@@ -105,8 +106,11 @@ tests/telemetry/agent/start.test.ts
   s_24909d752c0c3e::t_0aeace7f09c8fd 12,14
 src/board/board.tsx
   s_24909d752c0c3e::t_ded3e03de923b5 315
+  s_ba57651123c611::t_516cdb1619d8b9 158
 tests/telemetry/review/agent.test.ts
   s_24909d752c0c3e::t_72e31782e5e4d3 32,46,73,98-109
+src/board/review.ts
+  s_ba57651123c611::t_516cdb1619d8b9 7-8,38-39
 ---
 {
   "schema_version": "authorship/3.0.0",
