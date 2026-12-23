@@ -1,0 +1,20 @@
+docs/configuration.md
+  s_c5c50ad8d4e357::t_0b3de0e3053b88 127,134
+  s_c5c50ad8d4e357::t_b58f1dfe5493cb 116-126,128-133,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fff2c1ef065cb1aa62d4a32ca24b6c8e7eadf2a6",
+  "prompts": {},
+  "sessions": {
+    "s_c5c50ad8d4e357": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "406b85e34c25",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
