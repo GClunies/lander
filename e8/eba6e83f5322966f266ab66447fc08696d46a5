@@ -13,6 +13,8 @@ docs/product-intent/review-queue.md
   s_31b94f25d7b935::t_e5e3f278d0a5c1 9
 src/telemetry/review/project.ts
   s_31b94f25d7b935::t_49b511663b9904 24
+docs/product-intent/doctor.md
+  s_31b94f25d7b935::t_db46df884d8e01 19
 ---
 {
   "schema_version": "authorship/3.0.0",
