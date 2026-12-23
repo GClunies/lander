@@ -5,7 +5,7 @@ import type { Named } from "../core/sync/values.ts";
 import type { Control } from "../telemetry/agent.ts";
 import type { TelemetryWatch } from "../telemetry/process/background.ts";
 import { usageOf } from "./usage.ts";
-import { settle, until, withTelemetry } from "./writes.ts";
+import { refusing, settle, until, withTelemetry } from "./writes.ts";
 
 /** A choice flag of a delete with its value, or with "" for a flag that takes no value. */
 type Given = { flag: string; value: string };
@@ -77,16 +77,6 @@ async function deleteChosen(control: Control, telemetry: TelemetryWatch, { name,
   });
 }
 
-/** Runs the command, and gives 1 with the reason printed when it throws. */
-async function refusing(command: () => Promise<number>): Promise<number> {
-  try {
-    return await command();
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-}
-
 /**
  * `lander issue delete <issue> [--rewire | --keep-links] [--yes]`: the delete of the Issue through its Tracker, after the re-wire writes
  * of `--rewire`. An Issue with links needs one of the two flags.
@@ -134,33 +124,25 @@ function moveToOf(choices: readonly Named[], value: string, title: string): Name
  * `lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]`: the delete of the Project through its Tracker,
  * after the moves of its Issues of `--move-to`. A Project with Issues needs one of the two flags.
  */
-async function deleteProject(control: Control, telemetry: TelemetryWatch, parsed: DeleteArgs): Promise<number> {
-  const { db, config } = control;
-  const subject = readDeleteSubject(db, { kind: "project", id: findProject(db, parsed.reference, config.repos).id }, config.repos);
-  const { title } = subject.project;
-  const given = choiceOf(parsed);
-  const choices = moveChoices(db, subject);
-  if (hasLinks(subject) && given === undefined) {
-    const hint = `The Project "${title}" has Issues, so give --move-to one of ${moveWords(choices)} to move them first, or --keep-issues to delete only and move them yourself.`;
-    throw new Error([...subjectLines(subject), hint].join("\n"));
-  }
-  // A Project with no Issue needs no choice, and a --move-to that it gets still names a Project to move to or none.
-  const choice: ProjectChoice = given?.flag === "--move-to" ? { moveTo: moveToOf(choices, given.value, title) } : "keep";
-  const lines = [...subjectLines(subject), ...choiceLines(subject, choice === "keep", rewireLines(subject, choice))];
-  return deleteChosen(control, telemetry, { name: `the Project "${title}"`, lines, add: (now) => addDelete(db, subject, choice, now) }, parsed.yes);
-}
-
-/**
- * `lander project delete`: adds the delete of the Project with the moves of its Issues, makes sure that telemetry runs, and waits until
- * each write settles. Gives 0 when each write is done, and 1 when one is skipped or failed, when a flag is wrong, after a no, or when
- * telemetry cannot run.
- */
-export async function projectCommand(control: Control, telemetry: TelemetryWatch, args: readonly string[]): Promise<number> {
-  const [verb, ...rest] = args;
-  const parsed = verb === "delete" ? parseDelete(rest, { "--move-to": true, "--keep-issues": false }) : undefined;
+export async function deleteProject(control: Control, telemetry: TelemetryWatch, args: readonly string[]): Promise<number> {
+  const parsed = parseDelete(args, { "--move-to": true, "--keep-issues": false });
   if (parsed === undefined) {
     console.error(usageOf("project"));
     return 1;
   }
-  return refusing(() => deleteProject(control, telemetry, parsed));
+  return refusing(async () => {
+    const { db, config } = control;
+    const subject = readDeleteSubject(db, { kind: "project", id: findProject(db, parsed.reference, config.repos).id }, config.repos);
+    const { title } = subject.project;
+    const given = choiceOf(parsed);
+    const choices = moveChoices(db, subject);
+    if (hasLinks(subject) && given === undefined) {
+      const hint = `The Project "${title}" has Issues, so give --move-to one of ${moveWords(choices)} to move them first, or --keep-issues to delete only and move them yourself.`;
+      throw new Error([...subjectLines(subject), hint].join("\n"));
+    }
+    // A Project with no Issue needs no choice, and a --move-to that it gets still names a Project to move to or none.
+    const choice: ProjectChoice = given?.flag === "--move-to" ? { moveTo: moveToOf(choices, given.value, title) } : "keep";
+    const lines = [...subjectLines(subject), ...choiceLines(subject, choice === "keep", rewireLines(subject, choice))];
+    return deleteChosen(control, telemetry, { name: `the Project "${title}"`, lines, add: (now) => addDelete(db, subject, choice, now) }, parsed.yes);
+  });
 }
