@@ -54,8 +54,8 @@ export function failureOf({ error, ...read }: FailedRead): Omit<FailedRead, "err
 
 /**
  * A fake GitHub that answers each request with the response that `respond` gives, from the request and the GraphQL query of a
- * POST. It gives each body an ETag, and it answers 304 to a request whose If-None-Match is that ETag. A request with no
- * response gets 404.
+ * POST. It gives each body an ETag, and it answers 304 to a request whose If-None-Match is that ETag. A Response from `respond` goes
+ * back as it is, and a request with no response gets 404.
  */
 export function fakeGitHub(respond: (request: string, query: string) => unknown) {
   const requests: { request: string; headers: Record<string, string>; status: number }[] = [];
@@ -70,6 +70,10 @@ export function fakeGitHub(respond: (request: string, query: string) => unknown)
     const { pathname, search } = new URL(url);
     const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
     const answer = respond(request, init.body === undefined ? "" : String(JSON.parse(init.body).query));
+    if (answer instanceof Response) {
+      requests.push({ request, headers: init.headers, status: answer.status });
+      return answer;
+    }
     if (answer === undefined) {
       requests.push({ request, headers: init.headers, status: 404 });
       return Response.json({ message: "Not Found" }, { status: 404 });
@@ -83,4 +87,21 @@ export function fakeGitHub(respond: (request: string, query: string) => unknown)
   };
   const github = connectGitHub(async () => "test-token", fetch, () => 0);
   return { requests, warnings, failures, failed, github, poll: (db: Database) => pollPullRequests(db, github, failed, () => 1) };
+}
+
+/** The policy of the default branch of a GitHub repository: whether the login is an admin, the types of its active rules, and its classic protection, or none for the 404 of GitHub. */
+type BranchPolicy = { readonly admin?: boolean; readonly rules?: readonly string[]; readonly classic?: unknown };
+
+/**
+ * The answers of GitHub to the reads of the pull request requirement of the default branch of a GitHub repository, in the shapes that
+ * GitHub gave for GClunies/lander and cli/cli on 2026-12-23. Another request gets undefined.
+ */
+export function branchPolicy(source: string, branch: string, { admin = true, rules = [], classic }: BranchPolicy): (request: string) => unknown {
+  const segment = encodeURIComponent(branch);
+  const answers: Record<string, unknown> = {
+    [`GET /repos/${source}`]: { full_name: source, default_branch: branch, permissions: { admin, maintain: admin, push: true, triage: true, pull: true } },
+    [`GET /repos/${source}/rules/branches/${segment}`]: rules.map((type, index) => ({ type, ruleset_source_type: "Repository", ruleset_source: source, ruleset_id: index + 1 })),
+    [`GET /repos/${source}/branches/${segment}/protection`]: classic,
+  };
+  return (request) => answers[request];
 }

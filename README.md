@@ -178,10 +178,11 @@ lander doctor
 - `linear` is signed in, if a Repo uses Linear.
 - The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo. If `lander-writing` is a skill of the table, a shared skill folder that the harness reads has it.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
+- The default branch of each GitHub repository of a Repo requires a pull request.
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
 
-Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A note does not change the exit code.
+Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A default branch that requires no pull request also gives a note, with a command that shows its rules and a command that opens its settings on GitHub. A note does not change the exit code.
 
 ## Start an agent
 

@@ -90,9 +90,10 @@ Lander does no promotion itself. When a merge commit can go to a rung with a pro
 - The telemetry that runs found rex. Doctor reads this fact from the same line of `telemetry.sock` and with the same one-second wait as the reads that keep failing, and the repair is `lander telemetry stop && lander`.
 - The `.lander.toml` of each Repo exists and loads.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo, through `tracker/statuses.ts`. Each of these Projects with an option of a `status` has the option "Done". A Tracker that is not signed in has only its sign-in fault, so the check reads none of its statuses. A read that fails is a fault with the repair of the kind of its failure, as `readRepair` gives it.
+- The default branch of each GitHub repository of the Repos requires a pull request, through an active rule of the type `pull_request` or a classic branch protection with `required_pull_request_reviews`. A branch with neither gives one note. A read that fails, or a 404 of the classic protection to a login that is not an admin, gives a note that Lander could not check it. With gh not signed in, the check reads nothing.
 - The agent harness reads the shared skill folder of each skill of its table. The adapter declares which shared folders its harness reads, and the fault gives the command that repairs it. A harness that reads a shared folder only through a folder of its own gives one note for that folder, with a command that shows the folder and the repair command. Lander reads no folder of a harness. A note does not change the exit code.
 
-`agentFaults` runs the same checks, except the checks of the skills, of the statuses, of the reads that keep failing, and of the rex of telemetry, for the harness and the Repo of one agent. An agent starts only when it finds no fault.
+`agentFaults` runs the same checks, except the checks of the skills, of the statuses, of the pull request requirement, of the reads that keep failing, and of the rex of telemetry, for the harness and the Repo of one agent. An agent starts only when it finds no fault.
 
 ## Recordings
 
