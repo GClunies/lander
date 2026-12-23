@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
 import { folderName, installCommand, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
@@ -11,7 +12,7 @@ import { quote } from "../harness/command.ts";
 import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
 import type { FailureKind } from "./failure-kind.ts";
-import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
+import { connectGitHub, type GitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
 import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
@@ -20,8 +21,9 @@ import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 export type Fault = { readonly fault: string; readonly repair: string };
 
 /**
- * A note about what Lander cannot see, for example a folder of a harness: the note, the command that shows the user what Lander cannot
- * see, and the command that repairs it. A note is not a fault.
+ * A note about what Lander cannot see, for example a folder of a harness, or about a gap of a policy that stops no work, for example a
+ * default branch that requires no pull request: the note, the command that shows the user what the note names, and the command that
+ * repairs it. A note is not a fault.
  */
 type Note = { readonly note: string; readonly check: string; readonly repair: string };
 
@@ -266,6 +268,80 @@ async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: Rea
   return found.flat();
 }
 
+// The fields come from https://docs.github.com/en/rest/repos/repos#get-a-repository, https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch,
+// and https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection.
+const repository = z.object({ default_branch: z.string(), permissions: z.object({ admin: z.boolean() }) });
+const branchRules = z.array(z.object({ type: z.string() }));
+const classicProtection = z.object({ required_pull_request_reviews: z.object({}).optional() });
+
+/** Whether a branch requires a pull request, or GitHub hides its classic protection from a login that is not an admin of the repository. */
+type Requirement = "required" | "missing" | "hidden";
+
+/** The path of the active rules of the branch, which the check reads and the note shows with `gh api`. */
+function rulesPath(source: string, branch: string): string {
+  return `repos/${source}/rules/branches/${encodeURIComponent(branch)}`;
+}
+
+/**
+ * Whether the branch requires a pull request: through an active rule of the type `pull_request`, or else through a classic branch
+ * protection with `required_pull_request_reviews`. GitHub answers 404 for the classic protection of a branch that has none, and also of a
+ * protected branch to a login that is not an admin of the repository, so a 404 to such a login is `hidden`.
+ */
+async function requiresPullRequest(github: GitHub, source: string, branch: string, admin: boolean): Promise<Requirement> {
+  const rules = await github.get(`/${rulesPath(source, branch)}`, branchRules);
+  if (rules.some(({ type }) => type === "pull_request")) return "required";
+  try {
+    const { required_pull_request_reviews } = await github.get(`/repos/${source}/branches/${encodeURIComponent(branch)}/protection`, classicProtection);
+    return required_pull_request_reviews === undefined ? "missing" : "required";
+  } catch (error) {
+    if (!(error instanceof GitHubError && error.kind === "notFound")) throw error;
+    return admin ? "missing" : "hidden";
+  }
+}
+
+/**
+ * A note of the default branch of the GitHub repository, with the command that shows the rules of the branch, or the repository when
+ * Lander could not read the branch, and the command that opens the settings of its branches.
+ */
+function branchNote(source: string, branch: string | undefined, note: string): Note {
+  const shown = branch === undefined ? `repos/${source}` : rulesPath(source, branch);
+  return { note, check: `gh api ${quote(shown)}`, repair: `open ${quote(`https://github.com/${source}/settings/branches`)}` };
+}
+
+/**
+ * The note of a GitHub repository whose default branch requires no pull request, or whose requirement Lander could not check. GitHub
+ * enforces the requirement, so the check only reads, and it does not check who can bypass it.
+ */
+async function pullRequestNote(github: GitHub, source: string): Promise<Note | undefined> {
+  let branch: string | undefined;
+  let problem: string;
+  try {
+    const { default_branch, permissions } = await github.get(`/repos/${source}`, repository);
+    branch = default_branch;
+    switch (await requiresPullRequest(github, source, branch, permissions.admin)) {
+      case "required":
+        return undefined;
+      case "missing":
+        return branchNote(source, branch, `The default branch ${branch} of ${source} requires no pull request.`);
+      case "hidden":
+        problem = "GitHub shows the classic branch protection only to an admin of the repository.";
+    }
+  } catch (error) {
+    if (error instanceof RateLimited) problem = `GitHub accepts no request before ${new Date(error.until).toISOString()}.`;
+    else if (error instanceof GitHubError) problem = error.message;
+    else throw error;
+  }
+  const named = branch === undefined ? "the default branch" : `the default branch ${branch}`;
+  return branchNote(source, branch, `Lander could not check whether ${named} of ${source} requires a pull request. ${problem}`);
+}
+
+/** The note of each GitHub repository of the Repos whose default branch requires no pull request. With gh not signed in, its sign-in is the one finding of GitHub, so the check reads nothing. */
+async function pullRequestNotes(repos: readonly RepoEntry[], github: GitHub, signedOut: ReadonlyMap<TrackerName, Fault>): Promise<Note[]> {
+  if (signedOut.has("github")) return [];
+  const notes = await Promise.all(repos.flatMap((repo) => repo.github).map((source) => pullRequestNote(github, source)));
+  return notes.filter((note) => note !== undefined);
+}
+
 /** The keys of the config that give the harness of an agent and its command. */
 type AgentHarness = Pick<UserConfig, "agent" | "harness">;
 
@@ -279,11 +355,17 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 }
 
 /**
- * The findings of each harness command, each Repo with the `status` of each of its rungs, each skill of the agent harness of `config.toml`,
- * whether telemetry found rex, and each read that keeps failing in telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads`
- * reads the statuses of the Trackers.
+ * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
+ * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, and each read that keeps failing in
+ * telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
+ * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
+ * a client of its own, and its rate limit gives a note and stops no read of the statuses. The checks only read.
  */
-export async function doctorFindings(env = userEnvironment(), reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now))): Promise<Findings> {
+export async function doctorFindings(
+  env = userEnvironment(),
+  reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now)),
+  github = connectGitHub(ghToken, fetch, Date.now),
+): Promise<Findings> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
@@ -292,13 +374,14 @@ export async function doctorFindings(env = userEnvironment(), reads = connectSta
     return { faults: [await configFault(error), ...faults, ...failing], notes: [] };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, failing, statuses, skills] = await Promise.all([
+  const [faults, failing, statuses, skills, pullRequests] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
     toldFaults(env, config.repos),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
+    signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
   ]);
-  return { faults: [...faults, ...failing, ...statuses.flat(), ...skills.faults], notes: skills.notes };
+  return { faults: [...faults, ...failing, ...statuses.flat(), ...skills.faults], notes: [...skills.notes, ...pullRequests] };
 }
 
 /**

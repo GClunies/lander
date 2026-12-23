@@ -1,16 +1,16 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
-import type { RepoEntry } from "../../src/core/config/user-file.ts";
-import { openDatabase } from "../../src/core/database.ts";
-import { doctorFindings, agentFaults } from "../../src/telemetry/doctor.ts";
-import { connectGitHub } from "../../src/telemetry/github.ts";
-import { claim, type FailingRead } from "../../src/telemetry/process/socket.ts";
-import { connectStatusReads } from "../../src/telemetry/tracker/statuses.ts";
-import { fakeGitHub } from "./fake-github.ts";
-import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
-import { fakeLinear, noLinear } from "./tracker/fake-linear.ts";
+import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
+import type { RepoEntry } from "../../../src/core/config/user-file.ts";
+import { openDatabase } from "../../../src/core/database.ts";
+import { doctorFindings, agentFaults } from "../../../src/telemetry/doctor.ts";
+import { connectGitHub } from "../../../src/telemetry/github.ts";
+import { claim, type FailingRead } from "../../../src/telemetry/process/socket.ts";
+import { connectStatusReads } from "../../../src/telemetry/tracker/statuses.ts";
+import { branchPolicy, fakeGitHub } from "../fake-github.ts";
+import { fakeMac, scripts, snapshot } from "../fake-mac.ts";
+import { fakeLinear, noLinear } from "../tracker/fake-linear.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
@@ -138,7 +138,8 @@ test("lander doctor reports each read that keeps failing in the telemetry that r
     failing("linear", "PD", "Issues", "the request failed: TypeError: fetch failed", "unavailable"),
     failing("linear", "PD", "comments", "Query too complex", "refused"),
   ]);
-  expect(await doctorFindings(mac.env)).toEqual({
+  const github = fakeGitHub(branchPolicy("GClunies/lander", "main", { rules: ["pull_request"] }));
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({
     faults: [
       { fault: "Telemetry cannot read the options of the Linear team PD: Authentication required, not authenticated.", repair: "linear auth login" },
       { fault: "Telemetry cannot read the review queue of the GitHub repository acme/data: GitHub answered 401.", repair: "gh auth refresh --hostname github.com --scopes project" },
@@ -339,7 +340,8 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
       : Response.json(notAuthenticated, { status: 401 }),
   );
   try {
-    const { faults: found } = await doctorFindings(mac.env, connectStatusReads(github.github, linear.linear));
+    const policy = fakeGitHub(branchPolicy("GClunies/lander", "main", { rules: ["pull_request"] }));
+    const { faults: found } = await doctorFindings(mac.env, connectStatusReads(github.github, linear.linear), policy.github);
     expect(found).toEqual([
       { fault: `Lander finds no status "Released" in the open GitHub Projects of GClunies/lander, which rungs[2].status of ${file} names.`, repair: `$EDITOR '${file}'` },
       { fault: `The GitHub Project "QA board" of GClunies/lander has no status "Done", which Lander sets when an Issue that got the status of a rung lands.`, repair: "open 'https://github.com/users/GClunies/projects/9'" },
@@ -381,8 +383,29 @@ test.each([
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
   mac.write(join(mac.repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\nstatus = "In Progress"\n');
   const github = connectGitHub(async () => "test-token", async () => answer(), () => 1_000);
-  expect(await doctorFindings(mac.env, connectStatusReads(github, noLinear))).toEqual({
+  const policy = fakeGitHub(branchPolicy("GClunies/lander", "main", { rules: ["pull_request"] }));
+  expect(await doctorFindings(mac.env, connectStatusReads(github, noLinear), policy.github)).toEqual({
     faults: [{ fault: expect.stringMatching(/^Lander could not read the statuses of GClunies\/lander\. /), repair: repair(mac) }],
     notes: [],
   });
+});
+
+test("a rate limit of the check of the pull request requirement gives a note and stops no read of the statuses", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
+  mac.write(join(mac.repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\nstatus = "In Progress"\n');
+  const github = fakeGitHub((request) => (request === 'POST /graphql {"owner":"GClunies","name":"lander"}' ? landerProjects : undefined));
+  const policy = fakeGitHub(() => new Response(null, { status: 403, headers: { "retry-after": "60" } }));
+  expect(await doctorFindings(mac.env, connectStatusReads(github.github, noLinear), policy.github)).toEqual({
+    faults: [],
+    notes: [
+      {
+        note: "Lander could not check whether the default branch of GClunies/lander requires a pull request. GitHub accepts no request before 1970-01-01T00:01:00.000Z.",
+        check: "gh api 'repos/GClunies/lander'",
+        repair: "open 'https://github.com/GClunies/lander/settings/branches'",
+      },
+    ],
+  });
+  expect(github.requests.map(({ request }) => request)).toEqual(['POST /graphql {"owner":"GClunies","name":"lander"}']);
 });
