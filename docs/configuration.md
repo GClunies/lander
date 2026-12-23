@@ -113,6 +113,26 @@ Telemetry reads the Issues of each GitHub repository and each Linear team of a R
 
 Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of an agent. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
 
+### A question of a Codex agent
+
+The board shows a question of a Codex agent as `needs you · question` only when Codex asks with its blocking question tool. Two settings give the agent that tool:
+
+1. The Codex feature `default_mode_request_user_input` is on. Set it in `~/.codex/config.toml`, then restart the shared background server of Codex with `codex app-server daemon restart`:
+
+   ```toml
+   [features]
+   default_mode_request_user_input = true
+   ```
+
+2. The model of the agent has the blocking question tool, for example `gpt-5.5`:
+
+   ```toml
+   [harness.openai]
+   command = "codex -m gpt-5.5"
+   ```
+
+With the feature on, each start of Codex shows a warning that a feature under development is on. In Codex 0.179.0, a gpt-6 model, for example `gpt-6-luna`, asks with an asynchronous question tool. Its turn goes on while it waits for your answer, so the board shows the agent as working. Without the feature, the agent asks its question in the text of its turn, and the board shows the agent as idle.
+
 ### Skills
 
 Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives `lander-writing`, the writing skill of Lander. Install it with `npx skills add GClunies/lander --skill lander-writing -g -a universal -y`. To give a skill key no value, leave out the key, or set it to `""`.
