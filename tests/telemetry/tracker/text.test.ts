@@ -181,7 +181,7 @@ test("a save that the Tracker refuses, or to a Project that the Tracker deleted,
   ];
   for (const draft of drafts) saveDraft(db, draft, 1_000);
   writers.linear.setText = async () => {
-    throw new LinearRefused("POST /graphql", "Argument Validation Error - description must be shorter than or equal to 255 characters.");
+    throw new LinearRefused("POST /graphql", "Argument Validation Error - description must be shorter than or equal to 255 characters.", "refused");
   };
   github.projects.delete("p1");
   await send();

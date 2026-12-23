@@ -3,11 +3,14 @@ import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { openDatabase } from "../../src/core/database.ts";
 import { isQuiet } from "../../src/telemetry/notify.ts";
+import type { FailureKind } from "../../src/telemetry/failure-kind.ts";
 import { GitHubError } from "../../src/telemetry/github.ts";
 import { type FailedRead, pollWarnings, type TelemetryState, watchTelemetry } from "../../src/telemetry/process/background.ts";
 import { LinearRateLimited, LinearRequestError } from "../../src/telemetry/tracker/linear.ts";
+import { build } from "../../src/telemetry/process/build.ts";
 import { claim, type Connection, connectTelemetry, type FailingRead } from "../../src/telemetry/process/socket.ts";
 import { scratchFolder } from "../scratch.ts";
+import { fakeMac } from "./fake-mac.ts";
 
 const time = (hour: number, minute: number) => new Date(2026, 11, 10, hour, minute).getTime();
 
@@ -81,8 +84,13 @@ test("a warning of one poll only gets no stop line", () => {
 
 const minute = 60_000;
 
-/** A failed read of the options of the Linear team `team`, with the problem. */
-const options = (problem: string, team = "PD"): FailedRead => ({ tracker: "linear", source: team, read: "options", error: new LinearRequestError(`Linear {"team":"${team}"}`, problem) });
+/** A failed read of the options of the Linear team `team`, with the problem and its kind. */
+const options = (problem: string, team = "PD", kind: FailureKind = "signIn"): FailedRead => ({
+  tracker: "linear",
+  source: team,
+  read: "options",
+  error: new LinearRequestError(`Linear {"team":"${team}"}`, problem, kind),
+});
 
 /** Runs one poll for each list of failed reads, the poll `n` at minute `n`, and gives each line of the log and each list of the reads that keep failing that the polls gave. */
 function failingOf(polls: readonly (readonly FailedRead[])[]): { lines: string[]; failing: (readonly FailingRead[])[] } {
@@ -106,32 +114,36 @@ test("a read that fails in two complete polls in a row keeps failing from its fi
   const failed = options("Linear answered 401.");
   expect(failingOf([[failed], [failed], [failed], []])).toEqual({
     lines: [failed.error.message, `stopped after 2 more polls: ${failed.error.message}`],
-    failing: [[{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 0 }], []],
+    failing: [[{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 0 }], []],
   });
 });
 
-test("a failing read whose problem changes keeps the time of its first failure, and a poll with the same failing reads gives no change", () => {
-  const { failing } = failingOf([[options("Linear answered 502.")], [options("Linear answered 502.")], [options("Linear answered 401.")], [options("Linear answered 401.")]]);
+test("a failing read whose kind or problem changes keeps the time of its first failure and gives the newest kind and problem, and a poll with the same failing reads gives no change", () => {
+  const down = options("Linear answered 502.", "PD", "unavailable");
+  const signedOut = options("Linear answered 401.", "PD", "signIn");
+  const refused = options("Linear answered 401.", "PD", "refused");
+  const { failing } = failingOf([[down], [down], [signedOut], [signedOut], [refused]]);
   expect(failing).toEqual([
-    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 502.", since: 0 }],
-    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 0 }],
+    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 502.", kind: "unavailable", since: 0 }],
+    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 0 }],
+    [{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "refused", since: 0 }],
   ]);
 });
 
 test("each read of each source fails on its own, the source in any case, and one failure in a poll counts once", () => {
-  const issues: FailedRead = { tracker: "github", source: "acme/data", read: "Issues", error: new GitHubError("POST /graphql", "GitHub answered 502.") };
+  const issues: FailedRead = { tracker: "github", source: "acme/data", read: "Issues", error: new GitHubError("POST /graphql", "GitHub answered 502.", "unavailable") };
   const { failing } = failingOf([[options("Linear answered 401."), options("Linear answered 401.")], [issues, options("Linear answered 401.", "pd")], [issues]]);
   expect(failing).toEqual([
-    [{ tracker: "linear", source: "pd", read: "options", problem: "Linear answered 401.", since: 0 }],
-    [{ tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", since: minute }],
+    [{ tracker: "linear", source: "pd", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 0 }],
+    [{ tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", kind: "unavailable", since: minute }],
   ]);
 });
 
 test("a failing read gives the first line of its problem, and the log gets the whole message", () => {
-  const shape = options("the response does not fit its shape.\n✖ Invalid input: expected string, received undefined\n  → at teams.nodes[0].id");
+  const shape = options("the response does not fit its shape.\n✖ Invalid input: expected string, received undefined\n  → at teams.nodes[0].id", "PD", "refused");
   const { lines, failing } = failingOf([[shape], [shape]]);
   expect(lines).toEqual([shape.error.message]);
-  expect(failing).toEqual([[{ tracker: "linear", source: "PD", read: "options", problem: "the response does not fit its shape.", since: 0 }]]);
+  expect(failing).toEqual([[{ tracker: "linear", source: "PD", read: "options", problem: "the response does not fit its shape.", kind: "refused", since: 0 }]]);
 });
 
 test("a read that a rate limit of Linear stops is not failing, and its warning is written once", () => {
@@ -155,8 +167,8 @@ test("the failed reads of a poll that a GitHub rate limit stops do not count, an
   expect(lines).toEqual([failed.error.message, `stopped after 1 more poll: ${failed.error.message}`]);
 });
 
-const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 1_000 };
-const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", since: 2_000 };
+const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 1_000 };
+const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", kind: "unavailable", since: 2_000 };
 
 /** A database file in a new folder, whose socket the test claims, so no telemetry of the user answers there. */
 async function claimed(rexFound = true) {
@@ -213,6 +225,15 @@ test.each([true, false])(
     for (const connection of [first, second, third]) connection.end();
   },
 );
+
+test("a connection drops a list of the reads that keep failing with a read that has no known kind", async () => {
+  using mac = fakeMac();
+  const noKind = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 1_000 };
+  mac.telemetry([{ pid: process.pid, build }, { failing: [noKind], rexFound: true }, { failing: [{ ...noKind, kind: "offline" }], rexFound: true }, { failing: [failingIssues], rexFound: true }]);
+  const connection = await connect(mac.database);
+  expect((await failingLinesOf(connection)()).failing).toEqual([failingIssues]);
+  connection.end();
+});
 
 test("a large list of the reads that keep failing, with characters of more than one byte, arrives whole on each connection, and the stop line after it too", async () => {
   const { file, telemetry } = await claimed();

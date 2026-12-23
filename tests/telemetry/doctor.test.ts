@@ -5,11 +5,12 @@ import { loadUserConfig, userConfigFile } from "../../src/core/config/load.ts";
 import type { RepoEntry } from "../../src/core/config/user-file.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { doctorFindings, agentFaults } from "../../src/telemetry/doctor.ts";
+import { connectGitHub } from "../../src/telemetry/github.ts";
 import { claim, type FailingRead } from "../../src/telemetry/process/socket.ts";
 import { connectStatusReads } from "../../src/telemetry/tracker/statuses.ts";
 import { fakeGitHub } from "./fake-github.ts";
 import { fakeMac, scripts, snapshot } from "./fake-mac.ts";
-import { fakeLinear } from "./tracker/fake-linear.ts";
+import { fakeLinear, noLinear } from "./tracker/fake-linear.ts";
 
 type Mac = ReturnType<typeof fakeMac>;
 
@@ -120,23 +121,42 @@ test("telemetry must run: a process listens on its socket", async () => {
   expect(await faults(mac)).toEqual([notRunning]);
 });
 
-test("lander doctor reports each read that keeps failing in the telemetry that runs, with the sign-in of its Tracker as the repair, until the read works, and an agent start does not check the reads", async () => {
+test("lander doctor reports each read that keeps failing in the telemetry that runs, with the repair of the kind of its failure, until the read works, and an agent start does not check the reads", async () => {
   using mac = fakeMac();
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
   mkdirSync(dirname(mac.database), { recursive: true });
   const telemetry = await claim(openDatabase(mac.database), true);
   if (telemetry === undefined) throw new Error("another process has the socket");
-  const options: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: 1_000 };
-  const queue: FailingRead = { tracker: "github", source: "acme/data", read: "review queue", problem: "GitHub answered 502.", since: 2_000 };
-  telemetry.failing([options, queue]);
+  const failing = (tracker: FailingRead["tracker"], source: string, read: FailingRead["read"], problem: string, kind: FailingRead["kind"]): FailingRead => ({ tracker, source, read, problem, kind, since: 1_000 });
+  const rungs = failing("github", "gclunies/Lander", "rungs", "GitHub answered 404.", "notFound");
+  telemetry.failing([
+    failing("linear", "PD", "options", "Authentication required, not authenticated.", "signIn"),
+    failing("github", "acme/data", "review queue", "GitHub answered 401.", "signIn"),
+    rungs,
+    failing("github", "acme/web", "Issues", "Could not resolve to a Repository with the name 'acme/web'.", "notFound"),
+    failing("github", "acme/data", "PRs", "GitHub answered 502.", "unavailable"),
+    failing("linear", "PD", "Issues", "the request failed: TypeError: fetch failed", "unavailable"),
+    failing("linear", "PD", "comments", "Query too complex", "refused"),
+  ]);
   expect(await doctorFindings(mac.env)).toEqual({
     faults: [
       { fault: "Telemetry cannot read the options of the Linear team PD: Authentication required, not authenticated.", repair: "linear auth login" },
-      { fault: "Telemetry cannot read the review queue of the GitHub repository acme/data: GitHub answered 502.", repair: "gh auth refresh --hostname github.com --scopes project" },
+      { fault: "Telemetry cannot read the review queue of the GitHub repository acme/data: GitHub answered 401.", repair: "gh auth refresh --hostname github.com --scopes project" },
+      { fault: "Telemetry cannot read the rungs of the GitHub repository gclunies/Lander: GitHub answered 404.", repair: `$EDITOR '${join(mac.repo, ".lander.toml")}'` },
+      { fault: "Telemetry cannot read the Issues of the GitHub repository acme/web: Could not resolve to a Repository with the name 'acme/web'.", repair: editConfig(mac) },
+      { fault: "Telemetry cannot read the PRs of the GitHub repository acme/data: GitHub answered 502.", repair: "open https://www.githubstatus.com" },
+      { fault: "Telemetry cannot read the Issues of the Linear team PD: the request failed: TypeError: fetch failed", repair: "open https://linearstatus.com" },
+      { fault: "Telemetry cannot read the comments of the Linear team PD: Query too complex", repair: "gh issue create --repo GClunies/lander" },
     ],
     notes: [],
   });
   expect(await faults(mac)).toEqual([]);
+  // With no config.toml that loads, no Repo names the GitHub repository of the rungs, so config.toml names it.
+  mac.write(userConfigFile(mac.home), 'repos = "none"\n');
+  telemetry.failing([rungs]);
+  expect((await doctorFindings(mac.env)).faults).toContainEqual({ fault: "Telemetry cannot read the rungs of the GitHub repository gclunies/Lander: GitHub answered 404.", repair: editConfig(mac) });
   telemetry.failing([]);
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\n`);
   expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
 });
 
@@ -148,9 +168,9 @@ test("lander doctor reports telemetry that did not find rex, with its restart as
   const noRex = { fault: "Telemetry cannot find rex, so it cannot start or resume agents.", repair: "lander telemetry stop && lander" };
   expect(await doctorFindings(mac.env)).toEqual({ faults: [noRex], notes: [] });
   expect(await faults(mac)).toEqual([]);
-  telemetry.failing([{ tracker: "github", source: "acme/data", read: "PRs", problem: "GitHub answered 502.", since: 1_000 }]);
+  telemetry.failing([{ tracker: "github", source: "acme/data", read: "PRs", problem: "GitHub answered 502.", kind: "unavailable", since: 1_000 }]);
   expect(await doctorFindings(mac.env)).toEqual({
-    faults: [noRex, { fault: "Telemetry cannot read the PRs of the GitHub repository acme/data: GitHub answered 502.", repair: "gh auth refresh --hostname github.com --scopes project" }],
+    faults: [noRex, { fault: "Telemetry cannot read the PRs of the GitHub repository acme/data: GitHub answered 502.", repair: "open https://www.githubstatus.com" }],
     notes: [],
   });
 });
@@ -161,11 +181,11 @@ test("telemetry that writes no reads that keep failing, for example of an older 
   expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
 });
 
-test("telemetry of an older build that writes the reads that keep failing and not whether it found rex gives the fault of each read and no fault of rex", async () => {
+test("telemetry of an older build, whose reads that keep failing have no kind, gives no fault of a read and none of rex", async () => {
   using mac = fakeMac();
-  const read: FailingRead = { tracker: "linear", source: "ENG", read: "Issues", problem: "Not signed in.", since: 1_000 };
-  mac.telemetry([{ pid: process.pid, build: "older" }, { failing: [read] }]);
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [{ fault: "Telemetry cannot read the Issues of the Linear team ENG: Not signed in.", repair: "linear auth login" }], notes: [] });
+  const read = { tracker: "linear", source: "ENG", read: "Issues", problem: "Not signed in.", since: 1_000 };
+  mac.telemetry([{ pid: process.pid, build: "older" }, { failing: [read] }, { failing: [read], rexFound: false }]);
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
 });
 
 test("the .lander.toml of the Repo must exist and load", async () => {
@@ -304,8 +324,19 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
   const rung = (name: string, status: string) => `[[rungs]]\nname = "${name}"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\n${status}\n`;
   mac.write(file, [rung("dev", 'status = "In Progress"'), rung("staging", 'status = "In QA"'), rung("prod", 'status = "Released"')].join("\n"));
   const github = fakeGitHub((request) => (request === 'POST /graphql {"owner":"GClunies","name":"lander"}' ? landerProjects : undefined));
+  // The answer of Linear to a key that it does not accept, as it gave it on 2026-12-22.
+  const notAuthenticated = {
+    errors: [
+      {
+        message: "Authentication required, not authenticated",
+        extensions: { type: "authentication error", code: "AUTHENTICATION_ERROR", statusCode: 401, userError: true, userPresentableMessage: "You need to authenticate to access this operation.", meta: {}, http: { status: 401 } },
+      },
+    ],
+  };
   const linear = fakeLinear((request) =>
-    request === 'POST /graphql {"team":"DATA"}' ? { data: { workflowStates: { nodes: [{ name: "Todo" }, { name: "In Progress" }, { name: "In QA" }, { name: "Done" }] } } } : undefined,
+    request === 'POST /graphql {"team":"DATA"}'
+      ? { data: { workflowStates: { nodes: [{ name: "Todo" }, { name: "In Progress" }, { name: "In QA" }, { name: "Done" }] } } }
+      : Response.json(notAuthenticated, { status: 401 }),
   );
   try {
     const { faults: found } = await doctorFindings(mac.env, connectStatusReads(github.github, linear.linear));
@@ -320,4 +351,38 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
   }
   const config = await loadUserConfig(userConfigFile(mac.home));
   expect(await Promise.all(config.repos.map((repo) => agentFaults(config, repo, mac.env)))).toEqual([[]]);
+});
+
+test.each([
+  // The answers of GitHub as it gave them on 2026-12-22, and a 502 and a rate limit by hand.
+  { name: "a 401", answer: () => Response.json({ message: "Bad credentials", documentation_url: "https://docs.github.com/rest", status: "401" }, { status: 401 }), repair: () => "gh auth refresh --hostname github.com --scopes project" },
+  {
+    name: "an error of the type NOT_FOUND",
+    answer: () =>
+      Response.json({
+        data: { repository: null },
+        errors: [{ type: "NOT_FOUND", path: ["repository"], locations: [{ line: 1, column: 3 }], message: "Could not resolve to a Repository with the name 'GClunies/lander'." }],
+      }),
+    repair: editConfig,
+  },
+  { name: "a 502", answer: () => new Response("Bad Gateway", { status: 502 }), repair: () => "open https://www.githubstatus.com" },
+  { name: "a rate limit", answer: () => new Response(null, { status: 403, headers: { "retry-after": "60" } }), repair: () => "open https://www.githubstatus.com" },
+  {
+    name: "an error of a field that does not exist",
+    answer: () =>
+      Response.json({
+        errors: [{ path: ["query", "viewer", "noSuchField191"], extensions: { code: "undefinedField", typeName: "User", fieldName: "noSuchField191" }, locations: [{ line: 1, column: 12 }], message: "Field 'noSuchField191' doesn't exist on type 'User'" }],
+      }),
+    repair: () => "gh issue create --repo GClunies/lander",
+  },
+])("a failed read of the statuses of a GitHub repository with $name gives the repair of the kind of its failure", async ({ answer, repair }) => {
+  using mac = fakeMac();
+  mac.telemetry();
+  mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
+  mac.write(join(mac.repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\nstatus = "In Progress"\n');
+  const github = connectGitHub(async () => "test-token", async () => answer(), () => 1_000);
+  expect(await doctorFindings(mac.env, connectStatusReads(github, noLinear))).toEqual({
+    faults: [{ fault: expect.stringMatching(/^Lander could not read the statuses of GClunies\/lander\. /), repair: repair(mac) }],
+    notes: [],
+  });
 });

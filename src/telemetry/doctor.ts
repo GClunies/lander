@@ -10,6 +10,7 @@ import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
 import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
+import type { FailureKind } from "./failure-kind.ts";
 import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
 import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
@@ -155,11 +156,37 @@ async function skillFindingsOf({ agent, harness, repos }: UserConfig, env: Envir
   return { faults: found.flatMap(({ faults }) => faults), notes: [...notes.values()] };
 }
 
+/** The sign-in of each Tracker, with the scope `project` of GitHub, which reads and sets the Status field of a GitHub Project. */
+const signInRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
+
+const statusPages: Record<TrackerName, string> = { github: "https://www.githubstatus.com", linear: "https://linearstatus.com" };
+
 /**
- * The command that repairs a read of each Tracker that fails, of the statuses or of telemetry: the sign-in, with the scope `project` of
- * GitHub, which reads and sets the Status field of a GitHub Project.
+ * The command that repairs a read of a Tracker that fails, of the statuses or of telemetry, by the kind of its failure: the sign-in of the
+ * Tracker, the edit of `file`, the file that names what the Tracker does not find, the status page of the Tracker, or a new Issue on Lander
+ * for a query of Lander that the Tracker refuses. The switch has no default, so tsc fails on a kind with no repair.
  */
-const readRepairs: Record<TrackerName, string> = { github: "gh auth refresh --hostname github.com --scopes project", linear: "linear auth login" };
+function readRepair(tracker: TrackerName, kind: FailureKind, file: string): string {
+  switch (kind) {
+    case "signIn":
+      return signInRepairs[tracker];
+    case "notFound":
+      return editCommand(file);
+    case "unavailable":
+      return `open ${statusPages[tracker]}`;
+    case "refused":
+      return "gh issue create --repo GClunies/lander";
+  }
+}
+
+/**
+ * The file that names the source of a read that keeps failing: for the rungs, the `.lander.toml` of the Repo of the GitHub repository,
+ * whose `live` strategies name its workflows, branches, and environments, and else, or with no such Repo, `config.toml`.
+ */
+function fileOf({ source, read }: FailingRead, repos: readonly RepoEntry[], env: Environment): string {
+  const repo = read === "rungs" ? repos.find(({ github }) => github.some((name) => name.toLowerCase() === source.toLowerCase())) : undefined;
+  return repo === undefined ? userConfigFile(env.home) : join(repo.path, ".lander.toml");
+}
 
 /**
  * How long the check waits for the reads that keep failing and whether telemetry found rex. Telemetry of this build writes them with its
@@ -172,9 +199,10 @@ const noRex: Fault = { fault: noRexNotice, repair: "lander telemetry stop && lan
 
 /**
  * The faults that the telemetry that runs tells on its socket: rex that it did not find, and each read that keeps failing, with the repair
- * of the sign-in of its Tracker. Telemetry that does not run has a fault of its own, and telemetry that tells neither in time gives no fault.
+ * of the kind of its failure. `repos` are the Repos of `config.toml`, or none when it does not load. Telemetry that does not run has a
+ * fault of its own, and telemetry that tells neither in time gives no fault.
  */
-async function toldFaults(env: Environment): Promise<Fault[]> {
+async function toldFaults(env: Environment, repos: readonly RepoEntry[]): Promise<Fault[]> {
   const connection = await connectTelemetry(userDatabaseFile(env.home));
   if (connection === undefined) return [];
   const told = await new Promise<{ failing: readonly FailingRead[]; rexFound: boolean }>((resolve) => {
@@ -185,7 +213,10 @@ async function toldFaults(env: Environment): Promise<Fault[]> {
     });
   });
   connection.end();
-  const reads = told.failing.map(({ tracker, source, read, problem }) => ({ fault: `Telemetry cannot read the ${read} of ${placeOf(tracker, source)}: ${problem}`, repair: readRepairs[tracker] }));
+  const reads = told.failing.map((failure) => ({
+    fault: `Telemetry cannot read the ${failure.read} of ${placeOf(failure.tracker, failure.source)}: ${failure.problem}`,
+    repair: readRepair(failure.tracker, failure.kind, fileOf(failure, repos, env)),
+  }));
   return told.rexFound ? reads : [noRex, ...reads];
 }
 
@@ -203,9 +234,10 @@ async function rungStatuses(entry: RepoEntry): Promise<{ status: string; key: st
 /**
  * The faults of the `status` of each rung of the Repo: each status that no place of the statuses of a source of the Repo has, and each
  * place with a status of a rung that does not have the status that Lander sets there when an Issue lands. A Tracker that is not signed
- * in has a fault of its own, so the check reads none of its sources.
+ * in has a fault of its own, so the check reads none of its sources. A read that fails gives the repair of the kind of its failure, and a
+ * GitHub rate limit the repair of a Tracker that does not answer. `config.toml` names each source.
  */
-async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: ReadonlyMap<TrackerName, Fault>): Promise<Fault[]> {
+async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: ReadonlyMap<TrackerName, Fault>, env: Environment): Promise<Fault[]> {
   const statuses = await rungStatuses(entry);
   if (statuses.length === 0) return [];
   const file = join(entry.path, ".lander.toml");
@@ -226,7 +258,8 @@ async function statusFaults(entry: RepoEntry, reads: StatusReads, signedOut: Rea
         return [...missing, ...noLanded];
       } catch (error) {
         if (!(error instanceof GitHubError || error instanceof LinearRequestError || error instanceof RateLimited)) throw error;
-        return [{ fault: `Lander could not read the statuses of ${source}. ${error.message}`, repair: readRepairs[tracker] }];
+        const kind = error instanceof RateLimited ? "unavailable" : error.kind;
+        return [{ fault: `Lander could not read the statuses of ${source}. ${error.message}`, repair: readRepair(tracker, kind, userConfigFile(env.home)) }];
       }
     }),
   );
@@ -255,14 +288,14 @@ export async function doctorFindings(env = userEnvironment(), reads = connectSta
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, failing] = await Promise.all([faultsOf([], [], env), toldFaults(env)]);
+    const [faults, failing] = await Promise.all([faultsOf([], [], env), toldFaults(env, [])]);
     return { faults: [await configFault(error), ...faults, ...failing], notes: [] };
   }
   const signedOut = signInFaults(config.repos, env);
   const [faults, failing, statuses, skills] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
-    toldFaults(env),
-    Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut))),
+    toldFaults(env, config.repos),
+    Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
   ]);
   return { faults: [...faults, ...failing, ...statuses.flat(), ...skills.faults], notes: skills.notes };
