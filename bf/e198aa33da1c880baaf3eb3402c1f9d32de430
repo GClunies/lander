@@ -1,0 +1,28 @@
+README.md
+  h_54e5c83907823d 181,185
+docs/architecture-intent/doctor.md
+  h_54e5c83907823d 11
+docs/product-intent/doctor.md
+  h_54e5c83907823d 10,20
+src/telemetry/README.md
+  h_54e5c83907823d 93,96
+src/telemetry/doctor.ts
+  h_54e5c83907823d 3,15,24-26,271-344,358-362,364-368,377,382,384
+tests/telemetry/doctor/checks.test.ts
+  h_54e5c83907823d 4-13,141-142,343-344,386-387,392-411
+tests/telemetry/doctor/pull-request.test.ts
+  h_54e5c83907823d 1-100
+tests/telemetry/fake-github.ts
+  h_54e5c83907823d 57-58,73-76,91-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfe198aa33da1c880baaf3eb3402c1f9d32de430",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
