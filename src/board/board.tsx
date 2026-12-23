@@ -9,6 +9,7 @@ import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
+import { readDraftWrites } from "../core/sync/draft.ts";
 import { readProjectValues } from "../core/sync/values.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
@@ -22,8 +23,9 @@ import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
-import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
-import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { Editor } from "./editor/editor.tsx";
+import { draftsOf, draftTags, issueTexts, projectTexts } from "./form/draft.ts";
+import { answerOf, bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { NewerFrame } from "./newer.tsx";
@@ -49,6 +51,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       work: readWork(db, config),
       review: readReviewQueue(db, config.review_queue, config.repos),
       projectReviews: readProjectReviews(db, config.repos),
+      drafts: draftTags(readDraftWrites(db)),
       now: Date.now(),
     };
   };
@@ -144,7 +147,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
   const room = () => popupRoom(size().width, popupHeight());
-  const writes = boardWrites({ db, renderer, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
+  const writes = boardWrites({ db, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
@@ -358,6 +361,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
+    { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: writes.resend },
+    { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
     { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];
@@ -381,13 +386,16 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   useKeyboard((key) => {
     setNotice(undefined);
     const pane = mode();
+    if (pane.kind === "editor") return writes.pressEditor(pane, key);
+    // No renderable outside the editor reads keys, so the key that opens the editor does not reach it.
+    key.preventDefault();
+    if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
     else if (pane.kind === "form") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
-      // A key with ctrl or meta is another key, so a chord such as ctrl+n closes the question with no answer.
-      if (!key.ctrl && !key.meta) pane.answers.find((answer) => answer.key === nameOf(key))?.does();
+      answerOf(pane.answers, key)?.does();
     }
     else {
       const action = bindings.find((binding) => binding.keys.includes(nameOf(key)))?.[pane.kind];
@@ -407,11 +415,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const columns = columnsOf(items(), contacts(), width);
+    const columns = columnsOf(items(), contacts(), data().drafts, width);
     const chosen = selected();
     return rows()
       .slice(top(), top() + height())
-      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), columns, data().now, width, item === chosen)));
+      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), data().drafts, columns, data().now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -431,7 +439,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const pane = mode();
     const shown = "under" in pane ? pane.under : pane;
     const item = selected();
-    if (pane.kind === "help" || shown.kind === "detail" || item === undefined) return [];
+    if (pane.kind === "help" || pane.kind === "editor" || shown.kind === "detail" || item === undefined) return [];
     const lines = previewLines(item, data().work, contacts(), size().width);
     // A blank line keeps the preview apart from the selected line when the list fills its room.
     return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
@@ -458,7 +466,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <box flexDirection="column" flexGrow={1}>
-          <Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>
+          <Show when={writes.shown()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
+            {(pane: Extract<Mode, { kind: "editor" }>) => <Editor {...writes.editor(pane)} />}
+          </Show>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
         <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} />}</Show>
@@ -466,6 +476,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     </Colors.Provider>
   );
 }
+
+/** The config of the renderer of the board. The board quits on ctrl+c itself, so that ctrl+c in the editor does not quit. */
+export const boardRenderer = { exitOnCtrlC: false } as const;
 
 /**
  * The board, and in its place the frame of `NewerFrame` after another build migrated the database to a version that this build does not
@@ -483,5 +496,5 @@ export function Board(props: BoardProps) {
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
 export function openBoard(props: BoardProps): Promise<void> {
   removeLibraryCopies();
-  return render(() => <Board {...props} />);
+  return render(() => <Board {...props} />, boardRenderer);
 }

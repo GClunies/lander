@@ -265,17 +265,21 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    expect(help.filter((line) => /^ {3}(e|E|n|x) /.test(line))).toEqual([
+    expect(help.filter((line) => /^ {3}(e|E|n|x|r) /.test(line))).toEqual([
       "   E       end the agent of the selected Issue and close its tab, after a yes",
       "   e       edit a field of the selected Issue or Project in its Tracker",
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
+      "   r       resend your text of a draft in the detail pane",
     ]);
     expect(help.some((line) => /^ {3}(tab|c|p|\+|-) /.test(line))).toBe(false);
     // The agent asks the user in its tab for a merge and for a draft review, so y says yes only to a promotion, and m does nothing.
     expect(help.filter((line) => /^ {3}(y|m) /.test(line))).toEqual(["   y       say yes to the promotion to prod when its Repo asks for the yes"]);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
     expect(help.slice(rows - 2)).toEqual([" Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.", bottom("j k wheel scroll  other key close  q quit")]);
+    // The key of a revert is below the first screen of the help, so j scrolls to it.
+    screen.press("j");
+    await screen.waitFor((l) => l.some((line) => line.trimEnd() === "   v       revert a draft of the detail pane to the text of its Tracker"));
     screen.press("x");
     await screen.waitFor((l) => l[14]?.includes("#11") === true);
 
@@ -300,11 +304,13 @@ test(
     expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, also in the detail", "           pane, the review of the PR of the review queue, or the Project review"]);
     expect(first[23]).toBe(hints);
 
-    // The thirteenth j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(13));
+    // The fifteenth j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(15));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
-    expect(last.slice(18)).toEqual([
+    expect(last.slice(16)).toEqual([
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
+      "   r       resend your text of a draft in the detail pane",
+      "   v       revert a draft of the detail pane to the text of its Tracker",
       "   wheel   move the selection with the scroll of the list, or scroll the detail",
       "           pane, the help, or the text of a popup",
       "   click   select a line, and do what enter does on it",

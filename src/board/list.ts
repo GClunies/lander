@@ -22,6 +22,7 @@ import {
   widthOf,
   wrapParts,
 } from "./lines.ts";
+import type { Token } from "./theme/theme.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
@@ -64,7 +65,7 @@ function doneText({ done, total }: { done: number; total: number }): string {
  * drops it first. Then the status column narrows to the glyph and the word of each status. The titles of the Projects are cut so that
  * the bar and the tail of each Project fit.
  */
-export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, size: number): Columns {
+export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, tags: ReadonlyMap<string, Token>, size: number): Columns {
   const rows = items.flatMap((item) => rowOf(item) ?? []);
   const known = items.flatMap((item) => (rowOf(item) === undefined ? [] : (contactOf(item, contacts) ?? [])));
   const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
@@ -78,7 +79,7 @@ export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>,
     stage: 2 + widest(rows.map((row) => stageWord(row.stage))),
     reason: 0,
     contact: widest(known.map(contactText)),
-    project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title))), titleRoom)),
+    project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))), titleRoom)),
   };
   const room = size - fixedWidth(columns) - 2;
   const share = Math.floor(room * reasonShare);
@@ -104,8 +105,22 @@ function marker(selected: boolean): Part[] {
   return [{ text: " " }, selected ? { text: "›", color: "accent", bold: true } : { text: " " }, { text: " " }];
 }
 
-/** A line of an Issue or a request. The mark of a pending newest write has its own column after the title. */
-function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean): Line {
+/** The tag of a line with a draft that waits for the user, after its title, in the color of the state of the draft. */
+const draftTag = "  draft";
+
+/**
+ * The title of a line in `room` cells, cut to leave room for the tag of a draft right after it. A room too narrow for one cell of the
+ * title and the tag shows the word of the tag alone, so the columns after the title keep their place.
+ */
+function titleParts(title: string, room: number, selected: boolean, tag: Token | undefined): [Part, ...Part[]] {
+  if (tag === undefined) return [{ text: fit(title, room), bold: selected }];
+  const shown = Math.min(Bun.stringWidth(title), room - Bun.stringWidth(draftTag));
+  if (shown < 1) return [{ text: fit(draftTag.trimStart(), room), color: tag }];
+  return [{ text: fit(title, shown), bold: selected }, { text: draftTag, color: tag }, { text: " ".repeat(room - shown - Bun.stringWidth(draftTag)) }];
+}
+
+/** A line of an Issue or a request. The tag of a draft follows the title, and the mark of a pending newest write has its own column after the title. */
+function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean, tag: Token | undefined): Line {
   const title = size - fixedWidth(columns);
   const reason = columns.reason === 0 ? [] : [{ text: "  " }, { text: fit(shownReason(row.stage), columns.reason), color: "muted" as const }];
   const status = columns.contact === 0 ? [] : [{ text: "  " }, ...line(contact === undefined ? [] : contactParts(contact, columns.contact), columns.contact).parts];
@@ -115,7 +130,7 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
       { text: "    " },
       { text: plain(row.key).padStart(columns.key), color: "muted" },
       { text: "  " },
-      { text: fit(plain(row.title), Math.max(1, title)), bold: selected },
+      ...titleParts(plain(row.title), Math.max(1, title), selected, tag),
       ...markColumn(row.write_pending ? pendingParts() : [], columns),
       { text: "  " },
       ...line(stageParts(row.stage), columns.stage).parts,
@@ -177,12 +192,14 @@ function projectTail(item: Extract<Item, { kind: "project" }>): Part[] {
   return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
 }
 
-function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean): Line {
+function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean, tag: Token | undefined): Line {
+  const [title, ...rest] = titleParts(plain(item.title), columns.project, selected, tag);
   return line(
     [
       ...marker(selected),
       { text: "  " },
-      { text: fit(plain(item.title), columns.project), ...(item.projectId === null ? { color: "muted" as const } : {}), bold: selected },
+      { ...title, ...(item.projectId === null ? { color: "muted" as const } : {}) },
+      ...rest,
       { text: "  " },
       ...bar(item.done, item.total),
       ...projectTail(item),
@@ -203,7 +220,11 @@ function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected:
   return line([...head, { text: "─".repeat(Math.max(0, size - 1 - widthOf(head))), color: "line" }], size, selected);
 }
 
-export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, columns: Columns, now: number, size: number, selected: boolean): Line {
+/**
+ * The line of the item. `tags` gives the color of the tag of the draft of each Issue and Project with a draft that waits for the user, by
+ * `issue:ID` or `project:ID`.
+ */
+export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, tags: ReadonlyMap<string, Token>, columns: Columns, now: number, size: number, selected: boolean): Line {
   switch (item.kind) {
     case "review":
     case "hand":
@@ -216,11 +237,11 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, col
     case "create":
       return createLine(item.write, columns, now, size, selected);
     case "project":
-      return projectLine(item, columns, size, selected);
+      return projectLine(item, columns, size, selected, tags.get(`project:${item.projectId}`));
     case "issue":
-      return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected);
+      return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected, tags.get(`issue:${item.issue.id}`));
     case "request":
-      return rowLine(requestRow(item.request), contactOf(item, contacts), columns, now, size, selected);
+      return rowLine(requestRow(item.request), contactOf(item, contacts), columns, now, size, selected, undefined);
   }
 }
 

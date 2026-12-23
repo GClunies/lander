@@ -1,5 +1,5 @@
 import { testRender } from "@opentui/solid";
-import { Board } from "../../../src/board/board.tsx";
+import { Board, boardRenderer } from "../../../src/board/board.tsx";
 import { checkConfig } from "../../../src/core/config/load.ts";
 import { openUserDatabase } from "../../../src/core/database.ts";
 import type { TelemetryWatch } from "../../../src/telemetry/process/background.ts";
@@ -57,7 +57,7 @@ export async function board(options: { width?: number; height?: number; telemetr
     ${seed}
   `);
   const tabs = { focus: async () => undefined, close: async () => undefined };
-  const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { width: cols, height: rows, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { ...boardRenderer, width: cols, height: rows, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").slice(0, rows).map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

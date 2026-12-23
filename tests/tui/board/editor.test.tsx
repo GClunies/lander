@@ -1,246 +1,439 @@
 import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { chmod, rm } from "node:fs/promises";
+import { rgbToHex } from "@opentui/core";
 import { join } from "node:path";
 import { userConfigFile } from "../../../src/core/config/load.ts";
 import { openUserDatabase } from "../../../src/core/database.ts";
-import { readDrafts, saveDraft } from "../../../src/core/sync/draft.ts";
+import { readDrafts } from "../../../src/core/sync/draft.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
+import { landerTheme } from "../../../src/board/theme/theme.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { openScreen } from "../screen.ts";
+import { board, github, height, select, type Shown, width } from "./scene.tsx";
 
-// The built binary in a headless terminal, because only a real terminal lets the board suspend for $EDITOR.
+const issue = { kind: "issue", id: 1 } as const;
+
+/** The rule on the last line of the board, with the key hints at the right. */
+const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
+
+/** The draft of the body of #14, with its base, its text, and the value of its write. */
+function bodyDraft(db: Database) {
+  return readDrafts(db, issue).map(({ field, base, text, write }) => ({ field, base, text, write: write?.value ?? null }));
+}
+
+/** Opens the editor of the body of the selected Issue from the popup of `e`, and waits for its title. */
+async function openBody({ setup, waitFor }: Shown, key = "#14") {
+  setup.mockInput.pressKey("e");
+  await waitFor((lines) => lines.some((line) => line.includes(`Edit ${key}`)));
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter();
+  return waitFor((lines) => lines.some((line) => line === ` Body of ${key}`));
+}
+
+/** The text color of the first span of the line `row` that holds the text, as `#rrggbb`. */
+function colorOf({ setup }: Shown, row: number, text: string): string | undefined {
+  const span = setup.captureSpans().lines[row]?.spans.find((shown) => shown.text.includes(text));
+  return span === undefined ? undefined : rgbToHex(span.fg);
+}
+
+test("enter on the body opens the editor in place of the detail pane, each key types into it, each change stores the draft, and ctrl+s saves it with the stored text as its base", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  select(shown, github);
+  const opened = await openBody(shown);
+  // The enter that opened the editor is not typed, and the editor shows the text in place of the list, with its keys in the rule.
+  expect(opened.slice(3, 6)).toEqual([" Body of #14", "", "  Write one agent row."]);
+  expect(opened[height - 1]).toBe(keys("ctrl+s save  esc leave"));
+  expect(bodyDraft(db)).toEqual([]);
+
+  // The keys of the board type into the editor, tab adds two spaces, home and end move in the line, ctrl+c does not quit, and a paste goes in.
+  await setup.mockInput.typeText("jqenx");
+  setup.mockInput.pressTab();
+  setup.mockInput.pressKey("END");
+  await setup.mockInput.typeText(" Then.");
+  setup.mockInput.pressEnter();
+  await setup.mockInput.typeText("Next");
+  setup.mockInput.pressKey("HOME");
+  setup.mockInput.pressCtrlC();
+  await setup.mockInput.typeText("> ");
+  await setup.mockInput.pasteBracketedText("pasted ");
+  const text = "jqenx  Write one agent row. Then.\n> pasted Next";
+  await waitFor(() => bodyDraft(db)[0]?.text === text);
+  expect(setup.renderer.isDestroyed).toBe(false);
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "Write one agent row.", text, write: null }]);
+
+  // cmd+c copies the selection with OSC 52, and types nothing.
+  const copied: string[] = [];
+  setup.renderer.copyToClipboardOSC52 = (selected: string) => copied.push(selected) > 0;
+  setup.mockInput.pressKey("END", { shift: true });
+  setup.mockInput.pressKey("c", { super: true });
+  await waitFor(() => copied.length > 0);
+  expect(copied).toEqual(["Next"]);
+  expect(bodyDraft(db)[0]?.text).toBe(text);
+
+  setup.mockInput.pressKey("s", { ctrl: true });
+  const saved = await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14. Telemetry sends it.") === true);
+  // The keys typed in the editor did not move the selection of the list.
+  expect(saved.find((line) => line.startsWith(" ›"))).toContain("#14");
+  expect(readWrites(db, { issue: 1 }).map(({ field, base, value }) => ({ field, base, value }))).toEqual([{ field: "body", base: "Write one agent row.", value: text }]);
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "Write one agent row.", text, write: text }]);
+}, 20_000);
+
+test("esc with no change leaves the editor at once, and esc after a change asks to save, keep the draft, discard it, or keep editing, and each answer does its job", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  select(shown, github);
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line === " Body"));
+  await openBody(shown);
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line === " Body") && !lines.some((line) => line === " Body of #14"));
+
+  await openBody(shown);
+  await setup.mockInput.typeText("A");
+  setup.mockInput.pressEscape();
+  const asked = await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
+  expect(asked.at(-2)?.trim()).toBe("Your changes are not saved.  s save to GitHub  d keep as a draft  x discard  esc keep editing");
+  // Another key does nothing, and esc goes back to the text with the cursor where it was.
+  setup.mockInput.pressKey("q");
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines[height - 1] === keys("ctrl+s save  esc leave"));
+  await setup.mockInput.typeText("B");
+  await waitFor(() => bodyDraft(db)[0]?.text === "ABWrite one agent row.");
+
+  // d keeps the draft, the detail pane shows it with its keys, and the list tags the line of the Issue.
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
+  setup.mockInput.pressKey("d");
+  const pane = await waitFor((lines) => lines.some((line) => line === " Drafts"));
+  const drafts = pane.indexOf(" Drafts");
+  expect(pane.slice(drafts, drafts + 3)).toEqual([" Drafts", " body     not saved", "          r resend my text  v revert to the text of GitHub  e edit"]);
+  setup.mockInput.pressEscape();
+  const list = await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue  draft")));
+  const row = list.findIndex((line) => line.includes("One agent for one Issue  draft"));
+  expect(colorOf(shown, row, "draft")).toBe(landerTheme.warn);
+
+  // e opens the editor on the text of the draft, esc with no change leaves it, and after a change x discards the draft.
+  const again = await openBody(shown);
+  expect(again[5]).toBe("  ABWrite one agent row.");
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue  draft")));
+  expect(bodyDraft(db)[0]?.text).toBe("ABWrite one agent row.");
+  await openBody(shown);
+  await setup.mockInput.typeText("Z");
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
+  setup.mockInput.pressKey("x");
+  await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue")) && !lines.some((line) => line.includes("  draft")));
+  expect(bodyDraft(db)).toEqual([]);
+
+  // s saves as ctrl+s does.
+  await openBody(shown);
+  await setup.mockInput.typeText("C");
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
+  setup.mockInput.pressKey("s");
+  await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14. Telemetry sends it.") === true);
+  expect(readWrites(db, { issue: 1 }).map(({ base, value }) => ({ base, value }))).toEqual([{ base: "Write one agent row.", value: "CWrite one agent row." }]);
+}, 20_000);
+
+test("each answer of esc acts on the text that the editor shows, a chord answers nothing, and a key in the same read of the terminal as the key that ends the editor changes no draft after it", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  // One read of the terminal with each key in it, as a fast typist or a busy terminal gives them.
+  const chunk = (keys: string) => setup.renderer.stdin.emit("data", Buffer.from(keys));
+  const [esc, ctrlS] = ["\x1b[27u", "\x1b[115;5u"];
+  const asks = (lines: string[]) => lines.some((line) => line.includes("Your changes are not saved."));
+  select(shown, github);
+
+  // cmd+x is no answer, and a paste while the question shows is in the text that s saves, with the draft linked to the write.
+  await openBody(shown);
+  await setup.mockInput.typeText("A");
+  setup.mockInput.pressEscape();
+  await waitFor(asks);
+  setup.mockInput.pressKey("x", { super: true });
+  await setup.mockInput.pasteBracketedText("P ");
+  await waitFor(() => bodyDraft(db)[0]?.text === "AP Write one agent row.");
+  expect(asks(await waitFor(() => true))).toBe(true);
+  setup.mockInput.pressKey("s");
+  await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14.") === true);
+  await Bun.sleep(50);
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "Write one agent row.", text: "AP Write one agent row.", write: "AP Write one agent row." }]);
+  db.run("DELETE FROM draft");
+  db.run("DELETE FROM write");
+
+  // A key with esc and x in one read: the discard keeps no draft.
+  await openBody(shown);
+  chunk(`B${esc}x`);
+  await waitFor((lines) => !lines.some((line) => line === " Body of #14"));
+  await Bun.sleep(50);
+  expect(bodyDraft(db)).toEqual([]);
+
+  // A key with esc and d in one read: the kept draft has the key.
+  await openBody(shown);
+  chunk(`C${esc}d`);
+  await waitFor((lines) => !lines.some((line) => line === " Body of #14"));
+  await Bun.sleep(50);
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "Write one agent row.", text: "CWrite one agent row.", write: null }]);
+  db.run("DELETE FROM draft");
+
+  // A key with ctrl+s in one read: the save has the key, and its draft keeps the link to the write, so the settle of the write deletes it.
+  await openBody(shown);
+  chunk(`D${ctrlS}`);
+  await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14.") === true);
+  await Bun.sleep(50);
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "Write one agent row.", text: "DWrite one agent row.", write: "DWrite one agent row." }]);
+  expect(setup.renderer.isDestroyed).toBe(false);
+}, 20_000);
+
+test("a session with no typed change stores no draft and leaves on esc at once, also for a text with mixed line breaks and for a draft whose save is pending", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  const left = (lines: string[]) => !lines.some((line) => line === " Body of #14");
+  db.run("UPDATE issue SET body = ? WHERE id = 1", ["One\r\ntwo\nthree\rfour"]);
+  select(shown, github);
+  await openBody(shown);
+  await Bun.sleep(300);
+  expect(bodyDraft(db)).toEqual([]);
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines[height - 1]?.includes("The body of #14 did not change, so Lander wrote nothing.") === true);
+  await openBody(shown);
+  setup.mockInput.pressEscape();
+  const after = await waitFor(left);
+  expect(after.some((line) => line.includes("Your changes are not saved."))).toBe(false);
+  expect(bodyDraft(db)).toEqual([]);
+
+  // A draft whose save is pending opens on its text, and esc with no key leaves it and its write.
+  await openBody(shown);
+  await setup.mockInput.typeText("X");
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14.") === true);
+  await openBody(shown);
+  await Bun.sleep(300);
+  setup.mockInput.pressEscape();
+  expect((await waitFor(left)).some((line) => line.includes("Your changes are not saved."))).toBe(false);
+  const text = "XOne\ntwo\nthree\nfour";
+  expect(bodyDraft(db)).toEqual([{ field: "body", base: "One\r\ntwo\nthree\rfour", text, write: text }]);
+  expect(readWrites(db, { issue: 1 }).map(({ outcome }) => outcome)).toEqual([null]);
+}, 20_000);
+
+test("the editor of a Project summary names it, a kept draft tags the Project line, and a heading shows in the accent color", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  select(shown, 1);
+  setup.mockInput.pressKey("e");
+  await waitFor((lines) => lines.some((line) => line.includes('Edit the Project "Billing"')));
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line === ' Summary of the Project "Billing"'));
+  await setup.mockInput.typeText("# Plan");
+  const painted = await waitFor((lines) => lines[5] === "  # Plan" && colorOf(shown, 5, "#") === landerTheme.accent);
+  expect(painted[5]).toBe("  # Plan");
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines[height - 1]?.includes('Pending: summary on the Project "Billing"') === true);
+  // While the save is pending, the line has no tag, and a skipped save tags it in the color bad.
+  expect(setup.captureCharFrame()).not.toContain("  draft");
+  const [write] = readWrites(db, { project: 1 });
+  db.run("UPDATE write SET settled_at = ?, outcome = 'skipped', reason = 'The summary on GitHub changed.' WHERE id = ?", [Date.now(), write?.id ?? -1]);
+  setup.mockInput.pressKey("R");
+  const list = await waitFor((lines) => lines.some((line) => line.includes("Billing  draft")));
+  expect(colorOf(shown, list.findIndex((line) => line.includes("Billing  draft")), "draft")).toBe(landerTheme.bad);
+}, 20_000);
+
+test("n opens the editor for the body after the title, ctrl+s creates the Issue with it, and esc always asks to create the Issue, to discard it, or to keep editing", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  const creates = () => readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [{ title: write.value.title, body: write.value.body }] : []));
+  const start = async (title: string) => {
+    select(shown, github);
+    setup.mockInput.pressKey("n");
+    await waitFor((lines) => lines.some((line) => line.includes("GitHub acme/data")));
+    setup.mockInput.pressEnter();
+    await waitFor((lines) => lines.some((line) => line.includes("New Issue in data › acme/data")));
+    await setup.mockInput.typeText(title);
+    setup.mockInput.pressEnter();
+    return waitFor((lines) => lines.some((line) => line === ` Body of the new Issue "${title}"`));
+  };
+  const opened = await start("Refunds");
+  expect(opened[height - 1]).toBe(keys("ctrl+s create  esc leave"));
+  setup.mockInput.pressEscape();
+  const asked = await waitFor((lines) => lines.some((line) => line.includes("The new Issue is not created.")));
+  expect(asked[height - 1]).toBe(keys("The new Issue is not created.  s create the Issue  x discard  esc keep editing"));
+  setup.mockInput.pressKey("x");
+  await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue")));
+  expect(creates()).toEqual([]);
+
+  await start("Invoices");
+  await setup.mockInput.typeText("Each invoice.");
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.includes("The new Issue is not created.")));
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines[height - 1] === keys("ctrl+s create  esc leave"));
+  setup.mockInput.pressKey("s", { ctrl: true });
+  await waitFor((lines) => lines[height - 1]?.includes('Pending: new Issue "Invoices" in acme/data.') === true);
+  expect(creates()).toEqual([{ title: "Invoices", body: "Each invoice." }]);
+}, 20_000);
+
+// The built binary in a headless terminal, because only a process that dies shows that the draft keeps the text, and only the binary
+// shows that the tree-sitter thread of the highlights loads from the binary.
 const cols = 100;
 const rows = 30;
 
-/** The body of the GitHub Project Billing: a byte order mark, CRLF, a tab, and trailing spaces, with no newline at the end, as GitHub keeps it. */
-const crlf = "\uFEFFline one  \r\nline two\r\n\tline three  ";
-
-/**
- * A home folder with the Repo data, which has the GitHub repository acme/data and the Linear team DATA, and a database with #14 in the
- * GitHub Project Billing and DATA-1 in the Linear Project Payments, each Project with its summary and its body. Each editor gets the path
- * of the file to edit: `append` adds a line, as a person does, `change` changes one line and ends the file with a CRLF, as Vim does with a
- * file of CRLF lines, `hold` adds a line and then runs until the file `release` exists, `fail` adds a line and exits with an error at once,
- * and `record` copies the file to `seen` and saves no file, or saves the same text while the file `resave` exists.
- */
+/** A home folder with the Repo data, which has the GitHub repository acme/data, and #14 with a body. */
 async function editorHome() {
   const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
-  await Bun.write(userConfigFile(home), `[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`);
+  await Bun.write(userConfigFile(home), `[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\n`);
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
-      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'The first line.', 'https://github.com/acme/data/issues/14', 'open'),
-      (2, 1, 'linear', 'DATA', 'l1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open');
-    INSERT INTO project (id, tracker, source_id, title, url, summary, body) VALUES
-      (1, 'github', 'p3', 'Billing', 'https://github.com/orgs/acme/projects/3', 'The billing work.', ''),
-      (2, 'linear', 'lp1', 'Payments', 'https://linear.app/acme/project/payments', 'The payments work.', '');
-    INSERT INTO issue_project (issue_id, project_id, position) VALUES (1, 1, 0), (2, 2, 0);
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'The first line.', 'https://github.com/acme/data/issues/14', 'open');
   `);
-  db.run("UPDATE project SET body = ? WHERE id = ?", [crlf, 1]);
-  db.run("UPDATE project SET body = ? WHERE id = ?", ["* one\n* two", 2]);
   db.close();
-  const editor = async (name: string, script: string) => {
-    const path = join(home, `${name}.sh`);
-    await Bun.write(path, `#!/bin/sh\n${script}\n`);
-    await chmod(path, 0o755);
-    return path;
-  };
-  const append = `[ -s "$1" ] && printf '\\n' >> "$1"\nprintf 'Added in the editor.\\n' >> "$1"`;
-  const change = join(home, "change.ts");
-  await Bun.write(
-    change,
-    `const file = Bun.file(process.argv[2]);\nconst text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await file.bytes());\nawait Bun.write(file, text.replace("line two", "line 2") + "\\r\\n");\n`,
-  );
-  const editors = {
-    append: await editor("append", append),
-    change: await editor("change", `exec "${process.execPath}" "${change}" "$1"`),
-    hold: await editor("hold", `${append}\nfor _ in $(seq 300); do [ -e "${join(home, "release")}" ] && exit 0; sleep 0.1; done`),
-    fail: await editor("fail", `${append}\nexit 1`),
-    record: await editor("record", `cp "$1" "${join(home, "seen")}"\nif [ -e "${join(home, "resave")}" ]; then touch "$1"; fi`),
-  };
-  return { home, editors, temp: scratchFolder("lander-temp-") };
-}
-
-type Home = Awaited<ReturnType<typeof editorHome>>;
-
-/**
- * The board of the home in a headless terminal, with the editor as `$EDITOR`. The quiet telemetry of an earlier board of the test leaves
- * its socket file, which the quiet telemetry of this board needs, so that this board starts no telemetry.
- */
-async function boardOf({ home, temp }: Home, editor: string) {
-  await rm(join(home, ".local", "share", "lander", "telemetry.sock"), { force: true });
-  return openScreen(home, { cols, rows, wrapper: ["/usr/bin/env", `EDITOR=${editor}`], temp });
-}
-
-type Screen = Awaited<ReturnType<typeof boardOf>>;
-
-/** Whether the screen shows the text on one line, or wrapped onto the lines above the rule. */
-const shows = (lines: string[], text: string) => lines.map((line) => line.trim()).join(" ").includes(text);
-
-/** Moves the selection of the list to the first line that holds the text. */
-async function choose(screen: Screen, text: string) {
-  const lines = await screen.waitFor((l) => l.some((line) => line.includes(text)) && l.some((line) => line.startsWith(" ›")));
-  const at = lines.findIndex((line) => line.includes(text));
-  const now = lines.findIndex((line) => line.startsWith(" ›"));
-  screen.press((at > now ? "j" : "k").repeat(Math.abs(at - now)));
-  await screen.waitFor((l) => l[at]?.startsWith(" ›") === true);
-}
-
-/** Opens the popup of `e`, waits for its title, and presses the keys in it. */
-async function edit(screen: Screen, title: string, keys: string) {
-  screen.press("e");
-  await screen.waitFor((l) => l.some((line) => line.includes(title)));
-  screen.press(keys);
-}
-
-/** The writes of the Project, as the board added them. */
-function projectWrites(db: Database, project: number) {
-  return readWrites(db, { project }).map(({ field, kind, base, value, outcome }) => ({ field, kind, base, value, outcome }));
+  return home;
 }
 
 test(
-  "e on a Project line or in its detail pane, then enter on the summary or the body, runs $EDITOR and adds the write with the stored text as its base, for a GitHub and a Linear Project",
+  "a board killed in the editor keeps the typed text as a draft that is not saved, and the next board tags the line, opens the editor on the draft, highlights its heading, and saves it",
   async () => {
-    const world = await editorHome();
-    await using screen = await boardOf(world, world.editors.append);
-    await choose(screen, "Billing");
-    await edit(screen, 'Edit the Project "Billing"', "\r");
-    await screen.waitFor((l) => shows(l, 'Pending: summary on the Project "Billing". Telemetry sends it.'));
-
-    await choose(screen, "Payments");
-    screen.press("\r");
-    await screen.waitFor((l) => l.some((line) => line.trim() === "Summary"));
-    await edit(screen, 'Edit the Project "Payments"', "j\r");
-    await screen.waitFor((l) => shows(l, 'Pending: body on the Project "Payments". Telemetry sends it.'));
-
-    const db = openUserDatabase(world.home);
-    expect(projectWrites(db, 1)).toEqual([{ field: "summary", kind: "set", base: "The billing work.", value: "The billing work.\nAdded in the editor.", outcome: null }]);
-    expect(projectWrites(db, 2)).toEqual([{ field: "body", kind: "set", base: "* one\n* two", value: "* one\n* two\nAdded in the editor.", outcome: null }]);
-    db.close();
-  },
-  { timeout: 30_000 },
-);
-
-test(
-  "with a draft whose base is not the stored text, the field opens the draft step with the change, and Edit my text saves over the change with the stored text as its base",
-  async () => {
-    const world = await editorHome();
-    // Telemetry skipped the save of the draft, because the body changed in Linear since the user started.
-    const db = openUserDatabase(world.home);
-    const target = { kind: "project", id: 2 } as const;
-    const skipped = saveDraft(db, { target, field: "body", base: "* one", text: "* one\n* mine" }, Date.now());
-    db.run("UPDATE write SET settled_at = ?, outcome = 'skipped', reason = 'The body on Linear changed.' WHERE id = ?", [Date.now(), skipped]);
-
-    await using screen = await boardOf(world, world.editors.append);
-    await choose(screen, "Payments");
-    await edit(screen, 'Edit the Project "Payments"', "j\r");
-    const step = await screen.waitFor((l) => l.some((line) => line.includes("Discard my text")));
-    expect(shows(step, "The body changed in Linear since you started.")).toBe(true);
-    expect(step.flatMap((line) => line.match(/[› ] (Edit my text|Edit the text of Linear|Discard my text) +│ *$/)?.[1] ?? [])).toEqual(["Edit my text", "Edit the text of Linear", "Discard my text"]);
-    screen.press("\r");
-    await screen.waitFor((l) => shows(l, 'Pending: body on the Project "Payments". Telemetry sends it.'));
-
-    const value = "* one\n* mine\nAdded in the editor.";
-    expect(projectWrites(db, 2).at(-1)).toEqual({ field: "body", kind: "set", base: "* one\n* two", value, outcome: null });
-    expect(readDrafts(db, target).map(({ base, text, write }) => ({ base, text, write: write?.value }))).toEqual([{ base: "* one\n* two", text: value, write: value }]);
-    db.close();
-  },
-  { timeout: 30_000 },
-);
-
-test(
-  "a board that closes during the editor or the title field keeps the text in the draft, and the field then offers Edit my text and starts from it",
-  async () => {
-    const world = await editorHome();
-    const db = openUserDatabase(world.home);
-    const issue = { kind: "issue", id: 1 } as const;
-    const textOf = (field: string) => readDrafts(db, issue).find((draft) => draft.field === field)?.text;
-    const mine = "The first line.\nAdded in the editor.";
-
-    // The editor saves the file and runs on, and the board closes.
-    const held = await boardOf(world, world.editors.hold);
-    await choose(held, "#14");
-    await edit(held, "Edit #14", "j\r");
-    for (const end = Date.now() + 10_000; textOf("body") !== mine && Date.now() < end; ) await Bun.sleep(50);
-    expect(textOf("body")).toBe(mine);
-    await held[Symbol.asyncDispose]();
-    await Bun.write(join(world.home, "release"), "");
-
+    const home = await editorHome();
+    const db = openUserDatabase(home);
+    const draft = () => readDrafts(db, issue).map(({ base, text, write }) => ({ base, text, write: write?.value ?? null }));
     {
-      await using screen = await boardOf(world, world.editors.record);
-      await choose(screen, "#14");
-      // `Edit the text of GitHub` with no change writes nothing and keeps the draft.
-      await edit(screen, "Edit #14", "j\r");
-      await screen.waitFor((l) => l.some((line) => line.includes("Edit my text")));
-      screen.press("\x1b[B\r");
-      await screen.waitFor((l) => shows(l, "The body of #14 did not change, so Lander wrote nothing."));
-      expect(await Bun.file(join(world.home, "seen")).text()).toBe("The first line.");
-      expect(textOf("body")).toBe(mine);
-      // `Edit my text` starts from the draft, an exit with no save writes nothing and keeps the draft, and a save of the same text saves it.
-      await edit(screen, "Edit #14", "j\r");
-      await screen.waitFor((l) => l.some((line) => line.includes("Edit my text")));
-      screen.press("\r");
-      await screen.waitFor((l) => shows(l, "The body of #14 did not change, so Lander wrote nothing."));
-      expect(await Bun.file(join(world.home, "seen")).text()).toBe(mine);
-      expect(readWrites(db, { issue: 1 })).toEqual([]);
-      expect(textOf("body")).toBe(mine);
-      await Bun.write(join(world.home, "resave"), "");
-      await edit(screen, "Edit #14", "j\r");
-      await screen.waitFor((l) => l.some((line) => line.includes("Edit my text")));
-      screen.press("\r");
-      await screen.waitFor((l) => shows(l, "Pending: body on #14. Telemetry sends it."));
-      expect(readWrites(db, { issue: 1 }).map(({ field, base, value }) => ({ field, base, value }))).toEqual([{ field: "body", base: "The first line.", value: mine }]);
-
-      await edit(screen, "Edit #14", "\r");
-      await screen.waitFor((l) => l.some((line) => line.includes("Edit #14 › title")));
-      screen.press("!");
-      for (const end = Date.now() + 10_000; textOf("title") === undefined && Date.now() < end; ) await Bun.sleep(50);
-      expect(textOf("title")).toBe("One agent for one Issue!");
+      await using screen = await openScreen(home, { cols, rows });
+      await screen.waitFor((lines) => lines.some((line) => line.includes("#14")));
+      screen.press("jjj");
+      await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
+      screen.press("e");
+      await screen.waitFor((lines) => lines.some((line) => line.includes("Edit #14")));
+      screen.press("j\r");
+      await screen.waitFor((lines) => lines.some((line) => line.trimEnd() === " Body of #14"));
+      screen.press("# Mine\rjk");
+      for (const end = Date.now() + 10_000; draft()[0]?.text !== "# Mine\njkThe first line." && Date.now() < end; ) await Bun.sleep(50);
     }
+    expect(draft()).toEqual([{ base: "The first line.", text: "# Mine\njkThe first line.", write: null }]);
 
-    await using screen = await boardOf(world, world.editors.record);
-    await choose(screen, "#14");
-    await edit(screen, "Edit #14", "\r");
-    await screen.waitFor((l) => l.some((line) => line.includes("Edit my text")));
-    screen.press("\r");
-    await screen.waitFor((l) => l.some((line) => line.includes("One agent for one Issue!▏")));
+    await using screen = await openScreen(home, { cols, rows });
+    const list = await screen.waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue  draft")));
+    const row = list.findIndex((line) => line.includes("One agent for one Issue  draft"));
+    expect(screen.colorsAt(list[row]?.indexOf("draft") ?? 0, row).fg).toBe(landerTheme.warn);
+    screen.press("jjj");
+    await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
+    screen.press("e");
+    await screen.waitFor((lines) => lines.some((line) => line.includes("Edit #14")));
+    screen.press("j\r");
+    const opened = await screen.waitFor((lines) => lines[5]?.trimEnd() === "  # Mine" && screen.colorsAt(2, 5).fg === landerTheme.accent);
+    expect(opened.slice(3, 7).map((line) => line.trimEnd())).toEqual([" Body of #14", "", "  # Mine", "  jkThe first line."]);
+    screen.press("\x13");
+    await screen.waitFor((lines) => lines.some((line) => line.includes("Pending: body on #14. Telemetry sends it.")));
+    expect(draft()).toEqual([{ base: "The first line.", text: "# Mine\njkThe first line.", write: "# Mine\njkThe first line." }]);
     db.close();
   },
   { timeout: 40_000 },
 );
 
 test(
-  "an editor that saves and exits with an error adds no write, and the draft keeps its save",
+  "in the built binary, each answer of esc does its job, r resends a kept draft after a yes to overwrite the change in the Tracker, v discards it, and s creates the new Issue of n",
   async () => {
-    const world = await editorHome();
-    await using screen = await boardOf(world, world.editors.fail);
-    await choose(screen, "Billing");
-    await edit(screen, 'Edit the Project "Billing"', "\r");
-    await screen.waitFor((l) => shows(l, `The editor ${world.editors.fail} exited with code 1, so Lander wrote nothing.`));
-    const db = openUserDatabase(world.home);
-    expect(projectWrites(db, 1)).toEqual([]);
-    expect(readDrafts(db, { kind: "project", id: 1 }).map(({ field, base, text, write }) => ({ field, base, text, write }))).toEqual([
-      { field: "summary", base: "The billing work.", text: "The billing work.\nAdded in the editor.", write: null },
-    ]);
-    db.close();
-  },
-  { timeout: 30_000 },
-);
+    const home = await editorHome();
+    const db = openUserDatabase(home);
+    const draft = () => readDrafts(db, issue).map(({ base, text, write }) => ({ base, text, write: write?.value ?? null }));
+    const writes = () => readWrites(db, { issue: 1 }).map(({ base, value, outcome }) => ({ base, value, outcome }));
+    const skip = () => db.run("UPDATE write SET settled_at = ?, outcome = 'skipped', reason = 'The body on GitHub changed.' WHERE outcome IS NULL", [Date.now()]);
+    await using screen = await openScreen(home, { cols, rows });
+    const has = (text: string) => (lines: string[]) => lines.some((line) => line.includes(text));
+    const until = async (done: () => boolean) => {
+      for (const end = Date.now() + 10_000; !done() && Date.now() < end; ) await Bun.sleep(25);
+      return done();
+    };
+    const asked = has("Your changes are not saved.");
+    const open = async () => {
+      screen.press("e");
+      await screen.waitFor(has("Edit #14"));
+      screen.press("j\r");
+      return screen.waitFor((lines) => lines.some((line) => line.trimEnd() === " Body of #14"));
+    };
+    const closed = (lines: string[]) => !lines.some((line) => line.trimEnd() === " Body of #14");
+    await screen.waitFor(has("#14"));
+    screen.press("jjj");
+    await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
 
-test(
-  "a one-line change of a text with a byte order mark, CRLF, a tab, and trailing spaces gives a write that leaves each other line byte for byte the same",
-  async () => {
-    const world = await editorHome();
-    await using screen = await boardOf(world, world.editors.change);
-    await choose(screen, "Billing");
-    await edit(screen, 'Edit the Project "Billing"', "j\r");
-    await screen.waitFor((l) => shows(l, 'Pending: body on the Project "Billing". Telemetry sends it.'));
-    const db = openUserDatabase(world.home);
-    expect(projectWrites(db, 1)).toEqual([{ field: "body", kind: "set", base: crlf, value: "\uFEFFline one  \r\nline 2\r\n\tline three  ", outcome: null }]);
+    // esc asks, another key does nothing, esc keeps editing, and d keeps the draft, which the list tags.
+    await open();
+    screen.press("A");
+    expect(await until(() => draft()[0]?.text === "AThe first line.")).toBe(true);
+    screen.press("\x1b");
+    await screen.waitFor(asked);
+    screen.press("q");
+    screen.press("\x1b");
+    await screen.waitFor((lines) => !asked(lines) && has("ctrl+s save  esc leave")(lines));
+    screen.press("B");
+    expect(await until(() => draft()[0]?.text === "ABThe first line.")).toBe(true);
+    screen.press("\x1b");
+    await screen.waitFor(asked);
+    screen.press("d");
+    await screen.waitFor(has("One agent for one Issue  draft"));
+    expect(draft()).toEqual([{ base: "The first line.", text: "ABThe first line.", write: null }]);
+
+    // e opens the draft, esc with no change leaves at once, and x after a change discards the draft.
+    await open();
+    screen.press("\x1b");
+    expect(asked(await screen.waitFor(closed))).toBe(false);
+    await open();
+    screen.press("C");
+    expect(await until(() => draft()[0]?.text === "CABThe first line.")).toBe(true);
+    screen.press("\x1b");
+    await screen.waitFor(asked);
+    screen.press("x");
+    await screen.waitFor((lines) => closed(lines) && !has("  draft")(lines));
+    expect(draft()).toEqual([]);
+
+    // s saves as ctrl+s does.
+    await open();
+    screen.press("D");
+    expect(await until(() => draft()[0]?.text === "DThe first line.")).toBe(true);
+    screen.press("\x1b");
+    await screen.waitFor(asked);
+    screen.press("s");
+    await screen.waitFor(has("Pending: body on #14. Telemetry sends it."));
+    expect(draft()).toEqual([{ base: "The first line.", text: "DThe first line.", write: "DThe first line." }]);
+
+    // Telemetry skips the save, and the body changes on GitHub. r asks, and a yes resends the draft with the text of GitHub as its base.
+    skip();
+    db.run("UPDATE issue SET body = 'Theirs.' WHERE id = 1");
+    await screen.waitFor(has("One agent for one Issue  draft"));
+    screen.press("\r");
+    await screen.waitFor(has("r resend my text  v revert to the text of GitHub  e edit"));
+    screen.press("r");
+    await screen.waitFor(has("GitHub changed the body since you started. Overwrite it with your text?"));
+    screen.press("y");
+    await screen.waitFor(has("Pending: body on #14. Telemetry sends it."));
+    expect(writes().at(-1)).toEqual({ base: "Theirs.", value: "DThe first line.", outcome: null });
+
+    // Telemetry skips it again. v asks, and a yes discards the draft.
+    skip();
+    await screen.waitFor(has(" body     kept"));
+    screen.press("v");
+    await screen.waitFor(has("Discard your text?"));
+    screen.press("y");
+    await screen.waitFor(has("Lander discarded your text of the body of #14."));
+    expect(draft()).toEqual([]);
+
+    // n opens the editor for the body after the title, esc asks, and s creates the Issue with the body.
+    screen.press("\x1b");
+    await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
+    screen.press("n");
+    await screen.waitFor(has("New Issue in data"));
+    screen.press("Refunds\r");
+    await screen.waitFor(has(' Body of the new Issue "Refunds"'));
+    screen.press("Each refund.");
+    screen.press("\x1b");
+    await screen.waitFor(has("The new Issue is not created."));
+    screen.press("s");
+    await screen.waitFor(has('Pending: new Issue "Refunds" in acme/data.'));
+    expect(readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [{ title: write.value.title, body: write.value.body }] : []))).toEqual([{ title: "Refunds", body: "Each refund." }]);
     db.close();
   },
-  { timeout: 30_000 },
+  { timeout: 60_000 },
 );

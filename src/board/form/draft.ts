@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { type Draft, type DraftText, readDrafts } from "../../core/sync/draft.ts";
+import { type Draft, type DraftText, type DraftWrite, readDrafts } from "../../core/sync/draft.ts";
 import { readIssueValues, readProjectValues, type StoredProject } from "../../core/sync/values.ts";
 import { trackerWords } from "../../core/sync/write.ts";
-import type { Act, Choice, Form, Paragraph, Step } from "./edit.ts";
+import type { Act, Choice, Form, Step } from "./edit.ts";
 import { outcomeMarks, type Part, plain } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 
@@ -42,17 +42,37 @@ export function draftsOf(texts: IssueTexts | ProjectTexts): Drafted[] {
   return Object.values(texts).filter((text): text is Drafted => text.draft !== undefined);
 }
 
+/** The word of the state of a draft: `not saved` with no write, `saving` while its write is pending, or `kept` after its write was skipped or failed. */
+function draftWord(write: DraftWrite["write"]): "not saved" | "saving" | "kept" {
+  if (write === null) return "not saved";
+  // The settle of a write as done deletes its draft, so a write with no outcome is pending.
+  return write.outcome === null ? "saving" : "kept";
+}
+
 /**
- * The state of a draft: `not saved` with no write, `saving` while its write is pending, or `kept` with the reason of its skipped or failed
- * write, each in the color of the mark of its write, and whether the text of the field changed in the Tracker since the user started, which is when the
- * stored text is not the base.
+ * The state of a draft: its word, in the color of the mark of its write, the reason of its skipped or failed write, and whether the text
+ * of the field changed in the Tracker since the user started, which is when the stored text is not the base.
  */
 export function draftState({ draft, stored }: Drafted): { word: string; color: Token; reason: string | null; changed: boolean } {
   const changed = stored.text !== draft.base;
-  if (draft.write === null) return { word: "not saved", color: "warn", reason: null, changed };
-  // The settle of a write as done deletes its draft, so a write with no outcome is pending.
-  if (draft.write.outcome === null) return { word: "saving", color: outcomeMarks.pending.color, reason: null, changed };
-  return { word: "kept", color: outcomeMarks[draft.write.outcome].color, reason: draft.write.reason, changed };
+  const { write } = draft;
+  if (write === null) return { word: draftWord(write), color: "warn", reason: null, changed };
+  return { word: draftWord(write), color: outcomeMarks[write.outcome ?? "pending"].color, reason: write.reason, changed };
+}
+
+/**
+ * The color of the `draft` tag of each Issue and Project with a draft that waits for the user, by `issue:ID` or `project:ID`: `bad` when
+ * a draft is kept, else `warn` when a draft is not saved. A target whose drafts all save has no tag.
+ */
+export function draftTags(drafts: DraftWrite[]): ReadonlyMap<string, Token> {
+  const tags = new Map<string, Token>();
+  for (const { target, write } of drafts) {
+    const word = draftWord(write);
+    const key = `${target.kind}:${target.id}`;
+    if (word === "kept") tags.set(key, "bad");
+    else if (word === "not saved" && !tags.has(key)) tags.set(key, "warn");
+  }
+  return tags;
 }
 
 /** The sentence that the text of the field changed in its Tracker since the user started. */
@@ -61,36 +81,13 @@ export function changedText({ stored, tracker }: TextField): string {
 }
 
 /**
- * What enter on a text field does, with the field as `read` gives it now. With no draft, the session starts from the stored text. With a
- * draft, the draft step says first whether the text changed in the Tracker, then its state, and offers to edit the text of the user, to
- * edit the text of the Tracker, or to discard the draft, which it does not offer while the save of the draft is pending, because telemetry
- * sends that write. Each session has the stored text as its base, so a save of the text of the user overwrites a change in the Tracker
- * knowingly. esc from a session reads the field again, so the step shows the draft that the session stored. A title changes in the text
- * field, and each other text in the editor.
+ * What enter on a text field does: a title opens the text field, and each other text the editor. A field with a draft starts from the
+ * draft, with the base of the draft, and else from the stored text, which is then its base.
  */
-export function openText(title: string, read: () => TextField): Step | Act {
-  const text = read();
-  const { stored, draft, tracker, name } = text;
-  const start = (from: string): Step | Act => {
-    const session = { ...stored, text: from };
-    if (session.field !== "title") return { kind: "editor", draft: session, name };
-    return { kind: "text", title, text: from, done: "save", draft: session, ends: (typed) => ({ kind: "save", draft: { ...session, text: typed } }) };
-  };
-  if (draft === undefined) return start(stored.text);
-  const where = trackerWords[tracker];
-  const { word, color, reason, changed } = draftState({ ...text, draft });
-  // The change comes first, so a short popup that cuts the text shows it next to `Edit my text`.
-  const paragraphs: Paragraph[] = [
-    ...(changed ? [{ text: `${changedText(text)} Edit my text saves over that change.`, color: "warn" as const }, { text: "" }] : []),
-    { text: plain(`The ${stored.field} of ${name} has text that Lander did not save in ${where} yet.`) },
-    { text: `State: ${word}.${reason === null ? "" : ` ${plain(reason)}`}`, color },
-  ];
-  const choices: Choice[] = [
-    { label: "Edit my text", current: false, choose: () => start(draft.text) },
-    { label: `Edit the text of ${where}`, current: false, choose: () => start(stored.text) },
-    ...(word === "saving" ? [] : [{ label: "Discard my text", current: false, choose: () => ({ kind: "discard", draft }) as const }]),
-  ];
-  return { kind: "list", title, about: { paragraphs, top: 0 }, choices, index: 0, filter: undefined, again: () => openText(title, read) };
+export function openText(title: string, { stored, draft, name, tracker }: TextField): Step | Act {
+  const session: DraftText = draft ?? stored;
+  if (session.field !== "title") return { kind: "editor", draft: session, name, tracker };
+  return { kind: "text", title, text: session.text, done: "save", draft: session, ends: (typed) => ({ kind: "save", draft: { ...session, text: typed } }) };
 }
 
 /** A text as the list of fields shows it, or `none`. */
@@ -101,6 +98,6 @@ function shown(text: string): Part {
 /** The form of `e` on a Project: its summary and its body, with their values. `texts` reads them with their drafts when the user opens one. */
 export function projectForm(project: StoredProject, texts: () => ProjectTexts): Form {
   const title = ` Edit the Project "${plain(project.title)}" `;
-  const choices = (["summary", "body"] as const).map((field): Choice => ({ label: field.padEnd(7), value: shown(project.values[field]), current: false, choose: () => openText(`${title}› ${field} `, () => texts()[field]) }));
+  const choices = (["summary", "body"] as const).map((field): Choice => ({ label: field.padEnd(7), value: shown(project.values[field]), current: false, choose: () => openText(`${title}› ${field} `, texts()[field]) }));
   return { step: { kind: "list", title, choices, index: 0, filter: undefined }, back: undefined, error: "" };
 }

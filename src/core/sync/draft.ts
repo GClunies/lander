@@ -69,6 +69,20 @@ export function saveDraft(db: Database, draft: DraftText, now: number): number {
     .immediate();
 }
 
+/** The target of a draft with the outcome of the write that saves it, or null with no write. */
+export type DraftWrite = { target: Target; write: Pick<Write, "outcome"> | null };
+
+/** The target of each draft, with the outcome of the write that saves it, in one query, with no text, for the list of the board. */
+export function readDraftWrites(db: Database): DraftWrite[] {
+  return db
+    .query<Target & { write_id: number | null; outcome: Write["outcome"] }, []>(
+      `SELECT CASE WHEN draft.issue_id IS NULL THEN 'project' ELSE 'issue' END AS kind, coalesce(draft.issue_id, draft.project_id) AS id, draft.write_id, write.outcome
+        FROM draft LEFT JOIN write ON write.id = draft.write_id`,
+    )
+    .all()
+    .map(({ kind, id, write_id, outcome }) => ({ target: { kind, id }, write: write_id === null ? null : { outcome } }));
+}
+
 /** The drafts of the target, each with the write that saves it, in the order of their fields: title, summary, then body. */
 export function readDrafts(db: Database, target: Target): Draft[] {
   const rows = db

@@ -11,9 +11,12 @@ const stateOf = (db: Database) => ({
   data_version: db.query<{ data_version: number }, []>("PRAGMA data_version").get()?.data_version,
 });
 
-test(
-  "a board that is open when a newer build migrates the database says to run lander again, writes nothing, and quits on q",
-  async () => {
+test.each([
+  ["q", "q"],
+  ["ctrl+c", "\x03"],
+])(
+  "a board that is open when a newer build migrates the database says to run lander again, writes nothing, and quits on %s",
+  async (_, quit) => {
     const home = scratchFolder("lander-home-");
     openUserDatabase(home).close();
     await using screen = await openScreen(home);
@@ -38,7 +41,7 @@ test(
     expect(stateOf(db)).toEqual({ ...after, user_version: known + 1 });
     db.close();
 
-    screen.press("q");
+    screen.press(quit);
     expect(await screen.board.exited).toBe(0);
     await screen.waitFor(screen.left);
   },

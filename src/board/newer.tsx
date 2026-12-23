@@ -8,14 +8,14 @@ import { followTheme } from "./theme/follow-theme.ts";
 
 /**
  * The frame in place of the board after a newer build migrated the database: the name of the board, and what to do, wrapped to the width,
- * in the colors of `theme`. `q` quits.
+ * in the colors of `theme`. `q` and ctrl+c quit, because the renderer of the board leaves ctrl+c to the board.
  */
 export function NewerFrame(props: { theme: Config["theme"] }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const theme = followTheme(() => props.theme);
   useKeyboard((key) => {
-    if (nameOf(key) === "q") renderer.destroy();
+    if (nameOf(key) === "q" || (key.ctrl && key.name === "c")) renderer.destroy();
   });
   const lines = () => [
     textLine("◆ Lander", size().width, "accent", true),

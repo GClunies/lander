@@ -32,8 +32,8 @@ const work: Work = {
 };
 const items = itemsOf(work, { closed: new Set(), filter: "", done: true });
 const rows = (size: number) => {
-  const columns = columnsOf(items, new Map(), size);
-  return text(items.map((item) => itemLine(item, new Map(), columns, now, size, false)));
+  const columns = columnsOf(items, new Map(), new Map(), size);
+  return text(items.map((item) => itemLine(item, new Map(), new Map(), columns, now, size, false)));
 };
 
 test("a row leaves out the reason that only repeats its stage, and the preview and the status text keep each reason", () => {
@@ -61,8 +61,8 @@ test("a row whose newest write is pending shows the mark in a column of its own 
     ],
   };
   const lines = itemsOf(writing, { closed: new Set(), filter: "", done: true });
-  const columns = columnsOf(lines, new Map(), 80);
-  expect(text(lines.map((item) => itemLine(item, new Map(), columns, now, 80, false))).slice(2)).toEqual([
+  const columns = columnsOf(lines, new Map(), new Map(), 80);
+  expect(text(lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 80, false))).slice(2)).toEqual([
     "       #1  Add invoice export                   ◌ write pending  ○ planned  now",
     "       #2  Backfill invoice totals                               ○ planned  now",
   ]);
@@ -70,6 +70,14 @@ test("a row whose newest write is pending shows the mark in a column of its own 
     "    #1 Add invoice export · planned · no agent yet · write pending",
     "    #2 Backfill invoice totals · planned · no agent yet",
   ]);
+  // The tag of a draft stays in the title column, also when the title has less room than the tag, so each column keeps its place.
+  const tags = new Map([["issue:2", "warn" as const]]);
+  for (const size of [40, 44, 46, 50, 80]) {
+    const [pending = "", drafted = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, size), now, size, false))).slice(2);
+    expect(drafted.indexOf("○ planned  now")).toBe(pending.indexOf("○ planned  now"));
+  }
+  const [, wide = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, 80), now, 80, false))).slice(2);
+  expect(wide).toBe("       #2  Backfill invoice totals  draft                        ○ planned  now");
 });
 
 test("the list hides each Issue and request in a final stage until d, and the Repo and the Project count both final stages as done", () => {
@@ -99,8 +107,8 @@ test("the list hides each Issue and request in a final stage until d, and the Re
 test("a short reason that adds to its stage keeps the reason column on a wide board", () => {
   const short: Work = { ...work, issues: [issue(5, "Start the export agent", { kind: "working", reason: "no PR yet" })] };
   const lines = itemsOf(short, { closed: new Set(), filter: "", done: true });
-  const columns = columnsOf(lines, new Map(), 100);
-  expect(text(lines.map((item) => itemLine(item, new Map(), columns, now, 100, false)))[2]).toContain("◐ working  no PR yet");
+  const columns = columnsOf(lines, new Map(), new Map(), 100);
+  expect(text(lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 100, false)))[2]).toContain("◐ working  no PR yet");
 });
 
 test("a narrow board leaves out the reason column first, and keeps the stage and the age", () => {
@@ -208,8 +216,8 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
     issues: [issue(1, "Add invoice export", { kind: "ci", failed: false, reason: "waiting for check `test`" }), issue(2, "Backfill invoice totals", { kind: "ci", failed: true, reason: "check `test` failed" })],
   };
   const lines = itemsOf(ci, { closed: new Set(), filter: "", done: true });
-  const columns = columnsOf(lines, new Map(), 100);
-  const shown = lines.map((item) => itemLine(item, new Map(), columns, now, 100, false));
+  const columns = columnsOf(lines, new Map(), new Map(), 100);
+  const shown = lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 100, false));
   expect(text(shown).slice(2)).toEqual([
     "       #1  Add invoice export                            ◑ CI         waiting for check `test`  now",
     "       #2  Backfill invoice totals                       ◑ CI failed  check `test` failed       now",
@@ -291,7 +299,7 @@ test("the detail pane of an Issue whose agent runs shows the approach with its a
 
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the status before the title", () => {
   const lines = itemsOf(long, { closed: new Set(), filter: "", done: true });
-  const at = (size: number) => text(lines.map((item) => itemLine(item, needsYou, columnsOf(lines, needsYou, size), now, size, false)));
+  const at = (size: number) => text(lines.map((item) => itemLine(item, needsYou, new Map(), columnsOf(lines, needsYou, new Map(), size), now, size, false)));
   expect(at(80)[1]).toBe("     Move every invoice of the old billing system to th…  ━━━━━━━━━━  0/1 done");
   expect(at(60)).toEqual([
     "   data  1 Issue  ─────────────────────────────────────────",
