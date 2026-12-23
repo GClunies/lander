@@ -1,9 +1,9 @@
-const types = ["build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"];
-const form = new RegExp(`^(${types.join("|")})\\([a-z0-9-]+\\): \\S`);
+import { parseTitle, types } from "./commit-title.ts";
+
 const title = process.argv[2] ?? "";
 
-if (!form.test(title)) {
-  console.error(`The title "${title}" does not have the form <type>(<scope>): <subject>.`);
+if (parseTitle(title) === undefined) {
+  console.error(`The title "${title}" does not have the form <type>(<scope>): <subject>, or <type>(<scope>)!: <subject> for a breaking change.`);
   console.error(`<type> is one of: ${types.join(", ")}. <scope> uses lowercase letters, digits, and hyphens.`);
   process.exit(1);
 }

@@ -9,6 +9,7 @@ import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToAgent, agentOf } from "../telemetry/agent.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
+import { version } from "../telemetry/process/build.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
@@ -45,6 +46,10 @@ if (command === "doctor") process.exit(await runDoctor());
 if (command === "guide") process.exit(await printGuide(configFile, args));
 if (command === "--help" || command === "-h") {
   console.log(usageOf());
+  process.exit(0);
+}
+if (command === "--version") {
+  console.log(version);
   process.exit(0);
 }
 if (command === "telemetry" && args.length > 0) process.exit(await telemetryCommand(userDatabaseFile(home), args));
