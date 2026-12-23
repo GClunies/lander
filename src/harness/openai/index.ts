@@ -6,20 +6,26 @@ import type { HarnessSetup } from "../setup.ts";
 import { threadOfTab } from "./threads.ts";
 
 /**
+ * With no flag, Codex asks the user with a tool that does not stop the turn, and its OSC 7501 record stays `working`. This feature gives
+ * Codex the tool that stops the turn and sends `blocked` with the kind `question`, so the board shows the question (`ARCH-HARNESS-018`).
+ */
+const blockingQuestion = ["--enable", "default_mode_request_user_input"];
+
+/**
  * The OpenAI adapter, for the Codex CLI. The TUI runs in the tab, and the adapter reaches its thread by the thread ID.
  * Deliver uses `codex queue`, and status reads the OSC 7501 records that Codex sends to the tab.
  */
 const adapter: HarnessAdapter = {
   async start({ prompt, skill, ...launch }) {
     const since = Date.now();
-    const block = await openTab(launch, ["-C", launch.folder, skill === undefined ? prompt : `$${skill}\n\n${prompt}`]);
+    const block = await openTab(launch, [...blockingQuestion, "-C", launch.folder, skill === undefined ? prompt : `$${skill}\n\n${prompt}`]);
     const exit = waitForExit(block);
     return { tab: { block, folder: launch.folder }, session: threadOfTab(launch.folder, since, exit.ended).finally(exit.stop) };
   },
   // Codex can run a fact that waits in its queue before it reports a status, and then it reports no turn for that fact.
   // So resume returns when Codex reports its first status, and a fact that Lander delivers after that gets a turn that Codex reports.
   async resume(session, launch) {
-    const block = await openTab(launch, ["resume", session]);
+    const block = await openTab(launch, ["resume", ...blockingQuestion, session]);
     const statuses = programStatuses(block)[Symbol.asyncIterator]();
     const first = await statuses.next();
     await statuses.return?.();

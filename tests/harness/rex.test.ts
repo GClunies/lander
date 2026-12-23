@@ -1,32 +1,19 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { scratchFolder } from "../scratch.ts";
+import { fakeRex, type RexSession } from "./fake-rex.ts";
 
-type Session = { readonly session_id: string; readonly label: string };
-
-/**
- * A Rex server for the fake rex of `bin`, with the sessions in the order of `session.list`. `run` runs the call of `src/harness/rex.ts`
- * in a process that finds the fake rex first on its PATH, because Bun finds a program on the PATH that its process started with. It gives
- * the result of the call, or the message of its error, and `calls` gives the arguments of each call of the fake.
- */
-function rexWith(sessions: readonly Session[]) {
-  const folder = scratchFolder("lander-rex-");
-  writeFileSync(join(folder, "sessions.json"), JSON.stringify({ sessions }));
+/** The fake Rex server, and `run`, which runs the call of `src/harness/rex.ts` with it and gives the result of the call, or the message of its error. */
+function rexWith(sessions: readonly RexSession[]) {
+  const fake = fakeRex(sessions);
   const rex = join(import.meta.dir, "..", "..", "src", "harness", "rex.ts");
   return {
-    folder,
+    ...fake,
     async run(call: string): Promise<string> {
       const script = `import { focusTab, openTab } from ${JSON.stringify(rex)};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`;
-      const env = { ...Bun.env, PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`, LANDER_FAKE_REX: folder };
-      const child = Bun.spawn([process.execPath, "-e", script], { env, stdout: "pipe", stderr: "inherit" });
+      const child = Bun.spawn([process.execPath, "-e", script], { env: fake.env, stdout: "pipe", stderr: "inherit" });
       return (await child.stdout.text()).trim();
     },
-    calls: (): string[][] =>
-      readFileSync(join(folder, "calls"), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
   };
 }
 

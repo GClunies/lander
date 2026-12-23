@@ -117,6 +117,10 @@ Telemetry reads the Issues of each GitHub repository and each Linear team of a R
 
 Lander starts each harness with its command, as you wrote it. Lander adds only what the harness contract needs, for example the first prompt of an agent. It adds no permission flag. It never reads or changes the configuration of a harness: its permissions, its trust list, its sign-in, or its settings. To choose a model or a permission mode, put the flag in the command.
 
+For `openai`, Lander also adds `--enable default_mode_request_user_input` when it starts or resumes Codex. With this feature, a question of the agent stops its turn, so the board shows `needs you · question` until you answer. Without it, the board shows the agent as working while it waits for your answer.
+
+If the shared background server of Codex runs without this feature, the first start shows the dialog "Background server has incompatible feature settings" in the tab of the agent, and the board shows the agent as working while the dialog waits. Choose "Restart with these settings" one time. The server keeps the setting, so later starts do not show the dialog. Each start of Codex shows a warning that a feature under development is on.
+
 ### Auto agents
 
 A manual agent is an agent that you start, with a key on the board or with `lander start`. No limit counts a manual agent. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent.
