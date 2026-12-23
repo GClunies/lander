@@ -36,7 +36,7 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
   return error.message.replace(root, "<root>");
 }
 
-const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: undefined };
+const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: "lander-writing" };
 const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
 const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
 const defaultHarnesses = {
@@ -102,8 +102,8 @@ test("enabled = false turns off the review queue", async () => {
   expect(config.review_queue.enabled).toBe(false);
 });
 
-test("a skill key with no value gives the built-in behavior", async () => {
-  const config = await load({ config: '[harness.claude]\nwork_skill = ""\n' }).then((loaded) => loaded.config);
+test("a skill key with no value gives the built-in behavior, or lander-writing for writing_skill", async () => {
+  const config = await load({ config: '[harness.claude]\nwork_skill = ""\nwriting_skill = ""\n' }).then((loaded) => loaded.config);
   expect<unknown>(config.harness.claude).toEqual(defaultHarnesses.claude);
 });
 

@@ -26,14 +26,15 @@ ln -sf "$PWD/dist/lander" ~/.local/bin/lander
 
 `bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. An agent in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
 
-Then install the two skills of Lander for your agent:
+Then install the three skills of Lander for your agent:
 
 ```sh
 npx skills add GClunies/lander --skill lander -g -a universal -y
 npx skills add GClunies/lander --skill lander-setup -g -a universal -y
+npx skills add GClunies/lander --skill lander-writing -g -a universal -y
 ```
 
-The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup.
+The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup. The `lander-writing` skill is the writing skill of each agent when `config.toml` names no other one.
 
 ## Configure
 
@@ -175,7 +176,7 @@ lander doctor
 - Rex runs, and telemetry runs.
 - Each Repo has a `.lander.toml` that loads.
 - `linear` is signed in, if a Repo uses Linear.
-- The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
+- The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo. If `lander-writing` is a skill of the table, a shared skill folder that the harness reads has it.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.

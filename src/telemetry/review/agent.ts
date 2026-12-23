@@ -19,7 +19,7 @@ function waitsForYes(config: Config, pr: PullRequest): boolean {
  * The first prompt of a review: the PR, when to post with the gate `post_review` of the start, and the writing skill that the user
  * prefers. It states no method. With "ask", the agent asks the user in its tab, and the harness shows the wait as a question.
  */
-function firstPrompt(pr: PullRequest, writingSkill: SkillName | undefined, ask: boolean): string {
+function firstPrompt(pr: PullRequest, writingSkill: SkillName, ask: boolean): string {
   const post = ask
     ? `The gate post_review of this Repo is "ask". So show the draft in this tab, and ask the user there whether to post it, with yes and no. ${askRule} Make each change that the user asks for, and ask again. Post the review on GitHub only after a yes, and post it one time for that yes. Post nothing to GitHub before the yes.`
     : 'The gate post_review of this Repo is "auto". So post the review on GitHub when the draft is done.';

@@ -26,7 +26,7 @@ A skill of a harness table can come from `~/.agents/skills` or from `.agents/ski
 | `claude` | Reads it only through a folder of its own, `~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`, when that folder links to `~/.agents/skills`. | Does not read it. Claude reads `.claude/skills` of the Repo. |
 | `openai` | Reads it. | Reads it. |
 
-If the harness does not read the folder of a skill, `lander doctor` shows a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then `lander doctor` shows one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness.
+If the harness does not read the folder of a skill, `lander doctor` shows a fault with the command that makes a link to the skill in the folder of the harness. If the harness reads the folder only through a folder of its own, Lander cannot see that folder. Then `lander doctor` shows one note for the harness and the folder, with a command that shows the folder and a command that links it. A note does not change the exit code of `lander doctor`. Lander runs none of these commands, because they read or write a folder of a harness. If a skill of the harness table is `lander-writing` and no shared skill folder that the harness reads has it, `lander doctor` shows a fault with the command that installs it, and not a link.
 
 ## The files
 
@@ -95,7 +95,7 @@ linear = ["DATA"]
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review agent. |
-| `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | The writing skill of Lander, `skills/lander-writing/SKILL.md` | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of an agent. The first prompt names it. With no value, the first prompt gives the writing skill of Lander at its end. |
+| `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | `"lander-writing"`, the writing skill of Lander | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of an agent, and for the draft of a review agent. The first prompt names it. For `"lander-writing"`, the first prompt also gives the command that installs it. |
 | `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when an agent reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
 | `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `lander review` works also with `false`. |
@@ -115,7 +115,7 @@ Lander starts each harness with its command, as you wrote it. Lander adds only w
 
 ### Skills
 
-Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives the writing skill of Lander. To give a skill key no value, leave out the key, or set it to `""`.
+Each harness has its own table of skills: `[harness.flywheel]`, `[harness.claude]`, and `[harness.openai]`. A skill key with no value gives the built-in behavior of the harness. For `writing_skill`, no value gives `lander-writing`, the writing skill of Lander. Install it with `npx skills add GClunies/lander --skill lander-writing -g -a universal -y`. To give a skill key no value, leave out the key, or set it to `""`.
 
 A rule of the review queue has one key:
 
