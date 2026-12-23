@@ -35,6 +35,7 @@ tests/core/migration.test.ts
 src/telemetry/process/run.ts
   s_9ae7ae9ac9420b::t_0f576e6aeef873 16,29,86-91,93-94,96
   s_9ae7ae9ac9420b::t_cc8d9d246be9a3 10,95
+  s_9ae7ae9ac9420b::t_4cffbfcd74e369 3
 src/board/board.tsx
   s_9ae7ae9ac9420b::t_a8b99872d659fe 16,230-239,348
 src/core/signal.ts
@@ -69,6 +70,8 @@ src/core/agent.ts
   s_9ae7ae9ac9420b::t_9cfae9562c56c8 249-250,252-253,256-261,263-267,270-273,276-277,279-283,286-304,307,316,321-323,329-331
   s_9ae7ae9ac9420b::t_0f8d57c0bd073d 251
   s_9ae7ae9ac9420b::t_632d43ab9ae850 254-255,262,268-269,274-275,278,284-285,305-306,308-315,317,319-320,326,328
+tests/tui/telemetry-home.ts
+  s_9ae7ae9ac9420b::t_4cffbfcd74e369 83-84,90
 ---
 {
   "schema_version": "authorship/3.0.0",
