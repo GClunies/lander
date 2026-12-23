@@ -28,6 +28,7 @@ import { draftsOf, draftTags, issueTexts, projectTexts } from "./form/draft.ts";
 import { answerOf, bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
+import { NewerFrame } from "./newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
@@ -37,7 +38,8 @@ type Binding = { keys: string[]; label: string; does: string; list?: () => void;
 /** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
-export function Board(props: BoardProps) {
+/** The board on a database whose version this build knows. `onNewer` runs when another build migrates the database to a newer version. */
+function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
@@ -54,8 +56,14 @@ export function Board(props: BoardProps) {
     };
   };
   const [data, setData] = createSignal(read());
-  const reload = () => setData(read());
-  onCleanup(watchDatabase(db, reload));
+  // A start, a resume, or a read of the config that runs when the board ends still calls `reload`, and after a newer build migrated the
+  // database, its read would run the SQL of this build on the new schema.
+  let open = true;
+  onCleanup(() => (open = false));
+  const reload = () => {
+    if (open) setData(read());
+  };
+  onCleanup(watchDatabase(db, reload, props.onNewer));
   const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
@@ -378,15 +386,9 @@ export function Board(props: BoardProps) {
   useKeyboard((key) => {
     setNotice(undefined);
     const pane = mode();
-    if (pane.kind === "editor") {
-      // The editor reads each key itself, and while it asks, only the key of an answer acts.
-      if (pane.question === undefined) return;
-      key.preventDefault();
-      return writes.answer(pane, key);
-    }
+    if (pane.kind === "editor") return writes.pressEditor(pane, key);
     // No renderable outside the editor reads keys, so the key that opens the editor does not reach it.
     key.preventDefault();
-    // ctrl+c quits, except in the editor, so the board quits on it itself.
     if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") typeMenu(pane, key);
@@ -413,12 +415,11 @@ export function Board(props: BoardProps) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const { drafts, now } = data();
-    const columns = columnsOf(items(), contacts(), drafts, width);
+    const columns = columnsOf(items(), contacts(), data().drafts, width);
     const chosen = selected();
     return rows()
       .slice(top(), top() + height())
-      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), drafts, columns, now, width, item === chosen)));
+      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), data().drafts, columns, data().now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -451,12 +452,6 @@ export function Board(props: BoardProps) {
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
   const top = createMemo(() => Math.max(0, Math.min(Math.min(Math.max(seenTop(), at() - height() + 1), at()), rows().length - height())));
-  // The question of the editor changes the mode and keeps its act, so the editor stays with its text and its cursor.
-  const editorPane = createMemo<Extract<Mode, { kind: "editor" }> | undefined>((last) => {
-    const pane = mode();
-    if (pane.kind !== "editor") return undefined;
-    return last?.act === pane.act ? last : pane;
-  });
 
   return (
     <Colors.Provider value={theme}>
@@ -471,7 +466,7 @@ export function Board(props: BoardProps) {
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <box flexDirection="column" flexGrow={1}>
-          <Show when={editorPane()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
+          <Show when={writes.shown()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
             {(pane: Extract<Mode, { kind: "editor" }>) => <Editor {...writes.editor(pane)} />}
           </Show>
         </box>
@@ -484,6 +479,19 @@ export function Board(props: BoardProps) {
 
 /** The config of the renderer of the board. The board quits on ctrl+c itself, so that ctrl+c in the editor does not quit. */
 export const boardRenderer = { exitOnCtrlC: false } as const;
+
+/**
+ * The board, and in its place the frame of `NewerFrame` after another build migrated the database to a version that this build does not
+ * know. The end of the board ends each of its timers and watches, its keys, and its reads, so no SQL of this build runs on the new schema.
+ */
+export function Board(props: BoardProps) {
+  const [newer, setNewer] = createSignal(false);
+  return (
+    <Show when={newer()} fallback={<CurrentBoard {...props} onNewer={() => setNewer(true)} />}>
+      <NewerFrame theme={props.control.config.theme} />
+    </Show>
+  );
+}
 
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
 export function openBoard(props: BoardProps): Promise<void> {

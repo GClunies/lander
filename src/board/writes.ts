@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { type Accessor, createEffect, createSignal, on } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 import type { Config } from "../core/config/load.ts";
 import { readDeleteSubject } from "../core/sync/delete.ts";
 import { discardDraft, saveDraft, storeDraft } from "../core/sync/draft.ts";
@@ -258,9 +258,21 @@ export function boardWrites(context: Context) {
   /** The editor of the editor pane: its title, its text, and what it does with each change, ctrl+s, and esc. */
   const editor = (pane: EditorPane) => ({ ...editing(pane.act), changed: (text: string) => changed(pane.act, text), save: (text: string) => save(pane, text), leave: (text: () => string) => escape(pane, text) });
 
-  /** The key of an answer of the question of the editor does what the answer does, and each other key does nothing. */
-  const answer = (pane: EditorPane, key: Key) => {
-    if (pane.question !== undefined) answerOf(pane.question.answers, key)?.does();
+  /**
+   * The editor pane of the mode, or undefined. The question of the editor changes the mode and keeps its act, so this gives the same pane
+   * until the act changes, and the editor stays with its text and its cursor.
+   */
+  const shown = createMemo<EditorPane | undefined>((last) => {
+    const pane = context.mode();
+    if (pane.kind !== "editor") return undefined;
+    return last?.act === pane.act ? last : pane;
+  });
+
+  /** A key in the editor pane. The editor reads each key itself, and while it asks, only the key of an answer acts. */
+  const pressEditor = (pane: EditorPane, key: Key) => {
+    if (pane.question === undefined) return;
+    key.preventDefault();
+    answerOf(pane.question.answers, key)?.does();
   };
 
   /** Scrolls the text of the form by `delta` lines, for `j` and `k` and for the wheel. */
@@ -340,5 +352,5 @@ export function boardWrites(context: Context) {
       context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
     });
 
-  return { edit, create, remove, press, scroll, editor, answer, resend, revert };
+  return { edit, create, remove, press, scroll, shown, editor, pressEditor, resend, revert };
 }

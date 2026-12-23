@@ -1,24 +1,36 @@
 import { z } from "zod";
 import type { PullRequestName } from "../core/review-queue.ts";
+import type { FailureKind } from "./failure-kind.ts";
 
 /** A request to GitHub that failed, or a response that does not fit its shape. Telemetry warns and goes on. */
 export class GitHubError extends Error {
   readonly request: string;
   /** What went wrong, with no part of the request, so a warning or the reason of a write holds no text of an Issue. */
   readonly problem: string;
+  /** Why the request failed, from the structured data of the failure only. */
+  readonly kind: FailureKind;
 
-  constructor(request: string, problem: string) {
+  constructor(request: string, problem: string, kind: FailureKind) {
     super(`${request}: ${problem}`);
     this.request = request;
     this.problem = problem;
+    this.kind = kind;
   }
 }
 
-/** GitHub answered the request with GraphQL errors, for example a value that a mutation does not accept, or a missing permission. Another send gets the same answer. */
+/**
+ * GitHub answered the request with GraphQL errors, for example a value that a mutation does not accept, or a missing permission.
+ * Another send gets the same answer. The kind is `signIn` when an error has the type INSUFFICIENT_SCOPES, a scope that the token
+ * lacks, `notFound` when an error has the type FORBIDDEN, an object that the sign-in has no access to, and `refused` otherwise.
+ */
 export class Refused extends GitHubError {}
 
 /** GitHub has no object for a request: each error of a GraphQL response has the type NOT_FOUND, for example a PR number that no PR has. */
-export class NotFound extends Refused {}
+export class NotFound extends Refused {
+  constructor(request: string, problem: string) {
+    super(request, problem, "notFound");
+  }
+}
 
 /** GitHub accepts no request before `until`, in milliseconds since the Unix epoch. */
 export class RateLimited extends Error {
@@ -69,7 +81,7 @@ export async function ghToken(): Promise<string> {
   } catch {
     // Bun throws when the gh CLI is not on the PATH. The error below tells the user what to do.
   }
-  throw new GitHubError("gh auth token", "telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.");
+  throw new GitHubError("gh auth token", "telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.", "signIn");
 }
 
 /** The owner and the name of a GitHub repository "owner/name". The config checks the form of each name. */
@@ -125,7 +137,7 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
     const cached = init.method === "GET" ? cache.get(url) : undefined;
     if (cached !== undefined) headers["If-None-Match"] = cached.etag;
     const response = await fetch(url, { ...init, headers }).catch((error: unknown) => {
-      throw new GitHubError(request, `the request failed: ${String(error)}`);
+      throw new GitHubError(request, `the request failed: ${String(error)}`, "unavailable");
     });
     const until = blockedUntil(response, now());
     if (until > now()) waitUntil = until;
@@ -133,10 +145,10 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
     if (response.status === 401) signIn = undefined;
     let body: unknown;
     if (response.status === 304 && cached !== undefined) body = cached.body;
-    else if (!response.ok) throw new GitHubError(request, `GitHub answered ${response.status}.`);
+    else if (!response.ok) throw new GitHubError(request, `GitHub answered ${response.status}.`, statusKind(response.status));
     else {
       body = await response.json().catch((error: unknown) => {
-        throw new GitHubError(request, `the body is not JSON: ${String(error)}`);
+        throw new GitHubError(request, `the body is not JSON: ${String(error)}`, "unavailable");
       });
       const etag = response.headers.get("etag");
       if (init.method === "GET" && etag !== null) cache.set(url, { etag, body });
@@ -161,7 +173,7 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
             throw new RateLimited(waitUntil);
           }
           const problem = errors.map((error) => error.message).join(" ");
-          throw notFound ? new NotFound(request, problem) : new Refused(request, problem);
+          throw notFound ? new NotFound(request, problem) : new Refused(request, problem, refusalKind(errors));
         }
         return fit(request, shape, data);
       });
@@ -169,8 +181,22 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
   };
 }
 
+// A 403 that is not a rate limit is a token that lacks a permission. The rate limit comes first: `send` throws RateLimited before this.
+function statusKind(status: number): FailureKind {
+  if (status === 401 || status === 403) return "signIn";
+  if (status === 404) return "notFound";
+  if (status >= 500) return "unavailable";
+  return "refused";
+}
+
+function refusalKind(errors: z.output<typeof graphqlBody>["errors"]): FailureKind {
+  if (errors.some((error) => error.type === "INSUFFICIENT_SCOPES")) return "signIn";
+  if (errors.some((error) => error.type === "FORBIDDEN")) return "notFound";
+  return "refused";
+}
+
 function fit<S extends z.ZodType>(request: string, shape: S, body: unknown): z.output<S> {
   const parsed = shape.safeParse(body);
-  if (!parsed.success) throw new GitHubError(request, `the response does not fit its shape.\n${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) throw new GitHubError(request, `the response does not fit its shape.\n${z.prettifyError(parsed.error)}`, "refused");
   return parsed.data;
 }

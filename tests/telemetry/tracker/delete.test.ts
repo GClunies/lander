@@ -91,7 +91,7 @@ test("a delete that the Tracker refuses, for example from a GitHub user who is n
   let calls = 0;
   world.writers.github.remove = async () => {
     calls += 1;
-    throw new Refused("POST /graphql", "Only admins can delete issues.");
+    throw new Refused("POST /graphql", "Only admins can delete issues.", "refused");
   };
   const [id] = addDelete(world.db, world.subjectOf("#12"), "keep", 1_000);
   await world.send();
@@ -128,7 +128,7 @@ test("a delete whose re-wire write failed is skipped with the reason of that wri
   const world = linkedWorld();
   const { send } = world.writers.github;
   world.writers.github.send = async (issue, change) => {
-    if (change.field === "blockers") throw new Refused("POST /graphql", "Resource not accessible by integration");
+    if (change.field === "blockers") throw new Refused("POST /graphql", "Resource not accessible by integration", "refused");
     return send(issue, change);
   };
   const ids = addDelete(world.db, world.subjectOf("#12"), "rewire", 1_000);
@@ -193,7 +193,7 @@ test("a delete whose re-wire write is pending waits with no read, also for a new
 
 test.each([
   ["github", "#12", "github-12", new NotFound("POST /graphql", "Could not resolve to a node with the global id of 'github-12'.")],
-  ["linear", "DATA-12", "linear-12", new LinearRefused("Linear", "Entity not found: Issue")],
+  ["linear", "DATA-12", "linear-12", new LinearRefused("Linear", "Entity not found: Issue", "refused")],
 ] as const)("a %s delete whose call fails because a person deleted the target first is done, with no warning", async (tracker, key, id, error) => {
   const world = linkedWorld();
   const model = world[tracker];

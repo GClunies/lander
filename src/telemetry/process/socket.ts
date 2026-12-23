@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
+import { failureKinds } from "../failure-kind.ts";
 import { build } from "./build.ts";
 
 /** The line that a telemetry process writes on each connection to its socket: its process ID, and the build of its binary. */
@@ -26,14 +27,16 @@ const stopLine = z.strictObject({ waits: z.array(pending) });
 /**
  * A read of a poll that failed in each of the last two complete polls: its Tracker, its source (a GitHub repository `owner/name` or the
  * key of a Linear team), what it reads (`Issues`, `Projects`, `comments`, `options`, `PRs`, `review queue`, or `rungs`, as the board and doctor name it), the
- * first line of the problem of its first failure in the last poll, with no part of the request, and `since`, the time of the first failure of the run of
- * failures, in milliseconds since the Unix epoch.
+ * first line of the problem of its first failure in the last poll, with no part of the request, the `kind` of that failure, which picks the
+ * repair in `lander doctor`, and `since`, the time of the first failure of the run of failures, in milliseconds since the Unix epoch. A line
+ * with a read that has no known kind does not fit.
  */
 const failingRead = z.strictObject({
   tracker: z.enum(["github", "linear"] satisfies TrackerName[]),
   source: z.string(),
   read: z.enum(["Issues", "Projects", "comments", "options", "PRs", "review queue", "rungs"]),
   problem: z.string(),
+  kind: z.enum(failureKinds),
   since: z.number(),
 });
 
@@ -41,10 +44,10 @@ export type FailingRead = z.output<typeof failingRead>;
 
 /**
  * The line that a telemetry process writes on each connection after the identity line, and again on each open connection when it changes:
- * the reads that keep failing, and whether the process found rex at its start. Telemetry of an older build writes no `rexFound`, and its
- * line still gives its reads, with no notice of rex, as telemetry that tells nothing of rex gives none.
+ * the reads that keep failing, and whether the process found rex at its start. A line of an older build has no `kind` in its reads, so it
+ * does not fit, and the connection gives neither its reads nor a notice of rex.
  */
-const failingLine = z.strictObject({ failing: z.array(failingRead), rexFound: z.boolean().default(true) });
+const failingLine = z.strictObject({ failing: z.array(failingRead), rexFound: z.boolean() });
 
 /** What the board and `lander doctor` say while the telemetry that runs did not find rex. */
 export const noRexNotice = "Telemetry cannot find rex, so it cannot start or resume agents.";

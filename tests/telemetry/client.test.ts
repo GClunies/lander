@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { z } from "zod";
-import { connectGitHub, GitHubError, NotFound, RateLimited } from "../../src/telemetry/github.ts";
+import type { FailureKind } from "../../src/telemetry/failure-kind.ts";
+import { connectGitHub, type GitHub, GitHubError, NotFound, RateLimited, Refused } from "../../src/telemetry/github.ts";
 import { scratchFolder } from "../scratch.ts";
 
 type Init = { method: string; headers: Record<string, string>; body?: string };
@@ -84,9 +85,9 @@ describe("the sign-in of the gh CLI", () => {
 
   test("a gh that is not on the PATH gives a GitHubError", () => {
     // Bun finds the program of a spawn with the PATH of the process at its start, so the check runs in a process with an empty PATH.
-    const script = `import { ghToken } from ${JSON.stringify(join(import.meta.dir, "../../src/telemetry/github.ts"))};\nghToken().catch((error) => console.log(error.constructor.name, error.message));`;
+    const script = `import { ghToken } from ${JSON.stringify(join(import.meta.dir, "../../src/telemetry/github.ts"))};\nghToken().catch((error) => console.log(error.constructor.name, error.kind, error.message));`;
     const run = Bun.spawnSync([process.execPath, "-e", script], { env: { PATH: scratchFolder("lander-path-") } });
-    expect(run.stdout.toString()).toBe("GitHubError gh auth token: telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.\n");
+    expect(run.stdout.toString()).toBe("GitHubError signIn gh auth token: telemetry uses the sign-in of the gh CLI. Install the CLI, and run gh auth login.\n");
   });
 });
 
@@ -101,7 +102,7 @@ describe("typed errors", () => {
   test("the errors of a GraphQL response give a GitHubError", async () => {
     const github = connectGitHub(token, answers(Response.json({ data: null, errors: [{ message: "Could not resolve to a Repository." }] })).fetch, () => 0);
     const error = await github.graphql("query { viewer { login } }", { owner: "o" }, shape).catch((caught: unknown) => caught);
-    expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository."));
+    expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository.", "refused"));
   });
 
   test("a GraphQL response with errors and no data gives the message of its errors", async () => {
@@ -111,7 +112,7 @@ describe("typed errors", () => {
         .catch((caught: unknown) => caught);
     // The answer of GitHub to a query that does not parse.
     const parse = await ask([{ message: 'Expected NAME, actual: (none) ("") at [1, 24]', locations: [{ line: 1, column: 24 }] }]);
-    expect(parse).toEqual(new GitHubError('POST /graphql {"owner":"o"}', 'Expected NAME, actual: (none) ("") at [1, 24]'));
+    expect(parse).toEqual(new GitHubError('POST /graphql {"owner":"o"}', 'Expected NAME, actual: (none) ("") at [1, 24]', "refused"));
     expect(parse).not.toBeInstanceOf(NotFound);
     expect(await ask([{ type: "NOT_FOUND", message: "Could not resolve to a Repository." }])).toBeInstanceOf(NotFound);
   });
@@ -147,5 +148,48 @@ describe("typed errors", () => {
     };
     const error = await connectGitHub(token, fetch, () => 0).get("/a", shape).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(GitHubError);
+  });
+});
+
+describe("the kind of a failure", () => {
+  const get = (github: GitHub) => github.get("/repos/o/r", shape);
+  const graphql = (github: GitHub) => github.graphql("query { viewer { login } }", {}, shape);
+  // The recorded answers of GitHub on 2026-12-22. GitHub gives the same 401 body for REST and GraphQL.
+  const badCredentials = { message: "Bad credentials", documentation_url: "https://docs.github.com/rest", status: "401" };
+  const noRepository = { message: "Not Found", documentation_url: "https://docs.github.com/rest/repos/repos#get-a-repository", status: "404" };
+  const missingRepository = {
+    data: { repository: null },
+    errors: [{ type: "NOT_FOUND", path: ["repository"], locations: [{ line: 1, column: 3 }], message: "Could not resolve to a Repository with the name 'GClunies/no-such-repo-191'." }],
+  };
+  const unknownField = {
+    errors: [
+      {
+        path: ["query", "viewer", "noSuchField191"],
+        extensions: { code: "undefinedField", typeName: "User", fieldName: "noSuchField191" },
+        locations: [{ line: 1, column: 12 }],
+        message: "Field 'noSuchField191' doesn't exist on type 'User'",
+      },
+    ],
+  };
+  const graphqlError = (type: string) => Response.json({ data: null, errors: [{ type, message: `An error of the type ${type}.` }] });
+
+  test.each<{ name: string; answer: () => Promise<Response>; call: (github: GitHub) => Promise<unknown>; kind: FailureKind; class: typeof GitHubError }>([
+    { name: "a recorded REST 401", answer: async () => Response.json(badCredentials, { status: 401 }), call: get, kind: "signIn", class: GitHubError },
+    { name: "a recorded GraphQL 401", answer: async () => Response.json(badCredentials, { status: 401 }), call: graphql, kind: "signIn", class: GitHubError },
+    { name: "a 403 with no rate limit headers (by hand)", answer: async () => new Response(null, { status: 403 }), call: get, kind: "signIn", class: GitHubError },
+    { name: "a GraphQL error of the type INSUFFICIENT_SCOPES (by hand)", answer: async () => graphqlError("INSUFFICIENT_SCOPES"), call: graphql, kind: "signIn", class: Refused },
+    { name: "a recorded REST 404", answer: async () => Response.json(noRepository, { status: 404 }), call: get, kind: "notFound", class: GitHubError },
+    { name: "a recorded GraphQL error of the type NOT_FOUND", answer: async () => Response.json(missingRepository), call: graphql, kind: "notFound", class: NotFound },
+    { name: "a GraphQL error of the type FORBIDDEN (by hand)", answer: async () => graphqlError("FORBIDDEN"), call: graphql, kind: "notFound", class: Refused },
+    { name: "a 502 (by hand)", answer: async () => new Response("<html>Bad Gateway</html>", { status: 502 }), call: get, kind: "unavailable", class: GitHubError },
+    { name: "a fetch that rejects (by hand)", answer: () => Promise.reject(new TypeError("fetch failed")), call: get, kind: "unavailable", class: GitHubError },
+    { name: "a body that is not JSON (by hand)", answer: async () => new Response("<html>Unicorn</html>"), call: get, kind: "unavailable", class: GitHubError },
+    { name: "a recorded GraphQL error of an unknown field", answer: async () => Response.json(unknownField), call: graphql, kind: "refused", class: Refused },
+    { name: "a 422 (by hand)", answer: async () => new Response(null, { status: 422 }), call: get, kind: "refused", class: GitHubError },
+    { name: "a response that does not fit its shape", answer: async () => Response.json({ number: "7" }), call: get, kind: "refused", class: GitHubError },
+  ])("$name gives the kind $kind", async ({ answer, call, kind, class: expected }) => {
+    const error = await call(connectGitHub(token, answer, () => 0)).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(expected);
+    expect(error).toHaveProperty("kind", kind);
   });
 });

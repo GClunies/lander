@@ -38,6 +38,7 @@ const stopLimit = 30_000;
  * found no rex, it writes one warning for it, and watches and resumes no agent.
  * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, tells each connection to the socket what it waits
  * for, and exits when each step that runs ends.
+ * When a newer build of Lander migrates the database, it writes the error and exits at once with 1.
  */
 export async function runTelemetry(start: Control): Promise<void> {
   const { db } = start;
@@ -71,10 +72,18 @@ export async function runTelemetry(start: Control): Promise<void> {
   const turns = inTurn();
   const sendWrites = oneAtATime(() => turns(() => writeTrackers(poll, writers, config)));
   agents.reconcile();
-  watchDatabase(db, () => {
-    agents.reconcile();
-    if (!stopping) void sendWrites();
-  });
+  watchDatabase(
+    db,
+    () => {
+      agents.reconcile();
+      if (!stopping) void sendWrites();
+    },
+    (error) => {
+      // A clean stop would finish the deliveries and the resumes that run, and they would run the SQL of this build on the new schema.
+      console.error(error.message);
+      process.exit(1);
+    },
+  );
   while (!stopping) {
     try {
       trimLog(logOf(db.filename));

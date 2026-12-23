@@ -130,9 +130,9 @@ test("the header leaves out the last counts of the stages that do not fit in the
 const failing = {
   kind: "runs",
   failing: [
-    { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", since: now - 12 * 60_000 },
-    { tracker: "github", source: "GClunies/lander", read: "review queue", problem: "GitHub answered 401.", since: now - 3 * 60 * 60_000 },
-    { tracker: "github", source: "acme/web", read: "PRs", problem: "the request failed: TypeError: Unable to connect. Is the computer able to access the url?", since: now - 50_000 },
+    { tracker: "linear", source: "PD", read: "options", problem: "Authentication required, not authenticated.", kind: "signIn", since: now - 12 * 60_000 },
+    { tracker: "github", source: "GClunies/lander", read: "review queue", problem: "GitHub answered 401.", kind: "signIn", since: now - 3 * 60 * 60_000 },
+    { tracker: "github", source: "acme/web", read: "PRs", problem: "the request failed: TypeError: Unable to connect. Is the computer able to access the url?", kind: "unavailable", since: now - 50_000 },
   ],
   rexFound: true,
 } as const;
