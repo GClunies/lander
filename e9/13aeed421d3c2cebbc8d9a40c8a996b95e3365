@@ -1,0 +1,53 @@
+docs/product-intent/board.md
+  s_fafeb40ccc99eb::t_d5f27a8961c840 66
+tests/tui/board/newer-database.test.ts
+  s_fafeb40ccc99eb::t_a81f9e2523c593 27-29
+  s_fafeb40ccc99eb::t_c956ec634d948a 30-32
+  s_fafeb40ccc99eb::t_18cee33ef98a6f 33-35
+  s_fafeb40ccc99eb::t_f41ca6a8df3032 24-26
+  s_fafeb40ccc99eb::t_d77f938ed2d9a9 36-38
+src/board/newer.tsx
+  s_fafeb40ccc99eb::t_c956ec634d948a 22
+  s_fafeb40ccc99eb::t_f287f8ea299c72 23-25
+  s_fafeb40ccc99eb::t_f2778b95146423 19-21
+  s_fafeb40ccc99eb::t_b17107030f1f32 16-18
+  s_fafeb40ccc99eb::t_bb43bd24f51520 26-28
+docs/product-intent/cli.md
+  s_31ec6f160aad9a::t_187144f6d50a84 26
+src/board/README.md
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 3
+src/telemetry/process/run.ts
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 81
+  s_fafeb40ccc99eb::t_297d9f44804b4b 78-80
+  s_fafeb40ccc99eb::t_63390bc1571df2 82-84
+scripts/architecture-allowlist.json
+  s_fafeb40ccc99eb::t_7e6d7b43c24e91 1
+src/board/board.tsx
+  s_fafeb40ccc99eb::t_6ff33d47259faf 62
+  s_fafeb40ccc99eb::t_325b326696d8f6 28
+  s_fafeb40ccc99eb::t_d5329dd434e573 55-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e913aeed421d3c2cebbc8d9a40c8a996b95e3365",
+  "prompts": {},
+  "sessions": {
+    "s_31ec6f160aad9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ee5-0e60-7f40-b6c4-61c1bf355878",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_fafeb40ccc99eb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "130f2c23376a",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": null
+    }
+  }
+}
