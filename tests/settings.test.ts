@@ -36,7 +36,10 @@ test("the settings are the keys of config.toml in the order of the definition, w
   const { file } = await folder(commented);
   const shown = (await readSettings(file)).map(({ key, text, isDefault, options }) => ({ key, text, isDefault, options }));
   const skill = (harness: string, name: string, text = "") => ({ key: `harness.${harness}.${name}_skill`, text, isDefault: text === "", options: [] });
-  const skills = (harness: string) => ["work", "qa", "review", "writing"].map((name) => skill(harness, name, harness === "flywheel" && name === "work" ? "grilling" : ""));
+  const skills = (harness: string) => [
+    ...["work", "qa", "review"].map((name) => skill(harness, name, harness === "flywheel" && name === "work" ? "grilling" : "")),
+    { key: `harness.${harness}.writing_skill`, text: "lander-writing", isDefault: true, options: [] },
+  ];
   const harness = (name: string, command: string) => [{ key: `harness.${name}.command`, text: command, isDefault: true, options: [] }, ...skills(name)];
   const gate = (name: string, text: string) => ({ key: `gates.${name}`, text, isDefault: true, options: ["ask", "auto"] });
   expect(shown).toEqual([

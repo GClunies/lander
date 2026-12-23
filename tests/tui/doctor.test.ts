@@ -5,14 +5,15 @@ import { join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { fakeMac, scripts, snapshot } from "../telemetry/fake-mac.ts";
+import { rexAppHere } from "../harness/rex-app.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 
 type Mac = ReturnType<typeof fakeMac>;
 
 /** Runs the built binary on the fake Mac, with its home folder, its PATH, and the temp folder of the test as the only environment. */
-function run(mac: Mac, command: string) {
-  return Bun.spawn([lander, command], { env: { HOME: mac.home, PATH: mac.bin, TMPDIR: tmpdir() }, stdout: "pipe", stderr: "inherit" });
+function run(mac: Mac, ...args: string[]) {
+  return Bun.spawn([lander, ...args], { env: { HOME: mac.home, PATH: mac.bin, TMPDIR: tmpdir() }, stdout: "pipe", stderr: "inherit" });
 }
 
 /** Runs `lander doctor`, and gives its exit code and the lines of its output. */
@@ -41,6 +42,19 @@ test("lander doctor exits with 0 when it finds no fault", async () => {
   using mac = fakeMac();
   await using _telemetry = await startTelemetry(mac);
   expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault."] });
+}, { timeout: 30_000 });
+
+// Each Lander process always looks for rex in /Applications, and CI has no Rex.
+test.skipIf(rexAppHere)("lander doctor reports telemetry that did not find rex, with its restart as the repair, and exits with 1", async () => {
+  using mac = fakeMac();
+  rmSync(join(mac.bin, "rex"));
+  await using _telemetry = await startTelemetry(mac);
+  expect(await doctor(mac)).toEqual({
+    code: 1,
+    lines: ["Rex does not run. Repair: rex server start", "Telemetry cannot find rex, so it cannot start or resume agents. Repair: lander telemetry stop && lander"],
+  });
+  const stop = run(mac, "telemetry", "stop");
+  expect(await stop.exited).toBe(0);
 }, { timeout: 30_000 });
 
 test("lander doctor checks the sign-in of Linear for a Repo with a Linear team, and prints no API key", async () => {

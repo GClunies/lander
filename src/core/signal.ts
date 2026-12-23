@@ -18,3 +18,13 @@ export function recordSignal(db: Database, signal: Signal, waitRungId: number | 
     "INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES ($source_id, $observed_at, $pull_request_id, $issue_id, $fact, $url, $wait_rung_id) ON CONFLICT (source_id) DO NOTHING",
   ).run({ ...signal, wait_rung_id: waitRungId });
 }
+
+/** The source ID of the signal that an Issue was deleted in its Tracker. A deleted Issue never comes back, so it has one such signal at most. */
+export function deletedIssueSignal(tracker: string, sourceId: string): string {
+  return `issue:${tracker}:${sourceId}:deleted`;
+}
+
+/** Whether telemetry wrote the signal with the source ID. */
+export function hasSignal(db: Database, sourceId: string): boolean {
+  return db.query<{ id: number }, [string]>("SELECT id FROM signal WHERE source_id = ?").get(sourceId) !== null;
+}

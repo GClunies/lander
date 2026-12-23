@@ -36,7 +36,8 @@ async function seededHome() {
 const row = (key: string, value: string) => `${key.padEnd(30)}  ${value}`;
 const harness = (name: string, command: string) => [
   row(`harness.${name}.command`, `${command} · default`),
-  ...["work", "qa", "review", "writing"].map((skill) => row(`harness.${name}.${skill}_skill`, "default")),
+  ...["work", "qa", "review"].map((skill) => row(`harness.${name}.${skill}_skill`, "default")),
+  row(`harness.${name}.writing_skill`, "lander-writing · default"),
 ];
 const border = (line: string) => (line.startsWith("  │") ? `${line.padEnd(97)}│` : line);
 const top = "  ╭─ Config ─────────────────────────────────────────────────────────────────────────────────────╮";

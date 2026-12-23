@@ -1,27 +1,55 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { findRex } from "../../src/harness/rex.ts";
 import { scratchFolder } from "../scratch.ts";
+import { rexAppHere } from "./rex-app.ts";
 
 type Session = { readonly session_id: string; readonly label: string };
 
+const rexModule = JSON.stringify(join(import.meta.dir, "..", "..", "src", "harness", "rex.ts"));
+const fakeRex = join(import.meta.dir, "bin", "rex");
+/** The folder of the rex CLI that the Rex app installs on a Mac, under a home folder. */
+const appFolder = (home: string) => join(home, "Library", "Application Support", "com.superlogical.rex", "RexServer", "Versions", "Current", "Rex Server.app", "Contents", "MacOS");
+/** The folder of the rex CLI in Rex.app, under a folder of Mac apps. */
+const bundleFolder = (applications: string) => join(applications, "Rex.app", "Contents", "Helpers", "Rex Server.rex", "Contents", "MacOS");
+/** Runs the script in a new process with the environment and in the folder, and gives what it prints. */
+async function runScript(script: string, env: Record<string, string | undefined>, cwd = process.cwd()): Promise<string> {
+  const child = Bun.spawn([process.execPath, "-e", script], { env, cwd, stdout: "pipe", stderr: "inherit" });
+  return (await child.stdout.text()).trim();
+}
+
+/** The environment of this process with no rex: a PATH of folders with no rex, the home folder, and no REX_BIN_DIR. */
+function noRex(HOME: string): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...Bun.env, PATH: "/usr/bin:/bin", HOME };
+  delete env.REX_BIN_DIR;
+  return env;
+}
+
+/** Makes the folder with a rex in it that runs the fake rex of `bin`, with the bun of this process, so it needs no bun on the PATH. */
+function rexIn(folder: string): string {
+  mkdirSync(folder, { recursive: true });
+  const program = join(folder, "rex");
+  writeFileSync(program, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(fakeRex)} "$@"\n`, { mode: 0o755 });
+  return program;
+}
+
 /**
  * A Rex server for the fake rex of `bin`, with the sessions in the order of `session.list`. `run` runs the call of `src/harness/rex.ts`
- * in a process that finds the fake rex first on its PATH, because Bun finds a program on the PATH that its process started with. It gives
+ * in a process that finds the fake rex first on its PATH, because Lander finds rex on the PATH that its process started with. It gives
  * the result of the call, or the message of its error, and `calls` gives the arguments of each call of the fake.
  */
 function rexWith(sessions: readonly Session[]) {
   const folder = scratchFolder("lander-rex-");
   writeFileSync(join(folder, "sessions.json"), JSON.stringify({ sessions }));
-  const rex = join(import.meta.dir, "..", "..", "src", "harness", "rex.ts");
   return {
     folder,
-    async run(call: string): Promise<string> {
-      const script = `import { closeTab, focusTab, openTab } from ${JSON.stringify(rex)};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`;
-      const env = { ...Bun.env, PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`, LANDER_FAKE_REX: folder };
-      const child = Bun.spawn([process.execPath, "-e", script], { env, stdout: "pipe", stderr: "inherit" });
-      return (await child.stdout.text()).trim();
-    },
+    run: (call: string): Promise<string> =>
+      runScript(`import { closeTab, focusTab, openTab } from ${rexModule};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`, {
+        ...Bun.env,
+        PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`,
+        LANDER_FAKE_REX: folder,
+      }),
     calls: (): string[][] =>
       readFileSync(join(folder, "calls"), "utf8")
         .trim()
@@ -29,6 +57,66 @@ function rexWith(sessions: readonly Session[]) {
         .map((line) => JSON.parse(line)),
   };
 }
+
+/** Four places to look, each with a rex or with none. */
+function places(has: { PATH?: boolean; REX_BIN_DIR?: boolean; home?: boolean; applications?: boolean }) {
+  const root = scratchFolder("lander-places-");
+  const [PATH, REX_BIN_DIR, home, applications] = [join(root, "path"), join(root, "bin"), join(root, "home"), join(root, "Applications")];
+  for (const folder of [PATH, REX_BIN_DIR, appFolder(home), bundleFolder(applications)]) mkdirSync(folder, { recursive: true });
+  const programs = { PATH: join(PATH, "rex"), REX_BIN_DIR: join(REX_BIN_DIR, "rex"), home: join(appFolder(home), "rex"), applications: join(bundleFolder(applications), "rex") };
+  for (const place of ["PATH", "REX_BIN_DIR", "home", "applications"] as const) if (has[place] === true) writeFileSync(programs[place], "#!/bin/sh\n", { mode: 0o755 });
+  return { places: { PATH: `/usr/bin:${PATH}`, REX_BIN_DIR, home, applications }, programs };
+}
+
+test("findRex finds rex on the PATH first, then in $REX_BIN_DIR, then in the folder of the Rex app under home, then in Rex.app", () => {
+  const all = places({ PATH: true, REX_BIN_DIR: true, home: true, applications: true });
+  expect(findRex(all.places)).toBe(all.programs.PATH);
+  const binAndApps = places({ REX_BIN_DIR: true, home: true, applications: true });
+  expect(findRex(binAndApps.places)).toBe(binAndApps.programs.REX_BIN_DIR);
+  const apps = places({ home: true, applications: true });
+  expect(findRex(apps.places)).toBe(apps.programs.home);
+  expect(findRex({ ...apps.places, REX_BIN_DIR: undefined })).toBe(apps.programs.home);
+  const bundle = places({ applications: true });
+  expect(findRex(bundle.places)).toBe(bundle.programs.applications);
+  expect(findRex({ ...bundle.places, REX_BIN_DIR: undefined })).toBe(bundle.programs.applications);
+});
+
+test("findRex finds no rex when no place has it, and an empty $REX_BIN_DIR adds no folder, not even the current folder", async () => {
+  const none = places({});
+  expect(findRex(none.places)).toBeUndefined();
+  expect(findRex({ ...none.places, REX_BIN_DIR: undefined })).toBeUndefined();
+  const here = scratchFolder("lander-here-");
+  rexIn(here);
+  const script = `import { findRex } from ${rexModule};\nconsole.log(String(findRex(${JSON.stringify({ ...none.places, REX_BIN_DIR: "" })})));`;
+  expect(await runScript(script, noRex(none.places.home), here)).toBe("undefined");
+});
+
+test("each Rex call of a process runs the rex that the process found in the folder of the Rex app, when its PATH and $REX_BIN_DIR have none", async () => {
+  const rex = rexWith([]);
+  const home = scratchFolder("lander-home-");
+  rexIn(appFolder(home));
+  const script = `import { closeTab, rexEvents, rexFound, waitForExit } from ${rexModule};
+console.log(rexFound());
+await closeTab("block:tab");
+await waitForExit("block:tab").ended;
+await new Response(rexEvents("block:tab").stdout).text();`;
+  expect(await runScript(script, { ...noRex(home), LANDER_FAKE_REX: rex.folder })).toBe("true");
+  expect(rex.calls()).toEqual([
+    ["block", "close", "-s", "block:tab", "block:tab"],
+    ["wait", "-s", "block:tab", "block:tab"],
+    ["events", "-s", "block:tab", "--json"],
+  ]);
+});
+
+// Each Lander process always looks for rex in /Applications, and CI has no Rex.
+test.skipIf(rexAppHere)("each Rex call of a process that found no rex fails, and the error names where Lander looks for rex", async () => {
+  const home = scratchFolder("lander-home-");
+  const script = `import { closeTab, rexEvents, rexFound, waitForExit } from ${rexModule};
+const fails = async (call) => { try { await call(); return "ran"; } catch (error) { return error.message; } };
+console.log(JSON.stringify([rexFound(), await fails(() => closeTab("block:tab")), await fails(() => waitForExit("block:tab")), await fails(() => rexEvents("block:tab"))]));`;
+  const notFound = "Lander cannot find rex. It looks on the PATH, in $REX_BIN_DIR, in the folder where the Rex app installs rex, and in Rex.app.";
+  expect(JSON.parse(await runScript(script, noRex(home)))).toEqual([false, notFound, notFound, notFound]);
+});
 
 const openTab = `openTab({ command: "claude", folder: "/tmp/data", rexSession: "acme/data" }, ["--resume", "s1"])`;
 const layout = { block: { flavor: "com.superlogical.terminal.shell", options: { cwd: "/tmp/data", initial_input: "exec claude '--resume' 's1'\n" } } };

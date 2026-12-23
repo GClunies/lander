@@ -21,7 +21,7 @@ function issueLines({ issues }: ProjectReview): string[] {
  * The first prompt of a Project review: the Project, the Repo, each Issue with its merged PRs, what the review looks for, the rule that
  * each finding names a file and lines, that it posts nothing, and the writing skill that the user prefers. It states no method.
  */
-function firstPrompt(review: ProjectReview, writingSkill: SkillName | undefined): string {
+function firstPrompt(review: ProjectReview, writingSkill: SkillName): string {
   return [
     `Your review is the Project ${review.project.title} in the Repo ${review.repo}: ${review.project.url}`,
     "",

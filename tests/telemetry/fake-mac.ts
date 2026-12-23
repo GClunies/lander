@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { userConfigFile } from "../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import { connectDatabase, userDatabaseFile } from "../../src/core/database.ts";
+import type { RexPlaces } from "../../src/harness/rex.ts";
 import { build } from "../../src/telemetry/process/build.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -15,8 +16,9 @@ export const scripts = {
 };
 
 /**
- * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo, the Repo with a `.lander.toml` that
- * loads, and a PATH folder with a gh that is signed in, a rex whose server runs, and a flywheel that leaves a file if it runs.
+ * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo and with the writing skill of Lander in
+ * `~/.agents/skills`, the Repo with a `.lander.toml` that loads, and a PATH folder with a gh that is signed in, a rex whose server
+ * runs, and a flywheel that leaves a file if it runs.
  */
 export function fakeMac() {
   const root = scratchFolder("lander-");
@@ -25,18 +27,22 @@ export function fakeMac() {
   const repo = join(root, "repo") as AbsolutePath;
   const ran = join(root, "flywheel-ran");
   const database = userDatabaseFile(home);
+  /** The environment of the checks of doctor: only the PATH folder and no REX_BIN_DIR find programs, and the folder of the Mac apps is empty. */
+  const env: RexPlaces = { PATH: bin, REX_BIN_DIR: undefined, home, applications: join(root, "Applications") };
   const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
-  const program = (name: string, script: string) => {
-    write(join(bin, name), `#!/bin/sh\n${script}\n`);
-    chmodSync(join(bin, name), 0o755);
+  /** Writes a fake program with the script, by default in the PATH folder. */
+  const program = (name: string, script: string, folder = bin) => {
+    write(join(folder, name), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(folder, name), 0o755);
   };
   program("flywheel", `touch '${ran}'`);
   program("gh", scripts.signedIn);
   program("rex", scripts.rexRuns);
   write(userConfigFile(home), `[[repos]]\npath = "${repo}"\n`);
+  write(join(home, ".agents", "skills", "lander-writing", "SKILL.md"), "---\nname: lander-writing\n---\n");
   write(join(repo, ".lander.toml"), "rungs = []\n");
   const listeners: { stop(closeActiveConnections?: boolean): void }[] = [];
   return {
@@ -46,14 +52,14 @@ export function fakeMac() {
     repo,
     ran,
     database,
-    env: { PATH: bin, home },
+    env,
     write,
     program,
     /**
      * Listens on the socket of telemetry, as `lander telemetry` does, until the fake Mac goes, and writes the lines on each connection: by
-     * default the lines of telemetry of this build with no read that keeps failing.
+     * default the lines of telemetry of this build that found rex and has no read that keeps failing.
      */
-    telemetry(lines: readonly object[] = [{ pid: process.pid, build }, { failing: [] }]) {
+    telemetry(lines: readonly object[] = [{ pid: process.pid, build }, { failing: [], rexFound: true }]) {
       const socket = join(dirname(database), "telemetry.sock");
       mkdirSync(dirname(socket), { recursive: true });
       const said = lines.map((line) => `${JSON.stringify(line)}\n`).join("");

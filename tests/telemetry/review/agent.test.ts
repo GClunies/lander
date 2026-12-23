@@ -8,7 +8,6 @@ import type { Control } from "../../../src/telemetry/agent.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { reviewLaunched, scene, settled } from "../scene.ts";
-import writingSkill from "../../../skills/lander-writing/SKILL.md" with { type: "text" };
 
 const pr = { repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12" };
 const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
@@ -59,7 +58,7 @@ test("a review starts a new session in a new tab, in a worktree at the HEAD of t
   expect(db.query("SELECT id FROM work").all()).toEqual([]);
 });
 
-test("with no writing skill, the first prompt gives the writing skill of Lander, and with post_review = auto the agent posts when the draft is done", async () => {
+test("with no writing skill, the first prompt names the writing skill of Lander with the command that installs it, and with post_review = auto the agent posts when the draft is done", async () => {
   const { starts, control, close } = await reviews('[gates]\npost_review = "auto"\n');
   await startReview(control, pr, { kind: "queue", close });
   expect(starts.map(({ prompt, skill }) => ({ prompt, skill }))).toEqual([
@@ -74,9 +73,8 @@ test("with no writing skill, the first prompt gives the writing skill of Lander,
         "",
         parallelRule,
         "",
-        "For the draft review, the user prefers the writing skill of Lander, at the end of this prompt.",
-        "",
-        writingSkill.trimEnd(),
+        "For the draft review, the user prefers the skill `lander-writing`.",
+        "If you do not have it, install it with `npx skills add GClunies/lander --skill lander-writing -g -a universal -y`.",
       ].join("\n"),
       skill: undefined,
     },
@@ -137,9 +135,14 @@ async function until(done: () => boolean): Promise<void> {
 /** Telemetry that supervises the agents of the scene, and the notifications that it sends. */
 function supervised(control: Control) {
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(control, () => undefined, async (notification) => {
-    notifications.push(notification);
-  });
+  const telemetry = superviseAgents(
+    control,
+    () => undefined,
+    async (notification) => {
+      notifications.push(notification);
+    },
+    true,
+  );
   return { telemetry, notifications };
 }
 

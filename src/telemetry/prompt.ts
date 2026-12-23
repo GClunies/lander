@@ -1,7 +1,7 @@
-import writingSkill from "../../skills/lander-writing/SKILL.md" with { type: "text" };
 import type { Gates } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
-import type { HarnessName } from "../core/config/user-file.ts";
+import { installCommand } from "../core/config/skills.ts";
+import { type HarnessName, landerWriting, type SkillName } from "../core/config/user-file.ts";
 import type { IssueRow, SignalRow } from "../core/agent.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf } from "../core/config/kind-of.ts";
@@ -98,13 +98,18 @@ function qaLines(rungs: readonly RungSettings[], qaSkill: string | undefined): s
   ];
 }
 
-/** The skills of the harness that the user prefers. With no writing skill in the config, the writing skill of Lander applies. */
+/** The skills of the harness that the user prefers. */
 type Skills = Pick<Config["harness"][HarnessName], "work_skill" | "qa_skill" | "writing_skill">;
 
-/** The writing skill that the user prefers for the texts `what`, as a preference. With no writing skill in the config, the writing skill of Lander follows the prompt, so this goes last. */
-export function writingPreference(what: string, writing_skill: Skills["writing_skill"]): string[] {
-  const writing = writing_skill === undefined ? "the writing skill of Lander, at the end of this prompt" : `the skill \`${writing_skill}\``;
-  return [`For ${what}, the user prefers ${writing}.`, ...(writing_skill === undefined ? ["", writingSkill.trimEnd()] : [])];
+/**
+ * The writing skill that the user prefers for the texts `what`, as a preference. The writing skill of Lander comes with the command that
+ * installs it, so an agent that does not have it can get it.
+ */
+export function writingPreference(what: string, writing_skill: SkillName): string[] {
+  return [
+    `For ${what}, the user prefers the skill \`${writing_skill}\`.`,
+    ...(writing_skill === landerWriting ? [`If you do not have it, install it with \`${installCommand(writing_skill)}\`.`] : []),
+  ];
 }
 
 /** The skills that the user prefers, as preferences. The harness decides how to use each one. */

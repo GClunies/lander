@@ -159,9 +159,9 @@ const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "op
 const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", since: 2_000 };
 
 /** A database file in a new folder, whose socket the test claims, so no telemetry of the user answers there. */
-async function claimed() {
+async function claimed(rexFound = true) {
   const db = openDatabase(join(scratchFolder("lander-socket-"), "lander.db"));
-  const telemetry = await claim(db);
+  const telemetry = await claim(db, rexFound);
   if (telemetry === undefined) throw new Error("another process has the socket");
   return { file: db.filename, telemetry };
 }
@@ -172,62 +172,67 @@ async function connect(file: string): Promise<Connection> {
   return connection;
 }
 
-/** Gives each list of the reads that keep failing that the connection gets, one at a time, in order. */
-function listsOf(connection: Connection): () => Promise<readonly FailingRead[]> {
-  const heard: (readonly FailingRead[])[] = [];
-  const waiting: ((failing: readonly FailingRead[]) => void)[] = [];
-  connection.watchFailing((failing) => {
+type FailingLine = { readonly failing: readonly FailingRead[]; readonly rexFound: boolean };
+
+/** Gives each line of the reads that keep failing that the connection gets, one at a time, in order. */
+function failingLinesOf(connection: Connection): () => Promise<FailingLine> {
+  const heard: FailingLine[] = [];
+  const waiting: ((line: FailingLine) => void)[] = [];
+  connection.watchFailing((failing, rexFound) => {
     const waiter = waiting.shift();
-    if (waiter === undefined) heard.push(failing);
-    else waiter(failing);
+    if (waiter === undefined) heard.push({ failing, rexFound });
+    else waiter({ failing, rexFound });
   });
   return () => {
-    const failing = heard.shift();
-    return failing === undefined ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(failing);
+    const line = heard.shift();
+    return line === undefined ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(line);
   };
 }
 
-test("a connection gets the reads that keep failing after the identity line and at each change, a later connection gets the last list, and the stop line still gives its waits", async () => {
-  const { file, telemetry } = await claimed();
-  const first = await connect(file);
-  expect(first.identity?.pid).toBe(process.pid);
-  const next = listsOf(first);
-  expect(await next()).toEqual([]);
+test.each([true, false])(
+  "a connection gets the reads that keep failing and whether telemetry found rex (%p) after the identity line and at each change, a later connection gets the last line, and the stop line still gives its waits",
+  async (rexFound) => {
+    const { file, telemetry } = await claimed(rexFound);
+    const first = await connect(file);
+    expect(first.identity?.pid).toBe(process.pid);
+    const next = failingLinesOf(first);
+    expect(await next()).toEqual({ failing: [], rexFound });
 
-  telemetry.failing([failingOptions, failingIssues]);
-  expect(await next()).toEqual([failingOptions, failingIssues]);
-  const second = await connect(file);
-  expect(await listsOf(second)()).toEqual([failingOptions, failingIssues]);
+    telemetry.failing([failingOptions, failingIssues]);
+    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound });
+    const second = await connect(file);
+    expect(await failingLinesOf(second)()).toEqual({ failing: [failingOptions, failingIssues], rexFound });
 
-  telemetry.stops([{ kind: "delivery", agent: 1 }]);
-  telemetry.failing([failingIssues]);
-  expect(await next()).toEqual([failingIssues]);
-  expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
-  const third = await connect(file);
-  expect(await third.waits).toEqual([{ kind: "delivery", agent: 1 }]);
-  expect(await listsOf(third)()).toEqual([failingIssues]);
-  for (const connection of [first, second, third]) connection.end();
-});
+    telemetry.stops([{ kind: "delivery", agent: 1 }]);
+    telemetry.failing([failingIssues]);
+    expect(await next()).toEqual({ failing: [failingIssues], rexFound });
+    expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+    const third = await connect(file);
+    expect(await third.waits).toEqual([{ kind: "delivery", agent: 1 }]);
+    expect(await failingLinesOf(third)()).toEqual({ failing: [failingIssues], rexFound });
+    for (const connection of [first, second, third]) connection.end();
+  },
+);
 
 test("a large list of the reads that keep failing, with characters of more than one byte, arrives whole on each connection, and the stop line after it too", async () => {
   const { file, telemetry } = await claimed();
   const first = await connect(file);
-  const next = listsOf(first);
-  expect(await next()).toEqual([]);
+  const next = failingLinesOf(first);
+  expect((await next()).failing).toEqual([]);
   // Each ✖ takes three bytes, so the chunks of the socket cut some of them, and the list is larger than the buffer of the socket.
   const large = Array.from({ length: 50 }, (_, index): FailingRead => ({ ...failingOptions, source: `T${index}`, problem: "✖ é ".repeat(1_000) }));
   telemetry.failing(large);
   telemetry.stops([{ kind: "delivery", agent: 1 }]);
-  expect(await next()).toEqual(large);
+  expect((await next()).failing).toEqual(large);
   expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
   const second = await connect(file);
-  expect(await listsOf(second)()).toEqual(large);
+  expect((await failingLinesOf(second)()).failing).toEqual(large);
   expect(await second.waits).toEqual([{ kind: "delivery", agent: 1 }]);
   for (const connection of [first, second]) connection.end();
 });
 
-test("the board shows telemetry of this build as running from its first list of the reads that keep failing, and shows each change", async () => {
-  const { file, telemetry } = await claimed();
+test("the board shows telemetry of this build as running from its first line of the reads that keep failing, with whether it found rex, and shows each change", async () => {
+  const { file, telemetry } = await claimed(false);
   const states: TelemetryState[] = [];
   const shown = async (count: number) => {
     while (states.length < count) await Bun.sleep(10);
@@ -241,8 +246,8 @@ test("the board shows telemetry of this build as running from its first list of 
   await shown(3);
   end();
   expect(states).toEqual([
-    { kind: "runs", failing: [] },
-    { kind: "runs", failing: [failingOptions] },
-    { kind: "runs", failing: [] },
+    { kind: "runs", failing: [], rexFound: false },
+    { kind: "runs", failing: [failingOptions], rexFound: false },
+    { kind: "runs", failing: [], rexFound: false },
   ]);
 });

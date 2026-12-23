@@ -1,17 +1,53 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { isTable } from "../core/config/field.ts";
 import { commandLine } from "./command.ts";
 import type { Launch, RexBlockId } from "./contract.ts";
 
+/**
+ * Where a process looks for the rex CLI: its PATH, its `REX_BIN_DIR`, its home folder, and the folder of the Mac apps. Rex puts its CLI
+ * folder on the PATH and in `REX_BIN_DIR` only in its own terminals.
+ */
+export type RexPlaces = { readonly PATH: string; readonly REX_BIN_DIR: string | undefined; readonly home: string; readonly applications: string };
+
+/**
+ * The rex CLI on the PATH, then in `REX_BIN_DIR`, then in the folder where the Rex app installs it on a Mac, which is the folder that the
+ * Rex server runs from, then in `Rex.app` in the folder of the Mac apps. It gives undefined when no place has rex.
+ */
+export function findRex({ PATH, REX_BIN_DIR, home, applications }: RexPlaces): string | undefined {
+  const installed = join(home, "Library", "Application Support", "com.superlogical.rex", "RexServer", "Versions", "Current", "Rex Server.app", "Contents", "MacOS");
+  const bundled = join(applications, "Rex.app", "Contents", "Helpers", "Rex Server.rex", "Contents", "MacOS");
+  // Bun.which skips an empty folder of the PATH, so an empty or unset REX_BIN_DIR adds no folder.
+  return Bun.which("rex", { PATH: [PATH, REX_BIN_DIR, installed, bundled].join(":") }) ?? undefined;
+}
+
+/** Where `findRex` looks for rex, in its order, as a sentence that follows one that says that a process cannot find rex. */
+export const rexSearch = "It looks on the PATH, in $REX_BIN_DIR, in the folder where the Rex app installs rex, and in Rex.app.";
+
+/** The rex of this process, found once in its own places. */
+const program = findRex({ PATH: Bun.env.PATH ?? "", REX_BIN_DIR: Bun.env.REX_BIN_DIR, home: homedir(), applications: "/Applications" });
+
+/** Whether this process found rex. */
+export function rexFound(): boolean {
+  return program !== undefined;
+}
+
+/** The rex of this process. Each Rex call of a process that found no rex fails with this error. */
+function foundRex(): string {
+  if (program === undefined) throw new Error(`Lander cannot find rex. ${rexSearch}`);
+  return program;
+}
+
 export async function rex(...args: string[]): Promise<{ code: number; output: string; errors: string }> {
-  const run = Bun.spawn(["rex", ...args], { stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawn([foundRex(), ...args], { stdout: "pipe", stderr: "pipe" });
   const [output, errors, code] = await Promise.all([run.stdout.text(), run.stderr.text(), run.exited]);
   return { code, output, errors };
 }
 
-/** Whether the Rex server runs, with the rex that the PATH finds. `--autostart=false` keeps rex from starting a server, so the check changes nothing. */
-export async function rexServerRuns(PATH: string): Promise<boolean> {
-  const program = Bun.which("rex", { PATH });
-  return program !== null && (await Bun.spawn([program, "--autostart=false", "server", "status"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
+/** Whether the Rex server runs, with the rex that the places give. `--autostart=false` keeps rex from starting a server, so the check changes nothing. */
+export async function rexServerRuns(places: RexPlaces): Promise<boolean> {
+  const found = findRex(places);
+  return found !== undefined && (await Bun.spawn([found, "--autostart=false", "server", "status"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
 }
 
 /**
@@ -101,6 +137,12 @@ export async function isRunning(block: RexBlockId): Promise<boolean> {
 
 /** Waits until the program of the tab exits or the tab closes, with `rex wait`. It ends at once for a tab that is gone. */
 export function waitForExit(block: RexBlockId): { ended: Promise<void>; stop(): void } {
-  const wait = Bun.spawn(["rex", "wait", "-s", block, block], { stdout: "ignore", stderr: "ignore" });
+  const wait = Bun.spawn([foundRex(), "wait", "-s", block, block], { stdout: "ignore", stderr: "ignore" });
   return { ended: wait.exited.then(() => undefined), stop: () => wait.kill() };
+}
+
+/** The lines of `rex events --json` for the tab, until its consumer stops them. */
+export function rexEvents(block: RexBlockId): { readonly stdout: ReadableStream<Uint8Array>; stop(): void } {
+  const events = Bun.spawn([foundRex(), "events", "-s", block, "--json"], { stdout: "pipe", stderr: "ignore" });
+  return { stdout: events.stdout, stop: () => events.kill() };
 }

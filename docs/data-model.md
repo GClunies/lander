@@ -49,6 +49,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `project_review` row is a Project review of one Project in one Repo: a start of its review agent, or a skip with no agent, whose `ended_at` is its `made_at`. Its `project_review_pull_request` rows are the merged change PRs and fix PRs that it covers. No column stores an offer: `src/core/project.ts` offers a review when the newest change PR or fix PR of each Issue of the Project in the Repo merged, or the Issue is closed and its newest PR is not open, the Issues have a merged PR, and no `project_review` row of the Project and the Repo covers each of these PRs. A review runs from its start until `s` on its line writes `ended_at`. A start whose harness gives no session removes its row with the agent, so the offer comes back.
 - A `project_review_claim` row holds the start of a Project review of one Project in one Repo while that start runs, as a `review_claim` row holds the start of a review of a PR.
 - Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
+- An `agent_end` row is the end of an agent for one of its Issues, so an agent of a Project writes one row for each Issue. It names no agent, because the end removes the agent with each row that names it. The reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user.
 - Migration 23 drops `agent.start`. Each agent and each row that names it stays. An agent with a tab and no session is then the same as an agent whose start process stopped before its harness gave the session: telemetry delivers no signal to it and does not resume it.
 
 ## Tables
@@ -360,6 +361,17 @@ erDiagram
   issue |o--o{ draft : "issue_id"
   project |o--o{ draft : "project_id"
   write |o--o| draft : "write_id"
+  agent_end {
+    INTEGER id PK
+    INTEGER issue_id FK "an Issue of the agent that ended"
+    INTEGER repo_id FK "the Repo of the agent"
+    TEXT harness "the name of the adapter that ran the agent"
+    INTEGER started_at "the start of the agent, null for an agent from before migration 4"
+    INTEGER ended_at "the time of the end"
+    TEXT reason "closed or deleted for an end of telemetry, by_hand for an end of the user"
+  }
+  issue ||--o{ agent_end : "issue_id"
+  repo ||--o{ agent_end : "repo_id"
 ```
 
 ## Stages

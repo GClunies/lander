@@ -26,14 +26,15 @@ ln -sf "$PWD/dist/lander" ~/.local/bin/lander
 
 `bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. An agent in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
 
-Then install the two skills of Lander for your agent:
+Then install the three skills of Lander for your agent:
 
 ```sh
 npx skills add GClunies/lander --skill lander -g -a universal -y
 npx skills add GClunies/lander --skill lander-setup -g -a universal -y
+npx skills add GClunies/lander --skill lander-writing -g -a universal -y
 ```
 
-The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup.
+The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup. The `lander-writing` skill is the writing skill of each agent when `config.toml` names no other one.
 
 ## Configure
 
@@ -175,7 +176,7 @@ lander doctor
 - Rex runs, and telemetry runs.
 - Each Repo has a `.lander.toml` that loads.
 - `linear` is signed in, if a Repo uses Linear.
-- The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo.
+- The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo. If `lander-writing` is a skill of the table, a shared skill folder that the harness reads has it.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
@@ -199,6 +200,19 @@ lander start --pr https://github.com/octocat/data/pull/12
 Put a key in quotes, because `#` starts a comment in the shell. With `--pr`, the agent takes over an open PR, by its URL or `owner/name#12`, and Lander follows that PR from the start. A Repo has the name of its folder, for example `data` for `~/repos/data`. The agent opens in a new tab of the Rex session of its Repo. That session has the first GitHub repository of the Repo as its label, for example `crexi/data`, or the name of the Repo when the Repo has no GitHub repository. Lander makes the session when Rex has no session with that label. The command prints the agent, the name of its tab, the Rex session, and the block ID of the tab, for example `Agent 3 runs in the Rex tab "#14 Export" of the Rex session crexi/data (block:…).` A request and a PR get no tab name, so the line says `a new Rex tab`. Then the command says that it waits, and it waits until the harness takes the first prompt, for example until you answer a trust dialog in the tab. When the harness has a session, the command prints it and exits with 0. If you close the tab first, the agent does not start, and the command prints the reason.
 
 Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md` gives each table.
+
+## End an agent
+
+When each Issue of an agent closes or is deleted in its Tracker before the agent opens a PR, telemetry ends the agent on its next poll with no failed read of GitHub or Linear. The Issue leaves the board. Telemetry writes the end to its log and sends a notification that names why the agent ended, its branch, and each commit there that is not on `origin/HEAD`. An agent with a PR stays until its Issues are done.
+
+To end an agent yourself, press `E` on the line of its Issue, or run `lander end`:
+
+```sh
+lander end '#14'
+lander end https://github.com/octocat/data/issues/14 --yes
+```
+
+The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. An open Issue then shows `planned · no agent yet`, so `⇧enter` can start it again.
 
 ## Review a PR by hand
 
@@ -240,6 +254,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
+| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `planned · no agent yet`, and a closed Issue leaves the board. |
 
 ## Work on Lander
 

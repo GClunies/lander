@@ -11,7 +11,8 @@ import { factLine } from "./prompt.ts";
 /**
  * Keeps each agent that runs informed. It watches the status of each agent through the harness contract, and delivers each new
  * signal of its Issues and its request as a line with its ID, the fact, and a link while the status permits it. It resumes a lost agent one time
- * while it runs, unless `auto_resume` is false. When an agent starts to need the user, it sends one notification, unless the channel is "none" or the
+ * while it runs, unless `auto_resume` is false. With `rexFound` false, the process found no rex, so it watches no agent: it delivers no
+ * signal, resumes no agent, and writes no warning for an agent. When an agent starts to need the user, it sends one notification, unless the channel is "none" or the
  * time is in the quiet time. It starts no agent: only the user starts one. `reconcile` writes the fact of each PR that is mergeable and
  * of each merge commit that can go to its rung, and reads the agents and the signals again. A yes of the user on the board to a promotion
  * commits a row, so the next `reconcile` writes the fact of that promotion. `configure` gives it a new config, for example after the
@@ -22,6 +23,7 @@ export function superviseAgents(
   control: Control,
   warn: (message: string) => void,
   notify: ((notification: Notification) => Promise<void>) | undefined,
+  rexFound: boolean,
 ): { reconcile(): void; configure(config: Config): void; stop(): { readonly pending: readonly Pending[]; readonly ended: Promise<void> } } {
   const { db } = control;
   let current = control;
@@ -97,7 +99,7 @@ export function superviseAgents(
     recordMergeableFacts(db, current.now);
     recordPromoteFacts(db, current.config, current.now);
     const agents = readAgents(db, current.config);
-    watches.update(agents);
+    watches.update(rexFound ? agents : []);
     for (const row of agents) if (permits(watches.contacts().get(row.id))) deliver(row);
   }
 

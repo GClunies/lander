@@ -112,7 +112,7 @@ test("a start whose harness gives no session removes its rows, so the review is 
 test("telemetry watches the agent of a Project review that runs, and notifies with its label", async () => {
   const { fake, control, offer } = await merged();
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification));
+  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification), true);
   const { id, agent } = await settled(reviewLaunched(startProjectReview(control, offer())));
   telemetry.reconcile();
   await Bun.sleep(20);

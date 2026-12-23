@@ -17,7 +17,7 @@ const harnesses = {
 type Tool = { owners: string[]; packages?: RegExp; program?: string; host?: string };
 
 const tools: Record<string, Tool> = {
-  Rex: { owners: ["src/harness/rex.ts", "src/harness/program-status.ts"], program: "rex" },
+  Rex: { owners: ["src/harness/rex.ts"], program: "rex" },
   GitHub: { owners: ["src/telemetry/github.ts"], program: "gh", host: "api.github.com" },
   Linear: { owners: ["src/telemetry/tracker/"], packages: /^@linear\/sdk(\/|$)/, program: "linear", host: "api.linear.app" },
   "OpenTUI and Solid": { owners: ["src/board/"], packages: /^(@opentui\/|solid-js(\/|$))/ },

@@ -16,15 +16,19 @@ const width = 100;
 /** The rule on the last line of the board, with a notice at the left. */
 const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 
-/** The board of a scene, `height` lines high, drawn in this process with the fake harness. `focused` holds each tab that the board focused. */
+/** The board of a scene, `height` lines high, drawn in this process with the fake harness. `focused` holds each tab that the board focused, and `closed` each tab that it closed. */
 async function board(height = 9) {
   const world = await scene();
   const focused: string[] = [];
   const focus = async (block: string) => {
     focused.push(block);
   };
+  const closed: string[] = [];
+  const close = async (block: string) => {
+    closed.push(block);
+  };
   const { configFile } = world;
-  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={focus} />, { width, height, kittyKeyboard: true });
+  const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={close} />, { width, height, kittyKeyboard: true });
   const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
@@ -38,7 +42,7 @@ async function board(height = 9) {
     if (row === undefined) throw new Error("No agent runs.");
     return withSession(row);
   };
-  return { ...world, setup, focused, waitFor, agent };
+  return { ...world, setup, focused, closed, waitFor, agent };
 }
 
 test("shift+enter starts an agent for the selected Issue, its line shows each status from the harness and lost contact, and t resumes a lost agent", async () => {
@@ -282,3 +286,39 @@ test("each key of an agent acts in 1 second or less while its harness gives no s
   expect(closed).toEqual([review.launched.tab.block]);
   setup.renderer.destroy();
 });
+
+test("E on an Issue with an agent asks a question that names its branch and commits, y ends the agent and closes its tab, and the Issue is planned again", async () => {
+  const world = await board(16);
+  const { setup, db, repo, home, focused, closed, waitFor, agent } = world;
+  await Bun.$`git -C ${repo} update-ref refs/remotes/origin/HEAD HEAD`;
+  await waitFor((lines) => lines[5]?.includes("#14") === true);
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressKey("E");
+  expect((await waitFor((lines) => lines[15]?.includes("no Issue with an agent") === true))[15]).toBe(notice("The selected line is no Issue with an agent."));
+  setup.mockInput.pressEnter({ shift: true });
+  await waitFor((lines) => lines[5]?.includes("idle") === true);
+  const { block } = agent();
+
+  setup.mockInput.pressKey("E");
+  const asked = (await waitFor((lines) => lines.join(" ").includes("End agent 1 of #14?"))).join(" ").replace(/[─\s]+/g, " ");
+  const folder = join(dataFolder(home), "worktrees", "data", "14");
+  expect(asked).toContain(`End agent 1 of #14? Lander closes its Rex tab, which ends its session. Lander keeps its branch lander/14 in ${folder}, which has no commit that is not on origin/HEAD.`);
+  expect(asked).toContain("y yes");
+  setup.mockInput.pressKey("n");
+  await waitFor((lines) => !lines.join(" ").includes("End agent 1"));
+  expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
+
+  setup.mockInput.pressKey("E");
+  await waitFor((lines) => lines.join(" ").includes("End agent 1 of #14?"));
+  setup.mockInput.pressKey("y");
+  const planned = await waitFor((lines) => lines.some((line) => line.includes("○ planned · no agent yet")));
+  expect(planned[5]).toBe(" ›     #14  One agent for one Issue                                                  ○ planned");
+  expect(planned.join(" ").replace(/[─\s]+/g, " ")).toContain("Ended agent 1 of #14.");
+  expect<unknown>(closed).toEqual([block]);
+  expect(focused).toEqual([]);
+  expect(db.query("SELECT issue_id, reason FROM agent_end").all()).toEqual([{ issue_id: 1, reason: "by_hand" }]);
+  expect(db.query("SELECT count(*) AS count FROM agent").get()).toEqual({ count: 0 });
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  setup.renderer.destroy();
+}, 20_000);
