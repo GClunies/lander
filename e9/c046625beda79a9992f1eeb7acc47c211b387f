@@ -1,0 +1,95 @@
+tests/telemetry/notify.test.ts
+  s_fc21e73efdf0d4::t_2befc5faa38eba 10,13,229-230,233,235
+  s_fc21e73efdf0d4::t_fda4af01e41c85 143,146
+  s_e70e5fc621d29c::t_2a1f17550fffef 232
+  s_e70e5fc621d29c::t_76d49d044fa262 234
+  s_fc21e73efdf0d4::t_d1d25852c55295 6,87-93,117,121-125,127-129,134,137-138,170-171,236
+  s_fc21e73efdf0d4::t_c7fe18418c9657 231
+  s_fc21e73efdf0d4::t_c38fe9217cd66a 237
+src/telemetry/process/socket.ts
+  s_e70e5fc621d29c::t_76d49d044fa262 47-48,50
+  s_fc21e73efdf0d4::t_57c7875ce4e18d 6,30-32,39
+docs/product-intent/telemetry.md
+  s_fc21e73efdf0d4::t_5c245848e08359 18
+tests/telemetry/tracker/delete.test.ts
+  s_fc21e73efdf0d4::t_ca78703d955b12 94,131,196
+src/telemetry/failure-kind.ts
+  s_fc21e73efdf0d4::t_8c866b13fdc02d 1-13
+src/telemetry/process/background.ts
+  s_fc21e73efdf0d4::t_ad458c13343b58 36-37,68
+  s_fc21e73efdf0d4::t_4dfe9d9a218165 38-39
+tests/telemetry/tracker/text.test.ts
+  s_fc21e73efdf0d4::t_ca78703d955b12 184
+tests/board/lines.test.ts
+  s_fc21e73efdf0d4::t_8349a3d5b62bb0 125-127
+src/telemetry/README.md
+  s_fc21e73efdf0d4::t_5c245848e08359 92
+src/telemetry/doctor.ts
+  s_e70e5fc621d29c::t_8c1ed418ae97e5 202-203,205,216,291,297
+  s_fc21e73efdf0d4::t_78a6af4814e5f7 13,159-166,168-169,180-181,183-184,186-189,217-219,237-238,240,261-262,298
+  s_010dbd04707c5e::t_03a89875bf217f 167,170-179
+src/telemetry/github.ts
+  s_fc21e73efdf0d4::t_1a8cb23cc8714a 185-187
+  s_fc21e73efdf0d4::t_b473d56a74c8f9 3,10-11,13,17,21-25,29-33,84,140,148,151,176,184,190,196
+  s_fc21e73efdf0d4::t_746ba499098079 188-189
+  s_fc21e73efdf0d4::t_d54647694e9ded 191-195
+  s_fc21e73efdf0d4::t_d0bda6a3705f8c 197
+docs/architecture-intent/doctor.md
+  s_fc21e73efdf0d4::t_5c245848e08359 10
+  s_e70e5fc621d29c::t_76d49d044fa262 9
+tests/telemetry/doctor.test.ts
+  s_e70e5fc621d29c::t_76d49d044fa262 171,173,184,186-188
+  s_fc21e73efdf0d4::t_988f9a6fc11f14 124,126,130-140,144-149,154-157,159
+  s_fc21e73efdf0d4::t_cbd6ba8cbd169f 8,13,327-335,337-339,355-357,359,361-367,370,372-377,379-387
+  s_fc21e73efdf0d4::t_03ccf40cc16102 358,360,368-369,371,378
+  s_fc21e73efdf0d4::t_87fcbaf462fe1a 388
+docs/product-intent/doctor.md
+  s_010dbd04707c5e::t_4aa2c9ac12eeee 15
+  s_fc21e73efdf0d4::t_c102d4056e5639 17
+tests/telemetry/tracker/write.test.ts
+  s_fc21e73efdf0d4::t_ec8c0fd3da94de 48
+tests/telemetry/tracker/send.test.ts
+  s_fc21e73efdf0d4::t_ca78703d955b12 261,288
+docs/architecture-intent/telemetry.md
+  s_e70e5fc621d29c::t_8c1ed418ae97e5 27
+  s_e70e5fc621d29c::t_76d49d044fa262 26
+  s_fc21e73efdf0d4::t_5c245848e08359 22
+src/telemetry/tracker/linear.ts
+  s_fc21e73efdf0d4::t_eee9e28d8d0cbd 3,9-10,12,15,23-27,71
+  s_fc21e73efdf0d4::t_e6d7ebf7c89378 68-70
+  s_fc21e73efdf0d4::t_b43f10b6582d6c 72-74
+  s_fc21e73efdf0d4::t_e7271012b6d891 65-67
+  s_fc21e73efdf0d4::t_d18841aef2fb21 75-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9c046625beda79a9992f1eeb7acc47c211b387f",
+  "prompts": {},
+  "sessions": {
+    "s_010dbd04707c5e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-2e7e2d78-3760-4e49-9f1a-bd56ae0f147e",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_e70e5fc621d29c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "f918cce54596",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": null
+    },
+    "s_fc21e73efdf0d4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-d02a80c1-a60d-42ae-a1ea-27536d2c8b8e",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
