@@ -32,7 +32,9 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.
          A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
 `;
-const projectUsage = `Usage: lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]
+const projectUsage = `Usage: lander project edit <project> [--summary <text>] [--body-file <file>|-]
+         Give one flag or both. For an empty text, GitHub keeps the summary and the body of a Project, and Linear keeps its body. An empty Linear summary clears it.
+       lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]
          A Project with Issues needs --move-to, which moves them first, or --keep-issues, which leaves them to you.
          A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
 `;
