@@ -50,6 +50,8 @@ const each = [
   '       lander start --repo <repo> "<text>"',
   "       lander start --project <project>",
   "       lander start --pr <PR>",
+  "       lander end <issue> [--yes]",
+  "         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),

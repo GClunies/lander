@@ -197,3 +197,58 @@ test(
   },
   { timeout: 30_000 },
 );
+
+/** The home of `agentHome` whose Repo is a Git repo with `origin/HEAD` at its first commit and one commit after it, the worktree of the agent of #14. */
+async function endHome(state: "open" | "closed") {
+  const world = agentHome("flywheel");
+  const repo = join(world.folder, "data");
+  const git = ["-c", "user.name=Lander", "-c", "user.email=lander@example.com", "-c", "commit.gpgsign=false"];
+  await Bun.$`git init -q ${repo} && git -C ${repo} ${git} commit -q --allow-empty -m start && git -C ${repo} update-ref refs/remotes/origin/HEAD HEAD`;
+  await Bun.$`git -C ${repo} ${git} commit -q --allow-empty -m ${"Write the agent row"}`;
+  const sha = (await Bun.$`git -C ${repo} rev-parse --short HEAD`.text()).trim();
+  const db = openDatabase(userDatabaseFile(world.folder));
+  db.run("UPDATE issue SET state = ? WHERE id = 1", [state]);
+  const rows = () => ({
+    agents: db.query("SELECT id FROM agent").all(),
+    work: db.query("SELECT id FROM work").all(),
+    ends: db.query("SELECT issue_id, repo_id, harness, started_at, reason FROM agent_end").all(),
+    broken: db.query("PRAGMA foreign_key_check").all(),
+  });
+  const run = (...args: string[]) => {
+    const result = Bun.spawnSync([lander, ...args], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdin: "ignore" });
+    return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  };
+  const question = `End agent 1 of #14? Lander closes its Rex tab, which ends its session. Lander keeps its worktree ${repo}, which has 1 commit that is not on origin/HEAD: ${sha} Write the agent row.`;
+  return { ...world, db, rows, run, question };
+}
+
+test("lander end with --yes ends the agent of an open Issue: it prints the question, closes the tab, writes one end record by hand, and the Issue is planned again", async () => {
+  const world = await endHome("open");
+  try {
+    const ended = world.run("end", "#14", "--yes");
+    expect(ended).toEqual({ exitCode: 0, stdout: `${world.question}\nEnded agent 1 of #14. ${world.question.split("session. ")[1]}\n`, stderr: "" });
+    expect(readFileSync(join(world.bin, "closed"), "utf8")).toBe("block-14\n");
+    expect(world.rows()).toEqual({ agents: [], work: [], ends: [{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }], broken: [] });
+    expect(world.run("status").stdout).toContain("#14 One agent for one Issue · planned · no agent yet");
+    expect(world.run("end", "https://github.com/acme/data/issues/14", "--yes")).toEqual({ exitCode: 1, stdout: "", stderr: "#14 has no agent.\n" });
+  } finally {
+    world.db.close();
+    world.stop();
+  }
+}, 30_000);
+
+test("lander end of a closed Issue removes it from lander status, and off a terminal with no --yes it ends nothing", async () => {
+  const world = await endHome("closed");
+  try {
+    expect(world.run("end", "#14")).toEqual({ exitCode: 1, stdout: "", stderr: `${world.question}\nOff a terminal Lander cannot ask, so give --yes to end agent 1.\n` });
+    expect(world.rows().agents).toEqual([{ id: 1 }]);
+    expect(world.run("status").stdout).toContain("#14");
+    expect(world.run("end", "#14", "--now")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander end <issue> [--yes]\n         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.\n" });
+    expect(world.run("end", "#14", "--yes").exitCode).toBe(0);
+    expect(world.rows().ends).toEqual([{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }]);
+    expect(world.run("status").stdout).not.toContain("#14");
+  } finally {
+    world.db.close();
+    world.stop();
+  }
+}, 30_000);

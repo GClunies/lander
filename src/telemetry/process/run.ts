@@ -1,18 +1,19 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
-import { rexFound, rexSearch } from "../../harness/rex.ts";
+import { closeTab, rexFound, rexSearch } from "../../harness/rex.ts";
 import { RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
 import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
+import { endAbandonedAgents } from "../end.ts";
 import { superviseAgents } from "../supervise.ts";
 import { pollIssues } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
 import { connectOptionReads, pollOptions } from "../tracker/options.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../tracker/write.ts";
-import { logOf, pollWarnings, trimLog } from "./background.ts";
+import { type FailedRead, logOf, pollWarnings, trimLog } from "./background.ts";
 import { claim, noRexNotice } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
 
@@ -25,7 +26,7 @@ const stopLimit = 30_000;
 /**
  * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
  * first the Issues of each Repo of the config with their PRs, then the values that a user can pick for each source of the config, then the PRs of the branch of each request, then the facts
- * of each PR, and then the rungs of each merged Issue or request. Then it derives the writes of the stage, the `status` of each rung where
+ * of each PR, then, when no read of Issues or PRs failed, it ends each agent whose Issues closed or were deleted with no PR of the agent, and then the rungs of each merged Issue or request. Then it derives the writes of the stage, the `status` of each rung where
  * a merge commit got live on its Issue and the close of each landed Issue, and sends each pending write.
  * It delivers each new signal to its agent, and it reads the agents again and sends the pending writes after each poll and after each
  * commit of another process, for example an agent start or a write of the user on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
@@ -82,10 +83,17 @@ export async function runTelemetry(start: Control): Promise<void> {
         config = next;
         agents.configure(config);
       }
-      await turns(() => pollIssues(db, { github, linear }, config.repos, failed, Date.now));
+      let readFailed = false;
+      const failedRead = (failure: FailedRead) => {
+        readFailed ||= failure.read === "Issues" || failure.read === "PRs";
+        failed(failure);
+      };
+      await turns(() => pollIssues(db, { github, linear }, config.repos, failedRead, Date.now));
       await pollOptions(db, optionReads, config.repos, failed);
-      await linkBranchPullRequests(db, github, config.repos, failed, Date.now);
-      await pollPullRequests(db, github, failed, Date.now);
+      await linkBranchPullRequests(db, github, config.repos, failedRead, Date.now);
+      await pollPullRequests(db, github, failedRead, Date.now);
+      // After the reads of the PRs, so a PR that the agent opened in this poll keeps the agent.
+      await endAbandonedAgents({ ...start, config }, readFailed, closeTab, notify, warn);
       await pollReviewQueue(db, github, config.review_queue, config.repos, failed);
       await pollRungs(db, github, config, failed, Date.now);
       await sendWrites();

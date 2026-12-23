@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { readWorkRows } from "../../core/rows.ts";
-import { recordSignal, type Signal } from "../../core/signal.ts";
+import { deletedIssueSignal, recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import type { Named } from "../../core/sync/values.ts";
 import { shownIssue, shownProject } from "../../core/work.ts";
@@ -220,7 +220,7 @@ function closeGone(poll: Writing, tracker: TrackerName, row: Gone, answer: Curre
     // opens again, from the ID of this signal. A deleted Issue never comes back.
     return answer === undefined
       ? { close: { source_id: `${id}:gone:${poll.now()}`, fact: `${row.key} is no longer open` } }
-      : { close: { source_id: `${id}:deleted`, fact: `${row.key} was deleted` } };
+      : { close: { source_id: deletedIssueSignal(tracker, row.source_id), fact: `${row.key} was deleted` } };
   }
   const { issue, hidden } = answer;
   const source = issue.source.toLowerCase();

@@ -3,6 +3,7 @@ import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { readReviewQueue } from "./review-queue.ts";
 import { readWorkRows } from "./rows.ts";
+import { deletedIssueSignal, hasSignal } from "./signal.ts";
 import { isFinal, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */
@@ -244,4 +245,87 @@ function removeWithDependents(db: Database, table: string, rowids: readonly numb
  */
 export function forgetAgent(db: Database, id: number): void {
   db.transaction(() => removeWithDependents(db, "agent", [id])).immediate();
+}
+
+/** Why an agent ended: its Issue closed or was deleted in its Tracker, or the user ended it by hand. */
+type EndReason = "closed" | "deleted" | "by_hand";
+
+/**
+ * An agent of Issues that can end: its tab, which is null for an agent from before migration 4, its worktree and its branch, and each of its
+ * Issues with the way that it left its Tracker, or null while it is open.
+ */
+export type EndingAgent = {
+  id: number;
+  block: string | null;
+  folder: AbsolutePath | null;
+  branch: string | null;
+  issues: { id: number; key: string; gone: "closed" | "deleted" | null }[];
+};
+
+/** The agent of Issues with the ID, or undefined when no agent has the ID or the agent has a request. */
+export function readEndingAgent(db: Database, id: number): EndingAgent | undefined {
+  const agent = db
+    .query<Omit<EndingAgent, "issues"> & { requests: number }, [number]>(
+      "SELECT id, block, folder, branch, (SELECT count(*) FROM work WHERE work.agent_id = agent.id AND work.issue_id IS NULL) AS requests FROM agent WHERE id = ?",
+    )
+    .get(id);
+  if (agent === null || agent.requests > 0) return undefined;
+  const issues = db
+    .query<{ id: number; key: string; state: "open" | "closed"; tracker: string; source_id: string }, [number]>(
+      "SELECT issue.id, issue.key, issue.state, issue.tracker, issue.source_id FROM work JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = ? ORDER BY work.id",
+    )
+    .all(id)
+    .map(({ id: issueId, key, state, tracker, source_id }) => ({
+      id: issueId,
+      key,
+      gone: state === "open" ? null : hasSignal(db, deletedIssueSignal(tracker, source_id)) ? ("deleted" as const) : ("closed" as const),
+    }));
+  if (issues.length === 0) return undefined;
+  const { block, folder, branch } = agent;
+  return { id, block, folder, branch, issues };
+}
+
+/**
+ * The agents of Issues of the Repos that have nothing left to do: each of their Issues closed or was deleted in its Tracker, and none of them has
+ * a PR, so nothing of theirs climbs the rungs. An agent with a PR stays until its Issues are in a final stage.
+ */
+export function abandonedAgents(db: Database, repos: ConfigRepos): EndingAgent[] {
+  return db
+    .query<{ id: number }, [string]>(
+      `SELECT agent.id FROM agent JOIN repo ON repo.id = agent.repo_id WHERE repo.name IN (SELECT value FROM json_each(?))
+        AND NOT EXISTS (SELECT 1 FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id AND issue.state IS NOT 'closed')
+        AND NOT EXISTS (SELECT 1 FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = agent.id)
+      ORDER BY agent.id`,
+    )
+    .all(repoNames(repos))
+    .flatMap(({ id }) => readEndingAgent(db, id) ?? []);
+}
+
+/**
+ * The result of an end: `ended`, `gone` when no agent of Issues has the ID, for example after a second end of it at the same time, or `moved`
+ * when the agent has another tab than the tab that the end closed, because a resume opened a new tab in that time.
+ */
+export type EndResult = "ended" | "gone" | "moved";
+
+/**
+ * Ends the agent of Issues in one transaction, after the close of its tab `block`: it writes one `agent_end` row for each of its Issues with
+ * the reason, by hand or the way that the Issue left its Tracker, and it removes the agent with each row that names it, so an open Issue is
+ * planned again. The `agent_end` rows name no agent, so they stay. Writes nothing unless the result is `ended`.
+ */
+export function endAgent(db: Database, id: number, block: string | null, byHand: boolean, now: number): EndResult {
+  return db
+    .transaction((): EndResult => {
+      const agent = readEndingAgent(db, id);
+      if (agent === undefined) return "gone";
+      if (agent.block !== block) return "moved";
+      const write = db.query<never, { $issue: number; $agent: number; $now: number; $reason: EndReason }>(
+        "INSERT INTO agent_end (issue_id, repo_id, harness, started_at, ended_at, reason) SELECT $issue, repo_id, harness, started_at, $now, $reason FROM agent WHERE id = $agent",
+      );
+      // Telemetry ends only an agent whose Issues each left their Tracker, and only its poll of the Issues, which runs before the end, changes
+      // the state of an Issue, so only an end by hand finds an open Issue.
+      for (const issue of agent.issues) write.run({ $issue: issue.id, $agent: id, $now: now, $reason: byHand ? "by_hand" : (issue.gone ?? "by_hand") });
+      removeWithDependents(db, "agent", [id]);
+      return "ended";
+    })
+    .immediate();
 }

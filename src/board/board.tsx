@@ -13,6 +13,7 @@ import { readProjectValues } from "../core/sync/values.ts";
 import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
+import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
@@ -226,6 +227,16 @@ export function Board(props: BoardProps) {
     setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "muted" } : { text: `You said yes to the promotion to ${rung}.` });
     reload();
   };
+  /** Ends the agent of the selected Issue after a yes to the question, which names the commits of its work that are not on the default branch. */
+  const endSelected = () => {
+    const item = selected();
+    const agentId = item?.kind === "issue" ? item.issue.agent_id : null;
+    if (agentId === null) return setNotice({ text: "The selected line is no Issue with an agent.", color: "muted" });
+    prepareEnd(control(), agentId, props.close).then((prepared) => {
+      const end = () => prepared.end().then((text) => setNotice({ text }), fail).finally(reload);
+      setMode({ kind: "question", under: { kind: "list" }, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => void end() }], other: "no" });
+    }, fail);
+  };
   const showTexts = () => {
     const agentId = selectedWork()?.agent_id;
     if (agentId === undefined || agentId === null) setNotice({ text: "The selected line has no agent.", color: "muted" });
@@ -334,6 +345,7 @@ export function Board(props: BoardProps) {
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
+    { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: endSelected },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
     { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
