@@ -32,6 +32,8 @@ tests/tui/board/newer-database.test.ts
   s_fafeb40ccc99eb::t_18cee33ef98a6f 33-35
   s_fafeb40ccc99eb::t_9dba4c669fb8b7 21-23
   s_fafeb40ccc99eb::t_526dd4c70c5073 39-41
+docs/product-intent/cli.md
+  s_fafeb40ccc99eb::t_2876153a75ea75 27
 ---
 {
   "schema_version": "authorship/3.0.0",
