@@ -1,0 +1,176 @@
+README.md
+  h_54e5c83907823d 29,34,37,179,204-216,257
+docs/architecture-intent/boundaries.md
+  h_54e5c83907823d 7
+docs/architecture-intent/data-model.md
+  h_54e5c83907823d 33
+docs/architecture-intent/doctor.md
+  h_54e5c83907823d 5,9
+docs/architecture-intent/harness.md
+  h_54e5c83907823d 28
+docs/architecture-intent/telemetry.md
+  h_54e5c83907823d 26
+docs/configuration.md
+  h_54e5c83907823d 29,98,118
+docs/data-model.md
+  h_54e5c83907823d 52,364-374
+docs/product-intent/agent.md
+  h_54e5c83907823d 15,19,29-34
+docs/product-intent/board.md
+  h_54e5c83907823d 62-63
+docs/product-intent/cli.md
+  h_54e5c83907823d 15,26
+docs/product-intent/configuration.md
+  h_54e5c83907823d 6
+docs/product-intent/doctor.md
+  h_54e5c83907823d 10,18-19
+docs/product-intent/guide.md
+  h_54e5c83907823d 10
+docs/product-intent/hands-off.md
+  h_54e5c83907823d 10
+docs/product-intent/merge.md
+  h_54e5c83907823d 10
+docs/product-intent/review-queue.md
+  h_54e5c83907823d 9
+docs/product-intent/telemetry.md
+  h_54e5c83907823d 21
+docs/product-intent/tracker.md
+  h_54e5c83907823d 5
+scripts/check-boundaries.ts
+  h_54e5c83907823d 20
+src/board/board.tsx
+  h_54e5c83907823d 17,233-242,351
+src/board/lines.ts
+  h_54e5c83907823d 7,260-264,267-268,270,274,281,289-301,304
+src/cli/README.md
+  h_54e5c83907823d 11
+src/cli/end.ts
+  h_54e5c83907823d 1-38
+src/cli/guide.ts
+  h_54e5c83907823d 6,21,24
+src/cli/main.ts
+  h_54e5c83907823d 14,33
+src/cli/usage.ts
+  h_54e5c83907823d 44-45,55,66,71
+src/core/agent.ts
+  h_54e5c83907823d 6,249-331
+src/core/config/skills.ts
+  h_54e5c83907823d 34-38
+src/core/config/user-file.ts
+  h_54e5c83907823d 44-47,183
+src/core/schema.sql
+  h_54e5c83907823d 652-663
+src/core/signal.ts
+  h_54e5c83907823d 21-30
+src/harness/README.md
+  h_54e5c83907823d 10-11,27
+src/harness/program-status.ts
+  h_54e5c83907823d 4,82,104
+src/harness/rex.ts
+  h_54e5c83907823d 1-2,7-40,42,47-50,140,143-148
+src/telemetry/README.md
+  h_54e5c83907823d 11,13,19,67-69,88,90,95
+src/telemetry/doctor.ts
+  h_54e5c83907823d 5-6,14,30-35,40-41,49,56,67,88,128-132,141-143,164-167,170-172,174-175,177,180-182,184,188-189,250,258,264
+src/telemetry/end.ts
+  h_54e5c83907823d 1-122
+src/telemetry/process/background.ts
+  h_54e5c83907823d 98-99,183
+src/telemetry/process/run.ts
+  h_54e5c83907823d 3,10,16-17,29,37-38,44-45,55,60,86-91,93-96
+src/telemetry/process/socket.ts
+  h_54e5c83907823d 42-50,58-60,65,126-128,139-140,177,186-188,193,199,231
+src/telemetry/prompt.ts
+  h_54e5c83907823d 3-4,101,104-112
+src/telemetry/review/agent.ts
+  h_54e5c83907823d 22
+src/telemetry/review/project.ts
+  h_54e5c83907823d 24
+src/telemetry/supervise.ts
+  h_54e5c83907823d 14-15,26,102
+src/telemetry/tracker/issues.ts
+  h_54e5c83907823d 5,223
+src/text.d.ts
+  h_54e5c83907823d 1-2
+tests/board/lines.test.ts
+  h_54e5c83907823d 124,137,154,180,185-212,226
+tests/config.test.ts
+  h_54e5c83907823d 39,105-106
+tests/core/database.test.ts
+  h_54e5c83907823d 36,38,67
+tests/core/merge.test.ts
+  h_54e5c83907823d 24
+tests/core/migration.test.ts
+  h_54e5c83907823d 16,33,53,147,195,232,268,295,321,354,368-391
+tests/core/project-review.test.ts
+  h_54e5c83907823d 204
+tests/core/promote.test.ts
+  h_54e5c83907823d 46
+tests/harness/rex-app.ts
+  h_54e5c83907823d 1-7
+tests/harness/rex.test.ts
+  h_54e5c83907823d 2,4,6,10-36,39,47-52,61-120
+tests/integration/agent.test.ts
+  h_54e5c83907823d 44
+tests/settings.test.ts
+  h_54e5c83907823d 39-42
+tests/telemetry/agent/end.test.ts
+  h_54e5c83907823d 1-188
+tests/telemetry/agent/session.test.ts
+  h_54e5c83907823d 25
+tests/telemetry/agent/start.test.ts
+  h_54e5c83907823d 28-30,32-33,72,92,115,120,260,324
+tests/telemetry/doctor.test.ts
+  h_54e5c83907823d 16-17,19,97-112,126,143-157,164-170,246-264
+tests/telemetry/fake-mac.ts
+  h_54e5c83907823d 6,19-21,30-31,36-39,45,55,60,62
+tests/telemetry/notify.test.ts
+  h_54e5c83907823d 162,164,175-181,183-184,187-188,192-215,220-221,226,229,234-235,249-251
+tests/telemetry/process/run.test.ts
+  h_54e5c83907823d 1-158
+tests/telemetry/process/stop.test.ts
+  h_54e5c83907823d 1-50
+tests/telemetry/qa.test.ts
+  h_54e5c83907823d 149
+tests/telemetry/review/agent.test.ts
+  h_54e5c83907823d 61,76-77,138-145
+tests/telemetry/review/project.test.ts
+  h_54e5c83907823d 115
+tests/telemetry/rungs.test.ts
+  h_54e5c83907823d 145
+tests/telemetry/supervise.test.ts
+  h_54e5c83907823d 31,205,287-302
+tests/tui/board/agent.test.tsx
+  h_54e5c83907823d 19,26-29,31,45,289-324
+tests/tui/board/board.test.ts
+  h_54e5c83907823d 268-269,280-282
+tests/tui/board/delete.test.tsx
+  h_54e5c83907823d 316
+tests/tui/cli/agents.test.ts
+  h_54e5c83907823d 200-254
+tests/tui/cli/commands.test.ts
+  h_54e5c83907823d 53-54
+tests/tui/config/config-menu.test.ts
+  h_54e5c83907823d 39-40
+tests/tui/doctor.test.ts
+  h_54e5c83907823d 8,15-16,47-59
+tests/tui/rex.test.ts
+  h_54e5c83907823d 1-73
+tests/tui/screen.ts
+  h_54e5c83907823d 85
+tests/tui/telemetry-home.ts
+  h_54e5c83907823d 1-118
+tests/tui/telemetry.test.ts
+  h_54e5c83907823d 2,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e65f95e35e809765807e33b5cb9b5555a539a653",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
