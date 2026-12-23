@@ -31,6 +31,8 @@ tests/scripts/release.test.ts
   s_e061e6180703e4::t_5f7a65536fbf7e 158
   s_e061e6180703e4::t_8a53a2044aec43 168
   s_e061e6180703e4::t_39a2add2d29bdf 173-174
+docs/product-intent/cli.md
+  s_e061e6180703e4::t_5cd9c401baa31b 28
 ---
 {
   "schema_version": "authorship/3.0.0",
