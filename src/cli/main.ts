@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { ConfigError } from "../core/config/field.ts";
 import { loadConfig, userConfigFile } from "../core/config/load.ts";
-import { lacksMigration, openUserDatabase, userDatabaseFile } from "../core/database.ts";
+import { lacksMigration, NewerDatabase, openUserDatabase, userDatabaseFile } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
 import { agentFaults, runDoctor } from "../telemetry/doctor.ts";
@@ -88,8 +88,17 @@ async function review(control: Control, args: string[]): Promise<number> {
     });
 }
 
-if (lacksMigration(userDatabaseFile(home)) && !(await stopBeforeMigration(userDatabaseFile(home)))) process.exit(1);
-const db = openUserDatabase(home);
+/** Opens the database of the user, and first stops telemetry of another build when the database migrates. */
+async function openMigrated() {
+  if (lacksMigration(userDatabaseFile(home)) && !(await stopBeforeMigration(userDatabaseFile(home)))) process.exit(1);
+  return openUserDatabase(home);
+}
+
+const db = await openMigrated().catch((error: unknown) => {
+  if (!(error instanceof NewerDatabase)) throw error;
+  console.error(error.message);
+  process.exit(1);
+});
 const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now };
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);

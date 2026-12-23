@@ -26,6 +26,7 @@ import { draftsOf, issueTexts, projectTexts } from "./form/draft.ts";
 import { bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
+import { NewerFrame } from "./newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
@@ -35,7 +36,8 @@ type Binding = { keys: string[]; label: string; does: string; list?: () => void;
 /** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
-export function Board(props: BoardProps) {
+/** The board on a database whose version this build knows. `onNewer` runs when another build migrates the database to a newer version. */
+function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
@@ -51,8 +53,14 @@ export function Board(props: BoardProps) {
     };
   };
   const [data, setData] = createSignal(read());
-  const reload = () => setData(read());
-  onCleanup(watchDatabase(db, reload));
+  // A start, a resume, or a read of the config that runs when the board ends still calls `reload`, and after a newer build migrated the
+  // database, its read would run the SQL of this build on the new schema.
+  let open = true;
+  onCleanup(() => (open = false));
+  const reload = () => {
+    if (open) setData(read());
+  };
+  onCleanup(watchDatabase(db, reload, props.onNewer));
   const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
@@ -456,6 +464,19 @@ export function Board(props: BoardProps) {
         <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} />}</Show>
       </box>
     </Colors.Provider>
+  );
+}
+
+/**
+ * The board, and in its place the frame of `NewerFrame` after another build migrated the database to a version that this build does not
+ * know. The end of the board ends each of its timers and watches, its keys, and its reads, so no SQL of this build runs on the new schema.
+ */
+export function Board(props: BoardProps) {
+  const [newer, setNewer] = createSignal(false);
+  return (
+    <Show when={newer()} fallback={<CurrentBoard {...props} onNewer={() => setNewer(true)} />}>
+      <NewerFrame theme={props.control.config.theme} />
+    </Show>
   );
 }
 

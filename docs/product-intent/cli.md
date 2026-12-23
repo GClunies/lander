@@ -24,3 +24,4 @@
 - `PROD-CLI-022` Off a terminal, a delete with no `--yes` exits with 1 and makes no write, because an agent or a script cannot answer.
 - `PROD-CLI-023` A delete makes its writes only once telemetry of this build runs, because telemetry of another build would send them wrong, and when telemetry cannot run it exits with 1, prints the reason with how to restart telemetry, and makes no write.
 - `PROD-CLI-024` `lander --help` lists `lander end <issue> [--yes]`, and `lander end` exits with 1 and prints the reason for an Issue that no key or URL names, an Issue with no agent, a no to the question, and an end off a terminal with no `--yes`.
+- `PROD-CLI-025` A command of a build that knows fewer migrations than the database stops before it changes a row, prints one line that names the schema version of the database and the newest schema version that the build knows and says to run a newer build of Lander, and exits with 1.

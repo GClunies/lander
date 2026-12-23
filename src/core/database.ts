@@ -16,12 +16,34 @@ export function connectDatabase(path: string): Database {
   return db;
 }
 
-/** The next migration that the database does not have yet, or undefined when it has each one. */
-function nextMigration(db: Database): string | undefined {
-  return migrations[db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0];
+/** The error of a database whose schema version is newer than each migration of this build, because a newer build of Lander migrated it. */
+export class NewerDatabase extends Error {
+  constructor(
+    /** The `PRAGMA user_version` of the database. */
+    readonly version: number,
+    /** The newest schema version that this build knows: the count of its migrations. */
+    readonly known: number,
+  ) {
+    super(`The database has the schema version ${version}, and this build of Lander knows the schema versions up to ${known}. Run a newer build of Lander.`);
+  }
 }
 
-/** Whether the database file exists and does not have each migration of this build yet. Reads the file, and runs no migration. */
+/** The schema version of the database, `PRAGMA user_version`. Throws `NewerDatabase` for a version that this build does not know, so no SQL of this build runs on that schema. */
+function knownVersion(db: Database): number {
+  const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+  if (version > migrations.length) throw new NewerDatabase(version, migrations.length);
+  return version;
+}
+
+/** The next migration that the database does not have yet, or undefined when it has each one. Throws `NewerDatabase` for a database of a newer build. */
+function nextMigration(db: Database): string | undefined {
+  return migrations[knownVersion(db)];
+}
+
+/**
+ * Whether the database file exists and does not have each migration of this build yet. Reads the file, and runs no migration. Throws
+ * `NewerDatabase` when a newer build migrated the file.
+ */
 export function lacksMigration(path: string): boolean {
   if (!existsSync(path)) return false;
   const db = connectDatabase(path);
@@ -40,7 +62,8 @@ export function lacksMigration(path: string): boolean {
  * pick the migration. So when two processes open the database at the same time, the one that waits for the lock sees the version that the
  * other one committed, and runs only the migrations that are still missing. The commit of a write lock waits for each read of another
  * process to end, and a rollback does not. So a database with no missing migration opens with no write lock, and a transaction that finds
- * no missing migration under the lock rolls back.
+ * no missing migration under the lock rolls back. A database of a newer build throws `NewerDatabase` before any write, also when the other
+ * process that this one waits for is a newer build, and then the transaction rolls back.
  */
 export function openDatabase(path: string): Database {
   const db = connectDatabase(path);
@@ -80,14 +103,27 @@ export function openUserDatabase(home: string): Database {
   return openDatabase(file);
 }
 
-/** Calls `onChange` after each commit of another connection to the database, for example a write of telemetry. The returned function stops the watch. */
-export function watchDatabase(db: Database, onChange: () => void): () => void {
+/**
+ * Calls `onChange` after each commit of another connection to the database, for example a write of telemetry. The returned function stops
+ * the watch. When a commit of a newer build of Lander migrates the database, the watch stops, the connection takes no more writes, so no
+ * write of this process commits on a schema that it does not know, and `onNewer` gets the error in place of `onChange`.
+ */
+export function watchDatabase(db: Database, onChange: () => void, onNewer: (error: NewerDatabase) => void): () => void {
   const version = db.query<{ data_version: number }, []>("PRAGMA data_version");
   let seen = version.get()?.data_version;
   const timer = setInterval(() => {
     const now = version.get()?.data_version;
     if (now === seen) return;
     seen = now;
+    try {
+      knownVersion(db);
+    } catch (error) {
+      if (!(error instanceof NewerDatabase)) throw error;
+      clearInterval(timer);
+      db.exec("PRAGMA query_only = ON");
+      onNewer(error);
+      return;
+    }
     onChange();
   }, 250);
   return () => clearInterval(timer);
