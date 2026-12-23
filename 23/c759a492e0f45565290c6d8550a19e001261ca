@@ -7,6 +7,8 @@ tests/tui/cli/project.test.ts
   s_acde9f17e4a847::t_dae8ebb1d1771e 85-143
   s_acde9f17e4a847::t_ff5222bd91b710 82-84
   s_acde9f17e4a847::t_ca6a1ae2980e3e 144-146
+docs/product-intent/cli.md
+  s_acde9f17e4a847::t_ba219f4d8ea418 15,18-19,28
 ---
 {
   "schema_version": "authorship/3.0.0",
