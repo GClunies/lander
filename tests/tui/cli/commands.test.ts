@@ -70,7 +70,11 @@ test.each(["--help", "-h"])("lander %s prints the usage of each command, opens n
   expect(await bare(flag)).toEqual({ exitCode: 0, stdout: each, stderr: "", data: false });
 });
 
-test.each<string[]>([["board"], ["--version"], ["help"], ["plan", "#14"]])("lander %p is an unknown command, so lander prints the usage of each command and exits with 1", async (...args) => {
+test("lander --version prints the version of a build with no release version, opens no board, and exits with 0", async () => {
+  expect(await bare("--version")).toEqual({ exitCode: 0, stdout: "source\n", stderr: "", data: false });
+});
+
+test.each<string[]>([["board"], ["-v"], ["help"], ["plan", "#14"]])("lander %p is an unknown command, so lander prints the usage of each command and exits with 1", async (...args) => {
   expect(await bare(...args)).toEqual({ exitCode: 1, stdout: "", stderr: each, data: false });
 });
 

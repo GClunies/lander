@@ -2,7 +2,7 @@
 
 - `ARCH-TELEMETRY-001` Telemetry gives the new signals of an agent to its adapter in one message at a time, in the order that it saw them, and it gives the next message when `deliver` returns, so a signal that comes while a turn of the agent runs goes to the agent in that turn.
 - `ARCH-TELEMETRY-002` A step of a poll that reads GitHub after it reads a `work` row or a PR reads that row again in the transaction of its write, and it writes nothing for a row that the cleanup of a failed start removed in that time.
-- `ARCH-TELEMETRY-003` Telemetry writes one JSON line with its process ID and its build on each connection to `telemetry.sock`, and `scripts/build.ts` makes the build a hash of each file under `src` and `skills`, of `bun.lock`, of `package.json`, and of `scripts/build.ts`, so two binaries of the same code have the same build.
+- `ARCH-TELEMETRY-003` Telemetry writes one JSON line with its process ID and its build on each connection to `telemetry.sock`, and `scripts/build.ts` makes the build a hash of each file that `scripts/binary-sources.ts` lists, so two binaries of the same code have the same build.
 - `ARCH-TELEMETRY-004` The claim of `telemetry.sock` holds the write lock of the database, so two processes that start at the same time take turns, also when a stopped process left its socket file.
 - `ARCH-TELEMETRY-005` The board keeps one connection to `telemetry.sock` open while telemetry runs, and the close of the connection tells the board that telemetry stopped.
 - `ARCH-TELEMETRY-006` Before the board starts telemetry again, it connects to the socket again, so it starts nothing when another process answers, and nothing while the board process exits.

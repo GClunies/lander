@@ -4,7 +4,6 @@ Lander is a terminal program that executes software work with agents. It follows
 
 Lander runs on macOS. It needs these programs:
 
-- [Bun](https://bun.com) 1.5.0, to build Lander.
 - Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each agent. To go to the tab of an agent, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
@@ -13,18 +12,25 @@ Lander runs on macOS. It needs these programs:
 
 ## Install
 
-Build the binary, and link it into a folder on your PATH:
+Lander comes as one binary for macOS on Apple silicon (arm64). Each GitHub Release of Lander holds the binary and its SHA-256 checksum. These commands download the binary of the latest release into a new temp folder, check it, and move it to `~/.local/bin/lander`:
 
 ```sh
-git clone https://github.com/GClunies/lander.git
-cd lander
-bun install --frozen-lockfile
-bun run build
-mkdir -p ~/.local/bin
-ln -sf "$PWD/dist/lander" ~/.local/bin/lander
+cd "$(mktemp -d)" &&
+  curl -fsSLO https://github.com/GClunies/lander/releases/latest/download/lander-darwin-arm64 &&
+  curl -fsSLO https://github.com/GClunies/lander/releases/latest/download/lander-darwin-arm64.sha256 &&
+  shasum -a 256 -c lander-darwin-arm64.sha256 &&
+  chmod +x lander-darwin-arm64 &&
+  mkdir -p ~/.local/bin &&
+  mv lander-darwin-arm64 ~/.local/bin/lander
 ```
 
-`bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. An agent in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
+Each command runs only when the command before it succeeds. So a binary that does not match its checksum stays out of `~/.local/bin`. The `mv` replaces an old `lander` there, also a link to `dist/lander` of a checkout. `curl` marks no download for quarantine, so macOS shows no Gatekeeper prompt when the binary first runs.
+
+`lander --version` prints the version that you installed. To upgrade Lander, run the same commands again.
+
+`~/.local/bin` must be on your PATH. An agent in a Repo with rungs runs `lander qa report`, so `lander` must also be on the PATH of the shell of your harness.
+
+A checkout of this repository is for the development of Lander. `CONTRIBUTING.md` gives the build from source.
 
 Then install the three skills of Lander for your agent:
 
