@@ -1,0 +1,32 @@
+docs/configuration.md
+  s_c5c50ad8d4e357::t_6c6eb7843027ca 123
+  s_c5c50ad8d4e357::t_12cd620582d541 122
+  s_c5c50ad8d4e357::t_9397f1086667eb 120-121
+src/harness/openai/index.ts
+  s_c5c50ad8d4e357::t_810188e594574f 9-13,21,28
+  s_c5c50ad8d4e357::t_dd7aac9a981550 8
+tests/harness/openai/adapter.test.ts
+  s_c5c50ad8d4e357::t_c088f4fd3509b4 2,5,11-35
+tests/harness/rex.test.ts
+  s_c5c50ad8d4e357::t_313bf84b8bbf73 2,4,6-8,11,14
+docs/architecture-intent/harness.md
+  s_c5c50ad8d4e357::t_14402c945933f5 19
+tests/harness/fake-rex.ts
+  s_c5c50ad8d4e357::t_1fab5c82365c89 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "008a6ff4668bc2cf190e620776b6503d05ec7eb9",
+  "prompts": {},
+  "sessions": {
+    "s_c5c50ad8d4e357": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "406b85e34c25",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
