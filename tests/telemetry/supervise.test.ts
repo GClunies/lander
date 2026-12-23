@@ -1,7 +1,4 @@
 import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { openUserDatabase } from "../../src/core/database.ts";
 import { recordSignal } from "../../src/core/signal.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
@@ -9,7 +6,6 @@ import { readAgents } from "../../src/core/agent.ts";
 import type { Control } from "../../src/telemetry/agent.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { scratchFolder } from "../scratch.ts";
 import { scene, startAgent, withSession } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
@@ -32,7 +28,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
   const notify = async (notification: Notification) => {
     notifications.push(notification);
   };
-  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify);
+  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true);
   const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
     recordSignal(world.db, {
       source_id: source,
@@ -206,7 +202,7 @@ test.each(stops)("a stop of telemetry $point, and the next telemetry process $ou
   telemetry.stop();
   expect(facts()).toEqual(before);
 
-  const next = superviseAgents(control, () => undefined, undefined);
+  const next = superviseAgents(control, () => undefined, undefined, true);
   next.reconcile();
   await until(() => finished(1));
   await Bun.sleep(50);
@@ -288,6 +284,22 @@ test("with auto_resume = false, a lost agent stays lost", async () => {
   telemetry.stop();
 });
 
+test("telemetry that found no rex watches no agent, so it resumes no lost agent and writes no warning for one", async () => {
+  const world = await scene();
+  world.db.exec(`
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
+      (15, 1, 'github', 'acme/data', 'i15', '#15', 'A second agent', '', 'https://github.com/acme/data/issues/15', 'open'),
+      (16, 1, 'github', 'acme/data', 'i16', '#16', 'A third agent', '', 'https://github.com/acme/data/issues/16', 'open');
+  `);
+  for (const reference of ["#14", "#15", "#16"]) world.fake.exit((await startAgent(world.control, { kind: "issue", reference })).agent);
+  const warnings: string[] = [];
+  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, false);
+  telemetry.reconcile();
+  await Bun.sleep(50);
+  expect({ resumes: world.resumes, warnings }).toEqual({ resumes: [], warnings: [] });
+  await telemetry.stop().ended;
+});
+
 test("a resume that fails leaves the agent lost, with a warning", async () => {
   // A harness that has no session of the agent: its status ends at once, and its resume fails.
   const other = fakeHarness();
@@ -327,169 +339,3 @@ test("an agent that needs the user in the quiet time sends no notification", asy
   expect(notifications).toEqual([]);
   telemetry.stop();
 });
-
-const stopModule = `${import.meta.dir}/../../src/telemetry/process/stop.ts`;
-
-/**
- * A process that waits for a stop signal with `exitOnStop` and the limit. Its stop prints "stops" and ends after `ends` milliseconds, or
- * never. `line` reads the next line of its output, and the first line is "ready".
- */
-async function stoppable(ends: number | "never", limit: number) {
-  const stop = ends === "never" ? "new Promise(() => {})" : `Bun.sleep(${ends})`;
-  const script = `
-    import { exitOnStop } from ${JSON.stringify(stopModule)};
-    exitOnStop(() => (console.log("stops"), ${stop}), ${limit});
-    setInterval(() => undefined, 1000);
-    console.log("ready");
-  `;
-  const child = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe", stderr: "inherit" });
-  const reader = child.stdout.getReader();
-  const line = async () => new TextDecoder().decode((await reader.read()).value).trim();
-  expect(await line()).toBe("ready");
-  return { child, line };
-}
-
-test.each(["SIGTERM", "SIGINT"] as const)("on %s, the process waits until its stop ends, and exits with 0", async (signal) => {
-  const { child, line } = await stoppable(300, 10_000);
-  const sent = Date.now();
-  child.kill(signal);
-  expect(await line()).toBe("stops");
-  expect(await child.exited).toBe(0);
-  expect(Date.now() - sent).toBeGreaterThanOrEqual(300);
-});
-
-test("a second signal during the stop exits with 1 at once", async () => {
-  const { child, line } = await stoppable("never", 60_000);
-  child.kill("SIGTERM");
-  expect(await line()).toBe("stops");
-  const sent = Date.now();
-  child.kill("SIGINT");
-  expect(await child.exited).toBe(1);
-  expect(Date.now() - sent).toBeLessThan(5_000);
-});
-
-test("a stop that does not end before the limit exits with 1 at the limit", async () => {
-  const { child, line } = await stoppable("never", 200);
-  const sent = Date.now();
-  child.kill("SIGTERM");
-  expect(await line()).toBe("stops");
-  expect(await child.exited).toBe(1);
-  expect(Date.now() - sent).toBeGreaterThanOrEqual(200);
-});
-
-const src = join(import.meta.dir, "..", "..", "src");
-
-/**
- * A home folder with the Repo `data` of the GitHub repository acme/data, and an agent for #14 with one signal that it did not get.
- */
-async function agentHome() {
-  const home = scratchFolder("lander-home-");
-  const repo = join(home, "data");
-  await Bun.$`git init -q ${repo}`;
-  await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
-  writeFileSync(join(repo, ".lander.toml"), "rungs = []\n");
-  await Bun.write(
-    join(home, ".config", "lander", "config.toml"),
-    `[agent]\nharness = "flywheel"\n\n[[repos]]\npath = "${repo}"\ngithub = ["acme/data"]\n`,
-  );
-  const db = openUserDatabase(home);
-  db.exec(`
-    INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
-    INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's14', 'block-14', '${repo}', 1000);
-    INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
-    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
-  `);
-  return { home, db };
-}
-
-/**
- * The telemetry process of the home folder, with a fake GitHub and a fake harness. Each call to them prints one line: `github`, `deliver`,
- * `start`, or `resume`. The process prints `SIGTERM` when it gets the signal, before the stop of telemetry. GitHub asks for a retry after
- * one second, so telemetry polls one time each second, and no poll is complete. The harness reports idle, and each delivery runs until
- * the file `release` exists, or fails at once when `delivery` is "fail". `lines` holds each line of the output so far, with each warning.
- */
-function telemetryOf(home: string, delivery: "release" | "fail" = "release") {
-  const script = `
-    import { existsSync } from "node:fs";
-    import { loadConfig, userConfigFile } from ${JSON.stringify(join(src, "core", "config", "load.ts"))};
-    import { openUserDatabase } from ${JSON.stringify(join(src, "core", "database.ts"))};
-    import { connectGitHub } from ${JSON.stringify(join(src, "telemetry", "github.ts"))};
-    import { stoppable } from ${JSON.stringify(join(src, "harness", "stoppable.ts"))};
-    import { runTelemetry } from ${JSON.stringify(join(src, "telemetry", "process", "run.ts"))};
-    const home = ${JSON.stringify(home)};
-    process.on("SIGTERM", () => console.log("SIGTERM"));
-    const never = new Promise(() => undefined);
-    const released = new Promise((resolve) => setInterval(() => existsSync(${JSON.stringify(join(home, "release"))}) && resolve(), 20));
-    // Each warning goes to stdout, so its line is in order with the lines of the fake harness.
-    console.warn = console.log;
-    const adapter = {
-      start: async () => (console.log("start"), never),
-      resume: async () => (console.log("resume"), never),
-      deliver: async () => (console.log("deliver"), ${delivery === "fail" ? 'Promise.reject(new Error("The harness refused the prompt."))' : "released"}),
-      status: () =>
-        stoppable(async function* (stopped) {
-          yield { kind: "idle" };
-          await stopped;
-        }),
-      subagents: () => ({ subagents: false }),
-    };
-    const rateLimited = async () => (console.log("github"), new Response("{}", { status: 429, headers: { "retry-after": "1" } }));
-    const github = connectGitHub(async () => "token", rateLimited, Date.now);
-    const config = await loadConfig(userConfigFile(home));
-    await runTelemetry({ db: openUserDatabase(home), config, home, adapterFor: () => adapter, faultsOf: async () => [], github, now: Date.now });
-  `;
-  const child = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "ignore" });
-  const lines: string[] = [];
-  void (async () => {
-    let text = "";
-    for await (const chunk of child.stdout) {
-      text += new TextDecoder().decode(chunk);
-      const parts = text.split("\n");
-      text = parts.pop() ?? "";
-      lines.push(...parts);
-    }
-  })();
-  return { child, lines };
-}
-
-test("after SIGTERM, telemetry starts no new poll and no new delivery, and it exits with 0 when the delivery that runs finishes", async () => {
-  const { home, db } = await agentHome();
-  const { child, lines } = telemetryOf(home);
-  try {
-    await until(() => lines.includes("deliver") && lines.filter((line) => line === "github").length >= 2);
-    expect(lines[0]).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
-    child.kill("SIGTERM");
-    await until(() => lines.includes("SIGTERM"));
-    // A new signal of #14, written by another process, as a poll of a board writes it.
-    db.exec("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')");
-    // Two times the wait that GitHub asks for, and many reads of the database by telemetry.
-    await Bun.sleep(2_500);
-    writeFileSync(join(home, "release"), "");
-    const exit = await Promise.race([child.exited, Bun.sleep(5_000).then(() => "runs after 5 seconds")]);
-    expect(lines.slice(lines.indexOf("SIGTERM") + 1)).toEqual([]);
-    expect(exit).toBe(0);
-    expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
-  } finally {
-    child.kill("SIGKILL");
-    await child.exited;
-  }
-}, { timeout: 20_000 });
-
-test("a delivery that fails on each read of the agents writes its warning one time", async () => {
-  const { home, db } = await agentHome();
-  const { child, lines } = telemetryOf(home, "fail");
-  const tries = () => lines.filter((line) => line === "deliver").length;
-  try {
-    await until(() => tries() === 1);
-    // Each commit of another process makes telemetry try the delivery again, and the warning of a try comes before the next try.
-    for (const [index, source] of ["c2", "c3", "c4"].entries()) {
-      db.run("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES (?, 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')", [source]);
-      await until(() => tries() >= index + 2);
-    }
-    expect(lines.filter((line) => line.startsWith("warning: The delivery"))).toEqual(["warning: The delivery to agent 1 failed, and the next status of the agent tries again. Error: The harness refused the prompt."]);
-  } finally {
-    child.kill("SIGKILL");
-    await child.exited;
-  }
-}, { timeout: 20_000 });

@@ -16,7 +16,7 @@
 - `PROD-AGENT-014` Telemetry delivers each signal of an Issue or request that it saw after the start of the agent, from the Issue, from its PRs, or from a promotion PR that carries it, as one line with the ID of the signal, the fact, and its link, so the agent can tell two copies of one fact from two signals with the same text.
 - `PROD-AGENT-015` Telemetry delivers only while the status of the agent is `working` or `idle`, and it holds each signal while the agent needs the user or is lost.
 - `PROD-AGENT-016` A stop of telemetry during a delivery loses no signal: the next telemetry process delivers the signal again, and its line ends with `(can be a repeat: telemetry stopped during its delivery)`, which states only that fact.
-- `PROD-AGENT-017` When the tab of an agent is gone or its program exited, telemetry resumes the agent by itself in a new tab with the history of its session, one time while telemetry runs, and then delivers the signals that it missed.
+- `PROD-AGENT-017` When the tab of an agent is gone or its program exited, telemetry resumes the agent by itself in a new tab with the history of its session, one time while telemetry runs, and then delivers the signals that it missed, unless telemetry found no rex at its start (`PROD-TELEMETRY-020`).
 - `PROD-AGENT-018` When the resume fails, or the agent is lost a second time, the agent stays lost, and the board shows lost contact.
 - `PROD-AGENT-019` With `auto_resume = false`, telemetry does not resume a lost agent.
 - `PROD-AGENT-020` `t` on an agent with lost contact resumes it in a new tab with the history of its session, and then moves the focus to that tab, and `t` on an agent with lost contact and no session closes its tab and removes the agent, so its work can start again.

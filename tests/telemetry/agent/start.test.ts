@@ -255,7 +255,7 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
   const { db, fake, control } = await billing();
   const supervised = withSubagents(control);
   const { id, agent } = await startAgent(supervised, project);
-  const telemetry = superviseAgents(supervised, () => undefined, undefined);
+  const telemetry = superviseAgents(supervised, () => undefined, undefined, true);
   telemetry.reconcile();
   const stages = () => Object.fromEntries(readWork(db, control.config).issues.filter((issue) => issue.agent_id === id).map((issue) => [issue.key, issue.stage]));
   const facts = () => fake.prompts(agent.session).slice(1);
@@ -319,7 +319,7 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
     },
   });
   const { id, agent } = await startAgent(counted, project);
-  const telemetry = superviseAgents(counted, () => undefined, undefined);
+  const telemetry = superviseAgents(counted, () => undefined, undefined, true);
   telemetry.reconcile();
   const facts = () => fake.prompts(agent.session).slice(1).join("\n");
 
