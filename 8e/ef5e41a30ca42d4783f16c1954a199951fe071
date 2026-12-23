@@ -1,0 +1,56 @@
+docs/product-intent/cli.md
+  s_fafeb40ccc99eb::t_2876153a75ea75 27
+src/telemetry/process/run.ts
+  s_fafeb40ccc99eb::t_9dd8b1d73ce698 86
+  s_fafeb40ccc99eb::t_297d9f44804b4b 79-81
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 82
+  s_fafeb40ccc99eb::t_63390bc1571df2 83-85
+  s_fafeb40ccc99eb::t_35b09f1ffe8848 76-78
+  s_fafeb40ccc99eb::t_3dad514b585610 75
+tests/tui/board/newer-database.test.ts
+  s_fafeb40ccc99eb::t_9dba4c669fb8b7 21-23
+  s_fafeb40ccc99eb::t_a81f9e2523c593 27-29
+  s_fafeb40ccc99eb::t_526dd4c70c5073 39-41
+  s_fafeb40ccc99eb::t_d77f938ed2d9a9 36-38
+  s_fafeb40ccc99eb::t_18cee33ef98a6f 33-35
+  s_fafeb40ccc99eb::t_c956ec634d948a 30-32
+  s_fafeb40ccc99eb::t_f41ca6a8df3032 24-26
+  s_fafeb40ccc99eb::t_6e92137d79b82e 18-20
+  s_fafeb40ccc99eb::t_58a4cc7f2eba52 42-44
+src/board/newer.tsx
+  s_fafeb40ccc99eb::t_bb43bd24f51520 26-28
+  s_fafeb40ccc99eb::t_f2778b95146423 19-21
+  s_fafeb40ccc99eb::t_b17107030f1f32 16-18
+  s_fafeb40ccc99eb::t_c956ec634d948a 22
+  s_fafeb40ccc99eb::t_c35ac9944f64a8 13-15
+  s_fafeb40ccc99eb::t_f287f8ea299c72 23-25
+  s_fafeb40ccc99eb::t_8265ca24754295 29-31
+  s_fafeb40ccc99eb::t_56c8a5197664fa 10-12
+  s_fafeb40ccc99eb::t_ff526f40b816fd 32
+src/board/board.tsx
+  s_fafeb40ccc99eb::t_325b326696d8f6 29
+  s_fafeb40ccc99eb::t_d5329dd434e573 56-62
+  s_fafeb40ccc99eb::t_6ff33d47259faf 63
+src/board/README.md
+  s_fafeb40ccc99eb::t_9ec1bfb46688fc 3
+docs/product-intent/board.md
+  s_fafeb40ccc99eb::t_191027fd2971fc 66
+docs/product-intent/telemetry.md
+  s_fafeb40ccc99eb::t_ca6ea447caf63e 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8eef5e41a30ca42d4783f16c1954a199951fe071",
+  "prompts": {},
+  "sessions": {
+    "s_fafeb40ccc99eb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "130f2c23376a",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": null
+    }
+  }
+}
