@@ -26,6 +26,8 @@ src/board/board.tsx
   s_fafeb40ccc99eb::t_6ff33d47259faf 62
   s_fafeb40ccc99eb::t_325b326696d8f6 28
   s_fafeb40ccc99eb::t_d5329dd434e573 55-61
+docs/product-intent/telemetry.md
+  s_fafeb40ccc99eb::t_ca6ea447caf63e 22
 ---
 {
   "schema_version": "authorship/3.0.0",
