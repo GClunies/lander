@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readAgents } from "../../../src/core/agent.ts";
+import { openDatabase } from "../../../src/core/database.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/agent.ts";
 import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "../fake-github.ts";
-import { billing, scene, startAgent, withSubagents } from "../scene.ts";
+import { billing, held, madeIn, scene, settled, startAgent, withSubagents } from "../scene.ts";
 
 /** The merge rule with the merge gate "ask", which each Repo has by default. */
 const askMergeRule =
@@ -134,7 +135,7 @@ test("a start fails with a reason and opens no tab for an Issue that has an agen
   expect(starts).toHaveLength(1);
 });
 
-test("a fault of the checks of lander doctor for the Repo stops the start before it makes a worktree, a tab, or a row", async () => {
+test("a fault of the checks of lander doctor for the Repo stops the start before it makes a worktree, a tab, or a row, and releases its claim, so the user can try again", async () => {
   const { home, db, starts, control } = await scene();
   const faultsOf = async () => [
     { fault: "Rex does not run.", repair: "rex server start" },
@@ -144,7 +145,9 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
   expect(failure).toBe("The agent did not start. Rex does not run. Repair: rex server start Telemetry does not run. Repair: lander");
   expect(starts).toEqual([]);
   expect(await Bun.file(join(home, ".local", "share", "lander", "worktrees", "data", "14")).exists()).toBe(false);
-  expect(db.query("SELECT id FROM agent").all()).toEqual([]);
+  expect([db.query("SELECT id FROM agent").all(), db.query("SELECT id FROM work").all(), db.query("SELECT * FROM issue_claim").all()]).toEqual([[], [], []]);
+  const { id } = await startAgent(control, { kind: "issue", reference: "#14" });
+  expect(db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
 });
 
 test("two starts in one Repo never run git worktree add at the same time", async () => {
@@ -434,4 +437,29 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (33, 1, 'linear', 'DATA', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (33, 2, 0)");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
+});
+
+const refusal = (run: Promise<unknown>) => run.then(() => "started", (error: Error) => error.message);
+const issue14: Target = { kind: "issue", reference: "#14" };
+
+test("two starts of one Issue through two connections give one agent in one tab, and the second says that a start is in progress and makes nothing", async () => {
+  const { home, repo, db, starts, openTabs, control } = await scene();
+  const file = join(home, "lander.db");
+  db.run(`VACUUM INTO '${file}'`);
+  const holding = held(control);
+  const first = { ...holding.control, db: openDatabase(file) };
+  const second = { ...holding.control, db: openDatabase(file) };
+  const [one, two] = await Promise.all([prepareAgent(first, issue14), prepareAgent(second, issue14)]);
+
+  const started = one.start();
+  await until(() => holding.checks() === 1);
+  expect(await refusal(two.start())).toBe("A start of #14 is in progress. Try again when it ends.");
+  expect({ checks: holding.checks(), starts: starts.length, made: await madeIn(repo) }).toEqual({ checks: 1, starts: 0, made: { worktrees: 0, branches: [] } });
+
+  holding.release();
+  const { id } = await settled(started);
+  expect({ tabs: openTabs().length, made: await madeIn(repo) }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/14"] } });
+  expect(second.db.query("SELECT id FROM agent").all()).toEqual([{ id }]);
+  expect(second.db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
+  expect(second.db.query("SELECT * FROM issue_claim").all()).toEqual([]);
 });

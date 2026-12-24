@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import type { Config } from "../core/config/load.ts";
 import { readyAfterMerge } from "../core/project.ts";
-import { ciPhrases, type CiState, readWorkRows } from "../core/rows.ts";
+import { ciPhrases, type CiState, followedId, readWorkRows } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
 import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
@@ -56,11 +56,6 @@ function ciState({ status, conclusion }: shapes.CiProgress): CiState {
 /** Writes the signal of a change, when the write of its row changed the row. Call it in the transaction of that write. */
 function signal(row: PullRow, changes: number, change: Change): void {
   if (changes > 0) recordSignal(row.db, { ...change, observed_at: row.now(), pull_request_id: row.id, issue_id: null });
-}
-
-/** The ID of the row of the PR, if Lander follows it. GitHub ignores the case of the name of a repository, so the match does too. */
-export function followedId(db: Database, githubRepo: string, number: number): number | undefined {
-  return db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? COLLATE NOCASE AND number = ?").get(githubRepo, number)?.id;
 }
 
 /**

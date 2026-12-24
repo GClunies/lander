@@ -5,7 +5,7 @@ import { type Candidate, claimReview, lastReviewAgent, releaseReview } from "../
 import type { AgentRow } from "../../core/agent.ts";
 import type { RexBlockId } from "../../harness/contract.ts";
 import { type Launched, launch } from "../launch.ts";
-import { type Control, agentOf, repoNamed } from "../agent.ts";
+import { type Control, agentOf, isAlive, repoNamed } from "../agent.ts";
 import { askRule, parallelRule, writingPreference } from "../prompt.ts";
 
 type PullRequest = Pick<Candidate, "repo" | "github_repo" | "number" | "title" | "author" | "url">;
@@ -42,17 +42,6 @@ export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockI
 
 /** What a start of a review did: it started a review agent, or the PR has a review agent that runs already. */
 export type ReviewStart = { readonly kind: "started"; readonly launched: Launched } | { readonly kind: "running"; readonly row: AgentRow };
-
-/** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
-export function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    // No process has the ID, or the process belongs to another user, so it holds no claim of Lander.
-    return false;
-  }
-}
 
 /**
  * Starts the review agent of the PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the
