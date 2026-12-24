@@ -1,0 +1,159 @@
+tests/board/lines.test.ts
+  s_12296e634251a2::t_76c42a065c85d3 200,204-205
+  s_80cb22a2a85867::t_1f531da63deb01 3,198,208-219
+  s_12296e634251a2::t_0223a6d01024f3 124,138,155,181,190,193-194,197,201-203,206-207,223,249
+tests/config.test.ts
+  s_12296e634251a2::t_b75bd30c6153a2 78,92,218,295
+  s_12296e634251a2::t_5647df1d7a70b3 313-316
+src/telemetry/process/background.ts
+  s_12296e634251a2::t_9c7d210bfac3aa 7,127-131,170,215
+  s_80cb22a2a85867::t_4394527d9384e2 40-43,49-55,71-76,79-90
+scripts/build.ts
+  s_80cb22a2a85867::t_48ac42f1c830f0 23-25,31
+src/telemetry/process/run.ts
+  s_80cb22a2a85867::t_9ae3eee7744aa6 37
+  s_12296e634251a2::t_11f28fbe5b95f3 4,17-18,40-42
+  s_80cb22a2a85867::t_4394527d9384e2 59,74
+src/telemetry/doctor.ts
+  s_80cb22a2a85867::t_98f9ce87991176 16-17,206-208,211,226,365,373,379,385
+  s_12296e634251a2::t_50cdfbe8d021fc 18,196-197,199,205,209,213-216,218,227,364,380,383,390
+src/core/config/user-file.ts
+  s_12296e634251a2::t_f5e86a14012814 174,176,204
+  s_12296e634251a2::t_dbd56f460eb5cb 173,177-178
+  s_12296e634251a2::t_b374e1299ef465 175
+tests/telemetry/process/upgrade.test.ts
+  s_12296e634251a2::t_3562a2093de2b5 1,3-7,9-35,37,46-68,97-130,132-141
+  s_12296e634251a2::t_343e3a154e2715 38-45
+  s_80cb22a2a85867::t_3e2a3e2dccfb47 2,36,69-96,131
+  s_12296e634251a2::t_7645488c57ca1d 8
+tests/tui/upgrade.test.ts
+  s_12296e634251a2::t_7645488c57ca1d 4
+  s_12296e634251a2::t_4ccc496546b9d6 1,5-37,39-40,43-45,51-55,57-60,62-63,65,68-69,93-104
+  s_80cb22a2a85867::t_e025fd3fb615a4 2-3,46-50,56,61,64,67,70-92
+  s_12296e634251a2::t_410a0582643556 41-42
+  s_12296e634251a2::t_4a9bc0599e7940 66
+  s_12296e634251a2::t_2ab32c7fddba9f 38
+tests/telemetry/process/fake-release.ts
+  s_12296e634251a2::t_7645488c57ca1d 2
+  s_12296e634251a2::t_2f1ffcfc197c50 1,3-10,14,18-19,24-43
+  s_80cb22a2a85867::t_3e2a3e2dccfb47 11-13,15-17,20-23
+src/telemetry/process/socket.ts
+  s_12296e634251a2::t_456c4d46700a6a 8,56-61,63-66,71-74,79,85-86,88,134,140,142-144,155-158,193-196,205-208,219,232-233,254
+src/cli/README.md
+  s_12296e634251a2::t_6a9d8052e24615 11
+tests/tui/board/delete.test.tsx
+  s_12296e634251a2::t_29279cfb9eeaf4 316
+src/telemetry/process/release.ts
+  s_12296e634251a2::t_2f1ffcfc197c50 41,64-72,78,120-121
+  s_12296e634251a2::t_87e3dc1b5ab3b0 1-40,42-51,61-63,73-77,79-103,107-112,114-119,122-125,127,130-137
+  s_80cb22a2a85867::t_27233076cfe7d6 52-54,104-106,113,126,128-129
+  s_12296e634251a2::t_8cab616c9f1ce0 55-60
+src/board/lines.ts
+  s_12296e634251a2::t_1f0ee9559e05e0 311-312
+  s_80cb22a2a85867::t_5d6df7569c6d88 7,289-303,305-307,309-310,320-321,346,348-355,361
+src/telemetry/README.md
+  s_80cb22a2a85867::t_e7033d74b3a7e4 16
+  s_12296e634251a2::t_6a9d8052e24615 13-14
+  s_80cb22a2a85867::t_16565dd61cda9b 93
+  s_80cb22a2a85867::t_643735e3ac2882 15
+src/cli/usage.ts
+  s_12296e634251a2::t_4f50ba2b51d709 54
+tests/tui/config/config.test.ts
+  s_12296e634251a2::t_8b5cd1bc6ce9bc 26
+tests/tui/doctor.test.ts
+  s_12296e634251a2::t_8b5cd1bc6ce9bc 110
+src/cli/main.ts
+  s_12296e634251a2::t_4f50ba2b51d709 22,48
+tests/tui/board/board.test.ts
+  s_12296e634251a2::t_8e1d0b5a7d9677 313
+src/telemetry/process/build.ts
+  s_80cb22a2a85867::t_e7033d74b3a7e4 4
+docs/configuration.md
+  s_12296e634251a2::t_739de8549f7e09 55,110
+tests/telemetry/process/release.test.ts
+  s_12296e634251a2::t_50def840fffe9d 1-2,5,7-12,18,20-34,37,51-55,57-58,60-82,85,89,91-100,102-116,118-132,136-142,147-150,154
+  s_12296e634251a2::t_7645488c57ca1d 4,6,13-17,19,35-36,38,42-50,56,59,86,88,90
+  s_80cb22a2a85867::t_54287cd23d6bb0 3,39-41,83-84,87,101,117,133-135,143-146
+  s_80cb22a2a85867::t_7b422670873da9 151-153
+docs/architecture-intent/telemetry.md
+  s_80cb22a2a85867::t_48ac42f1c830f0 5,19,28
+  s_12296e634251a2::t_6a9d8052e24615 26,29-30
+src/telemetry/process/upgrade.ts
+  s_12296e634251a2::t_621bb733db3d1a 2-9,15-16,31-33,40,43,48,55,69,74-75
+  s_80cb22a2a85867::t_7bd387ba50dd67 1,17-27,29-30,34-39,41-42,44-45,47,49-50,52-53,56,61-68,70-73
+  s_12296e634251a2::t_9ca8b5005e88a8 10-14,46
+  s_80cb22a2a85867::t_dacaa39ebceb1e 28
+  s_80cb22a2a85867::t_110e1ff16f8cb3 51,54,57-60
+src/cli/upgrade.ts
+  s_12296e634251a2::t_92a4a6d5901288 2,5-22,25-31,35-37
+  s_12296e634251a2::t_2f1ffcfc197c50 3,23-24
+  s_12296e634251a2::t_9ca8b5005e88a8 1,4,32-34
+src/board/newer.tsx
+  s_80cb22a2a85867::t_7dfea66da79a54 38,45-46,50-54,68,72
+  s_12296e634251a2::t_5f20e53d107ab7 4-5,35-37,44,55,57-58,66-67,69-71
+  s_80cb22a2a85867::t_c8f26a14cda6c3 2,7,39-43,47-49,56,59-62,64-65
+  s_80cb22a2a85867::t_dacaa39ebceb1e 63
+  s_80cb22a2a85867::t_eb63c1d0058512 73
+tests/settings.test.ts
+  s_12296e634251a2::t_dfa53792c719a7 62
+tests/telemetry/notify.test.ts
+  s_12296e634251a2::t_29279cfb9eeaf4 11-12
+  s_12296e634251a2::t_b74800598a2348 188-192,194-195,209-210,213,215,219,223,228-246,252,259,268,286-287,290-293
+tests/telemetry/doctor/checks.test.ts
+  s_12296e634251a2::t_58f8992b9c3682 179-183,186,188-190,194,196-197
+  s_80cb22a2a85867::t_d315ccd2ae1343 184-185,187,191-193,195
+docs/architecture-intent/release.md
+  s_80cb22a2a85867::t_77672d58937538 6
+  s_80cb22a2a85867::t_983e3dd472b113 4-5,7
+src/telemetry/github.ts
+  s_80cb22a2a85867::t_643735e3ac2882 115-116
+  s_12296e634251a2::t_6106555186d32c 117-118,120,125-126,129,138
+tests/telemetry/client.test.ts
+  s_12296e634251a2::t_7fbf5a091e696a 35-45
+src/board/README.md
+  s_12296e634251a2::t_604700e9bd674e 10
+  s_80cb22a2a85867::t_643735e3ac2882 9
+README.md
+  s_12296e634251a2::t_51e9d15fa068a3 45-52
+  s_12296e634251a2::t_55d9c77602e00d 29
+  s_12296e634251a2::t_f0e1d43c1e63d9 53
+tests/tui/cli/commands.test.ts
+  s_12296e634251a2::t_b75bd30c6153a2 51,78-83,117
+tests/tui/screen.ts
+  s_12296e634251a2::t_68947bf687bf74 62-64,86-88,90,143,146-147
+  s_12296e634251a2::t_64f73614e6761d 92-93
+  s_12296e634251a2::t_60f34e82bb962c 5,139-140
+  s_80cb22a2a85867::t_e025fd3fb615a4 43-48,74,163
+docs/product-intent/upgrade.md
+  s_12296e634251a2::t_25fc1bf5fa6657 1-5,9-12
+  s_80cb22a2a85867::t_983e3dd472b113 8,14-15
+  s_80cb22a2a85867::t_643735e3ac2882 7,13
+  s_12296e634251a2::t_76c42a065c85d3 6
+src/board/board.tsx
+  s_80cb22a2a85867::t_7dfea66da79a54 104-105,363
+  s_12296e634251a2::t_02095e3674f2a5 31,171,224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7fdf41a933ab8ff70c78ff824bd65c1844fedf5d",
+  "prompts": {},
+  "sessions": {
+    "s_12296e634251a2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-a948334e-915f-4aee-847d-f0763c7351a3",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_80cb22a2a85867": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-d310a0d0-d3aa-4e7b-98e5-7435232245d3",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
