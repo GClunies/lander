@@ -51,6 +51,7 @@ const forms = {
   guide: ["lander guide", "lander guide config"],
   doctor: ["lander doctor"],
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
+  upgrade: ["lander upgrade"],
   start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
   end: ["lander end <issue> [--yes]", yesLine("The end")],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],

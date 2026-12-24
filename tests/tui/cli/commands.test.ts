@@ -48,6 +48,7 @@ const each = [
   "       lander telemetry",
   "       lander telemetry status",
   "       lander telemetry stop",
+  "       lander upgrade",
   "       lander start <issue>",
   '       lander start --repo <repo> "<text>"',
   "       lander start --project <project>",
@@ -72,6 +73,12 @@ test.each(["--help", "-h"])("lander %s prints the usage of each command, opens n
 
 test("lander --version prints the version of a build with no release version, opens no board, and exits with 0", async () => {
   expect(await bare("--version")).toEqual({ exitCode: 0, stdout: "source\n", stderr: "", data: false });
+});
+
+test("lander upgrade of a source build says that a source build does not upgrade, needs no config and no database, and exits with 1", async () => {
+  const stderr = "A source build does not upgrade. Pull the checkout, and run bun run build again.\n";
+  expect(await bare("upgrade")).toEqual({ exitCode: 1, stdout: "", stderr, data: false });
+  expect(await bare("upgrade", "now")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander upgrade\n", data: false });
 });
 
 test.each<string[]>([["board"], ["-v"], ["help"], ["plan", "#14"]])("lander %p is an unknown command, so lander prints the usage of each command and exits with 1", async (...args) => {
@@ -107,7 +114,7 @@ test("lander guide config prints the reference of the config files, and a bad co
   mkdirSync(join(home, ".config", "lander"), { recursive: true });
   writeFileSync(join(home, ".config", "lander", "config.toml"), "[chat]\nheight_percent = 40\n");
   const guide = () => Bun.spawnSync([lander, "guide"], { env: { ...process.env, HOME: home } }).stdout.toString();
-  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".config", "lander", "config.toml")}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".\n`);
+  expect(guide()).toEndWith(`Repair the config first: ${join(home, ".config", "lander", "config.toml")}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".\n`);
   // The Repo folder has no .lander.toml.
   writeFileSync(join(home, ".config", "lander", "config.toml"), `[[repos]]\npath = "${home}"\n`);
   expect(guide()).toEndWith(`Repair the config first: ${join(home, ".lander.toml")}: rungs must be a list of rungs, for example rungs = [] for a Repo with no deploy target.\n`);

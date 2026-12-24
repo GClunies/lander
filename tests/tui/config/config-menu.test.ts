@@ -82,6 +82,7 @@ const secondPage = [
     row("review_queue.rules", "[] · default"),
     row("repos", '[{ path = "~/repo" }]'),
     row("theme", "lander · default"),
+    row("release_check_minutes", "5 · default"),
   ].map((line, at) => `  │ ${at === 0 ? "›" : " "} ${line}`),
   "  │",
   '  │ one of "ask", "auto"',

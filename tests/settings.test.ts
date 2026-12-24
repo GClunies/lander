@@ -59,6 +59,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
     { key: "review_queue.rules", text: "[]", isDefault: true, options: [] },
     { key: "repos", text: "[]", isDefault: true, options: [] },
     { key: "theme", text: "lander", isDefault: true, options: ["lander", "system"] },
+    { key: "release_check_minutes", text: "5", isDefault: true, options: [] },
   ]);
 });
 

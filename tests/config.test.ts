@@ -75,6 +75,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
     },
     repos: [{ name: "repo", path: join(root, "repo"), github: ["crexi/data"], linear: ["DATA"], rungs: [], ...noRepoGates }],
     theme: "system",
+    release_check_minutes: 10,
   });
 });
 
@@ -88,6 +89,7 @@ test("starts with the defaults when config.toml does not exist", async () => {
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
     theme: "lander",
+    release_check_minutes: 5,
   });
 });
 
@@ -213,7 +215,7 @@ const devToml = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "d
 test.each([
   {
     config: '[chat]\nharness = "claude"\n',
-    message: '<root>/config.toml: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
+    message: '<root>/config.toml: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".',
   },
   {
     config: '[mission]\nharness = "claude"\n', // terminology: keep, the old key that the error names
@@ -290,7 +292,7 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme".',
+    message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".',
   },
   {
     config: '[agent]\nauto_resume = "no"\n',
@@ -308,6 +310,10 @@ test.each([
     config: '[notifications]\nquiet_time = { from = "22:00", to = "07:00" }\n',
     message: '<root>/config.toml: notifications.quiet_time must be a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00".',
   },
+  ...["0", "2.5", '"5"'].map((value) => ({
+    config: `release_check_minutes = ${value}\n`,
+    message: "<root>/config.toml: release_check_minutes must be a whole number of minutes, 1 or more, for example 5.",
+  })),
   {
     config: '[gates]\nmerge = "maybe"\n',
     message: '<root>/config.toml: gates.merge must be one of "ask", "auto".',

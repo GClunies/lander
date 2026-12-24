@@ -1,7 +1,7 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
 import { closeTab, rexFound, rexSearch } from "../../harness/rex.ts";
-import { RateLimited } from "../github.ts";
+import { connectGitHub, RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
@@ -14,6 +14,8 @@ import { connectLinear, linearToken } from "../tracker/linear.ts";
 import { connectOptionReads, pollOptions } from "../tracker/options.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../tracker/write.ts";
 import { type FailedRead, logOf, pollWarnings, trimLog } from "./background.ts";
+import { version } from "./build.ts";
+import { followReleases } from "./release.ts";
 import { claim, noRexNotice } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
 
@@ -32,10 +34,12 @@ const stopLimit = 30_000;
  * commit of another process, for example an agent start or a write of the user on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
- * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
+ * Each warning of the process, of a poll, of the agents, of the config, or of the check for a release, goes through one `pollWarnings`, so a warning that repeats is
  * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
  * connection the reads that keep failing. It finds rex one time at its start, and tells each connection whether it found it. When it
- * found no rex, it writes one warning for it, and watches and resumes no agent.
+ * found no rex, it writes one warning for it, and watches and resumes no agent. Beside the polls, the check of `followReleases` reads the
+ * latest release of Lander with no sign-in every `release_check_minutes` of the config that the polls read last, and the socket tells
+ * each connection the newer release; a source build makes no check.
  * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, tells each connection to the socket what it waits
  * for, and exits when each step that runs ends.
  * When a newer build of Lander migrates the database, it writes the error and exits at once with 1.
@@ -52,7 +56,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   const linear = connectLinear(linearToken, Date.now);
   const writers = connectWriters(github, linear);
   const optionReads = connectOptionReads(github, linear);
-  const { warn, failed, endPoll, retryPoll } = pollWarnings((message) => console.warn(`warning: ${message}`), claimed.failing, Date.now);
+  const { warn, failed, endPoll, retryPoll, check } = pollWarnings((message) => console.warn(`warning: ${message}`), claimed.failing, Date.now);
   if (!found) warn(`${noRexNotice} ${rexSearch}`);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
@@ -67,6 +71,7 @@ export async function runTelemetry(start: Control): Promise<void> {
     return ended;
   }, stopLimit);
   console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
+  void followReleases(version, connectGitHub(null, fetch, Date.now), () => config.release_check_minutes, claimed.release, check);
   const poll = { db, github, warn, now: Date.now };
   // The read of the Issues and the sends take turns, so an older read of an Issue never commits after a send confirmed a newer value.
   const turns = inTurn();

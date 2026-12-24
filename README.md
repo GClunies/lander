@@ -26,7 +26,7 @@ cd "$(mktemp -d)" &&
 
 Each command runs only when the command before it succeeds. So a binary that does not match its checksum stays out of `~/.local/bin`. The `mv` replaces an old `lander` there, also a link to `dist/lander` of a checkout. `curl` marks no download for quarantine, so macOS shows no Gatekeeper prompt when the binary first runs.
 
-`lander --version` prints the version that you installed. To upgrade Lander, run the same commands again.
+`lander --version` prints the version that you installed.
 
 `~/.local/bin` must be on your PATH. An agent in a Repo with rungs runs `lander qa report`, so `lander` must also be on the PATH of the shell of your harness.
 
@@ -41,6 +41,15 @@ npx skills add GClunies/lander --skill lander-writing -g -a universal -y
 ```
 
 The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup. The `lander-writing` skill is the writing skill of each agent when `config.toml` names no other one.
+
+## Upgrade
+
+Telemetry reads the latest GitHub Release of Lander every 5 minutes, with no sign-in. The key `release_check_minutes` of `config.toml` changes the time. When a newer release exists, the header of the board shows its version and the number of its merged PRs, for example `Lander 0.3.0 is out, with 4 merged PRs. Press u to upgrade.`, and `lander doctor` prints a note.
+
+- Press `u` on the board. Lander downloads the binary and its checksum, replaces the binary only when the checksum matches, and opens the board of the new version in the same pane.
+- Or run `lander upgrade`. It reads the latest release, installs it when it is newer, and prints `Lander upgraded from 0.2.1 to 0.3.0.`. The next board restarts telemetry on the new version.
+
+A download that fails, or a checksum that does not match, leaves the installed binary as it was, and Lander prints one line with the reason. A source build reads no release and does not upgrade.
 
 ## Configure
 
