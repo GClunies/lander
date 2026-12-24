@@ -10,7 +10,7 @@ import type { GitHub } from "../../src/telemetry/github.ts";
 import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import type { FailedRead } from "../../src/telemetry/process/background.ts";
 import { failureOf, fakeGitHub, recording, seed } from "./fake-github.ts";
-import { scene, startAgent } from "./scene.ts";
+import { held, madeIn, pendingSessions, scene, settled, startAgent } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -454,9 +454,9 @@ describe("the PR that a start for a PR names", () => {
     expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 9 }]);
   });
 
-  test("a start for a PR that a Tracker links to another Issue, in another case, after the checks of the start fails with the reason and writes no row", async () => {
+  test("a start for a PR that a Tracker links to another Issue, in another case, after the checks of the start fails with the reason, and makes no worktree, branch, tab, or row", async () => {
     const github = pullGitHub({ pull: pull7() });
-    const { db, control } = await scene("", "rungs = []\n", ["acme/data"]);
+    const { repo, db, starts, openTabs, control } = await scene("", "rungs = []\n", ["acme/data"]);
     const prepared = await prepareAgent({ ...control, github: github.github }, { kind: "pull_request", reference: "acme/data#7" });
     db.run("INSERT INTO agent (id, repo_id, harness) VALUES (9, 1, 'fake')");
     db.run("INSERT INTO work (id, agent_id, issue_id) VALUES (9, 9, 1)");
@@ -466,5 +466,35 @@ describe("the PR that a start for a PR names", () => {
     expect(db.query("SELECT id FROM work").all()).toEqual([{ id: 9 }]);
     expect(db.query("SELECT github_repo, number, work_id FROM pull_request").all()).toEqual([{ github_repo: "Acme/Data", number: 7, work_id: 9 }]);
     expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 9 }]);
+    expect({ starts: starts.length, tabs: openTabs(), made: await madeIn(repo) }).toEqual({ starts: 0, tabs: [], made: { worktrees: 0, branches: [] } });
+  });
+
+  test("two takeovers of one PR whose Repos name its repository in two cases give one tab and one takeover, and the second says that a takeover is in progress", async () => {
+    const github = pullGitHub({ pull: pull7() }).github;
+    const { repo, db, starts, openTabs, control } = await scene("", "rungs = []\n", ["Acme/Data"]);
+    const lower = { ...control, github, config: { ...control.config, repos: control.config.repos.map((r) => ({ ...r, github: ["acme/data"] })) } };
+    const holding = held({ ...control, github });
+    const [first, second] = await Promise.all([prepareAgent(holding.control, { kind: "pull_request", reference: "Acme/Data#7" }), prepareAgent(lower, { kind: "pull_request", reference: "acme/data#7" })]);
+    const started = first.start();
+    expect(await second.start().then(() => "started", (error: Error) => error.message)).toBe("A takeover of acme/data#7 is in progress. Try again when it ends.");
+    expect(starts).toEqual([]);
+    holding.release();
+    const { id } = await settled(started);
+    expect([db.query("SELECT agent_id, request FROM work").all(), db.query("SELECT github_repo, number FROM pull_request").all()]).toEqual([[{ agent_id: id, request: "Acme/Data#7 Fix the migration race" }], [{ github_repo: "Acme/Data", number: 7 }]]);
+    expect({ tabs: openTabs().length, made: await madeIn(repo), claims: db.query("SELECT * FROM takeover_claim").all() }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/pr-acme-data-7"] }, claims: [] });
+  });
+
+  test("a takeover whose PR a Tracker links after the claim and before the write keeps that link, closes its tab, and writes no agent", async () => {
+    const github = pullGitHub({ pull: pull7() }).github;
+    const { db, starts, openTabs, control } = await scene("", "rungs = []\n", ["acme/data"]);
+    const holding = held(pendingSessions({ ...control, github }));
+    const started = (await prepareAgent(holding.control, { kind: "pull_request", reference: "acme/data#7" })).start();
+    expect(holding.checks()).toBe(1);
+    db.exec("INSERT INTO agent (id, repo_id, harness) VALUES (9, 1, 'fake'); INSERT INTO work (id, agent_id, issue_id) VALUES (9, 9, 1)");
+    await linkPullRequest(db, github, () => 900, () => 9, { github_repo: "Acme/Data", number: 7 });
+    holding.release();
+    expect(await started.then(() => "started", (error: Error) => error.message)).toBe("Lander follows acme/data#7 already.");
+    const after = { links: db.query("SELECT github_repo, number, work_id FROM pull_request").all(), starts: starts.length, tabs: openTabs(), agents: db.query("SELECT id FROM agent").all(), claims: db.query("SELECT * FROM takeover_claim").all() };
+    expect(after).toEqual({ links: [{ github_repo: "Acme/Data", number: 7, work_id: 9 }], starts: 1, tabs: [], agents: [{ id: 9 }], claims: [] });
   });
 });

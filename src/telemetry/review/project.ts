@@ -1,9 +1,9 @@
 import type { SkillName } from "../../core/config/user-file.ts";
 import { claimProjectReview, type ProjectReview, pullRequestIdsOf, releaseProjectReview } from "../../core/project.ts";
 import { launch } from "../launch.ts";
-import { type Control, repoNamed } from "../agent.ts";
+import { type Control, isAlive, repoNamed } from "../agent.ts";
 import { parallelRule, writingPreference } from "../prompt.ts";
-import { isAlive, type ReviewStart } from "./agent.ts";
+import type { ReviewStart } from "./agent.ts";
 
 /** The lines of each Issue of the review with its merged PRs, or, for a closed Issue with no merged PR of an agent, what to look for. */
 function issueLines({ issues }: ProjectReview): string[] {

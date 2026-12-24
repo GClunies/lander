@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import type { HarnessAdapter, Launch, Agent } from "../../src/harness/contract.ts";
+import type { HarnessAdapter, Launch, Agent, RexBlockId } from "../../src/harness/contract.ts";
 import type { AgentRow } from "../../src/core/agent.ts";
 import type { Launched } from "../../src/telemetry/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
@@ -19,7 +19,8 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
  * the test, and a database with the Repo and the Issue #14. The harness of each agent is the fake, `starts` holds each request that
- * it got, and `resumes` holds the launch of each resume. GitHub answers 404 to each request.
+ * it got, `resumes` holds the launch of each resume, and `openTabs` gives each tab of a start that `closeTab` of the control did
+ * not close. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n", github: readonly string[] = []) {
   const home = scratchFolder("lander-home-");
@@ -40,19 +41,24 @@ export async function scene(toml = "", landerToml = "rungs = []\n", github: read
   const fake = fakeHarness();
   const starts: StartRequest[] = [];
   const resumes: Launch[] = [];
+  const tabs = new Set<RexBlockId>();
   const adapter: HarnessAdapter = {
     ...fake,
-    start: (request) => {
+    start: async (request) => {
       starts.push(request);
-      return fake.start(request);
+      const started = await fake.start(request);
+      tabs.add(started.tab.block);
+      return started;
     },
     resume: (session, launch) => {
       resumes.push(launch);
       return fake.resume(session, launch);
     },
   };
-  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000 };
-  return { home, configFile, repo, db, fake, starts, resumes, control };
+  const closeTab = async (block: RexBlockId) => void tabs.delete(block);
+  const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000, closeTab };
+  const openTabs = () => [...tabs];
+  return { home, configFile, repo, db, fake, starts, resumes, openTabs, control };
 }
 
 /** The Project Billing of the Repo data: #21 and #22, and #23, which #21 blocks when `links` is true. The scene also has #14, with no Project. */
@@ -68,6 +74,56 @@ export async function billing(toml = "", links = true) {
   `);
   if (links) world.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (23, 21)");
   return world;
+}
+
+/** The worktrees that Git has for the repo, other than the repo itself, and its branches of Lander, `lander/<name>`. */
+export async function madeIn(repo: string): Promise<{ worktrees: number; branches: string[] }> {
+  const format = "%(refname:short)";
+  const worktrees = (await Bun.$`git -C ${repo} worktree list --porcelain`.text()).split("\n").filter((line) => line.startsWith("worktree "));
+  const branches = (await Bun.$`git -C ${repo} for-each-ref --format=${format} refs/heads/lander`.text()).split("\n").filter((line) => line !== "");
+  return { worktrees: worktrees.length - 1, branches };
+}
+
+/**
+ * The control with checks of `lander doctor` that wait until `release`, so a start holds its claim while the test runs another start,
+ * and the count of the checks that began.
+ */
+export function held(control: Control) {
+  const doctor = Promise.withResolvers<void>();
+  let checks = 0;
+  const faultsOf = async () => {
+    checks += 1;
+    await doctor.promise;
+    return [];
+  };
+  return { control: { ...control, faultsOf }, checks: () => checks, release: () => doctor.resolve() };
+}
+
+/**
+ * The control with a harness whose session stays pending after its tab opens, as with a real harness, and rejects when `closeTab` of
+ * the control closes the tab.
+ */
+export function pendingSessions(control: Control): Control {
+  const closes = new Map<RexBlockId, () => void>();
+  return {
+    ...control,
+    adapterFor: (harness) => {
+      const adapter = control.adapterFor(harness);
+      return {
+        ...adapter,
+        start: async (request) => {
+          const { tab } = await adapter.start(request);
+          const closed = Promise.withResolvers<never>();
+          closes.set(tab.block, () => closed.reject(new Error(`The fake tab ${tab.block} closed before its session.`)));
+          return { tab, session: closed.promise };
+        },
+      };
+    },
+    closeTab: async (block) => {
+      await control.closeTab(block);
+      closes.get(block)?.();
+    },
+  };
 }
 
 /** The ID and the `Agent` of a start, when its harness gave the session. */

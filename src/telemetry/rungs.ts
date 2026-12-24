@@ -5,11 +5,12 @@ import type { AbsolutePath } from "../core/config/user-file.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import { type Climbing, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId } from "../core/rungs.ts";
 import { yesAt } from "../core/promote.ts";
+import { followedId } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import type { FailedRead } from "./process/background.ts";
-import { followedId, pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
+import { pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 type Poll = { db: Database; github: GitHub; failed: (failure: FailedRead) => void; now: () => number };

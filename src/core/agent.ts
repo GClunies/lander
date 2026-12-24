@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
-import { readReviewQueue } from "./review-queue.ts";
-import { readWorkRows } from "./rows.ts";
+import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
+import { followedId, readWorkRows } from "./rows.ts";
 import { deletedIssueSignal, hasSignal } from "./signal.ts";
 import { isFinal, stage } from "./stage.ts";
 
@@ -167,6 +167,64 @@ export function moveAgent(db: Database, id: number, from: string, to: { session:
       .query<never, { id: number; from: string; session: string; block: string }>("UPDATE agent SET session = $session, block = $block WHERE id = $id AND block = $from")
       .run({ id, from, ...to }).changes === 1
   );
+}
+
+/** What a claim of the Issues of a start gives: the claim of each Issue, or the first Issue that an agent has or that the start of a process that runs claims. */
+export type IssueClaim = { kind: "claimed" } | { kind: "taken"; issue_id: number; agent_id: number } | { kind: "starting"; issue_id: number };
+
+/**
+ * Claims each Issue of the start of an agent for the process `pid`, before its tab opens, as `claimReview` claims a PR. The claim is one
+ * transaction that holds the write lock of the database, so two starts never both claim an Issue, also in two processes. It claims each
+ * Issue or none: an Issue that an agent has, or that the claim of a process that runs holds, as `alive` tells, refuses the whole claim. The
+ * claim of a process that stopped during its start is stale, so the new claim replaces it.
+ */
+export function claimIssues(db: Database, issueIds: readonly number[], pid: number, alive: (pid: number) => boolean): IssueClaim {
+  return db
+    .transaction((): IssueClaim => {
+      const work = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?");
+      const held = db.query<{ pid: number }, [number]>("SELECT pid FROM issue_claim WHERE issue_id = ?");
+      for (const issueId of issueIds) {
+        const agent = work.get(issueId);
+        if (agent !== null) return { kind: "taken", issue_id: issueId, agent_id: agent.agent_id };
+        const claim = held.get(issueId);
+        if (claim !== null && alive(claim.pid)) return { kind: "starting", issue_id: issueId };
+      }
+      const write = db.query<never, [number, number]>("INSERT INTO issue_claim (issue_id, pid) VALUES (?, ?) ON CONFLICT (issue_id) DO UPDATE SET pid = excluded.pid");
+      for (const issueId of issueIds) write.run(issueId, pid);
+      return { kind: "claimed" };
+    })
+    .immediate();
+}
+
+/** Removes the claims of the process `pid` on the Issues, when its start wrote the `agent` row or failed. */
+export function releaseIssues(db: Database, issueIds: readonly number[], pid: number): void {
+  db.query<never, [string, number]>("DELETE FROM issue_claim WHERE issue_id IN (SELECT value FROM json_each(?)) AND pid = ?").run(JSON.stringify(issueIds), pid);
+}
+
+/** What a claim of the takeover of a PR gives: the claim, a PR that Lander follows already, or a PR that the takeover of a process that runs claims. */
+export type TakeoverClaim = { kind: "claimed" } | { kind: "followed" } | { kind: "starting" };
+
+/**
+ * Claims the takeover of the PR for the process `pid`, before its tab opens, as `claimIssues` claims an Issue. A PR that Lander follows
+ * gets no claim. GitHub matches the names of repositories in any case, so a claim holds the name in lowercase.
+ */
+export function claimTakeover(db: Database, pr: PullRequestName, pid: number, alive: (pid: number) => boolean): TakeoverClaim {
+  return db
+    .transaction((): TakeoverClaim => {
+      if (followedId(db, pr.github_repo, pr.number) !== undefined) return { kind: "followed" };
+      const held = db.query<{ pid: number }, [string, number]>("SELECT pid FROM takeover_claim WHERE github_repo = lower(?) AND number = ?").get(pr.github_repo, pr.number);
+      if (held !== null && alive(held.pid)) return { kind: "starting" };
+      db.query<never, [string, number, number]>(
+        "INSERT INTO takeover_claim (github_repo, number, pid) VALUES (lower(?), ?, ?) ON CONFLICT (github_repo, number) DO UPDATE SET pid = excluded.pid",
+      ).run(pr.github_repo, pr.number, pid);
+      return { kind: "claimed" };
+    })
+    .immediate();
+}
+
+/** Removes the claim of the process `pid` on the takeover of the PR, when its start wrote the `agent` row or failed. */
+export function releaseTakeover(db: Database, pr: PullRequestName, pid: number): void {
+  db.query<never, [string, number, number]>("DELETE FROM takeover_claim WHERE github_repo = lower(?) AND number = ? AND pid = ?").run(pr.github_repo, pr.number, pid);
 }
 
 /**

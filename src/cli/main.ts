@@ -104,7 +104,7 @@ const db = await openMigrated().catch((error: unknown) => {
   console.error(error.message);
   process.exit(1);
 });
-const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now };
+const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now, closeTab };
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);
 else {

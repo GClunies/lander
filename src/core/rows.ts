@@ -94,6 +94,11 @@ export function readPromotionRows(db: Database, pullRequestId: number): ReviewRo
   return { pullRequest, ...reviewRowsOf(db, "pull_request.id = ?", pullRequestId) };
 }
 
+/** The ID of the row of the PR, if Lander follows it. GitHub ignores the case of the name of a repository, so the match does too. */
+export function followedId(db: Database, githubRepo: string, number: number): number | undefined {
+  return db.query<{ id: number }, [string, number]>("SELECT id FROM pull_request WHERE github_repo = ? COLLATE NOCASE AND number = ?").get(githubRepo, number)?.id;
+}
+
 /** The review rows of the PRs that the SQL condition `where` on `pull_request` selects, with `?` in `where` for the ID. */
 function reviewRowsOf(db: Database, where: string, id: number): ReviewRows {
   /** The SQL that joins each row of a table that has a `pull_request_id` to the selected PRs. */
