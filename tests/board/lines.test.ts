@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { bottomLines, bottomOf } from "../../src/board/keys.ts";
-import { headerLines, itemText, type Line, type AgentNow } from "../../src/board/lines.ts";
+import { headerLines, itemText, type Line, type AgentNow, type Upgrade } from "../../src/board/lines.ts";
 import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
 import { issueLines, keyLines } from "../../src/board/panes.ts";
 import { itemsOf } from "../../src/board/tree.ts";
@@ -121,7 +121,7 @@ test("a narrow board leaves out the reason column first, and keeps the stage and
 });
 
 test("the header leaves out the last counts of the stages that do not fit in the width", () => {
-  const telemetry = { kind: "runs", failing: [], rexFound: true } as const;
+  const telemetry = { kind: "runs", failing: [], rexFound: true, release: null } as const;
   const read = { at: now, now };
   expect(text(headerLines(work, telemetry, "/home", read, { width: 60, height: 24 })).slice(0, 2)).toEqual([" ◆ Lander                        ● telemetry live  read now", " 4 Issues  ○ 3 planned  ✓ 1 no QA rungs"]);
   expect(text(headerLines(work, telemetry, "/home", read, { width: 30, height: 24 }))[1]).toBe(" 4 Issues  ○ 3 planned");
@@ -135,6 +135,7 @@ const failing = {
     { tracker: "github", source: "acme/web", read: "PRs", problem: "the request failed: TypeError: Unable to connect. Is the computer able to access the url?", kind: "unavailable", since: now - 50_000 },
   ],
   rexFound: true,
+  release: null,
 } as const;
 
 test("each read that keeps failing gives a notice in the color bad, with its source, what it reads, since when, and its whole problem in the width, until it reads again", () => {
@@ -151,7 +152,7 @@ test("each read that keeps failing gives a notice in the color bad, with its sou
     "",
   ]);
   expect(header.slice(2, 9).map((shown) => shown.parts[1]?.color)).toEqual(Array(7).fill("bad"));
-  expect(text(headerLines(work, { kind: "runs", failing: [], rexFound: true }, "/home", { at: now, now }, { width: 80, height: 24 })).slice(2)).toEqual([""]);
+  expect(text(headerLines(work, { kind: "runs", failing: [], rexFound: true, release: null }, "/home", { at: now, now }, { width: 80, height: 24 })).slice(2)).toEqual([""]);
 });
 
 test("the notices of failing reads take at most a third of the rows, as whole notices, and a last line counts the notices left out", () => {
@@ -177,7 +178,7 @@ test("a pane too short for one notice beside the summary line shows only the sum
   const summary = (telemetry: TelemetryState, height: number) => text(headerLines(work, telemetry, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
   expect(summary(failing, 8)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
   expect(summary(failing, 1)).toEqual([" 3 reads keep failing. Run lander doctor to see each one."]);
-  const one = { kind: "runs", failing: [failing.failing[2]], rexFound: true } as const;
+  const one = { kind: "runs", failing: [failing.failing[2]], rexFound: true, release: null } as const;
   expect(summary(one, 6)).toEqual([" 1 read keeps failing. Run lander doctor to see each one."]);
   expect(summary(one, 9)).toHaveLength(3);
 });
@@ -186,18 +187,40 @@ const noRex = " Telemetry cannot find rex, so it cannot start or resume agents."
 
 test("while telemetry runs and found no rex, the header shows that notice in the color bad first, before the reads that keep failing, and a telemetry that found rex shows none", () => {
   const header = (telemetry: TelemetryState, width = 80) => headerLines(work, telemetry, "/home", { at: now, now }, { width, height: 24 });
-  const alone = header({ kind: "runs", failing: [], rexFound: false });
+  const alone = header({ kind: "runs", failing: [], rexFound: false, release: null });
   expect(text(alone).slice(2)).toEqual([noRex, ""]);
   expect(alone[2]?.parts[1]?.color).toBe("bad");
-  expect(text(header({ kind: "runs", failing: [], rexFound: false }, 40)).slice(2)).toEqual([" Telemetry cannot find rex, so it", " cannot start or resume agents.", ""]);
-  const both = header({ ...failing, rexFound: false });
+  expect(text(header({ kind: "runs", failing: [], rexFound: false, release: null }, 40)).slice(2)).toEqual([" Telemetry cannot find rex, so it", " cannot start or resume agents.", ""]);
+  const both = header({ ...failing, rexFound: false, release: null });
   expect(text(both).slice(2, -1)).toEqual([noRex, ...text(header(failing)).slice(2, -1)]);
   expect(both.slice(2, -1).map((shown) => shown.parts[1]?.color)).toEqual(Array(8).fill("bad"));
-  expect(text(header({ kind: "runs", failing: [], rexFound: true })).slice(2)).toEqual([""]);
+  expect(text(header({ kind: "runs", failing: [], rexFound: true, release: null })).slice(2)).toEqual([""]);
+});
+
+test("a newer release gives one line in the color accent after the notice of rex, with its version, its merged PRs, and the key u, wrapped to the width, and no release gives none", () => {
+  const release = { version: "0.3.0", pullRequests: 4, binary: "https://example.invalid/b", checksum: "https://example.invalid/c" };
+  const header = (telemetry: TelemetryState, width = 80) => headerLines(work, telemetry, "/home", { at: now, now }, { width, height: 24 });
+  const offered = header({ kind: "runs", failing: [], rexFound: false, release });
+  expect(text(offered).slice(2)).toEqual([noRex, " Lander 0.3.0 is out, with 4 merged PRs. Press u to upgrade.", ""]);
+  expect(offered[3]?.parts[1]?.color).toBe("accent");
+  expect(text(header({ kind: "runs", failing: [], rexFound: true, release: { ...release, pullRequests: 1 } }, 40)).slice(2)).toEqual([" Lander 0.3.0 is out, with 1 merged PR.", " Press u to upgrade.", ""]);
+  expect(text(header({ kind: "runs", failing: [], rexFound: true, release: null })).slice(2)).toEqual([""]);
+});
+
+test("while u installs the release, its line says that Lander downloads it, and after a failure of that release it shows the failure on one line in the color bad", () => {
+  const release = { version: "0.3.0", pullRequests: 4, binary: "https://example.invalid/b", checksum: "https://example.invalid/c" };
+  const telemetry = { kind: "runs", failing: [], rexFound: true, release } as const;
+  const header = (upgrade: Upgrade, width = 80) => headerLines(work, telemetry, "/home", { at: now, now }, { width, height: 24 }, upgrade);
+  expect(text(header({ kind: "downloading", version: "0.3.0" })).slice(2)).toEqual([" Downloading Lander 0.3.0…", ""]);
+  const failure = "Lander 0.3.0 did not install: its checksum does not match. The installed binary did not change.";
+  const failed = header({ kind: "failed", version: "0.3.0", failure });
+  expect(text(failed).slice(2)).toEqual([" Lander 0.3.0 did not install: its checksum does not match. The installed binar…", ""]);
+  expect(failed[2]?.parts[1]?.color).toBe("bad");
+  expect(text(header({ kind: "failed", version: "0.2.9", failure })).slice(2)).toEqual([" Lander 0.3.0 is out, with 4 merged PRs. Press u to upgrade.", ""]);
 });
 
 test("the notice of rex takes its lines of the third of the rows first, and the reads that keep failing take the rest, with at least one line", () => {
-  const notices = (height: number) => text(headerLines(work, { ...failing, rexFound: false }, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
+  const notices = (height: number) => text(headerLines(work, { ...failing, rexFound: false, release: null }, "/home", { at: now, now }, { width: 80, height })).slice(2, -1);
   expect(notices(21)).toEqual([
     noRex,
     " Telemetry cannot read the options of the Linear team PD since 12m ago:",
@@ -223,7 +246,7 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
     "       #2  Backfill invoice totals                       ◑ CI failed  check `test` failed       now",
   ]);
   expect(shown[3]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
-  expect(text(headerLines(ci, { kind: "runs", failing: [], rexFound: true }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
+  expect(text(headerLines(ci, { kind: "runs", failing: [], rexFound: true, release: null }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
 });
 
 const needsYou = new Map([[7, { kind: "needs_user", reason: "permission" } as const]]);

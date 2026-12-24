@@ -13,7 +13,9 @@ import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
 import type { FailureKind } from "./failure-kind.ts";
 import { connectGitHub, type GitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
-import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns } from "./process/socket.ts";
+import { version } from "./process/build.ts";
+import { isNewer, latestReleasePage, releaseText } from "./process/release.ts";
+import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns, type Told } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
@@ -191,27 +193,29 @@ function fileOf({ source, read }: FailingRead, repos: readonly RepoEntry[], env:
 }
 
 /**
- * How long the check waits for the reads that keep failing and whether telemetry found rex. Telemetry of this build writes them with its
- * identity line, and telemetry of an older build writes only the reads, or neither.
+ * How long the check waits for what telemetry tells: the reads that keep failing, whether telemetry found rex, and the newer release.
+ * Telemetry of this build writes them with its identity line, and telemetry of an older build writes only some of them, or none.
  */
-const failingWait = 1000;
+const toldWait = 1000;
 
 /** The fault of telemetry that did not find rex. A telemetry that starts again looks for rex again. */
 const noRex: Fault = { fault: noRexNotice, repair: "lander telemetry stop && lander" };
 
 /**
- * The faults that the telemetry that runs tells on its socket: rex that it did not find, and each read that keeps failing, with the repair
- * of the kind of its failure. `repos` are the Repos of `config.toml`, or none when it does not load. Telemetry that does not run has a
- * fault of its own, and telemetry that tells neither in time gives no fault.
+ * The findings that the telemetry that runs tells on its socket: a fault for rex that it did not find, a fault for each read that keeps
+ * failing, with the repair of the kind of its failure, and a note for the release of Lander that telemetry tells when it is newer than
+ * `current`, the version of this binary, because telemetry of an older build can run, for example after `lander upgrade`. `repos` are
+ * the Repos of `config.toml`, or none when it does not load. Telemetry that does not run has a fault of its own, and telemetry
+ * that tells nothing in time gives no finding.
  */
-async function toldFaults(env: Environment, repos: readonly RepoEntry[]): Promise<Fault[]> {
+async function toldFindings(env: Environment, repos: readonly RepoEntry[], current: string): Promise<Findings> {
   const connection = await connectTelemetry(userDatabaseFile(env.home));
-  if (connection === undefined) return [];
-  const told = await new Promise<{ failing: readonly FailingRead[]; rexFound: boolean }>((resolve) => {
-    const silent = setTimeout(() => resolve({ failing: [], rexFound: true }), failingWait);
-    connection.watchFailing((failing, rexFound) => {
+  if (connection === undefined) return { faults: [], notes: [] };
+  const told = await new Promise<Told>((resolve) => {
+    const silent = setTimeout(() => resolve({ failing: [], rexFound: true, release: null }), toldWait);
+    connection.watchTold((now) => {
       clearTimeout(silent);
-      resolve({ failing, rexFound });
+      resolve(now);
     });
   });
   connection.end();
@@ -219,7 +223,8 @@ async function toldFaults(env: Environment, repos: readonly RepoEntry[]): Promis
     fault: `Telemetry cannot read the ${failure.read} of ${placeOf(failure.tracker, failure.source)}: ${failure.problem}`,
     repair: readRepair(failure.tracker, failure.kind, fileOf(failure, repos, env)),
   }));
-  return told.rexFound ? reads : [noRex, ...reads];
+  const notes = told.release === null || !isNewer(told.release.version, current) ? [] : [{ note: releaseText(told.release), check: `open ${latestReleasePage}`, repair: "lander upgrade" }];
+  return { faults: told.rexFound ? reads : [noRex, ...reads], notes };
 }
 
 /** The `status` of each rung of the Repo, with its key, or none when the `.lander.toml` does not load, which is a fault of its own. */
@@ -356,8 +361,8 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 
 /**
  * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
- * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, and each read that keeps failing in
- * telemetry. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
+ * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, each read that keeps failing in
+ * telemetry, and the release of Lander that telemetry found when it is newer than `current`, the version of this binary. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
  * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
  * a client of its own, and its rate limit gives a note and stops no read of the statuses. The checks only read.
  */
@@ -365,23 +370,24 @@ export async function doctorFindings(
   env = userEnvironment(),
   reads = connectStatusReads(connectGitHub(ghToken, fetch, Date.now), connectLinear(linearToken, Date.now)),
   github = connectGitHub(ghToken, fetch, Date.now),
+  current = version,
 ): Promise<Findings> {
   let config: UserConfig;
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, failing] = await Promise.all([faultsOf([], [], env), toldFaults(env, [])]);
-    return { faults: [await configFault(error), ...faults, ...failing], notes: [] };
+    const [faults, told] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current)]);
+    return { faults: [await configFault(error), ...faults, ...told.faults], notes: told.notes };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, failing, statuses, skills, pullRequests] = await Promise.all([
+  const [faults, told, statuses, skills, pullRequests] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
-    toldFaults(env, config.repos),
+    toldFindings(env, config.repos, current),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
     signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
   ]);
-  return { faults: [...faults, ...failing, ...statuses.flat(), ...skills.faults], notes: [...skills.notes, ...pullRequests] };
+  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests] };
 }
 
 /**

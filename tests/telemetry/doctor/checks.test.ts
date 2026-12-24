@@ -176,6 +176,25 @@ test("lander doctor reports telemetry that did not find rex, with its restart as
   });
 });
 
+test("lander doctor gives a note for the newer release that telemetry found, with the page of the release and lander upgrade, and none when Lander is current", async () => {
+  using mac = fakeMac();
+  mkdirSync(dirname(mac.database), { recursive: true });
+  const telemetry = await claim(openDatabase(mac.database), true);
+  if (telemetry === undefined) throw new Error("another process has the socket");
+  const findings = (current: string) => doctorFindings(mac.env, undefined, undefined, current);
+  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [] });
+  telemetry.release({ version: "0.3.0", pullRequests: 4, binary: "https://example.invalid/b", checksum: "https://example.invalid/c" });
+  expect(await findings("0.2.1")).toEqual({
+    faults: [],
+    notes: [{ note: "Lander 0.3.0 is out, with 4 merged PRs.", check: "open https://github.com/GClunies/lander/releases/latest", repair: "lander upgrade" }],
+  });
+  // Telemetry of the old build still tells the release after lander upgrade installed it, and a source build upgrades from its checkout.
+  expect(await findings("0.3.0")).toEqual({ faults: [], notes: [] });
+  expect(await findings("source")).toEqual({ faults: [], notes: [] });
+  telemetry.release(null);
+  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [] });
+});
+
 test("telemetry that writes no reads that keep failing, for example of an older build, gives no fault of a read", async () => {
   using mac = fakeMac();
   mac.telemetry([{ pid: process.pid, build: "older" }]);

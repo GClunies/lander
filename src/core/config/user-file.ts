@@ -170,6 +170,12 @@ const quietTime: Field<{ from: number; to: number }> = {
   },
 };
 
+/** A time in whole minutes, at least one minute. */
+const wholeMinutes: Field<number> = {
+  form: "a whole number of minutes, 1 or more, for example 5",
+  parse: (value, at) => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fail(at, wholeMinutes.form)),
+};
+
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table(
   {
@@ -195,6 +201,7 @@ export const userFile = table(
     }),
     repos: withDefault(repos, []),
     theme: withDefault(choice(["lander", "system"]), "lander"),
+    release_check_minutes: withDefault(wholeMinutes, 5),
   },
   { mission: "agent" }, // terminology: keep, the old key that the error names
 );

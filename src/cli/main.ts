@@ -19,6 +19,7 @@ import { qaReport } from "./qa.ts";
 import { startCommand } from "./start.ts";
 import { printStatus } from "./status.ts";
 import { stopBeforeMigration, telemetryCommand } from "./telemetry.ts";
+import { upgradeCommand } from "./upgrade.ts";
 import { usageOf } from "./usage.ts";
 
 const [command, ...args] = Bun.argv.slice(2);
@@ -44,6 +45,7 @@ const configFile = userConfigFile(home);
 // The doctor reports a bad config file as a fault, and the guide names its repair as the next setup step.
 if (command === "doctor") process.exit(await runDoctor());
 if (command === "guide") process.exit(await printGuide(configFile, args));
+if (command === "upgrade") process.exit(await upgradeCommand(args));
 if (command === "--help" || command === "-h") {
   console.log(usageOf());
   process.exit(0);

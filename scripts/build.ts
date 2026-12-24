@@ -20,14 +20,15 @@ const kinds = [
   `export const kinds = [${kindModules.map((_, index) => `kind${index}`).join(", ")}];`,
 ].join("\n");
 
-// The build of the binary is a hash of each file that the binary comes from, so two binaries of the same code have the same build. A pattern
-// that finds no file stops the build, because the build would then miss each change of that file.
+// The build of the binary is a hash of its version and of each file that the binary comes from, so two binaries of the same code and version
+// have the same build, and a source build and a release build of one commit have two builds, because only a release build checks for
+// releases. A pattern that finds no file stops the build, because the build would then miss each change of that file.
 const files = binarySources.flatMap((pattern) => {
   const found = [...new Bun.Glob(pattern).scanSync({ cwd: root })];
   if (found.length === 0) throw new Error(`The build found no file for the pattern ${pattern} in ${root}.`);
   return found;
 });
-const hash = new Bun.CryptoHasher("sha256");
+const hash = new Bun.CryptoHasher("sha256").update(values.version);
 for (const path of files.sort()) {
   hash.update(path);
   hash.update(await Bun.file(join(root, path)).bytes());

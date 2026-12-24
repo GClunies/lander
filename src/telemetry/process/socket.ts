@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { failureKinds } from "../failure-kind.ts";
 import { build } from "./build.ts";
+import { newerRelease, type Release } from "./release.ts";
 
 /** The line that a telemetry process writes on each connection to its socket: its process ID, and the build of its binary. */
 const identityLine = z.strictObject({ pid: z.number().int().positive(), build: z.string() });
@@ -52,29 +53,39 @@ const failingLine = z.strictObject({ failing: z.array(failingRead), rexFound: z.
 /** What the board and `lander doctor` say while the telemetry that runs did not find rex. */
 export const noRexNotice = "Telemetry cannot find rex, so it cannot start or resume agents.";
 
+/**
+ * The line that a telemetry process writes on each connection between the identity line and the line of the reads that keep failing, and
+ * again on each open connection when it changes: the release of Lander that is newer than the binary of telemetry, or null.
+ */
+const releaseLine = z.strictObject({ release: newerRelease.nullable() });
+
 /** Each line after the identity line. */
-const laterLine = z.union([stopLine, failingLine]);
+const laterLine = z.union([stopLine, failingLine, releaseLine]);
+
+/** What telemetry tells each connection after its identity line: the reads that keep failing, whether it found rex, and the newer release of Lander. */
+export type Told = { readonly failing: readonly FailingRead[]; readonly rexFound: boolean; readonly release: Release | null };
 
 /**
  * A connection to the socket of telemetry. `identity` is undefined when the process writes no identity line, for example a process of
  * an older build. `waits` gives the steps that the process waits for when it starts to stop, or undefined when the connection closes
- * first, for example for a process of an older build. `watchFailing` calls `onFailing` with the reads that keep failing and whether the
- * process found rex, at once when the process gave them, and again with each change, until the connection closes; a process of an older
- * build gives none. `closed` ends when the process stops, or when `end` ends the connection.
+ * first, for example for a process of an older build. `watchTold` calls `onTold` with what the process told, at once when the process
+ * gave the line of the reads that keep failing, and again with each change of a line, until the connection closes; a process of an older
+ * build gives none. A process of this build writes the release line before that line, so the first call has both. `closed` ends when the
+ * process stops, or when `end` ends the connection.
  */
 export type Connection = {
   readonly identity: Identity | undefined;
   readonly waits: Promise<readonly Pending[] | undefined>;
-  watchFailing(onFailing: (failing: readonly FailingRead[], rexFound: boolean) => void): void;
+  watchTold(onTold: (told: Told) => void): void;
   readonly closed: Promise<void>;
   end(): void;
 };
 
 /**
- * What a telemetry process that has its socket can do: tell each connection the steps that its stop waits for, and the reads that keep
- * failing. A connection that opens later gets the last of each.
+ * What a telemetry process that has its socket can do: tell each connection the steps that its stop waits for, the reads that keep
+ * failing, and the newer release of Lander. A connection that opens later gets the last of each.
  */
-type Claim = { stops(waits: readonly Pending[]): void; failing(failing: readonly FailingRead[]): void };
+type Claim = { stops(waits: readonly Pending[]): void; failing(failing: readonly FailingRead[]): void; release(release: Release | null): void };
 
 /** An open connection to the socket, as the process writes to it: `write` gives the number of bytes that the socket took, or -1 when it closed. */
 type Client = { write(bytes: Uint8Array): number };
@@ -120,15 +131,17 @@ function parseLine<T>(schema: z.ZodType<T>, line: string): T | undefined {
 
 /**
  * Connects to the socket of the telemetry of the database file, and reads the identity line of the process, and later the lines of the
- * reads that keep failing and of its stop. Gives undefined when no process listens, or when the connection closes before the identity line.
+ * reads that keep failing, of the release, and of its stop. Gives undefined when no process listens, or when the connection closes before the identity line.
  */
 export async function connectTelemetry(databaseFile: string): Promise<Connection | undefined> {
   const closed = Promise.withResolvers<void>();
   const said = Promise.withResolvers<string | undefined>();
   const waits = Promise.withResolvers<readonly Pending[] | undefined>();
-  /** The last line of the reads that keep failing. */
+  /** The last line of the reads that keep failing, and the last release. */
   let lastFailing: z.output<typeof failingLine> | undefined;
-  const watchers: Parameters<Connection["watchFailing"]>[0][] = [];
+  let release: Release | null = null;
+  const watchers: Parameters<Connection["watchTold"]>[0][] = [];
+  const told = (): Told | undefined => (lastFailing === undefined ? undefined : { ...lastFailing, release });
   let heardIdentity = false;
   const hear = (line: string) => {
     if (!heardIdentity) {
@@ -139,8 +152,10 @@ export async function connectTelemetry(databaseFile: string): Promise<Connection
     const later = parseLine(laterLine, line);
     if (later === undefined) return;
     if ("waits" in later) return waits.resolve(later.waits);
-    lastFailing = later;
-    for (const watcher of watchers) watcher(later.failing, later.rexFound);
+    if ("release" in later) release = later.release;
+    else lastFailing = later;
+    const now = told();
+    if (now !== undefined) for (const watcher of watchers) watcher(now);
   };
   // A line can come in more than one chunk, and a chunk can end inside a character, so the decoder keeps the bytes of a cut character.
   const decoder = new TextDecoder();
@@ -175,9 +190,10 @@ export async function connectTelemetry(databaseFile: string): Promise<Connection
   return {
     identity: parseLine(identityLine, line),
     waits: waits.promise,
-    watchFailing(onFailing) {
-      watchers.push(onFailing);
-      if (lastFailing !== undefined) onFailing(lastFailing.failing, lastFailing.rexFound);
+    watchTold(onTold) {
+      watchers.push(onTold);
+      const now = told();
+      if (now !== undefined) onTold(now);
     },
     closed: closed.promise,
     end: () => socket.end(),
@@ -186,9 +202,10 @@ export async function connectTelemetry(databaseFile: string): Promise<Connection
 
 /**
  * Listens on the socket of the telemetry of the database, so that one process runs for each database file. The process writes its
- * identity line on each connection, then the line of the reads that keep failing, at first with no read, with `rexFound`, whether the
- * process found rex at its start, and after `stops` the line of its stop. A connection that opens later gets the last line of each kind,
- * and `failing` and `stops` also write their line on each open connection. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
+ * identity line on each connection, then the release line, at first with no release, then the line of the reads that keep failing, at
+ * first with no read, with `rexFound`, whether the process found rex at its start, and after `stops` the line of its stop. A connection
+ * that opens later gets the last line of each kind, and `failing`, `release`, and `stops` also write their line on each open connection
+ * when it changes. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
  * drains. Gives undefined when another process listens there. A process that stopped can leave its socket file, so the claim removes a
  * file where no process answers. The claim holds the write lock of the database, so two processes that start at the same time take turns,
  * and the second one finds the first.
@@ -199,6 +216,7 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
   /** The last line of each kind, in the order that a new connection gets them. */
   const said = new Map([
     ["identity", lineOf({ pid: process.pid, build })],
+    ["release", lineOf({ release: null })],
     ["failing", lineOf({ failing: [], rexFound })],
   ]);
   /** The bytes of each open connection that its socket did not take yet. */
@@ -211,7 +229,8 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
     unsent.set(client, Buffer.concat([unsent.get(client) ?? Buffer.alloc(0), Buffer.from(text)]));
     flush(client);
   };
-  const say = (kind: "failing" | "stop", line: string) => {
+  const say = (kind: "failing" | "release" | "stop", line: string) => {
+    if (said.get(kind) === line) return;
     said.set(kind, line);
     for (const client of unsent.keys()) send(client, line);
   };
@@ -232,6 +251,7 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
     return {
       stops: (waits) => say("stop", lineOf({ waits: [...waits] })),
       failing: (failing) => say("failing", lineOf({ failing: [...failing], rexFound })),
+      release: (release) => say("release", lineOf({ release })),
     };
   };
   db.exec("BEGIN IMMEDIATE");

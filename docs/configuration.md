@@ -52,6 +52,7 @@ If the file does not exist, Lander starts with the defaults. This example sets e
 ```toml
 # ~/.config/lander/config.toml
 theme = "system"
+release_check_minutes = 10
 
 [agent]
 harness = "flywheel"
@@ -106,6 +107,7 @@ linear = ["DATA"]
 | `repos.github` | `github = ["crexi/data"]` | `[]` | The GitHub repositories whose Issues belong to the Repo, each as `"owner/name"`. |
 | `repos.linear` | `linear = ["DATA"]` | `[]` | The Linear teams whose Issues belong to the Repo, each by its team key. |
 | `theme` | `theme = "system"` | `"lander"` | The colors of the board. `"lander"` is the built-in dark theme of Lander. `"system"` takes the colors of the terminal theme: the background and the text color of the terminal, and the other colors from its ANSI colors, each made readable with a contrast of at least 4.5:1. The board follows each change of the terminal theme with no restart. A terminal that does not report its colors gets the built-in theme. The key goes above the first table of the file. |
+| `release_check_minutes` | `release_check_minutes = 10` | `5` | The minutes between two reads of the latest release of Lander, a whole number of 1 or more. When a newer release exists, the header of the board shows its version and the number of its merged PRs, and `lander doctor` prints a note. Press `u` on the board or run `lander upgrade` to install it. Telemetry reads the release with no sign-in, and it uses each change of the key from its next wait, with no restart. A source build reads no release. The key goes above the first table of the file. |
 
 Telemetry reads the Issues of each GitHub repository and each Linear team of a Repo. A GitHub repository or a Linear team belongs to one Repo. Telemetry uses the sign-in of the `gh` CLI for GitHub, and the sign-in of the `linear` CLI for Linear.
 

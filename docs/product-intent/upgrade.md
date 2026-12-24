@@ -1,0 +1,15 @@
+# Upgrade
+
+- `PROD-UPGRADE-001` Telemetry of a release binary reads the latest GitHub Release of Lander with no sign-in at its start and then every `release_check_minutes` minutes of `config.toml`, 5 by default, and a change of the setting changes the next wait with no restart.
+- `PROD-UPGRADE-002` A source build reads no release and shows no newer release.
+- `PROD-UPGRADE-003` Only a release whose version is newer than the version of the binary, by major, minor, and patch, is a newer release, so Lander never offers a downgrade.
+- `PROD-UPGRADE-004` While telemetry knows a newer release, the header of the board shows one line in the color `accent`, after the notice of `PROD-BOARD-063` and before the notices of `PROD-BOARD-059`, with its version, the number of its merged PRs that the release of the binary does not hold, and the key `u`, for example `Lander 0.3.0 is out, with 4 merged PRs. Press u to upgrade.`, and with no newer release the header shows no such line.
+- `PROD-UPGRADE-005` While telemetry knows a release that is newer than the binary of `lander doctor`, `lander doctor` prints a note with the same version and number of merged PRs, the page of the latest release, and `lander upgrade` as its repair, and with no newer release it prints nothing about releases.
+- `PROD-UPGRADE-006` `u` on the board installs the release that its header names, and it does nothing while the header names no release or while an install runs.
+- `PROD-UPGRADE-007` After `u` installs the release, the board of the new build takes the place of the board in the same pane with the same process ID, and it stops telemetry of the old build one time and starts telemetry of the new build.
+- `PROD-UPGRADE-008` `lander upgrade` reads the latest release itself, installs it when it is newer than the binary, prints `Lander upgraded from <old> to <new>.`, and exits with 0, and when the binary is the latest version it prints that and exits with 0.
+- `PROD-UPGRADE-009` `lander upgrade` of a source build prints that a source build does not upgrade and exits with 1.
+- `PROD-UPGRADE-010` An install downloads the binary and its checksum, and only a binary whose SHA-256 is the checksum replaces the installed binary, with the mode 0o755, in one rename.
+- `PROD-UPGRADE-011` A failed download, a checksum that does not match, or a failed write leaves the installed binary byte for byte as it was, and gives one line that says what failed and that the installed binary did not change: `lander upgrade` prints it and exits with 1, and `u` shows it in the header in place of the line of the release, cut to one line, and the board keeps running, and a new `u` tries again.
+- `PROD-UPGRADE-012` While the install of `u` runs, the line of the release in the header says that Lander downloads the version, whatever key the user presses and whatever the board shows.
+- `PROD-UPGRADE-013` An end of the board during the download of `u`, for example by `q`, stops the download, so the board exits as `PROD-BOARD-022` says and installs nothing.

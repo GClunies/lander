@@ -308,9 +308,9 @@ test(
     screen.press("j".repeat(15));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(16)).toEqual([
-      "   x       delete the selected Issue or Project in its Tracker, after a prompt",
       "   r       resend your text of a draft in the detail pane",
       "   v       revert a draft of the detail pane to the text of its Tracker",
+      "   u       upgrade Lander to the release that the header names",
       "   wheel   move the selection with the scroll of the list, or scroll the detail",
       "           pane, the help, or the text of a popup",
       "   click   select a line, and do what enter does on it",

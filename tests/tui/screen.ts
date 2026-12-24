@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
 import { userConfigFile } from "../../src/core/config/load.ts";
+import type { Release } from "../../src/telemetry/process/release.ts";
 import { scratchFolder } from "../scratch.ts";
 
 const repo = join(import.meta.dir, "..", "..");
@@ -39,6 +40,12 @@ async function identityOf(home: string): Promise<string> {
   return text;
 }
 
+/**
+ * The environment of each binary that a test runs with a home folder: a proxy for HTTPS on a closed port, so no binary reads GitHub, for
+ * example the release check of telemetry of a release build. The fake release server, plain HTTP on localhost, still answers.
+ */
+const offline = { HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9" };
+
 const builds = new Map<string, Promise<string>>();
 
 /** The files of the repo that the build and the type check read. */
@@ -52,9 +59,9 @@ export async function copyOfSources(): Promise<string> {
   return copy;
 }
 
-/** Builds the binary of a copy with `scripts/build.ts`. Gives the exit code and the errors of the build, and the path of the binary. */
-export async function buildBinary(copy: string) {
-  const build = Bun.spawn([process.execPath, "scripts/build.ts"], { cwd: copy, stdout: "ignore", stderr: "pipe" });
+/** Builds the binary of a copy with `scripts/build.ts` and its arguments. Gives the exit code and the errors of the build, and the path of the binary. */
+export async function buildBinary(copy: string, args: string[] = []) {
+  const build = Bun.spawn([process.execPath, "scripts/build.ts", ...args], { cwd: copy, stdout: "ignore", stderr: "pipe" });
   return { exitCode: await build.exited, errors: await new Response(build.stderr).text(), binary: join(copy, "dist", "lander") };
 }
 
@@ -64,7 +71,7 @@ export function buildOf(binary: string): Promise<string> {
   if (known !== undefined) return known;
   const build = (async () => {
     const home = scratchFolder("lander-build-");
-    const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, HOME: home }, stdout: "pipe" });
+    const telemetry = Bun.spawn([binary, "telemetry"], { env: { ...process.env, ...offline, HOME: home }, stdout: "pipe" });
     await telemetry.stdout.getReader().read();
     const identity = JSON.parse(await identityOf(home));
     telemetry.kill();
@@ -76,13 +83,14 @@ export function buildOf(binary: string): Promise<string> {
 }
 
 /**
- * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, with no read that keeps
- * failing, but polls nothing. So the board starts no telemetry, and no process writes to the database while a test reads the board. It
- * makes the data folder of the home folder first, because the socket is in that folder.
+ * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, with the newer release
+ * `release` and no read that keeps failing, but polls nothing. So the board starts no telemetry, and no process writes to the database
+ * while a test reads the board. It makes the data folder of the home folder first, because the socket is in that folder.
  */
-export async function quietTelemetry(home: string, binary: string) {
+export async function quietTelemetry(home: string, binary: string, release: Release | null = null) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
-  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n" + JSON.stringify({ failing: [], rexFound: true }) + "\\n";
+  const build = JSON.stringify(await buildOf(binary));
+  const listen = `const line = [{ pid: process.pid, build: ${build} }, ${JSON.stringify({ release })}, { failing: [], rexFound: true }].map((line) => JSON.stringify(line) + "\\n").join("");
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
@@ -128,14 +136,15 @@ function answerColors(screen: Terminal, theme: () => TerminalTheme, answer: (rep
 /**
  * How a screen opens. `wrapper` is a command that runs the binary, for example a sandbox. `telemetry` is "quiet" by default: a process
  * that polls nothing answers on the socket of telemetry before the board opens, so no process writes rows while the test reads the board.
- * With "board", the board starts its own telemetry, for a test of that start. `temp` is the temp folder of the board. With `theme`, the
+ * With "board", the board starts its own telemetry, for a test of that start. With `release`, the quiet process tells that newer release
+ * of Lander. `temp` is the temp folder of the board. With `theme`, the
  * terminal answers each query for a color with the colors that `theme` gives at that time, and with no `theme` it answers none.
  */
-type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board"; temp?: string; theme?: () => TerminalTheme };
+type ScreenOptions = { cols?: number; rows?: number; wrapper?: string[]; binary?: string; telemetry?: "quiet" | "board"; release?: Release; temp?: string; theme?: () => TerminalTheme };
 
 /** The binary in a headless terminal, with `home` as its home folder. The end of the screen stops its telemetry. */
-export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet", temp = process.env.TMPDIR, theme }: ScreenOptions = {}) {
-  const quiet = telemetry === "quiet" ? await quietTelemetry(home, binary) : undefined;
+export async function openScreen(home: string, { cols = 80, rows = 24, wrapper = [], binary = lander, telemetry = "quiet", release, temp = process.env.TMPDIR, theme }: ScreenOptions = {}) {
+  const quiet = telemetry === "quiet" ? await quietTelemetry(home, binary, release) : undefined;
   const screen = new Terminal({ cols, rows, allowProposedApi: true });
   const read = () => Array.from({ length: rows }, (_, y) => screen.buffer.active.getLine(y)?.translateToString(true) ?? "");
   // The board wraps each frame in synchronized output (DEC mode 2026), and a frame reaches the terminal in parts.
@@ -151,7 +160,7 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, HOME: home, TMPDIR: temp } });
+  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, ...offline, HOME: home, TMPDIR: temp } });
   const lines = () => frame;
   return {
     board,
