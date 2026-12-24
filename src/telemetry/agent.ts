@@ -5,11 +5,12 @@ import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import { findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork } from "../core/agent.ts";
 import { findProject, projectIssues } from "../core/project.ts";
 import { readIssueRows } from "../core/rows.ts";
-import { openBlockers } from "../core/stage.ts";
+import { openBlockers, type Stage } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
 import { branchName, type Launched, launch, tabNameOf } from "./launch.ts";
+import type { Resumed } from "./process/socket.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 import { followedId, readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
@@ -47,6 +48,89 @@ export type Contact = Status | { readonly kind: "lost" };
 /** Whether Lander can give a fact to the agent: the harness contract delivers only while the session is working or idle. */
 export function permits(contact: Contact | undefined): boolean {
   return contact?.kind === "working" || contact?.kind === "idle";
+}
+
+/**
+ * What the board, `lander status`, and telemetry show of an agent that runs: it moves forward, or it needs the user, with the reason. The
+ * harness asks a question, a permission, or a sign-in; the agent is stuck; or Lander lost contact with it and cannot resume it.
+ */
+export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_you"; readonly reason: "question" | "permission" | "auth" | "stuck" | "lost" };
+
+/**
+ * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact. An Issue or request waits
+ * on its stage, on whether an older PR of it is open, and on the merge gate of its Repo.
+ */
+export type Subject = { readonly kind: "review" } | { readonly kind: "work"; readonly stage: Stage; readonly olderOpen: boolean; readonly merge: "ask" | "auto" };
+
+/**
+ * What Lander knows of an agent, apart from its line: its contact; whether it took its first prompt, which is when its harness gave the
+ * session; whether it has a signal whose delivery did not finish; and whether a lost contact works, by `canResume`.
+ */
+export type AgentFacts = { readonly contact: Contact; readonly firstPrompt: boolean; readonly undelivered: boolean; readonly resumable: boolean };
+
+/** Whether the subject waits for the agent, and for no outside fact: a review, or an Issue or request whose stage only the agent moves. */
+function waitsForAgent(subject: Subject): boolean {
+  if (subject.kind === "review") return true;
+  if (subject.olderOpen) return false;
+  const { stage } = subject;
+  switch (stage.kind) {
+    case "started":
+    case "in-review":
+    case "qa":
+    case "qa-failed":
+      return true;
+    case "ci":
+      return stage.failed;
+    case "mergeable":
+      return subject.merge === "ask";
+    case "ready":
+    case "blocked":
+    case "merged":
+    case "qa-passed":
+    case "landed":
+    case "no-qa-rungs":
+      return false;
+  }
+}
+
+/**
+ * The state of an agent on one line. A harness that asks the user gives its reason. A lost agent works while telemetry can resume it.
+ * An idle agent works before its first prompt, while it has a fact to get, and while its line waits for an outside fact. Else it is
+ * stuck: only the user moves it.
+ */
+export function agentState({ contact, firstPrompt, undelivered, resumable }: AgentFacts, subject: Subject): AgentState {
+  switch (contact.kind) {
+    case "needs_user":
+      return { kind: "needs_you", reason: contact.reason };
+    case "lost":
+      return resumable ? { kind: "working" } : { kind: "needs_you", reason: "lost" };
+    case "working":
+      return { kind: "working" };
+    case "idle":
+      return firstPrompt && !undelivered && waitsForAgent(subject) ? { kind: "needs_you", reason: "stuck" } : { kind: "working" };
+  }
+}
+
+/**
+ * What decides whether telemetry resumes a lost agent by itself: `auto_resume`, whether telemetry runs and found rex, and each resume by
+ * this telemetry process that ended. Each agent gets one resume while telemetry runs.
+ */
+export type ResumeState = { readonly autoResume: boolean; readonly rexFound: boolean; readonly resumed: readonly Resumed[] };
+
+/**
+ * Whether a lost agent works in the eyes of telemetry: telemetry resumes it by itself, because the agent has a session to resume and no
+ * resume of its session ended, or the row is older than a resume that moved the agent to a new tab, because the row is in the tab that
+ * the resume started from.
+ */
+export function canResume(row: Pick<AgentRow, "session" | "block">, { autoResume, rexFound, resumed }: ResumeState): boolean {
+  if (!autoResume || !rexFound || row.session === null) return false;
+  return resumed.every(({ session, from, moved }) => session !== row.session || (moved && from === row.block));
+}
+
+/** The merge gate of the Repo of the agent, which its first prompt names, or the gate of each Repo once its Repo left the config. */
+export function mergeGateOf(config: Pick<Config, "repos" | "gates">, row: Pick<AgentRow, "repo">): "ask" | "auto" {
+  const repo = config.repos.find(({ name }) => name === row.repo);
+  return repo === undefined ? config.gates.each.merge : gateOf(config.gates, repo, "merge");
 }
 
 /** The Repo of the config with the name. A name that the config does not have throws an error. */
@@ -198,13 +282,13 @@ export function watchContact(adapter: HarnessAdapter, agent: Tab | Agent, onCont
 
 /**
  * Watches the contact of each agent of a list. `update` starts a watch for each new agent, for an agent in a new tab, and for a
- * agent whose harness gave its session, and it stops the watch of each agent that left the list. `onContact` gets each contact of a
- * agent with the contact before it, and `contacts` gives the last contact of each agent of the list. The promise of `stop` ends
+ * agent whose harness gave its session, and it stops the watch of each agent that left the list. `onContact` gets each contact of an
+ * agent, and `contacts` gives the last contact of each agent of the list. The promise of `stop` ends
  * when the statuses of each watch end.
  */
 export function watchAgents(
   adapterFor: Control["adapterFor"],
-  onContact: (row: AgentRow, contact: Contact, before: Contact | undefined) => void,
+  onContact: (row: AgentRow, contact: Contact) => void,
   onError: (error: Error) => void,
 ): { update(rows: readonly AgentRow[]): void; contacts(): ReadonlyMap<number, Contact>; stop(): Promise<void> } {
   type Watch = { block: string; session: string | null; contact: Contact | undefined; stop: () => Promise<void> };
@@ -220,16 +304,15 @@ export function watchAgents(
         const last = watches.get(row.id);
         if (last?.block === row.block && last.session === row.session) continue;
         unwatch(row.id);
-        // The watch of a tab whose harness gave its session goes on from the last contact of the tab, so a stop gets one notification.
+        // The watch of a tab whose harness gave its session goes on from the last contact of the tab, so the state of the agent stays shown.
         const watch: Watch = { block: row.block, session: row.session, contact: last?.block === row.block ? last.contact : undefined, stop: async () => undefined };
         watches.set(row.id, watch);
         watch.stop = watchContact(
           adapterFor(row.harness),
           agentOf(row),
           (contact) => {
-            const before = watch.contact;
             watch.contact = contact;
-            onContact(row, contact, before);
+            onContact(row, contact);
           },
           onError,
         );

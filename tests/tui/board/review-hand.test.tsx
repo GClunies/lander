@@ -44,14 +44,15 @@ async function board(toml: string) {
 const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
 const repoLine = (marker: string) => ` ${marker} data  1 Issue  ${"─".repeat(81)}`;
-const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmeticall…  Goldloli  ○ idle";
-const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how to ha…  ptomato  ○ idle";
+// An idle review agent waits for no outside fact, so it needs the user.
+const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmet…  Goldloli  ■ needs you";
+const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how …  ptomato  ■ needs you";
 
 test("a review by hand from lander review shows on its own line next to the review of the queue, and s ends it and closes its tab", async () => {
   const { control, setup, waitFor, focused, closed, agents } = await board('[review_queue]\nrules = [{ title = "^fix" }]\n');
   await waitFor((lines) => lines[3]?.includes("Review queue") === true);
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[3]?.endsWith("idle") === true);
+  await waitFor((lines) => lines[3]?.endsWith("■ needs you") === true);
   const [queued] = agents();
   if (queued === undefined) throw new Error("No review of the queue.");
 
@@ -59,7 +60,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   const review = await reviewByHand(control, "https://github.com/tc39/proposal-temporal/pull/2894");
   if (review.kind !== "started") throw new Error("The review by hand did not start.");
   setup.mockInput.pressKey("R");
-  const started = await waitFor((lines) => lines[4]?.endsWith("idle") === true);
+  const started = await waitFor((lines) => lines[4]?.endsWith("■ needs you") === true);
   expect(started.slice(3, 7)).toEqual([queueIdle, handIdle, "", repoLine(" ")]);
   // Both tabs run: the review of the queue and the review by hand, and no tab closed.
   const [, byHand] = agents();

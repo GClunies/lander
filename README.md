@@ -159,7 +159,7 @@ Your agent can run in any place where it can run the `lander` CLI. One layout is
 |---|---|
 | `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
 | `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
-| `lander status` | Prints the board now: each line of the review queue, Project review, Repo, Project, Issue, and request, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent. It needs no board that runs. |
+| `lander status` | Prints the board now: each line of the review queue, Project review, Repo, Project, Issue, and request, with its stage, the whole reason of the stage, the state of its agent with the reason in words, for example `agent ■ needs you · stuck`, and the ID of the Rex tab of its agent. It needs no board that runs. |
 
 Each agent that Lander starts runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
 
@@ -187,6 +187,8 @@ Some harnesses read `~/.agents/skills` only through a folder of their own, for e
 
 On the board, press `⇧enter` on an Issue to start an agent for it. On a Project line, `⇧enter` starts one agent for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent. Lander starts no agent by itself. [Keys](#keys) lists each key of the board.
 
+Each Issue row shows the stage of the Issue, then the state of its agent, then its age, for example `#14  Export  ◐ started  ■ needs you  2h`. The stage is `○ ready` before an agent starts, `○ blocked #169` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
+
 Or start an agent from a shell:
 
 ```sh
@@ -212,7 +214,7 @@ lander end '#14'
 lander end https://github.com/octocat/data/issues/14 --yes
 ```
 
-The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. An open Issue then shows `planned · no agent yet`, so `⇧enter` can start it again.
+The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. An open Issue then shows `○ ready`, or `○ blocked` while an open Issue with no merged PR blocks it, so `⇧enter` can start it again.
 
 ## Review a PR by hand
 
@@ -254,7 +256,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
-| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `planned · no agent yet`, and a closed Issue leaves the board. |
+| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `○ ready` or `○ blocked`, and a closed Issue leaves the board. |
 
 ## Work on Lander
 

@@ -310,7 +310,7 @@ export type EndResult = "ended" | "gone" | "moved";
 /**
  * Ends the agent of Issues in one transaction, after the close of its tab `block`: it writes one `agent_end` row for each of its Issues with
  * the reason, by hand or the way that the Issue left its Tracker, and it removes the agent with each row that names it, so an open Issue is
- * planned again. The `agent_end` rows name no agent, so they stay. Writes nothing unless the result is `ended`.
+ * ready or blocked again. The `agent_end` rows name no agent, so they stay. Writes nothing unless the result is `ended`.
  */
 export function endAgent(db: Database, id: number, block: string | null, byHand: boolean, now: number): EndResult {
   return db

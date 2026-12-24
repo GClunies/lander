@@ -42,18 +42,18 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === question);
   setup.mockInput.pressKey("y");
-  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for Billing.") && lines[7]?.includes("idle") === true);
+  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for Billing.") && lines[7]?.includes("● working") === true);
   expect(started.slice(0, 10)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
-    " 4 Issues  ○ 2 planned  ◐ 2 working",
+    " 4 Issues  ○ 1 blocked  ○ 1 ready  ◐ 2 started",
     "",
     "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────",
     " ›   Billing     ━━━━━━━━━━  0/3 done",
-    "       #21  Invoice table                                    ◐ working  no PR yet       ○ idle",
-    "       #22  Invoice export                                   ◐ working  no PR yet       ○ idle",
-    "       #23  Invoice email                                    ○ planned  blocked by #21  ○ idle",
+    "       #21  Invoice table                                           ◐ started      ■ needs you",
+    "       #22  Invoice export                                          ◐ started      ■ needs you",
+    "       #23  Invoice email                                           ○ blocked #21  ● working",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  One agent for one Issue                          ○ planned",
+    "       #14  One agent for one Issue                                 ○ ready",
   ]);
   expect(starts).toHaveLength(1);
   expect(readAgents(db, control.config).map(({ id }) => id)).toEqual([1]);
@@ -85,7 +85,7 @@ test("shift+enter in the detail pane of a Project asks the same yes over the pan
 
 test("shift+enter on the line of a blocked Issue asks for a yes that names its open blocker, another key starts nothing, and y starts its agent", async () => {
   const { db, control, starts, setup, waitFor } = await board();
-  const blockedLine = "       #23  Invoice email                                            ○ planned  blocked by #21";
+  const blockedLine = "       #23  Invoice email                                                        ○ blocked #21";
   await waitFor((lines) => lines[7] === blockedLine);
   // The line of #23 is under the line of the Repo, the line of Billing, #21, and #22.
   for (const key of "jjjj") setup.mockInput.pressKey(key);
@@ -101,8 +101,9 @@ test("shift+enter on the line of a blocked Issue asks for a yes that names its o
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === question);
   setup.mockInput.pressKey("y");
-  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.") && lines[7]?.includes("idle") === true);
-  expect(started[7]).toBe(" ›     #23  Invoice email                                    ○ planned  blocked by #21  ○ idle");
+  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.") && lines[7]?.includes("● working") === true);
+  // The stage of #23 waits for its blocker, not for its agent, so the idle agent works.
+  expect(started[7]).toBe(" ›     #23  Invoice email                                             ○ blocked #21  ● working");
   expect(starts).toHaveLength(1);
   setup.renderer.destroy();
 });

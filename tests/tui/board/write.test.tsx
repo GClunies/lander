@@ -53,7 +53,7 @@ test("e opens the fields of a GitHub Issue with their values, and each field add
   expect(label).toEqual({ field: "labels", kind: "add", value: { id: "l-doc", name: "documentation" }, outcome: null });
   const pending = await waitFor((lines) => lines[height - 1]?.includes("Pending") === true);
   expect(pending[height - 1]).toStartWith(' ── Pending: add label "documentation" on #14. Telemetry sends it. ──');
-  expect(pending[5]).toBe(" ›        #14  One agent for one Issue                              ◌ write pending  ○ planned");
+  expect(pending[5]).toBe(" ›        #14  One agent for one Issue                                ◌ write pending  ○ ready");
 
   expect(
     await edit(shown, 1, 0, async () => {
@@ -154,7 +154,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(write.id, "failed", "GitHub refused the label: Resource not accessible by integration.");
   const failed = await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
   expect(failed.map((line) => line.trim()).join(" ")).toContain('Failed: add label "bug" on #14. GitHub refused the label: Resource not accessible by integration.');
-  expect(failed[5]).toBe(" ›        #14  One agent for one Issue                                               ○ planned");
+  expect(failed[5]).toBe(" ›        #14  One agent for one Issue                                                 ○ ready");
 
   // The notice leaves at the next key, and a later commit of telemetry does not show it again.
   setup.mockInput.pressKey("j");
@@ -176,7 +176,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
   expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
   // The skipped save keeps the draft of the title, so the line tags it.
-  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue  draft                                        ○ planned");
+  expect(skipped[5]).toBe(" ›        #14  One agent for one Issue  draft                                          ○ ready");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");

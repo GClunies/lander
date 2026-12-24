@@ -2,38 +2,69 @@ import type { Config } from "../core/config/load.ts";
 import { recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { deliverSignals, type AgentRow, readAgents, undeliveredSignals } from "../core/agent.ts";
+import { readWorkRows } from "../core/rows.ts";
+import { olderPullRequestOpen, stage } from "../core/stage.ts";
 import type { Agent } from "../harness/contract.ts";
-import { type Contact, type Control, agentOf, permits, resumeAgent, watchAgents } from "./agent.ts";
+import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, mergeGateOf, permits, resumeAgent, watchAgents } from "./agent.ts";
 import { isQuiet, type Notification } from "./notify.ts";
-import type { Pending } from "./process/socket.ts";
+import type { Pending, Resumed } from "./process/socket.ts";
 import { factLine } from "./prompt.ts";
+
+/** Why an agent needs the user. */
+type Need = Extract<AgentState, { kind: "needs_you" }>["reason"];
+
+/** What the notification of an agent that needs the user says of the reason, and what `t` on the board does then. */
+function needText(reason: Need, row: AgentRow): string {
+  switch (reason) {
+    case "stuck":
+      return "It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab.";
+    case "lost":
+      return row.session === null
+        ? "Lander lost contact with it before its harness gave a session. Press t on the board to close its tab and remove it, so its work can start again."
+        : "Lander lost contact with it and did not resume it. Press t on the board to resume it.";
+    default:
+      return `The harness reports: ${reason}. Press t on the board to go to its tab.`;
+  }
+}
 
 /**
  * Keeps each agent that runs informed. It watches the status of each agent through the harness contract, and delivers each new
- * signal of its Issues and its request as a line with its ID, the fact, and a link while the status permits it. It resumes a lost agent one time
- * while it runs, unless `auto_resume` is false. With `rexFound` false, the process found no rex, so it watches no agent: it delivers no
- * signal, resumes no agent, and writes no warning for an agent. When an agent starts to need the user, it sends one notification, unless the channel is "none" or the
- * time is in the quiet time. It starts no agent: only the user starts one. `reconcile` writes the fact of each PR that is mergeable and
- * of each merge commit that can go to its rung, and reads the agents and the signals again. A yes of the user on the board to a promotion
- * commits a row, so the next `reconcile` writes the fact of that promotion. `configure` gives it a new config, for example after the
- * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
- * that runs, and a promise that ends when each step and each watch ends, so the exit of the process leaves no process of a watch.
+ * signal of its Issues and its request as a line with its ID, the fact, and a link while the status permits it, also to a stuck agent,
+ * because a new fact can wake it. It resumes a lost agent one time while it runs, when `canResume` holds and no resume of the agent
+ * runs, at the lost contact and at each `reconcile`, so an agent that `canResume` allows later, for example after `auto_resume` turned
+ * on, resumes too. When a resume ends, with or without success, `onResumed` gets each resume that ended, so the board and `lander status`
+ * show what telemetry can still resume. With `rexFound` false, the process found no rex, so it watches no agent: it delivers no signal,
+ * resumes no agent, and writes no warning for an agent. At each status of an agent, at each `reconcile`, and after each resume, it
+ * decides the state of each agent with `agentState`, one state for each Issue or request of the agent, and the agent needs the user
+ * when one of them does. When an agent starts to need the user, it sends one notification with the reason, and none again until the
+ * agent works, unless the channel is "none" or the time is in the quiet time. It keeps that per tab, so an agent that ended leaves nothing
+ * for a new agent that gets its ID. It starts no agent: only the user starts one. `reconcile`
+ * writes the fact of each PR that is mergeable and of each merge commit that can go to its rung, and reads the agents and the signals
+ * again. A yes of the user on the board to a promotion commits a row, so the next `reconcile` writes the fact of that promotion.
+ * `configure` gives it a new config, for example after the setup wrote `config.toml`, and each later step uses that config. `stop`
+ * starts no new step and stops the watches. It gives each step that runs, and a promise that ends when each step and each watch ends,
+ * so the exit of the process leaves no process of a watch.
  */
 export function superviseAgents(
   control: Control,
   warn: (message: string) => void,
   notify: ((notification: Notification) => Promise<void>) | undefined,
   rexFound: boolean,
+  onResumed: (resumed: readonly Resumed[]) => void,
 ): { reconcile(): void; configure(config: Config): void; stop(): { readonly pending: readonly Pending[]; readonly ended: Promise<void> } } {
   const { db } = control;
   let current = control;
   let stopped = false;
   /** Each step that runs: a delivery or a resume. */
   const running = new Map<Pending, Promise<void>>();
-  /** The agents that this process resumed by itself. An agent that is lost again stays lost, and the board shows lost contact. */
-  const resumed = new Set<number>();
+  /** Each resume by this process that ended. An agent that is lost again stays lost, and it needs the user. */
+  const resumed: Resumed[] = [];
+  /** The tabs of the agents whose last state needs the user, so each of them got its one notification. */
+  const needingYou = new Set<string>();
+  const works = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?");
 
   const runs = (match: (pending: Pending) => boolean) => [...running.keys()].some(match);
+  const resumable = (row: AgentRow) => canResume(row, { autoResume: current.config.agent.auto_resume, rexFound, resumed });
 
   /** Keeps the step in `running` until it ends. */
   function track(pending: Pending, step: Promise<void>): void {
@@ -65,34 +96,73 @@ export function superviseAgents(
     }
   }
 
+  /** Resumes the lost agent, and when the resume ends, it adds the resume to `resumed`, tells `onResumed`, and reconciles. */
   function resume(row: AgentRow): void {
     // An agent with no session has nothing to resume: its start removes it when the harness gives no session, and `goToAgent` removes it when it is lost after its start process stopped.
-    if (stopped || !current.config.agent.auto_resume || resumed.has(row.id) || row.session === null) return;
+    if (stopped || row.session === null || !resumable(row) || runs((pending) => pending.kind === "resume" && pending.agent === row.id)) return;
+    const { session, block: from } = row;
     // The agent can be in a final stage now, or another process resumed it in a new tab.
     const now = readAgents(db, current.config).find(({ id }) => id === row.id);
-    if (now?.block !== row.block) return;
-    resumed.add(row.id);
+    if (now?.block !== from) return;
     track(
       { kind: "resume", agent: row.id },
-      resumeAgent(current, now).then(reconcile, (error: unknown) => warn(`Lander could not resume agent ${row.id}, so the board shows lost contact. ${String(error)}`)),
+      resumeAgent(current, now)
+        .then(
+          () => true,
+          (error: unknown) => {
+            warn(`Lander could not resume agent ${row.id}, so the board shows lost contact. ${String(error)}`);
+            return false;
+          },
+        )
+        .then((moved) => {
+          resumed.push({ session, from, moved });
+          onResumed([...resumed]);
+          // The reconcile watches the new tab of a resumed agent first, so the lost contact of its old tab decides no state.
+          reconcile();
+        }),
     );
   }
 
-  /** The notification of a stop: the agent, the reason that the harness gave, and the way to its tab. Lander knows no other reason. */
-  function notifyStop(row: AgentRow, reason: string): void {
+  /**
+   * The state of the agent with the contact. An agent with Issues or a request has one state for each of them, from its stage and the
+   * merge gate of its Repo, and it needs the user when one of them does.
+   * An agent with neither is a review agent or a Project-review agent.
+   */
+  function stateOf(row: AgentRow, contact: Contact): AgentState {
+    const facts = { contact, firstPrompt: row.session !== null, undelivered: undeliveredSignals(db, row.id).length > 0, resumable: resumable(row) };
+    const rows = works.all(row.id).map(({ id }) => readWorkRows(db, id));
+    if (rows.length === 0) return agentState(facts, { kind: "review" });
+    const merge = mergeGateOf(current.config, row);
+    const states = rows.map((work) => agentState(facts, { kind: "work", stage: stage(work), olderOpen: olderPullRequestOpen(work.pullRequests), merge }));
+    return states.find(({ kind }) => kind === "needs_you") ?? { kind: "working" };
+  }
+
+  /** Decides the state of the agent, and sends one notification when it starts to need the user. A contact that is undefined changes nothing. */
+  function evaluate(row: AgentRow, contact: Contact | undefined): void {
+    if (contact === undefined) return;
+    const state = stateOf(row, contact);
+    if (state.kind === "working") needingYou.delete(row.block);
+    else if (!needingYou.has(row.block)) {
+      needingYou.add(row.block);
+      notifyNeed(row, state.reason);
+    }
+  }
+
+  /** The notification of an agent that needs the user: the agent, the reason, and what `t` on the board does. */
+  function notifyNeed(row: AgentRow, reason: Need): void {
     if (notify === undefined || isQuiet(current.config.notifications.quiet_time, current.now())) return;
-    const message = `${row.label}. The harness reports: ${reason}. Press t on the board to go to its tab.`;
+    const message = `${row.label}. ${needText(reason, row)}`;
     notify({ title: `Lander: agent ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of agent ${row.id} failed. ${String(error)}`));
   }
 
-  function onContact(row: AgentRow, contact: Contact, before: Contact | undefined): void {
-    // One stop is one run of needs_user statuses, so the stop gets one notification.
-    if (contact.kind === "needs_user" && before?.kind !== "needs_user") notifyStop(row, contact.reason);
-    if (contact.kind === "lost") resume(row);
+  /** Resumes the agent when its contact is lost, delivers to it when its contact permits it, and decides its state. */
+  function act(row: AgentRow, contact: Contact | undefined): void {
+    if (contact?.kind === "lost") resume(row);
     else if (permits(contact)) deliver(row);
+    evaluate(row, contact);
   }
 
-  const watches = watchAgents(control.adapterFor, onContact, (error) => warn(error.message));
+  const watches = watchAgents(control.adapterFor, act, (error) => warn(error.message));
 
   function reconcile(): void {
     if (stopped) return;
@@ -100,7 +170,8 @@ export function superviseAgents(
     recordPromoteFacts(db, current.config, current.now);
     const agents = readAgents(db, current.config);
     watches.update(rexFound ? agents : []);
-    for (const row of agents) if (permits(watches.contacts().get(row.id))) deliver(row);
+    const contacts = watches.contacts();
+    for (const row of agents) act(row, contacts.get(row.id));
   }
 
   return {

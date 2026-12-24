@@ -1,14 +1,11 @@
-import type { Stage } from "../core/stage.ts";
 import { type CreateWrite, trackerWords } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/agent.ts";
+import type { AgentState } from "../telemetry/agent.ts";
 import {
-  addsToStage,
+  agentParts,
+  agentWord,
   ago,
-  contactOf,
-  contactParts,
-  contactText,
-  contactWord,
+  type Blockers,
   fit,
   type Line,
   line,
@@ -17,8 +14,8 @@ import {
   pendingParts,
   plain,
   projectReviewCounts,
+  stageCell,
   stageParts,
-  stageWord,
   widthOf,
   wrapParts,
 } from "./lines.ts";
@@ -26,21 +23,18 @@ import type { Token } from "./theme/theme.ts";
 import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
- * The width of each column of the list. A column of width 0 does not show: the reason column on a narrow screen, the column of the mark
- * of a pending write with no pending write, and the status column with no agent. `project` is the width of the titles of the Project lines.
+ * The width of each column of the list. A column of width 0 does not show: the column of the mark of a pending write with no pending
+ * write, the agent column with no agent state on a row, and the age on a narrow board. `blockers` is how much of its open blockers a
+ * blocked row names, and `project` is the width of the titles of the Project lines.
  */
-type Columns = { key: number; mark: number; stage: number; reason: number; contact: number; project: number };
+type Columns = { key: number; mark: number; stage: number; agent: number; age: number; blockers: Blockers; project: number };
 
 /** The width of the column of the mark of a pending write, so that a row with no mark keeps each column in line. */
 const markWidth = widthOf(pendingParts());
 
-
-
 const ageWidth = 3;
-/** To keep the title at least this wide, the reason column drops and then the status column narrows. The reason column shows only when its share of the room is at least its own least width. */
-const least = { title: 28, reason: 12 };
-/** The reason column takes at most this share of the room of the title and the reason, so that the title stays the widest column. */
-const reasonShare = 0.4;
+/** What the stage column of a pending create of an Issue shows. */
+const newMark = "+ new";
 /** The cells of the bar of a Project line. */
 const barWidth = 10;
 /** The width of a Project line before its tail, apart from its title: the margin, the marker, the indent, the gap, and the bar. */
@@ -51,48 +45,53 @@ function rowOf(item: Item): Row | undefined {
   return item.kind === "request" ? requestRow(item.request) : undefined;
 }
 
-/** The reason that a row shows: none when the reason only repeats the stage. */
-function shownReason(stage: Stage): string {
-  return addsToStage(stage) ? plain(stage.reason) : "";
-}
-
 function doneText({ done, total }: { done: number; total: number }): string {
   return `${done}/${total} done`;
 }
 
 /**
- * The width of each column, from the lines of the list. The reason column takes a share of the room of the title, and a narrow screen
- * drops it first. Then the status column narrows to the glyph and the word of each status. The titles of the Projects are cut so that
- * the bar and the tail of each Project fit.
+ * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. The stage column
+ * is as wide as the widest stage cell, and the agent column as wide as the widest agent state of a row. The titles of the Projects are
+ * cut so that the bar and the tail of each Project fit. On a narrow board the title of a row gives up its width first, down to one cell.
+ * Then the mark of a write keeps only its glyph, the age leaves, and a blocked row names only its first open blocker, and then none, so
+ * the stage cell and the agent cell stay whole.
  */
-export function columnsOf(items: Item[], contacts: ReadonlyMap<number, Contact>, tags: ReadonlyMap<string, Token>, size: number): Columns {
+export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, size: number): Columns {
   const rows = items.flatMap((item) => rowOf(item) ?? []);
-  const known = items.flatMap((item) => (rowOf(item) === undefined ? [] : (contactOf(item, contacts) ?? [])));
+  const shown = items.flatMap((item) => (rowOf(item) === undefined ? [] : (states.get(item.id) ?? [])));
   const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
   const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => Bun.stringWidth(text)));
   // Each tail counts the mark of a closed group, so that to close a group does not move the bars.
   const titleRoom = size - projectFixed - Math.max(0, ...projects.map((item) => widthOf(projectTail({ ...item, open: false }))));
-  const marks = items.some((item) => item.kind === "create") || rows.some((row) => row.write_pending);
-  const columns = {
+  const creates = items.some((item) => item.kind === "create");
+  const stageWidth = (blockers: Blockers) => Math.max(creates ? Bun.stringWidth(newMark) : 0, ...rows.map((row) => widthOf(stageCell(row.stage, blockers))));
+  const full: Columns = {
     key: widest(rows.map((row) => plain(row.key))),
-    mark: marks ? markWidth : 0,
-    stage: 2 + widest(rows.map((row) => stageWord(row.stage))),
-    reason: 0,
-    contact: widest(known.map(contactText)),
+    mark: creates || rows.some((row) => row.write_pending) ? markWidth : 0,
+    stage: stageWidth("count"),
+    agent: widest(shown.map(agentWord)),
+    age: ageWidth,
+    blockers: "count",
     project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))), titleRoom)),
   };
-  const room = size - fixedWidth(columns) - 2;
-  const share = Math.floor(room * reasonShare);
-  const reason = Math.min(share, widest(rows.map((row) => shownReason(row.stage))));
-  if (reason > 0 && share >= least.reason && room - reason >= least.title) return { ...columns, reason };
-  const short = Math.max(0, least.title - (size - fixedWidth(columns)));
-  return { ...columns, contact: Math.max(widest(known.map(contactWord)), columns.contact - short) };
+  const narrower: ((columns: Columns) => Columns)[] = [
+    (columns) => ({ ...columns, mark: Math.min(columns.mark, 1) }),
+    (columns) => ({ ...columns, age: 0 }),
+    (columns) => ({ ...columns, blockers: "first", stage: stageWidth("first") }),
+    (columns) => ({ ...columns, blockers: "none", stage: stageWidth("none") }),
+  ];
+  return narrower.reduce((columns, narrow) => (size - fixedWidth(columns) >= 1 ? columns : narrow(columns)), full);
 }
 
-/** The width of a line of an Issue apart from its title: the margins, the marker, the ID, the mark of a write, the stage, the reason, the status, and the age. */
-function fixedWidth({ key, mark, stage, reason, contact }: Columns): number {
+/** The width of a line of an Issue apart from its title: the margins, the marker, the ID, the mark of a write, the stage, the agent, and the age. */
+function fixedWidth({ key, mark, stage, agent, age }: Columns): number {
   const optional = (width: number) => (width === 0 ? 0 : 2 + width);
-  return 3 + 4 + key + 2 + optional(mark) + 2 + stage + optional(reason) + optional(contact) + 2 + ageWidth + 1;
+  return 3 + 4 + key + 2 + optional(mark) + 2 + stage + optional(agent) + optional(age) + 1;
+}
+
+/** The age of a line, after its gap, or nothing on a board too narrow for it. */
+function ageCell(time: number | null, columns: Columns, now: number): Part[] {
+  return columns.age === 0 ? [] : [{ text: `  ${ago(time, now).padStart(columns.age)}`, color: "faint" }];
 }
 
 /** The column of the mark of a write, with its gap before it, or nothing when the list has no mark. */
@@ -119,11 +118,13 @@ function titleParts(title: string, room: number, selected: boolean, tag: Token |
   return [{ text: fit(title, shown), bold: selected }, { text: draftTag, color: tag }, { text: " ".repeat(room - shown - Bun.stringWidth(draftTag)) }];
 }
 
-/** A line of an Issue or a request. The tag of a draft follows the title, and the mark of a pending newest write has its own column after the title. */
-function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: number, size: number, selected: boolean, tag: Token | undefined): Line {
+/**
+ * A line of an Issue or a request: its ID, its title, the mark of a pending newest write in its own column after the title, its stage,
+ * the state of its agent, and its age. The tag of a draft follows the title.
+ */
+function rowLine(row: Row, state: AgentState | undefined, columns: Columns, now: number, size: number, selected: boolean, tag: Token | undefined): Line {
   const title = size - fixedWidth(columns);
-  const reason = columns.reason === 0 ? [] : [{ text: "  " }, { text: fit(shownReason(row.stage), columns.reason), color: "muted" as const }];
-  const status = columns.contact === 0 ? [] : [{ text: "  " }, ...line(contact === undefined ? [] : contactParts(contact, columns.contact), columns.contact).parts];
+  const agent = columns.agent === 0 ? [] : [{ text: "  " }, ...line(state === undefined ? [] : agentParts(state), columns.agent).parts];
   return line(
     [
       ...marker(selected),
@@ -133,17 +134,16 @@ function rowLine(row: Row, contact: Contact | undefined, columns: Columns, now: 
       ...titleParts(plain(row.title), Math.max(1, title), selected, tag),
       ...markColumn(row.write_pending ? pendingParts() : [], columns),
       { text: "  " },
-      ...line(stageParts(row.stage), columns.stage).parts,
-      ...reason,
-      ...status,
-      { text: `  ${ago(row.changed_at, now).padStart(ageWidth)}`, color: "faint" },
+      ...line(stageCell(row.stage, columns.blockers), columns.stage).parts,
+      ...agent,
+      ...ageCell(row.changed_at, columns, now),
     ],
     size,
     selected,
   );
 }
 
-/** A line of a pending create of an Issue: its title, the mark of a pending write, `new` in the stage column, its source, and its age. */
+/** A line of a pending create of an Issue: its title, the mark of a pending write, `new` in the stage column, and its age. */
 function createLine(write: CreateWrite, columns: Columns, now: number, size: number, selected: boolean): Line {
   const title = size - fixedWidth(columns);
   return line(
@@ -153,29 +153,33 @@ function createLine(write: CreateWrite, columns: Columns, now: number, size: num
       { text: fit(plain(write.value.title), Math.max(1, title)), bold: selected },
       ...markColumn(pendingParts(), columns),
       { text: "  " },
-      { text: fit("+ new", columns.stage), color: "muted" },
-      ...(columns.reason === 0 ? [] : [{ text: "  " }, { text: fit(plain(write.source), columns.reason), color: "muted" as const }]),
-      ...(columns.contact === 0 ? [] : [{ text: `  ${" ".repeat(columns.contact)}` }]),
-      { text: `  ${ago(write.made_at, now).padStart(ageWidth)}`, color: "faint" },
+      { text: fit(newMark, columns.stage), color: "muted" },
+      ...(columns.agent === 0 ? [] : [{ text: `  ${" ".repeat(columns.agent)}` }]),
+      ...ageCell(write.made_at, columns, now),
     ],
     size,
     selected,
   );
 }
 
-/** The line of the review queue, with the count of its PRs, or of a review by hand: then the PR, its title, its author, and the status of its review agent. */
-function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+/** The state of the agent at the end of a review line, after its gap, or nothing while its agent has no state. */
+function agentCell(state: AgentState | undefined): Part[] {
+  return state === undefined ? [] : [{ text: "  " }, ...agentParts(state)];
+}
+
+/** The line of the review queue, with the count of its PRs, or of a review by hand: then the PR, its title, its author, and the state of its review agent. */
+function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, state: AgentState | undefined, size: number, selected: boolean): Line {
   const head: Part[] = [{ text: "◇", color: "accent" }, { text: item.kind === "review" ? " Review queue" : " Review" }, ...(item.kind === "review" ? [{ text: ` ${item.count}`, color: "muted" as const }] : [])];
   const pr: Part[] = [{ text: "  " }, { text: `${plain(item.pr.github_repo)}#${item.pr.number}`, color: "muted" }, { text: "  " }];
-  const tail: Part[] = [{ text: "  " }, { text: plain(item.pr.author), color: "muted" }, ...(contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact)])];
+  const tail: Part[] = [{ text: "  " }, { text: plain(item.pr.author), color: "muted" }, ...agentCell(state)];
   const title = size - 4 - widthOf([...head, ...pr, ...tail]);
   return line([...marker(selected), ...head, ...pr, { text: fit(plain(item.pr.title), Math.max(1, Math.min(title, Bun.stringWidth(plain(item.pr.title))))), bold: selected }, ...tail], size, selected);
 }
 
-/** The line of a Project review, offered or running: its Project, its Repo, the counts of its Issues and merged PRs, and the status of its agent. */
-function projectReviewLine(item: Extract<Item, { kind: "project-offer" | "project-review" }>, contact: Contact | undefined, size: number, selected: boolean): Line {
+/** The line of a Project review, offered or running: its Project, its Repo, the counts of its Issues and merged PRs, and the state of its agent. */
+function projectReviewLine(item: Extract<Item, { kind: "project-offer" | "project-review" }>, state: AgentState | undefined, size: number, selected: boolean): Line {
   const head: Part[] = [{ text: "◇", color: "accent" }, { text: " Project review" }, { text: "  " }];
-  const tail: Part[] = [{ text: "  " }, { text: `${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...(contact === undefined ? [] : [{ text: "  " }, ...contactParts(contact)])];
+  const tail: Part[] = [{ text: "  " }, { text: `${plain(item.repo)} · ${projectReviewCounts(item.review)}`, color: "muted" }, ...agentCell(state)];
   const title = plain(item.review.project.title);
   const room = size - 4 - widthOf([...head, ...tail]);
   return line([...marker(selected), ...head, { text: fit(title, Math.max(1, Math.min(room, Bun.stringWidth(title)))), bold: selected }, ...tail], size, selected);
@@ -221,17 +225,18 @@ function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected:
 }
 
 /**
- * The line of the item. `tags` gives the color of the tag of the draft of each Issue and Project with a draft that waits for the user, by
- * `issue:ID` or `project:ID`.
+ * The line of the item. `states` gives the state of the agent of each line, and `tags` the color of the tag of the draft of each Issue
+ * and Project with a draft that waits for the user, by `issue:ID` or `project:ID`.
  */
-export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, tags: ReadonlyMap<string, Token>, columns: Columns, now: number, size: number, selected: boolean): Line {
+export function itemLine(item: Item, states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, columns: Columns, now: number, size: number, selected: boolean): Line {
+  const state = states.get(item.id);
   switch (item.kind) {
     case "review":
     case "hand":
-      return reviewLine(item, contactOf(item, contacts), size, selected);
+      return reviewLine(item, state, size, selected);
     case "project-offer":
     case "project-review":
-      return projectReviewLine(item, contactOf(item, contacts), size, selected);
+      return projectReviewLine(item, state, size, selected);
     case "repo":
       return repoLine(item, size, selected);
     case "create":
@@ -239,9 +244,9 @@ export function itemLine(item: Item, contacts: ReadonlyMap<number, Contact>, tag
     case "project":
       return projectLine(item, columns, size, selected, tags.get(`project:${item.projectId}`));
     case "issue":
-      return rowLine(item.issue, contactOf(item, contacts), columns, now, size, selected, tags.get(`issue:${item.issue.id}`));
+      return rowLine(item.issue, state, columns, now, size, selected, tags.get(`issue:${item.issue.id}`));
     case "request":
-      return rowLine(requestRow(item.request), contactOf(item, contacts), columns, now, size, selected, undefined);
+      return rowLine(requestRow(item.request), state, columns, now, size, selected, undefined);
   }
 }
 
@@ -251,12 +256,12 @@ export function spaced(items: Item[]): (Item | undefined)[] {
 }
 
 /**
- * The lines of the preview of the selected line, on the raised band: its name, where it is with its stage, the status of its agent, and
- * the whole reason of the stage, and its URL. A part that is wider than the screen wraps onto the next lines.
+ * The lines of the preview of the selected line, on the raised band: its name, where it is with its stage, the state of its agent with
+ * its reason in words, and the whole reason of the stage, and its URL. A part that is wider than the screen wraps onto the next lines.
  */
-export function previewLines(item: Item, work: Work, contacts: ReadonlyMap<number, Contact>, size: number): Line[] {
-  const contact = contactOf(item, contacts);
-  const status: Part[] = contact === undefined ? [] : [{ text: " · ", color: "muted" }, ...contactParts(contact)];
+export function previewLines(item: Item, work: Work, states: ReadonlyMap<string, AgentState>, size: number): Line[] {
+  const state = states.get(item.id);
+  const status: Part[] = state === undefined ? [] : [{ text: " · ", color: "muted" }, ...agentParts(state, true)];
   const shown = (parts: Part[]) => wrapParts(parts, size - 3).map((wrapped) => line([{ text: "   " }, ...wrapped], size, true));
   if (item.kind === "review" || item.kind === "hand") {
     const where = item.kind === "review" ? `review queue · ${item.count} ${item.count === 1 ? "PR" : "PRs"}` : "review by hand";

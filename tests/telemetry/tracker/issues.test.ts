@@ -74,8 +74,8 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("the board shows an Issue with no agent as planned, blocked by the ID of each open blocker", async () => {
-    expect(await stages(db)).toMatchObject({ "#11": "planned · blocked by #7", "#14": "planned · blocked by #7, #9", "#12": "planned · no agent yet" });
+  test("the board shows an Issue with no agent as blocked by the ID of each open blocker, or as ready with none", async () => {
+    expect(await stages(db)).toMatchObject({ "#11": "blocked · blocked by #7", "#14": "blocked · blocked by #7, #9", "#12": "ready · no agent yet" });
   });
 
   test("a second poll that sees no change writes nothing", async () => {
@@ -98,7 +98,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
     expect(github.warnings).toEqual([]);
   });
 
-  test("when the blockers close, the next poll reads them again, and the board shows each Issue that they blocked as planned", async () => {
+  test("when the blockers close, the next poll reads them again, and the board shows each Issue that they blocked as ready, or blocked by its next open blocker", async () => {
     view = "now";
     now = 3;
     await poll();
@@ -112,7 +112,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
       "#14 is closed",
       "#24 is closed",
     ]);
-    expect(await stages(db)).toMatchObject({ "#15": "planned · no agent yet", "#20": "planned · blocked by #16" });
+    expect(await stages(db)).toMatchObject({ "#15": "ready · no agent yet", "#20": "blocked · blocked by #16" });
     expect(github.warnings).toEqual([]);
   });
 
@@ -199,17 +199,17 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
     expect(signals(db)).toContain("DATA-117 blocks DATA-154");
   });
 
-  test("the board shows an Issue with no agent as planned, blocked by the ID of each open blocker", async () => {
-    expect(await stages(db)).toMatchObject({ "DATA-154": "planned · blocked by DATA-117", "DATA-134": "planned · blocked by DATA-133" });
+  test("the board shows an Issue with no agent as blocked by the ID of each open blocker", async () => {
+    expect(await stages(db)).toMatchObject({ "DATA-154": "blocked · blocked by DATA-117", "DATA-134": "blocked · blocked by DATA-133" });
   });
 
-  test("when the blockers close, the next poll reads them again by ID, and the board shows each Issue that they blocked as planned", async () => {
+  test("when the blockers close, the next poll reads them again by ID, and the board shows each Issue that they blocked as ready, or blocked by its next open blocker", async () => {
     view = "now";
     now = 2;
     await poll();
     expect(linear.requests.at(-1)).toStartWith('POST /graphql {"ids":');
     expect(signals(db).slice(63 + 15 + 14)).toEqual(["DATA-133 is closed", "DATA-127 is closed", "DATA-126 is closed", "DATA-125 is closed", "DATA-119 is closed", "DATA-118 is closed"]);
-    expect(await stages(db)).toMatchObject({ "DATA-134": "planned · no agent yet", "DATA-130": "planned · blocked by DATA-124" });
+    expect(await stages(db)).toMatchObject({ "DATA-134": "ready · no agent yet", "DATA-130": "blocked · blocked by DATA-124" });
     expect(warnings).toEqual([]);
   });
 

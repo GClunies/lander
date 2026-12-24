@@ -82,7 +82,7 @@ export function buildOf(binary: string): Promise<string> {
  */
 export async function quietTelemetry(home: string, binary: string) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
-  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n" + JSON.stringify({ failing: [], rexFound: true }) + "\\n";
+  const listen = `const line = JSON.stringify({ pid: process.pid, build: ${JSON.stringify(await buildOf(binary))} }) + "\\n" + JSON.stringify({ failing: [], rexFound: true, resumed: [] }) + "\\n";
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });

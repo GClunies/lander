@@ -3,5 +3,10 @@
     "rule": "ARCH-STRUCTURE-002",
     "key": "src/core",
     "reason": "On main at 486130e, src/core shows 95 functions and hides 96, one from the limit. The change of #172 removes the board merge question: 3 shown functions (answerMerge, mergeQuestion, withoutHeldFacts) and 4 hidden ones (withMergeGate, mergeRow, mergeOf, gated). That leaves 92 shown and 92 hidden. A hidden helper added only to pass the ratio makes the design worse. The fix is to split src/core into folders with narrow interfaces, which is a refactor of its own across the core, the board, telemetry, and the tests."
+  },
+  {
+    "rule": "ARCH-STRUCTURE-002",
+    "key": "src/telemetry/process",
+    "reason": "The change of #210 adds telemetryLine, which reads the state line of telemetry within a wait for lander doctor and lander status, so the folder shows 8 functions and hides 8. The alternatives make the design worse: a copy of the wait in both callers, a hidden helper added only to pass the ratio, or a merge of telemetryRuns into telemetryLine that changes the order of the faults of lander doctor. The fix is a narrower interface of the socket, for example one read of the identity and the state line that replaces telemetryRuns, connectTelemetry, and telemetryLine, which is a refactor of lander doctor, lander telemetry stop, and the board of its own."
   }
 ]

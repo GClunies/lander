@@ -62,9 +62,10 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect(first[8]).toBe(keys("⇧enter review  t tab  s skip  ? all keys  q quit"));
 
   setup.mockInput.pressEnter({ shift: true });
-  const idle = await waitFor((lines) => lines[3]?.endsWith("idle") === true);
-  expect(idle[3]).toBe(line("2  acme/data#12  Fix the totals", "mona", "  ○ idle"));
-  expect(idle[8]).toBe(notice("Agent 1 reviews acme/data#12."));
+  // An idle review agent waits for no outside fact, so it needs the user.
+  const stuck = await waitFor((lines) => lines[3]?.endsWith("■ needs you") === true);
+  expect(stuck[3]).toBe(line("2  acme/data#12  Fix the totals", "mona", "  ■ needs you"));
+  expect(stuck[8]).toBe(notice("Agent 1 reviews acme/data#12."));
   const reviewOf12 = review();
 
   expect(post(fake.prompts(reviewOf12.session)[0])).toBe(askPost);
@@ -74,11 +75,11 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   // The user sets post_review = "auto" in config.toml during the review. The tick reads the new config, and only that read loads the new row.
   await Bun.write(configFile, `[gates]\npost_review = "auto"\n${await Bun.file(configFile).text()}`);
   tick();
-  expect((await waitFor((lines) => lines[3]?.startsWith(" › ◇ Review queue 3") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ○ idle"));
+  expect((await waitFor((lines) => lines[3]?.startsWith(" › ◇ Review queue 3") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ■ needs you"));
 
   // The agent shows its draft in its tab and asks the user there, and its harness reports the question.
   fake.report(reviewOf12, { kind: "needs_user", reason: "question" });
-  expect((await waitFor((lines) => lines[3]?.includes("needs you") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ◆ needs you · question"));
+  expect((await waitFor((lines) => lines[3]?.includes("? needs you") === true))[3]).toBe(line("3  acme/data#12  Fix the totals", "mona", "  ? needs you"));
   // The board gives the agent no yes: the user answers in the tab.
   setup.mockInput.pressKey("y");
   await waitFor((lines) => lines[8] === notice("The selected line waits for no yes to promote."));
@@ -96,7 +97,7 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
   expect(skipped[8]).toBe(notice("Skipped acme/data#11. It goes to the end of the review queue."));
 
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[3]?.endsWith("idle") === true);
+  await waitFor((lines) => lines[3]?.endsWith("■ needs you") === true);
   expect(review().session).not.toBe(reviewOf12.session);
   // The next review starts with the gate of the new config.
   expect(fake.prompts(review().session).map(post)).toEqual([autoPost]);
@@ -109,11 +110,11 @@ test("with enabled = false, the board shows no review queue", async () => {
   const lines = await waitFor((shown) => shown[5]?.includes("#14") === true);
   expect(lines.slice(0, 6)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
-    " 1 Issue  ○ 1 planned",
+    " 1 Issue  ○ 1 ready",
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  One agent for one Issue                                                  ○ planned",
+    "       #14  One agent for one Issue                                                    ○ ready",
   ]);
   setup.renderer.destroy();
 });

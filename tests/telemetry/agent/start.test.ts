@@ -257,16 +257,16 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
   const { db, fake, control } = await billing();
   const supervised = withSubagents(control);
   const { id, agent } = await startAgent(supervised, project);
-  const telemetry = superviseAgents(supervised, () => undefined, undefined, true);
+  const telemetry = superviseAgents(supervised, () => undefined, undefined, true, () => undefined);
   telemetry.reconcile();
   const stages = () => Object.fromEntries(readWork(db, control.config).issues.filter((issue) => issue.agent_id === id).map((issue) => [issue.key, issue.stage]));
   const facts = () => fake.prompts(agent.session).slice(1);
 
   expect(fake.prompts(agent.session)[0]).toContain("Ready now: #21, #22.");
   expect(stages()).toEqual({
-    "#21": { kind: "working", reason: "no PR yet" },
-    "#22": { kind: "working", reason: "no PR yet" },
-    "#23": { kind: "planned", waits: "blockers", reason: "blocked by #21" },
+    "#21": { kind: "started", reason: "the agent has opened no PR" },
+    "#22": { kind: "started", reason: "the agent has opened no PR" },
+    "#23": { kind: "blocked", blockers: ["#21"], reason: "blocked by #21" },
   });
 
   // The agent opens PR 31 for #21, telemetry follows it, and GitHub merges it.
@@ -282,8 +282,8 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
   ]);
   expect(stages()).toEqual({
     "#21": { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
-    "#22": { kind: "working", reason: "no PR yet" },
-    "#23": { kind: "working", reason: "no PR yet" },
+    "#22": { kind: "started", reason: "the agent has opened no PR" },
+    "#23": { kind: "started", reason: "the agent has opened no PR" },
   });
 
   await pollPullRequests(db, mergedGitHub(), () => undefined, () => 3_000);
@@ -321,7 +321,7 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
     },
   });
   const { id, agent } = await startAgent(counted, project);
-  const telemetry = superviseAgents(counted, () => undefined, undefined, true);
+  const telemetry = superviseAgents(counted, () => undefined, undefined, true, () => undefined);
   telemetry.reconcile();
   const facts = () => fake.prompts(agent.session).slice(1).join("\n");
 

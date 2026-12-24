@@ -12,7 +12,7 @@ import { rexServerRuns } from "../harness/rex.ts";
 import { reachOf } from "../harness/setup.ts";
 import type { FailureKind } from "./failure-kind.ts";
 import { connectGitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
-import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns } from "./process/socket.ts";
+import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
@@ -203,16 +203,8 @@ const noRex: Fault = { fault: noRexNotice, repair: "lander telemetry stop && lan
  * fault of its own, and telemetry that tells neither in time gives no fault.
  */
 async function toldFaults(env: Environment, repos: readonly RepoEntry[]): Promise<Fault[]> {
-  const connection = await connectTelemetry(userDatabaseFile(env.home));
-  if (connection === undefined) return [];
-  const told = await new Promise<{ failing: readonly FailingRead[]; rexFound: boolean }>((resolve) => {
-    const silent = setTimeout(() => resolve({ failing: [], rexFound: true }), failingWait);
-    connection.watchFailing((failing, rexFound) => {
-      clearTimeout(silent);
-      resolve({ failing, rexFound });
-    });
-  });
-  connection.end();
+  const told = await telemetryLine(userDatabaseFile(env.home), failingWait);
+  if (told === undefined) return [];
   const reads = told.failing.map((failure) => ({
     fault: `Telemetry cannot read the ${failure.read} of ${placeOf(failure.tracker, failure.source)}: ${failure.problem}`,
     repair: readRepair(failure.tracker, failure.kind, fileOf(failure, repos, env)),

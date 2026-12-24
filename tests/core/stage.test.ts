@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
 import { readIssueRows, readWorkRows, type WorkRows, type PullRequestRow, type UnstartedRows } from "../../src/core/rows.ts";
-import { stage, type Stage } from "../../src/core/stage.ts";
+import { olderPullRequestOpen, stage, type Stage } from "../../src/core/stage.ts";
 import { workRows, seed } from "./fixtures.ts";
 
-const stages = ["planned", "working", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const stages = ["ready", "blocked", "started", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
 const afterTheMerge = ["merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
 
 const none: WorkRows = {
@@ -45,32 +45,48 @@ const toDev = { pull_request_id: 1, commit: "m1", rung: dev };
 const toProd = { pull_request_id: 1, commit: "m1", rung: prod };
 
 const examples: [string, WorkRows | UnstartedRows, Stage][] = [
-  ["an Issue that no agent has", { blockers: [] }, { kind: "planned", waits: "agent", reason: "no agent yet" }],
+  ["an Issue that no agent has", { blockers: [] }, { kind: "ready", reason: "no agent yet" }],
   [
     "an Issue that no agent has, with an open blocker",
     { blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [] }] },
-    { kind: "planned", waits: "blockers", reason: "blocked by #2" },
+    { kind: "blocked", blockers: ["#2"], reason: "blocked by #2" },
+  ],
+  [
+    "an Issue that no agent has, with open blockers, which come oldest first, and a closed blocker",
+    {
+      blockers: [
+        { issue: { id: 4, key: "#4", state: "open" }, pullRequests: [] },
+        { issue: { id: 3, key: "#3", state: "closed" }, pullRequests: [] },
+        { issue: { id: 2, key: "#2", state: "open" }, pullRequests: [open] },
+      ],
+    },
+    { kind: "blocked", blockers: ["#2", "#4"], reason: "blocked by #2, #4" },
   ],
   [
     "an open blocker with no merged PR",
     { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [open] }] },
-    { kind: "planned", waits: "blockers", reason: "blocked by #2" },
+    { kind: "blocked", blockers: ["#2"], reason: "blocked by #2" },
   ],
-  ["no PR", none, { kind: "working", reason: "no PR yet" }],
+  ["no PR", none, { kind: "started", reason: "the agent has opened no PR" }],
   [
     "a blocker with a merged PR",
     { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "open" }, pullRequests: [merged] }] },
-    { kind: "working", reason: "no PR yet" },
+    { kind: "started", reason: "the agent has opened no PR" },
   ],
   [
     "a closed blocker",
     { ...none, blockers: [{ issue: { id: 2, key: "#2", state: "closed" }, pullRequests: [] }] },
-    { kind: "working", reason: "no PR yet" },
+    { kind: "started", reason: "the agent has opened no PR" },
   ],
   [
     "a PR closed with no merge",
     { ...none, pullRequests: [{ ...open, state: "closed" }] },
-    { kind: "working", reason: "PR 12 closed with no merge" },
+    { kind: "started", reason: "PR 12 closed with no merge" },
+  ],
+  [
+    "a newest PR closed with no merge, and an older PR that is open",
+    { ...none, pullRequests: [open, { ...open, id: 2, number: 13, opened_at: 2, state: "closed" }] },
+    { kind: "started", reason: "PR 13 closed with no merge" },
   ],
   [
     "a running check on the head commit",
@@ -255,19 +271,18 @@ describe("stage", () => {
     );
   });
 
-  test("an Issue that no agent has is planned, and its blockers give the reason that they give an Issue that has an agent and no PR", () => {
+  test("an Issue that no agent has is ready or blocked, and its blockers block it as they block an Issue that has an agent and no PR", () => {
     fc.assert(
       fc.property(workRows, ({ blockers }) => {
         const unstarted = stage({ blockers });
         const withNoPullRequest = stage({ ...none, blockers });
-        expect(unstarted.kind).toBe("planned");
-        expect(unstarted.reason).toBe(withNoPullRequest.kind === "planned" ? withNoPullRequest.reason : "no agent yet");
+        expect(unstarted).toEqual(withNoPullRequest.kind === "blocked" ? withNoPullRequest : { kind: "ready", reason: "no agent yet" });
       }),
       { numRuns: 1000 },
     );
   });
 
-  test("the same rows, in any order, give the same stage", () => {
+  test("the same rows, in any order, give the same stage, and the same answer to whether an older PR is open", () => {
     const permutation = <T>(list: T[]) => fc.shuffledSubarray(list, { minLength: list.length });
     const shuffled = workRows.chain((rows) =>
       fc.record({
@@ -290,6 +305,7 @@ describe("stage", () => {
     fc.assert(
       fc.property(shuffled, ({ rows, again }) => {
         expect(stage(again)).toEqual(stage(rows));
+        expect(olderPullRequestOpen(again.pullRequests)).toBe(olderPullRequestOpen(rows.pullRequests));
       }),
       { numRuns: 1000 },
     );
@@ -319,7 +335,7 @@ describe("stage", () => {
       fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
       fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
     );
-    const beforeTheFirstRung = ["working", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
+    const beforeTheFirstRung = ["started", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
     fc.assert(
       fc.property(
         workRows.filter((rows) => rows.pullRequests.length > 0),
@@ -333,6 +349,21 @@ describe("stage", () => {
       ),
       { numRuns: 1000 },
     );
+  });
+});
+
+describe("olderPullRequestOpen", () => {
+  const closed: PullRequestRow = { ...open, state: "closed" };
+  const newer = { id: 2, number: 13, opened_at: 2 };
+  test.each<[string, PullRequestRow[], boolean]>([
+    ["no PR", [], false],
+    ["only the newest PR open", [open], false],
+    ["an older PR closed and the newest PR open", [closed, { ...open, ...newer }], false],
+    ["an older PR open and the newest PR closed with no merge", [open, { ...closed, ...newer }], true],
+    ["an older PR open and the newest PR merged", [open, { ...merged, ...newer }], true],
+    ["an older PR merged and the newest PR open", [merged, { ...open, ...newer }], false],
+  ])("%s", (_, pullRequests, expected) => {
+    expect(olderPullRequestOpen(pullRequests)).toBe(expected);
   });
 });
 
@@ -365,7 +396,7 @@ describe("readWorkRows", () => {
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
     db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
     db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'Fix the typo in the README')");
-    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "started", reason: "the agent has opened no PR" });
   });
 });
 
@@ -383,14 +414,14 @@ describe("readIssueRows", () => {
     );
   });
 
-  test("an Issue that no agent has is planned, with its open blockers as the reason", () => {
+  test("an Issue that no agent has is blocked by its open blockers, or ready with none", () => {
     const db = openDatabase(":memory:");
     db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
     db.run(
       "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', '1', '#1', '', '', '', 'open'), (2, 1, 'github', 'acme/data', '2', '#2', '', '', '', 'open')",
     );
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
-    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "planned", waits: "blockers", reason: "blocked by #2" });
-    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "planned", waits: "agent", reason: "no agent yet" });
+    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "blocked", blockers: ["#2"], reason: "blocked by #2" });
+    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "ready", reason: "no agent yet" });
   });
 });

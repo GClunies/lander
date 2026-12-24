@@ -45,40 +45,40 @@ async function board(height = 9) {
   return { ...world, setup, focused, closed, waitFor, agent };
 }
 
-test("shift+enter starts an agent for the selected Issue, its line shows each status from the harness and lost contact, and t resumes a lost agent", async () => {
+test("shift+enter starts an agent for the selected Issue, its line shows the state of the agent from each status of the harness and lost contact, t on a stuck agent goes to its tab and sends nothing, and t resumes a lost agent", async () => {
   const { setup, fake, focused, waitFor, agent } = await board();
   await waitFor((lines) => lines[5]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
 
-  const idle = await waitFor((lines) => lines[5]?.includes("idle") === true);
-  expect(idle.slice(0, 6)).toEqual([
+  // The agent took its first prompt and is idle with each fact, and its stage started waits for it, so it is stuck.
+  const stuck = await waitFor((lines) => lines[5]?.includes("■ needs you") === true);
+  expect(stuck.slice(0, 6)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
-    " 1 Issue  ◐ 1 working",
+    " 1 Issue  ◐ 1 started",
     "",
     "   data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    " ›     #14  One agent for one Issue                               ◐ working  no PR yet  ○ idle",
+    " ›     #14  One agent for one Issue                                     ◐ started  ■ needs you",
   ]);
-  expect(idle[8]).toBe(notice("Agent 1 runs for #14."));
-
-  fake.report(agent(), { kind: "needs_user", reason: "permission" });
-  expect((await waitFor((lines) => lines[5]?.includes("needs you") === true))[5]).toBe(
-    " ›     #14  One agent for one Issue             ◐ working  no PR yet  ◆ needs you · permission",
-  );
+  expect(stuck[8]).toBe(notice("Agent 1 runs for #14."));
+  const prompts = [...fake.prompts(agent().session)];
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
   expect<unknown>(focused).toEqual([agent().block]);
+  expect(fake.prompts(agent().session)).toEqual(prompts);
 
+  fake.report(agent(), { kind: "needs_user", reason: "permission" });
+  expect((await waitFor((lines) => lines[5]?.includes("! needs you") === true))[5]).toBe(" ›     #14  One agent for one Issue                                     ◐ started  ! needs you");
+
+  // No telemetry runs, so nothing resumes the lost agent by itself.
   const lost = agent();
   fake.exit(lost);
-  expect((await waitFor((lines) => lines[5]?.includes("lost") === true))[5]).toBe(
-    " ›     #14  One agent for one Issue                       ◐ working  no PR yet  ✕ lost contact",
-  );
+  expect((await waitFor((lines) => lines[5]?.includes("✕") === true))[5]).toBe(" ›     #14  One agent for one Issue                                     ◐ started  ✕ needs you");
 
   setup.mockInput.pressKey("t");
-  await waitFor((lines) => lines[5]?.includes("idle") === true && focused.length === 2);
+  await waitFor((lines) => lines[5]?.includes("■ needs you") === true && focused.length === 2);
   expect(agent().session).toBe(lost.session);
   expect(agent().block).not.toBe(lost.block);
   expect<unknown>(focused).toEqual([lost.block, agent().block]);
@@ -91,7 +91,7 @@ test("the detail pane of an Issue whose agent runs says that the agent posted no
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[5]?.includes("idle") === true);
+  await waitFor((lines) => lines[5]?.includes("needs you") === true);
   setup.mockInput.pressEnter();
   const block = (lines: string[]) => lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals"));
   expect(block(await waitFor((lines) => lines.includes(" Approach")))).toEqual([" Approach", "  no account of the approach yet  t answer in the tab of the agent", ""]);
@@ -114,8 +114,8 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
   const title = " #14  One agent for one Issue";
   await waitFor((lines) => lines[3] === title);
   setup.mockInput.pressEnter({ shift: true });
-  // The stage of the pane is working once the board reads the agent of #14.
-  const started = await waitFor((lines) => lines[8] === notice("Agent 1 runs for #14.") && lines[7] === " stage    ◐ working");
+  // The stage of the pane is started once the board reads the agent of #14.
+  const started = await waitFor((lines) => lines[8] === notice("Agent 1 runs for #14.") && lines[7] === " stage    ◐ started");
   expect(started[3]).toBe(title);
 
   setup.mockInput.pressEnter({ shift: true });
@@ -145,18 +145,18 @@ test("a request shows last in No Project with its text as the title, and t goes 
     { width, height: 10, kittyKeyboard: true },
   );
   let lines: string[] = [];
-  for (const deadline = Date.now() + 5_000; Date.now() < deadline && lines[6]?.includes("idle") !== true; await Bun.sleep(10)) {
+  for (const deadline = Date.now() + 5_000; Date.now() < deadline && lines[6]?.includes("needs you") !== true; await Bun.sleep(10)) {
     await setup.renderOnce();
     lines = setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
   }
   expect(lines.slice(0, 7)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
-    " 1 Issue  ○ 1 planned",
+    " 1 Issue  ○ 1 ready",
     "",
     " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  One agent for one Issue                               ○ planned",
-    "            Fix the typo in the README                            ◐ working  no PR yet  ○ idle",
+    "       #14  One agent for one Issue                                     ○ ready",
+    "            Fix the typo in the README                                  ◐ started  ■ needs you",
   ]);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -194,16 +194,17 @@ async function askingBoard() {
   return { ...world, setup, waitFor, tab };
 }
 
-test("a start where the harness asks first shows needs you before the harness has a session, and the line works after the user answers in the tab", async () => {
+test("a start where the harness asks first shows needs you before the harness has a session, and the line goes on after the user answers in the tab", async () => {
   const { setup, fake, waitFor, tab } = await askingBoard();
   const asked = await waitFor((lines) => lines[5]?.includes("needs you") === true);
-  expect(asked[5]).toBe(" ›     #14  One agent for one Issue             ◐ working  no PR yet  ◆ needs you · permission");
+  expect(asked[5]).toBe(" ›     #14  One agent for one Issue                                     ◐ started  ! needs you");
   expect(asked[8]).toBe(notice("Agent 1 runs for #14."));
   expect(tab().session).toBeNull();
 
   fake.answer(tab().tab);
-  const idle = await waitFor((lines) => lines[5]?.includes("idle") === true);
-  expect(idle[5]).toBe(" ›     #14  One agent for one Issue                               ◐ working  no PR yet  ○ idle");
+  // The harness gave the session, and the agent is idle with each fact, so it is stuck.
+  const answered = await waitFor((lines) => lines[5]?.includes("■ needs you") === true);
+  expect(answered[5]).toBe(" ›     #14  One agent for one Issue                                     ◐ started  ■ needs you");
   expect(tab().session).not.toBeNull();
   setup.renderer.destroy();
 });
@@ -213,8 +214,8 @@ test("a start whose tab closes before the harness has a session gives the reason
   await waitFor((lines) => lines[5]?.includes("needs you") === true);
   fake.exit(tab().tab);
   // The reason is wider than the rule, so it wraps whole onto the lines above a bare rule, and the preview leaves to give the list its room.
-  const failed = await waitFor((lines) => lines[5]?.endsWith("○ planned") === true);
-  expect(failed[5]).toBe(" ›     #14  One agent for one Issue                                                  ○ planned");
+  const failed = await waitFor((lines) => lines[5]?.endsWith("○ ready") === true);
+  expect(failed[5]).toBe(" ›     #14  One agent for one Issue                                                    ○ ready");
   const reason = failed.slice(6, 8).map((line) => line.trim()).join(" ");
   expect(reason).toMatch(/^Agent 1 did not start, because its harness gave no session\. Error: The program of the fake tab \S+ exited before the user answered its question\.$/);
   expect(failed[8]).toBe(` ${"─".repeat(width - 2)}`);
@@ -287,7 +288,7 @@ test("each key of an agent acts in 1 second or less while its harness gives no s
   setup.renderer.destroy();
 });
 
-test("E on an Issue with an agent asks a question that names its branch and commits, y ends the agent and closes its tab, and the Issue is planned again", async () => {
+test("E on an Issue with an agent asks a question that names its branch and commits, y ends the agent and closes its tab, and the Issue is ready again", async () => {
   const world = await board(16);
   const { setup, db, repo, home, focused, closed, waitFor, agent } = world;
   await Bun.$`git -C ${repo} update-ref refs/remotes/origin/HEAD HEAD`;
@@ -297,7 +298,7 @@ test("E on an Issue with an agent asks a question that names its branch and comm
   setup.mockInput.pressKey("E");
   expect((await waitFor((lines) => lines[15]?.includes("no Issue with an agent") === true))[15]).toBe(notice("The selected line is no Issue with an agent."));
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[5]?.includes("idle") === true);
+  await waitFor((lines) => lines[5]?.includes("needs you") === true);
   const { block } = agent();
 
   setup.mockInput.pressKey("E");
@@ -312,9 +313,9 @@ test("E on an Issue with an agent asks a question that names its branch and comm
   setup.mockInput.pressKey("E");
   await waitFor((lines) => lines.join(" ").includes("End agent 1 of #14?"));
   setup.mockInput.pressKey("y");
-  const planned = await waitFor((lines) => lines.some((line) => line.includes("○ planned · no agent yet")));
-  expect(planned[5]).toBe(" ›     #14  One agent for one Issue                                                  ○ planned");
-  expect(planned.join(" ").replace(/[─\s]+/g, " ")).toContain("Ended agent 1 of #14.");
+  const ready = await waitFor((lines) => lines.some((line) => line.includes("○ ready · no agent yet")));
+  expect(ready[5]).toBe(" ›     #14  One agent for one Issue                                                    ○ ready");
+  expect(ready.join(" ").replace(/[─\s]+/g, " ")).toContain("Ended agent 1 of #14.");
   expect<unknown>(closed).toEqual([block]);
   expect(focused).toEqual([]);
   expect(db.query("SELECT issue_id, reason FROM agent_end").all()).toEqual([{ issue_id: 1, reason: "by_hand" }]);

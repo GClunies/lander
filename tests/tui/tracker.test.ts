@@ -12,7 +12,7 @@ import { withProjects } from "../telemetry/tracker/fake-projects.ts";
 const rowOf = (lines: string[], key: string) => lines.find((line) => line.startsWith(`${key.padStart(10)} `))?.trimEnd();
 
 test(
-  "the board shows each Issue that telemetry wrote as planned, blocked by the ID of each open blocker, and draws the next poll",
+  "the board shows each Issue that telemetry wrote as ready, or blocked with its first open blocker and the count of the others, and draws the next poll",
   async () => {
     const responses = await recording("github-GClunies-lander-issues");
     const before = githubBefore(responses);
@@ -29,23 +29,22 @@ test(
     const frame = await screen.waitFor((lines) => rowOf(lines, "#24") !== undefined && lines[39]?.includes("q quit") === true);
     expect(frame.slice(0, 5).map((line) => line.trimEnd())).toEqual([
       ` ◆ Lander${" ".repeat(64)}● telemetry live  read now`,
-      " 17 Issues  ○ 17 planned",
+      " 17 Issues  ○ 12 blocked  ○ 5 ready",
       "",
       ` › lander  17 Issues  ${"─".repeat(77)}`,
       "     Lander  ━━━━━━━━━━  0/17 done",
     ]);
-    expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and depen…  ○ planned  blocked by #7                now");
-    expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, s…  ○ planned  blocked by #7, #9            now");
-    // The row hides the reason "no agent yet", which adds nothing to the stage.
-    expect(rowOf(frame, "#12")).toBe("       #12  Claude adapter                              ○ planned                               now");
+    expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and dependencies in GitHub and …  ○ blocked #7      now");
+    expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, signal delivery, resume…  ○ blocked #7 +1   now");
+    expect(rowOf(frame, "#12")).toBe("       #12  Claude adapter                                                    ○ ready           now");
 
     // The blockers close. The next poll writes the change, and the open board draws it with no restart.
     view = "now";
     await poll();
     db.close();
-    const next = await screen.waitFor((lines) => rowOf(lines, "#15")?.includes("blocked by") === false);
-    expect(rowOf(next, "#15")).toBe("       #15  Board chat input                            ○ planned                               now");
-    expect(rowOf(next, "#20")).toBe("       #20  Rungs: the live and promote strategies, a…  ○ planned  blocked by #16               now");
+    const next = await screen.waitFor((lines) => rowOf(lines, "#15")?.includes("○ blocked") === false);
+    expect(rowOf(next, "#15")).toBe("       #15  Board chat input                                                  ○ ready           now");
+    expect(rowOf(next, "#20")).toBe("       #20  Rungs: the live and promote strategies, and promotion PRs         ○ blocked #16     now");
     expect(github.warnings).toEqual([]);
   },
   { timeout: 20_000 },

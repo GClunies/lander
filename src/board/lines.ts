@@ -1,8 +1,10 @@
 import { type ProjectReview, pullRequestIdsOf } from "../core/project.ts";
 import type { Stage } from "../core/stage.ts";
 import { placeOf, type Write } from "../core/sync/write.ts";
-import type { Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/agent.ts";
+import type { IssueWork, Work } from "../core/work.ts";
+import type { AgentRow } from "../core/agent.ts";
+import type { Config } from "../core/config/load.ts";
+import { type AgentState, agentState, canResume, type Contact, mergeGateOf, type ResumeState, type Subject } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import { type FailingRead, noRexNotice } from "../telemetry/process/socket.ts";
 import type { Token } from "./theme/theme.ts";
@@ -19,9 +21,11 @@ export type Line = { parts: Part[]; band: boolean };
 /** The look of a stage or of the status of an agent: a glyph and a word, so that no state shows by its color alone. */
 type Mark = { glyph: string; word: string; color: Token };
 
+/** The mark of each kind of stage, in the order of the climb, as the header counts them. */
 const stageMarks: Record<Stage["kind"], Mark> = {
-  planned: { glyph: "○", word: "planned", color: "faint" },
-  working: { glyph: "◐", word: "working", color: "text" },
+  blocked: { glyph: "○", word: "blocked", color: "faint" },
+  ready: { glyph: "○", word: "ready", color: "faint" },
+  started: { glyph: "◐", word: "started", color: "text" },
   ci: { glyph: "◑", word: "CI", color: "text" },
   "in-review": { glyph: "◑", word: "in review", color: "text" },
   mergeable: { glyph: "●", word: "mergeable", color: "accent" },
@@ -33,12 +37,22 @@ const stageMarks: Record<Stage["kind"], Mark> = {
   "no-qa-rungs": { glyph: "✓", word: "no QA rungs", color: "muted" },
 };
 
-const contactMarks: Record<Contact["kind"], Mark & { label: Token }> = {
-  working: { glyph: "●", word: "working", color: "good", label: "muted" },
-  idle: { glyph: "○", word: "idle", color: "faint", label: "faint" },
-  needs_user: { glyph: "◆", word: "needs you", color: "warn", label: "warn" },
-  lost: { glyph: "✕", word: "lost contact", color: "bad", label: "bad" },
+type NeedsReason = Extract<AgentState, { kind: "needs_you" }>["reason"];
+
+/** The glyph of each reason that an agent needs the user, so that the reason costs no width, and the reason in words. */
+const needsMarks: Record<NeedsReason, { glyph: string; words: string }> = {
+  question: { glyph: "?", words: "question" },
+  permission: { glyph: "!", words: "permission" },
+  auth: { glyph: "!", words: "auth" },
+  stuck: { glyph: "■", words: "stuck" },
+  lost: { glyph: "✕", words: "lost contact" },
 };
+
+/** The look of the state of an agent: `● working` in the color good, or the glyph of its reason with `needs you` in the color warn. */
+function agentMark(state: AgentState): Mark & { label: Token } {
+  if (state.kind === "working") return { glyph: "●", word: "working", color: "good", label: "muted" };
+  return { glyph: needsMarks[state.reason].glyph, word: "needs you", color: "warn", label: "warn" };
+}
 
 /** The look of the outcome of a write, or of a write with no outcome yet. */
 export const outcomeMarks: Record<NonNullable<Write["outcome"]> | "pending", Mark> = {
@@ -72,7 +86,7 @@ function markOf(stage: Stage): Mark {
   return stage.kind === "ci" && stage.failed ? failedCi : stageMarks[stage.kind];
 }
 
-/** The marks in the order of the climb, as the header counts them. */
+/** The marks in the order of the climb, as the header counts them. Failed CI counts right after CI. */
 const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => [stageMarks[kind], ...(kind === "ci" ? [failedCi] : [])]);
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
@@ -199,7 +213,7 @@ export function hintParts(hints: readonly Hint[]): Part[] {
   return hints.flatMap(([key, does], at): Part[] => [...(at === 0 ? [] : [{ text: "  " }]), { text: key, color: "accent", whole: true }, { text: ` ${does}`, color: "muted", whole: true }]);
 }
 
-/** The glyph and the word of a stage, for example "◑ CI failed" in the color `bad`. A planned stage has a muted word. */
+/** The glyph and the word of a stage, for example "◑ CI failed" in the color `bad`. A ready or blocked stage has a muted word. */
 export function stageParts(stage: Stage, word: Token | "own" = "own"): [Part, Part] {
   return markParts(markOf(stage), word);
 }
@@ -208,37 +222,90 @@ function markParts({ glyph, word: text, color }: Mark, word: Token | "own"): [Pa
   return [{ text: glyph, color }, { text: ` ${text}`, color: word === "own" ? (color === "faint" ? "muted" : color) : word, whole: true }];
 }
 
+/** How much of its open blockers a blocked row names: its first one with the count of the others, its first one, or none. */
+export type Blockers = "count" | "first" | "none";
+
+/**
+ * The stage as the row of an Issue shows it: its glyph and its word, and for a blocked Issue its open blockers as `blockers` says, for
+ * example "○ blocked #169 +2", "○ blocked #169", or "○ blocked".
+ */
+export function stageCell(stage: Stage, blockers: Blockers = "count"): [Part, Part] {
+  const [glyph, word] = stageParts(stage);
+  if (stage.kind !== "blocked" || blockers === "none") return [glyph, word];
+  const [first, ...more] = stage.blockers;
+  return [glyph, { ...word, text: `${word.text} ${first}${blockers === "first" || more.length === 0 ? "" : ` +${more.length}`}` }];
+}
+
 /** The word of a stage, for example "in review" or "CI failed". */
-export function stageWord(stage: Stage): string {
+function stageWord(stage: Stage): string {
   return markOf(stage).word;
 }
 
-/** Whether the reason of the stage adds to its word: the reason of a planned Issue that waits only for an agent, and of a merge in a Repo with no QA rungs, repeats the stage. */
-export function addsToStage(stage: Stage): boolean {
-  return !(stage.kind === "no-qa-rungs" || (stage.kind === "planned" && stage.waits === "agent"));
-}
-
-/** The glyph and the word of the status of an agent, with no reason, for example "◆ needs you". */
-export function contactWord(contact: Contact): string {
-  const { glyph, word } = contactMarks[contact.kind];
+/** The glyph and the word of the state of an agent, with no reason, for example "■ needs you". */
+export function agentWord(state: AgentState): string {
+  const { glyph, word } = agentMark(state);
   return `${glyph} ${word}`;
 }
 
-/** The status of an agent as text, for example "◆ needs you · permission". */
-export function contactText(contact: Contact): string {
-  return `${contactWord(contact)}${contact.kind === "needs_user" ? ` · ${contact.reason}` : ""}`;
+/** The state of an agent with its reason in words, for example "■ needs you · stuck" or "● working". */
+function agentText(state: AgentState): string {
+  return `${agentWord(state)}${state.kind === "needs_you" ? ` · ${needsMarks[state.reason].words}` : ""}`;
 }
 
-/** The glyph and the words of the status of an agent, each in its color. A status wider than `size` leaves out its reason. */
-export function contactParts(contact: Contact, size = Number.POSITIVE_INFINITY): Part[] {
-  const { glyph, color, label } = contactMarks[contact.kind];
-  const text = Bun.stringWidth(contactText(contact)) <= size ? contactText(contact) : contactWord(contact);
+/** The glyph and the word of the state of an agent, each in its color, with the reason in words when `reason` is true. */
+export function agentParts(state: AgentState, reason = false): Part[] {
+  const { glyph, color, label } = agentMark(state);
+  const text = reason ? agentText(state) : agentWord(state);
   return [{ text: glyph, color }, { text: text.slice(glyph.length), color: label, whole: true }];
 }
 
-export function contactOf(item: Item, contacts: ReadonlyMap<number, Contact>): Contact | undefined {
-  const id = agentIdOf(item);
-  return id === null ? undefined : contacts.get(id);
+/**
+ * What the state of the agent of a line comes from, apart from the line: the contact of each agent, the agents that run, the agents with
+ * a fact to get, what decides a resume, and the Repos and gates of the config, which give the merge gate of each agent.
+ */
+export type AgentInputs = {
+  contacts: ReadonlyMap<number, Contact>;
+  agents: readonly AgentRow[];
+  undelivered: ReadonlySet<number>;
+  resume: ResumeState;
+  config: Pick<Config, "repos" | "gates">;
+};
+
+/**
+ * The inputs of the states of the agents, from the work, the contact of each agent, the config, and the state of telemetry, which is
+ * undefined when no telemetry answers. Only telemetry of this build that runs resumes a lost agent.
+ */
+export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>, config: Pick<Config, "agent" | "repos" | "gates">, telemetry: TelemetryState | undefined): AgentInputs {
+  const runs = telemetry?.kind === "runs" ? telemetry : undefined;
+  const resume = { autoResume: config.agent.auto_resume, rexFound: runs?.rexFound ?? false, resumed: runs?.resumed ?? [] };
+  return { contacts, agents: work.agents, undelivered: work.undelivered, resume, config };
+}
+
+/**
+ * The state of the agent `agentId` on a line, when it runs and its harness gave a status. The line waits on `work`, the stage of its
+ * Issue or request with the merge gate of the agent, or with no `work`, on nothing outside, as a review and a Project review do.
+ */
+export function agentStateOf(agentId: number | null, work: Pick<IssueWork, "stage" | "older_open"> | undefined, inputs: AgentInputs): AgentState | undefined {
+  const row = inputs.agents.find(({ id }) => id === agentId);
+  const contact = row === undefined ? undefined : inputs.contacts.get(row.id);
+  if (row === undefined || contact === undefined) return undefined;
+  const facts = { contact, firstPrompt: row.session !== null, undelivered: inputs.undelivered.has(row.id), resumable: canResume(row, inputs.resume) };
+  const subject: Subject = work === undefined ? { kind: "review" } : { kind: "work", stage: work.stage, olderOpen: work.older_open, merge: mergeGateOf(inputs.config, row) };
+  return agentState(facts, subject);
+}
+
+/**
+ * The state of the agent of each line whose agent runs and whose harness gave a status, by the ID of the line. Each Issue line of a
+ * Project agent has its own state, from the stage of that Issue.
+ */
+export function agentStatesOf(items: readonly Item[], inputs: AgentInputs): ReadonlyMap<string, AgentState> {
+  return new Map(
+    items.flatMap((item): [string, AgentState][] => {
+      const work = item.kind === "issue" ? item.issue : item.kind === "request" ? item.request : undefined;
+      const state = agentStateOf(agentIdOf(item), work, inputs);
+      return state === undefined ? [] : [[item.id, state]];
+    }),
+  );
 }
 
 /** The status of telemetry at the right of the header: a glyph and a short text. */
@@ -345,25 +412,23 @@ export function projectReviewCounts(review: ProjectReview): string {
   return `${review.issues.length} ${review.issues.length === 1 ? "Issue" : "Issues"} · ${prs} ${prs === 1 ? "PR" : "PRs"}`;
 }
 
-/** The stage of a line with its reason, as `lander status` gives it, for example "planned · no agent yet". */
+/** The stage of a line with its reason, as `lander status` gives it, for example "ready · no agent yet". */
 function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
 }
 
-/** An agent that runs, as a line of `lander status` names it: the ID of its Rex tab, and its contact, which is undefined while its harness gave no status. */
-export type AgentNow = { tab: string; contact: Contact | undefined };
+/** The agent of a line, as `lander status` names it: the ID of its Rex tab, and its state, which is undefined while its harness gave no status. */
+export type AgentNow = { tab: string; state: AgentState | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 One agent for one Issue · working · the PR is open · agent ● working · tab <ID>", or for a Project review
+ * "    #14 Export · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", or for a Project review
  * "Project review · Billing · data · 3 Issues · 4 PRs". Only a line whose agent runs names an agent,
  * and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
  * `    new Refunds · in acme/data · write pending`.
  */
-export function itemText(item: Item, agents: ReadonlyMap<number, AgentNow>): string {
-  const id = agentIdOf(item);
-  const now = id === null ? undefined : agents.get(id);
-  const agent = now === undefined ? [] : [`agent ${now.contact === undefined ? "no status yet" : contactText(now.contact)}`, `tab ${now.tab}`];
+export function itemText(item: Item, now: AgentNow | undefined): string {
+  const agent = now === undefined ? [] : [`agent ${now.state === undefined ? "no status yet" : agentText(now.state)}`, `tab ${now.tab}`];
   if (item.kind === "review" || item.kind === "hand") {
     const pr = `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`;
     return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...agent].join(" · ");

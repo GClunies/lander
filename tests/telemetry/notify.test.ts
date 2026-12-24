@@ -8,7 +8,7 @@ import { GitHubError } from "../../src/telemetry/github.ts";
 import { type FailedRead, pollWarnings, type TelemetryState, watchTelemetry } from "../../src/telemetry/process/background.ts";
 import { LinearRateLimited, LinearRequestError } from "../../src/telemetry/tracker/linear.ts";
 import { build } from "../../src/telemetry/process/build.ts";
-import { claim, type Connection, connectTelemetry, type FailingRead } from "../../src/telemetry/process/socket.ts";
+import { claim, type Connection, connectTelemetry, type FailingRead, type TelemetryLine } from "../../src/telemetry/process/socket.ts";
 import { scratchFolder } from "../scratch.ts";
 import { fakeMac } from "./fake-mac.ts";
 
@@ -169,6 +169,8 @@ test("the failed reads of a poll that a GitHub rate limit stops do not count, an
 
 const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 1_000 };
 const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", kind: "unavailable", since: 2_000 };
+/** A resume by telemetry that moved an agent to a new tab. */
+const resume = { session: "s3", from: "block:3", moved: true };
 
 /** A database file in a new folder, whose socket the test claims, so no telemetry of the user answers there. */
 async function claimed(rexFound = true) {
@@ -184,16 +186,14 @@ async function connect(file: string): Promise<Connection> {
   return connection;
 }
 
-type FailingLine = { readonly failing: readonly FailingRead[]; readonly rexFound: boolean };
-
-/** Gives each line of the reads that keep failing that the connection gets, one at a time, in order. */
-function failingLinesOf(connection: Connection): () => Promise<FailingLine> {
-  const heard: FailingLine[] = [];
-  const waiting: ((line: FailingLine) => void)[] = [];
-  connection.watchFailing((failing, rexFound) => {
+/** Gives each line of the state that the connection gets, one at a time, in order. */
+function stateLinesOf(connection: Connection): () => Promise<TelemetryLine> {
+  const heard: TelemetryLine[] = [];
+  const waiting: ((line: TelemetryLine) => void)[] = [];
+  connection.watchState((line) => {
     const waiter = waiting.shift();
-    if (waiter === undefined) heard.push({ failing, rexFound });
-    else waiter({ failing, rexFound });
+    if (waiter === undefined) heard.push(line);
+    else waiter(line);
   });
   return () => {
     const line = heard.shift();
@@ -202,26 +202,28 @@ function failingLinesOf(connection: Connection): () => Promise<FailingLine> {
 }
 
 test.each([true, false])(
-  "a connection gets the reads that keep failing and whether telemetry found rex (%p) after the identity line and at each change, a later connection gets the last line, and the stop line still gives its waits",
+  "a connection gets the reads that keep failing, whether telemetry found rex (%p), and the resumes that ended, after the identity line and at each change, a later connection gets the last line, and the stop line still gives its waits",
   async (rexFound) => {
     const { file, telemetry } = await claimed(rexFound);
     const first = await connect(file);
     expect(first.identity?.pid).toBe(process.pid);
-    const next = failingLinesOf(first);
-    expect(await next()).toEqual({ failing: [], rexFound });
+    const next = stateLinesOf(first);
+    expect(await next()).toEqual({ failing: [], rexFound, resumed: [] });
 
     telemetry.failing([failingOptions, failingIssues]);
-    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound });
+    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [] });
+    telemetry.resumed([resume]);
+    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume] });
     const second = await connect(file);
-    expect(await failingLinesOf(second)()).toEqual({ failing: [failingOptions, failingIssues], rexFound });
+    expect(await stateLinesOf(second)()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume] });
 
     telemetry.stops([{ kind: "delivery", agent: 1 }]);
     telemetry.failing([failingIssues]);
-    expect(await next()).toEqual({ failing: [failingIssues], rexFound });
+    expect(await next()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume] });
     expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
     const third = await connect(file);
     expect(await third.waits).toEqual([{ kind: "delivery", agent: 1 }]);
-    expect(await failingLinesOf(third)()).toEqual({ failing: [failingIssues], rexFound });
+    expect(await stateLinesOf(third)()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume] });
     for (const connection of [first, second, third]) connection.end();
   },
 );
@@ -229,16 +231,21 @@ test.each([true, false])(
 test("a connection drops a list of the reads that keep failing with a read that has no known kind", async () => {
   using mac = fakeMac();
   const noKind = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 1_000 };
-  mac.telemetry([{ pid: process.pid, build }, { failing: [noKind], rexFound: true }, { failing: [{ ...noKind, kind: "offline" }], rexFound: true }, { failing: [failingIssues], rexFound: true }]);
+  mac.telemetry([
+    { pid: process.pid, build },
+    { failing: [noKind], rexFound: true, resumed: [] },
+    { failing: [{ ...noKind, kind: "offline" }], rexFound: true, resumed: [] },
+    { failing: [failingIssues], rexFound: true, resumed: [] },
+  ]);
   const connection = await connect(mac.database);
-  expect((await failingLinesOf(connection)()).failing).toEqual([failingIssues]);
+  expect((await stateLinesOf(connection)()).failing).toEqual([failingIssues]);
   connection.end();
 });
 
 test("a large list of the reads that keep failing, with characters of more than one byte, arrives whole on each connection, and the stop line after it too", async () => {
   const { file, telemetry } = await claimed();
   const first = await connect(file);
-  const next = failingLinesOf(first);
+  const next = stateLinesOf(first);
   expect((await next()).failing).toEqual([]);
   // Each ✖ takes three bytes, so the chunks of the socket cut some of them, and the list is larger than the buffer of the socket.
   const large = Array.from({ length: 50 }, (_, index): FailingRead => ({ ...failingOptions, source: `T${index}`, problem: "✖ é ".repeat(1_000) }));
@@ -247,12 +254,12 @@ test("a large list of the reads that keep failing, with characters of more than 
   expect((await next()).failing).toEqual(large);
   expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
   const second = await connect(file);
-  expect((await failingLinesOf(second)()).failing).toEqual(large);
+  expect((await stateLinesOf(second)()).failing).toEqual(large);
   expect(await second.waits).toEqual([{ kind: "delivery", agent: 1 }]);
   for (const connection of [first, second]) connection.end();
 });
 
-test("the board shows telemetry of this build as running from its first line of the reads that keep failing, with whether it found rex, and shows each change", async () => {
+test("the board shows telemetry of this build as running from its first line of the state, with whether it found rex and the resumes that ended, and shows each change", async () => {
   const { file, telemetry } = await claimed(false);
   const states: TelemetryState[] = [];
   const shown = async (count: number) => {
@@ -263,12 +270,12 @@ test("the board shows telemetry of this build as running from its first line of 
   await shown(1);
   telemetry.failing([failingOptions]);
   await shown(2);
-  telemetry.failing([]);
+  telemetry.resumed([resume]);
   await shown(3);
   end();
   expect(states).toEqual([
-    { kind: "runs", failing: [], rexFound: false },
-    { kind: "runs", failing: [failingOptions], rexFound: false },
-    { kind: "runs", failing: [], rexFound: false },
+    { kind: "runs", failing: [], rexFound: false, resumed: [] },
+    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [] },
+    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume] },
   ]);
 });

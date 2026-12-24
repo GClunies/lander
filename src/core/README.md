@@ -1,6 +1,6 @@
 # core
 
-The data model and the stage function. The stage of an Issue or request is a pure function of the rows in SQLite. `work.ts` reads the planned work that the board shows.
+The data model and the stage function. The stage of an Issue or request is a pure function of the rows in SQLite. `work.ts` reads the work that the board shows: for each Issue and request its stage and whether an older change PR or fix PR of it is open, and the agents that have a signal whose delivery did not finish, so the board can give the state of each agent.
 
 `agent.ts` reads and writes the rows of each kind of agent, and finds an Issue by its key or its URL. `readAgents` gives each agent that runs: an agent with an Issue or request that is not in a final stage, the review agent of the PR that the review queue shows, each review by hand, and each Project review that runs. `project.ts` reads the Issues of a new Project agent, and the Issues that a merge makes ready. It also reads each Project review, offered or running, from the rows, writes its skip and its end, and claims its start. `review-queue.ts` gives the review queue and the reviews by hand that run from the rows of the open PRs, the review agents, and the rules of the config, and writes each skip.
 

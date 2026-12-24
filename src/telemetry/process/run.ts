@@ -34,7 +34,7 @@ const stopLimit = 30_000;
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
  * Each warning of the process, of a poll, of the agents, or of the config, goes through one `pollWarnings`, so a warning that repeats is
  * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
- * connection the reads that keep failing. It finds rex one time at its start, and tells each connection whether it found it. When it
+ * connection the reads that keep failing and the agents whose resume by the process ended. It finds rex one time at its start, and tells each connection whether it found it. When it
  * found no rex, it writes one warning for it, and watches and resumes no agent.
  * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, tells each connection to the socket what it waits
  * for, and exits when each step that runs ends.
@@ -58,7 +58,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
-  const agents = superviseAgents({ ...start, config }, warn, notify, found);
+  const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed);
   let stopping = false;
   exitOnStop(() => {
     stopping = true;

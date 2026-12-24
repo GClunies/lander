@@ -112,13 +112,20 @@ test("a start whose harness gives no session removes its rows, so the review is 
 test("telemetry watches the agent of a Project review that runs, and notifies with its label", async () => {
   const { fake, control, offer } = await merged();
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification), true);
+  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined);
   const { id, agent } = await settled(reviewLaunched(startProjectReview(control, offer())));
   telemetry.reconcile();
   await Bun.sleep(20);
+  const until = async (count: number) => {
+    for (const deadline = Date.now() + 5_000; notifications.length < count && Date.now() < deadline; await Bun.sleep(5));
+  };
+  // An idle Project-review agent with each fact waits for the user, so it is stuck, and a question after its next turn notifies again.
+  await until(1);
+  fake.report(agent, { kind: "working" });
   fake.report(agent, { kind: "needs_user", reason: "question" });
-  for (const deadline = Date.now() + 5_000; notifications.length === 0 && Date.now() < deadline; await Bun.sleep(5));
+  await until(2);
   expect(notifications).toEqual([
+    { title: `Lander: agent ${id} needs you`, message: "Review of the Project Billing. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab." },
     { title: `Lander: agent ${id} needs you`, message: "Review of the Project Billing. The harness reports: question. Press t on the board to go to its tab." },
   ]);
   telemetry.stop();

@@ -35,8 +35,8 @@ export function factLine({ id, fact, url, interrupted }: SignalRow): string {
 
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
 /**
- * How an agent asks the user a question of a gate. A harness reports the wait as a question only while its own question tool waits, so a
- * question in plain chat shows the agent as idle on the board.
+ * How an agent asks the user a question of a gate. A harness reports the wait as a question only while its own question tool waits, so the
+ * board shows no question for a question in plain chat.
  */
 export const askRule = "Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user.";
 const reviewRule =

@@ -105,7 +105,7 @@ test("an agent of a Repo that left the config does not end by itself", async () 
   expect(rowsOf(world.db).agents).toHaveLength(1);
 });
 
-test("an end by hand asks a question that names the commits, and the yes writes one end record by hand, so the open Issue is planned again", async () => {
+test("an end by hand asks a question that names the commits, and the yes writes one end record by hand, so the open Issue is ready again", async () => {
   const world = await ended(await scene());
   const { db, control, agent, folder, sha, closed, closeTab } = world;
   const { question, end } = await prepareEnd(control, agent.id, closeTab);
@@ -116,7 +116,7 @@ test("an end by hand asks a question that names the commits, and the yes writes 
   expect(closed).toEqual([agent.agent.block]);
   expect(rowsOf(db)).toEqual({ agents: [], work: [], ends: [{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1_000, ended_at: 1_000, reason: "by_hand" }], broken: [] });
   expect(readWork(db, control.config).issues.map(({ key, stage, agent_id }) => ({ key, stage, agent_id }))).toEqual([
-    { key: "#14", stage: { kind: "planned", waits: "agent", reason: "no agent yet" }, agent_id: null },
+    { key: "#14", stage: { kind: "ready", reason: "no agent yet" }, agent_id: null },
   ]);
   expect(await end()).toBe(`Agent ${agent.id} ended already.`);
 });

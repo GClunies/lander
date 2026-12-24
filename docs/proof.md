@@ -123,10 +123,10 @@ Open the board in a second Rex tab. Before you start it, run `echo $REX_BLOCK` i
 
 `DATA-<n>` is the key of the Issue. `<pr>` is the number of the change PR, and `<promotion>` is the number of the promotion PR.
 
-| Step | What you do | The line of the Issue shows | What causes it |
+| Step | What you do | The stage and its reason, as the preview of the line and `lander status` give them | What causes it |
 |---|---|---|---|
-| 1 | Nothing. | `planned · no mission yet` | Telemetry reads the Issue from Linear. Signal: `DATA-<n> is open`. |
-| 2 | Select the line, and press `shift+enter`. | `working · no PR yet`, and the status `working`. The footer shows `Mission <id> runs for DATA-<n>.` One new Rex tab runs Flywheel. | The start writes a `mission` row and a `payload` row. It is the only change that is not a signal. |
+| 1 | Nothing. | `ready · no agent yet` | Telemetry reads the Issue from Linear. Signal: `DATA-<n> is open`. |
+| 2 | Select the line, and press `shift+enter`. | `started · the agent has opened no PR`, and the agent `● working`. The footer shows `Mission <id> runs for DATA-<n>.` One new Rex tab runs Flywheel. | The start writes a `mission` row and a `payload` row. It is the only change that is not a signal. |
 | 3 | Nothing. | ``CI · waiting for CI: check `<name>` is running`` | The mission opens a PR with `Closes DATA-<n>`. Linear attaches the PR with the link kind `closes`, and telemetry links it. Signals: `PR <pr> is open, with the head commit <sha>`, then ``check `<name>` is running on PR <pr>``. |
 | 4 | Nothing. | `in review · waiting for an answer to <author>`, while a review thread waits | Signals: `<author> commented in a review thread on PR <pr>`. The mission answers each thread. |
 | 5 | Nothing. | `mergeable · waiting for a review`, or `mergeable · approved by <login>` | Signals: ``check `<name>` passed on PR <pr>``, and the reviews. Telemetry delivers `PR <pr> is mergeable: CI passed, and each review thread has an answer`. The mission runs `gh pr merge --auto`. |
@@ -136,9 +136,9 @@ Open the board in a second Rex tab. Before you start it, run `echo $REX_BLOCK` i
 | 9 | Nothing. | `QA passed · waiting for an approval of promotion PR <promotion>` | The mission opens the promotion PR from `develop` to `main`, or joins the open one. Signal: `promotion PR <promotion> to prod carries PR <pr>`. |
 | 10 | Approve the promotion PR on GitHub. This approval is the yes of the gate `promote_prod`. | `QA passed · QA passed on dev, waiting for prod` | Signal: `<login> approved PR <promotion>`. When CI passes and each thread has an answer, telemetry delivers `PR <promotion> is mergeable`. The mission runs `gh pr merge --auto`. |
 | 11 | Nothing. | `QA · live on prod, waiting for the QA report` | GitHub merges the promotion PR with a merge commit. `main` contains the merge commit, and the deploy workflow on `main` passed. Signal: `the merge commit <sha> of PR <pr> is live on prod`. |
-| 12 | Nothing. | `landed · QA passed on prod`. Press `d` to show landed Issues. The mission shows no status, because it ended. | The mission runs `lander qa report DATA-<n> prod pass`. If Linear did not close the Issue, telemetry closes it. The Writes of the detail pane show `✓ done   state closed`. |
+| 12 | Nothing. | `landed · QA passed on prod`. Press `d` to show landed Issues. The line shows no agent state, because the mission ended. | The mission runs `lander qa report DATA-<n> prod pass`. If Linear did not close the Issue, telemetry closes it. The Writes of the detail pane show `✓ done   state closed`. |
 
-If the board shows `needs you`, the harness asks you something in the mission tab. Press `t` to go there. Lander never answers a trust dialog or a permission prompt.
+The agent cell of the row shows `● working` while the mission moves forward. It shows `needs you` with a glyph for the reason: `?` the harness asks a question, `!` it asks for a permission or a sign-in, `■` the mission is stuck, so only you can move it, and `✕` Lander lost contact and cannot resume it by itself. Press `t` to go to the mission tab, or, for `✕`, to resume the mission in a new tab. Lander never answers a trust dialog or a permission prompt.
 
 ### The record
 
@@ -314,7 +314,7 @@ Ran 3 tests across 2 files. [2.01s]
 
 ### The run with Flywheel
 
-The run used the home folder of the user, the binary of commit `a20746d`, and the Repo of Lander itself. It started at 17:10:34 and ended at 17:43:06 on 2026-12-10. Each time in this section is Pacific time.
+The run used the home folder of the user, the binary of commit `a20746d`, and the Repo of Lander itself. It started at 17:10:34 and ended at 17:43:06 on 2026-12-10. Each time in this section is Pacific time. The frames below are what that build showed: it named the stages `planned` and `working`, and each row showed the reason of the stage and the status of the harness, for example `○ idle`.
 
 #### The setup that ran
 
@@ -708,13 +708,13 @@ Open the board in a second Rex tab of the same session. Run `echo $REX_BLOCK` fi
 
 | Step | What you do | The board shows | What causes it |
 |---|---|---|---|
-| 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `planned · no mission yet`. #C shows `planned · blocked by #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, `#C is open`, and `#A blocks #C`. |
+| 1 | Nothing. | The line `Lander proof · 0/3 landed`. #A and #B show `○ ready`. #C shows `○ blocked #A`. | Telemetry reads the Issues, the Project, and the blocked-by link. Signals: `found the Project Lander proof`, `#A is open`, `#B is open`, `#C is open`, and `#A blocks #C`. |
 | 2 | Select the line of the Project, and press `shift+enter`. | The question `Start one mission for 3 Issues of Lander proof in lander-proof?` | The gate `start_project` is `ask` by default. |
-| 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `working · no PR yet`. #C still shows `planned · blocked by #A`. Each line shows the status of the one mission. One new Rex tab runs the harness, in the Rex session `<you>/lander-proof`. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
-| 4 | Nothing. | #A and #B show ``CI · waiting for CI: check `check` is running``, then `mergeable · waiting for a review`. | The mission opens one PR for each Issue, with `Closes #A` and `Closes #B`. Signals: `PR <n> is open, with the head commit <sha>`, and ``check `check` passed on PR <n>``. |
-| 5 | Nothing. | #A and #B show `no QA rungs · merged, and the Repo has no QA rungs`. On 80 columns, the board cuts the text, for example `no QA rungs · merged, and the Repo …`. | Telemetry delivers `PR <n> is mergeable`, and the mission runs `gh pr merge --auto`. GitHub merges. Signals: `#<n> is closed`, and `PR <n> merged as <sha>`. |
-| 6 | Nothing. | #C shows `working · no PR yet`, then the same stages as #A, up to `no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
-| 7 | Nothing. | The mission shows no status, because each payload is in a final stage. The Project line still shows `0/3 landed`, because `no QA rungs` is not `landed`. | Each payload is merged in a Repo with no QA rungs. |
+| 3 | Press `y`. | The footer shows `Mission <id> runs for Lander proof.` #A and #B show `◐ started` and `● working`. #C still shows `○ blocked #A` and `● working`. Each line shows the state of the one mission for its own Issue. One new Rex tab runs the harness, in the Rex session `<you>/lander-proof`. | The start writes one `mission` row and three `payload` rows. The first prompt names #A and #B as ready. |
+| 4 | Nothing. | #A and #B show `◑ CI`, then `● mergeable`. The preview of the selected line shows the reason, for example ``waiting for CI: check `check` is running``. | The mission opens one PR for each Issue, with `Closes #A` and `Closes #B`. Signals: `PR <n> is open, with the head commit <sha>`, and ``check `check` passed on PR <n>``. |
+| 5 | Nothing. | #A and #B show `✓ no QA rungs`. The preview of the selected line shows the reason `merged, and the Repo has no QA rungs`. | Telemetry delivers `PR <n> is mergeable`, and the mission runs `gh pr merge --auto`. GitHub merges. Signals: `#<n> is closed`, and `PR <n> merged as <sha>`. |
+| 6 | Nothing. | #C shows `◐ started`, then the same stages as #A, up to `✓ no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
+| 7 | Nothing. | The lines show no agent state, because each payload is in a final stage. The Project line still shows `0/3 landed`, because `no QA rungs` is not `landed`. | Each payload is merged in a Repo with no QA rungs. |
 
 The board reads the database again after each commit of telemetry, and telemetry polls every 60 seconds. So a stage that lasts less than one poll, for example `mergeable` with no required review, can show for a short time only.
 

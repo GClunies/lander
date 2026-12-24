@@ -4,7 +4,7 @@
 - `PROD-PROJECT-002` When the gate `start_project` of the Repo is `ask`, the start first asks a question that states the count of Issues, and only `y` on the board or at the prompt of `lander start` starts the agent.
 - `PROD-PROJECT-003` When the gate `start_project` of the Repo is `auto`, the start asks no question.
 - `PROD-PROJECT-004` A gate of a Repo whose `github` list names more than one GitHub repository is `ask` when the tables of one of them give `ask`, and a Repo with no GitHub repository gets the gate of `[gates]` and of its `.lander.toml`.
-- `PROD-PROJECT-005` The agent has one `work` row for each of its Issues, and the line of each Issue shows its own stage and the status of the one agent.
+- `PROD-PROJECT-005` The agent has one `work` row for each of its Issues, and the line of each Issue shows its own stage and the state of the one agent for that stage (`PROD-AGENT-037`).
 - `PROD-PROJECT-006` The first prompt gives each Issue with its body and its blocked-by links, states that each Issue is done when its change meets each acceptance criterion of the Issue, and fixes two results: one PR for each Issue, and no Rex tab for a subagent.
 - `PROD-PROJECT-007` The first prompt names the ready Issues, which are its Issues that no open Issue with no merged PR blocks.
 - `PROD-PROJECT-009` When the `subagents` of the harness state that it has no subagents, the first prompt says to execute the Issues one at a time, and Lander has no code that divides the work or that starts a subagent.
@@ -13,7 +13,7 @@
 - `PROD-PROJECT-012` When the newest change PR or fix PR of each Issue of a Project in a Repo merged, or the Issue is closed and its newest PR is not open, and those Issues have a merged PR of an agent, the board offers one Project review of how all their merged changes fit together.
 - `PROD-PROJECT-013` An Issue counts for each Project that it belongs to, not only for the Project that the board shows it under, and a Project with Issues in two Repos gets one offer for each Repo.
 - `PROD-PROJECT-014` Lander never starts a Project review by itself: only `shift+enter` of the user on its line starts it, and no gate, config key, or CLI command starts it.
-- `PROD-PROJECT-015` The board shows each Project review, offered or running, as its own line in the review area above the Repos, after the queue line and the lines of the reviews by hand, with the title of its Project, its Repo, the counts of its Issues and its merged PRs, and the status of its agent, and a filter hides it.
+- `PROD-PROJECT-015` The board shows each Project review, offered or running, as its own line in the review area above the Repos, after the queue line and the lines of the reviews by hand, with the title of its Project, its Repo, the counts of its Issues and its merged PRs, and the state of its agent, as an Issue row shows it, and a filter hides it.
 - `PROD-PROJECT-016` On an offered Project review, `shift+enter` starts it and `s` skips it, and on a Project review that runs, `t` goes to its tab and resumes a lost agent first, and `s` ends it, closes its tab, and removes its line.
 - `PROD-PROJECT-017` A start, a skip, or an end covers the set of merged PRs of the offer, so a second read of the rows, as after a restart of the board or of telemetry, offers no second review of that set, and a later merge in the Project makes a new set and a new offer.
 - `PROD-PROJECT-018` A Project review starts a new session in a new Rex tab, in a worktree at a detached HEAD of its Repo, with no review skill.

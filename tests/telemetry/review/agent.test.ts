@@ -142,20 +142,25 @@ function supervised(control: Control) {
       notifications.push(notification);
     },
     true,
+    () => undefined,
   );
   return { telemetry, notifications };
 }
 
-test("telemetry sends one notification for the review agent of the PR on the line, and resumes it one time", async () => {
+test("telemetry notifies when the review agent of the PR on the line is stuck and when it asks, and resumes it one time", async () => {
   const { db, fake, control, close } = await reviews();
   queue(db);
   const { telemetry, notifications } = supervised(control);
   const { id, agent } = await settled(reviewLaunched(startReview(control, pr, { kind: "queue", close })));
   telemetry.reconcile();
   await Bun.sleep(20);
-  fake.report(agent, { kind: "needs_user", reason: "question" });
+  // An idle review agent with each fact waits for the user, so it is stuck, and a question after its next turn notifies again.
   await until(() => notifications.length === 1);
+  fake.report(agent, { kind: "working" });
+  fake.report(agent, { kind: "needs_user", reason: "question" });
+  await until(() => notifications.length === 2);
   expect(notifications).toEqual([
+    { title: `Lander: agent ${id} needs you`, message: `Review of acme/data#12. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab.` },
     { title: `Lander: agent ${id} needs you`, message: `Review of acme/data#12. The harness reports: question. Press t on the board to go to its tab.` },
   ]);
 
@@ -177,7 +182,7 @@ test("telemetry does not watch or resume the review before the newest one, becau
   fake.report(first.agent, { kind: "needs_user", reason: "question" });
   fake.exit(first.agent);
   await Bun.sleep(50);
-  expect(notifications).toEqual([]);
+  expect(notifications.filter(({ title }) => title === `Lander: agent ${first.id} needs you`)).toEqual([]);
   expect(db.query("SELECT id, block FROM agent ORDER BY id").all()).toEqual([
     { id: first.id, block: first.agent.block },
     { id: second.id, block: second.agent.block },
@@ -205,16 +210,20 @@ test("a review by hand starts a new session in a new tab and closes no tab, so i
   ]);
 });
 
-test("telemetry sends one notification for a review by hand, and resumes it one time", async () => {
+test("telemetry notifies when a review by hand is stuck and when it asks, and resumes it one time", async () => {
   const { db, fake, control } = await reviews();
   queue(db);
   const { telemetry, notifications } = supervised(control);
   const { id, agent } = await settled(reviewLaunched(startReview(control, { ...pr, number: 13, title: "Add the export" }, { kind: "hand" })));
   telemetry.reconcile();
   await Bun.sleep(20);
-  fake.report(agent, { kind: "needs_user", reason: "question" });
+  // An idle review agent with each fact waits for the user, so it is stuck, and a question after its next turn notifies again.
   await until(() => notifications.length === 1);
+  fake.report(agent, { kind: "working" });
+  fake.report(agent, { kind: "needs_user", reason: "question" });
+  await until(() => notifications.length === 2);
   expect(notifications).toEqual([
+    { title: `Lander: agent ${id} needs you`, message: `Review of acme/data#13. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab.` },
     { title: `Lander: agent ${id} needs you`, message: `Review of acme/data#13. The harness reports: question. Press t on the board to go to its tab.` },
   ]);
 

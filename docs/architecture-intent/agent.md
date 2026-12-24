@@ -7,3 +7,4 @@
 - `ARCH-AGENT-005` `prepareAgent` reads the target of a start one time, so the question of the gate `start_project` and the start have the same Issues.
 - `ARCH-AGENT-006` `watchAgents` in `src/telemetry/agent.ts` is the one watch of the status of the agents that run, for the board and for telemetry.
 - `ARCH-AGENT-007` `goToAgent` in `src/telemetry/agent.ts` is the one way to the tab of an agent, and its caller tells it if the agent is lost, so it waits for no status.
+- `ARCH-AGENT-008` `agentState` in `src/telemetry/agent.ts` is the one function that decides the state of an agent on a line, from its contact, whether it took its first prompt, whether it has a signal whose delivery did not finish, whether telemetry can still resume it, which `canResume` decides, and what the line waits on, so the board, `lander status`, and the notification of telemetry always agree.
