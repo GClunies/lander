@@ -19,6 +19,8 @@ function stepText(pending: Pending): string {
       return `the delivery to agent ${pending.agent}`;
     case "resume":
       return `the resume of agent ${pending.agent}`;
+    case "cleanup":
+      return `the cleanup of agent ${pending.agent}`;
   }
 }
 

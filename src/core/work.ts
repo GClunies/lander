@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import { type AgentRow, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
+import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
@@ -54,14 +54,16 @@ export type Work = {
 
 /**
  * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, the status of the Issue in
- * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it, and the account of the approach of its agent: the first
- * text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent.
+ * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it, the account of the approach of its agent: the first
+ * text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent, and the end of its agent
+ * when the agent ended and keeps its rows, with the closing report of a done end.
  */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
   status: IssueValues["status"];
   approach: { posted_at: number; body: string } | null;
+  end: AgentEnd | undefined;
 };
 
 /** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
@@ -133,8 +135,12 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
     .all(agentId, limit);
 }
 
-/** The PRs and the signals of one Issue, newest first, its status, and the account of the approach of its agent. Of the facts of the wait of a PR for one rung, only the newest one shows. */
+/**
+ * The PRs and the signals of one Issue, newest first, its status, the account of the approach of its agent, and the end of its agent. Of the
+ * facts of the wait of a PR for one rung, only the newest one shows.
+ */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
+  const agentOf = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?").get(issueId);
   return {
     pullRequests: db
       .query<IssueDetail["pullRequests"][number], [number]>(
@@ -154,5 +160,6 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
         "SELECT comment.posted_at, comment.body FROM comment JOIN work ON work.issue_id = comment.issue_id AND work.agent_id = comment.agent_id WHERE comment.issue_id = ? ORDER BY comment.posted_at, comment.id LIMIT 1",
       )
       .get(issueId),
+    end: agentOf === null ? undefined : readAgentEnd(db, agentOf.agent_id),
   };
 }

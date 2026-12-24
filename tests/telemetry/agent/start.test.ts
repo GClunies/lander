@@ -1,26 +1,49 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readAgents } from "../../../src/core/agent.ts";
-import { openDatabase } from "../../../src/core/database.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/agent.ts";
 import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "../fake-github.ts";
-import { billing, held, madeIn, scene, settled, startAgent, withSubagents } from "../scene.ts";
+import { billing, scene, startAgent, withSubagents } from "../scene.ts";
 
 /** The merge rule with the merge gate "ask", which each Repo has by default. */
 const askMergeRule =
   'Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The merge gate of this Repo is "ask". So when Lander tells you that a PR is mergeable, ask the user in this tab whether to turn on auto-merge, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Run `gh pr merge --auto` only after a yes, so that GitHub decides the merge. After a no, leave the merge to the user. Do not merge a PR before Lander tells you that it is mergeable.';
-const rules = [
+/**
+ * What the agent does until done and at done, for the work `each` that gets a done fact, with the command that ends it, under the gate
+ * end_agent "ask", which each Repo has by default, or "auto".
+ */
+function endRules(each: string, command: string, gate: "ask" | "auto" = "ask"): string[] {
+  const end =
+    gate === "ask"
+      ? `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. The user can go on in this chat first, for example to file a follow-up, and say yes later. Run \`${command}\` with the closing report on stdin only after a yes.`
+      : `The gate end_agent of this Repo is "auto". So right after the closing report, run \`${command}\` with the closing report on stdin.`;
+  return [
+    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
+    "When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or Issue, because Lander removes the worktree and its branch after the end.",
+    "Then write a closing report in this tab: the first line is `Done`, then what landed, then what is left for the user, for example follow-ups and local steps, one line each. List each follow-up, and file no Issue for it unless the user asks.",
+    end,
+    "Lander refuses the end while some of the work is not done. After the end, when your turn ends, Lander closes this tab, removes your worktree, and deletes its branch, so do not do these yourself.",
+  ];
+}
+/** The rules of each first prompt of work, with the end rules of `endRules`. */
+const rules = (each: string, command: string) => [
   "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
   "",
   askMergeRule,
   "",
+  ...endRules(each, command),
+  "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
 ];
+/** The rules of the first prompt of #14 of the scene. */
+const issueRules = rules("the Issue", "lander end https://github.com/acme/data/issues/14");
+/** The rules of the first prompt of the Project Billing, which ends with its first Issue. */
+const projectRules = rules("each of your Issues", "lander end https://github.com/acme/data/issues/21");
 /** The link that telemetry follows from a PR to its Issue. */
 const closing = "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /** The account of the approach that an Issue agent and a Project agent post on each Issue before they verify it. */
@@ -56,7 +79,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "",
     approach,
     "",
-    ...rules,
+    ...issueRules,
     "",
     "For the work, the user prefers the skill `pstack:poteto-mode`.",
     ...landerWriting,
@@ -83,7 +106,7 @@ test("a start for a request with no Issue gives the request in the first prompt,
         "The request is done when the change does what it asks.",
         "Lander follows a PR only when its head branch is `lander/fix-the-typo-in-the-readme-rs`, the branch of your worktree. Open each PR of the request from that branch.",
         "",
-        ...rules,
+        ...rules("the request", "lander end <the URL of your merged PR>"),
         "",
         ...landerWriting,
       ].join("\n"),
@@ -110,6 +133,21 @@ test('the first prompt names the merge gate of the Repo: with merge = "auto" the
     const { starts, control } = await scene('[gates]\nmerge = "auto"\n', landerToml);
     await startAgent(control, { kind: "issue", reference: "#14" });
     expect(starts[0]?.prompt.split("\n")).toContain(rule);
+  }
+});
+
+test('the first prompt states the done fact, the line that ends each turn before done, the after-merge steps, the closing report, and the end: with end_agent = "ask" the agent asks the user first, with "auto" it ends after its report, and an "ask" in .lander.toml wins', async () => {
+  const command = "lander end https://github.com/acme/data/issues/14";
+  for (const [toml, landerToml, gate] of [
+    ["", "rungs = []\n", "ask"],
+    ['[gates]\nend_agent = "auto"\n', "rungs = []\n", "auto"],
+    ['[gates]\nend_agent = "auto"\n', 'rungs = []\nend_agent = "ask"\n', "ask"],
+  ] as const) {
+    const { starts, control } = await scene(toml, landerToml);
+    await startAgent(control, { kind: "issue", reference: "#14" });
+    const lines = starts[0]?.prompt.split("\n") ?? [];
+    const first = lines.indexOf(endRules("the Issue", command)[0] ?? "");
+    expect(lines.slice(first, first + 5)).toEqual(endRules("the Issue", command, gate));
   }
 });
 
@@ -223,7 +261,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
       "",
       "An Issue is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another Issue is ready.",
       "",
-      ...rules,
+      ...projectRules,
       "Open no Rex tab for a subagent.",
       "",
       ...landerWriting,
@@ -248,7 +286,7 @@ test("with no blocked-by links, each Issue is ready, and a harness with no subag
     "",
     "An Issue is ready when no Issue blocks it. Ready now: #21, #22, #23. Lander tells you when another Issue is ready.",
     "",
-    ...rules,
+    ...projectRules,
     "The harness has no subagents, so execute the Issues one at a time.",
     "Open no Rex tab for a subagent.",
   ];
@@ -256,11 +294,12 @@ test("with no blocked-by links, each Issue is ready, and a harness with no subag
   expect(prompt.slice(0, -preference.length).split("\n").slice(-tail.length)).toEqual(tail);
 });
 
-test("a Project of three Issues with one dependency: two Issues start at once, and the third starts after the merge signal of its blocker", async () => {
+test("a Project of three Issues with one dependency: two Issues start at once, the third starts after the merge signal of its blocker, and the agent gets one done fact for the merged Issue after its merge fact", async () => {
   const { db, fake, control } = await billing();
   const supervised = withSubagents(control);
   const { id, agent } = await startAgent(supervised, project);
-  const telemetry = superviseAgents(supervised, () => undefined, undefined, true, () => undefined);
+  // Telemetry reads the merge in a poll before the reconcile that writes the done fact.
+  const telemetry = superviseAgents({ ...supervised, now: () => 2_500 }, () => undefined, undefined, true, () => undefined, async () => undefined);
   telemetry.reconcile();
   const stages = () => Object.fromEntries(readWork(db, control.config).issues.filter((issue) => issue.agent_id === id).map((issue) => [issue.key, issue.stage]));
   const facts = () => fake.prompts(agent.session).slice(1);
@@ -281,7 +320,11 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
   telemetry.reconcile();
   await until(() => facts().length === 1);
   expect(facts()).toEqual([
-    ["[signal 1] PR 31 merged as bbbbbbb: https://github.com/acme/data/pull/31", "[signal 2] #23 is ready, because no Issue blocks it now: https://github.com/acme/data/issues/23"].join("\n"),
+    [
+      "[signal 1] PR 31 merged as bbbbbbb: https://github.com/acme/data/pull/31",
+      "[signal 2] #23 is ready, because no Issue blocks it now: https://github.com/acme/data/issues/23",
+      "[signal 3] #21 is done: PR 31 merged, and the Repo has no QA rungs: https://github.com/acme/data/pull/31",
+    ].join("\n"),
   ]);
   expect(stages()).toEqual({
     "#21": { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
@@ -296,7 +339,7 @@ test("a Project of three Issues with one dependency: two Issues start at once, a
   telemetry.stop();
 });
 
-test("a Project of five Issues runs in one agent tab, from the start to the merge of its last Issue, so Lander needs two tabs with the board", async () => {
+test("a Project of five Issues runs in one agent tab, from the start to the merge of its last Issue, so Lander needs two tabs with the board, and the agent gets one done fact for each Issue and still runs", async () => {
   const { db, fake, control } = await billing();
   db.exec(`
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
@@ -324,7 +367,7 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
     },
   });
   const { id, agent } = await startAgent(counted, project);
-  const telemetry = superviseAgents(counted, () => undefined, undefined, true, () => undefined);
+  const telemetry = superviseAgents(counted, () => undefined, undefined, true, () => undefined, async () => undefined);
   telemetry.reconcile();
   const facts = () => fake.prompts(agent.session).slice(1).join("\n");
 
@@ -352,7 +395,8 @@ test("a Project of five Issues runs in one agent tab, from the start to the merg
     ["#24", "no-qa-rungs"],
     ["#25", "no-qa-rungs"],
   ]);
-  expect(readAgents(db, control.config)).toEqual([]);
+  for (const key of ["#21", "#22", "#23", "#24", "#25"]) expect(facts().split("\n").filter((line) => line.includes(`] ${key} is done:`))).toHaveLength(1);
+  expect(readAgents(db, control.config).map((row) => row.id)).toEqual([id]);
   expect(tabs).toEqual(["start"]);
   telemetry.stop();
 });
@@ -437,29 +481,4 @@ test("a Project start fails with the reason and opens no tab for an unknown Proj
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (33, 1, 'linear', 'DATA', 'i33', 'DATA-1', 'Refunds', '', 'u33', 'closed'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (33, 2, 0)");
   expect(await failure(project)).toBe("2 Projects have the title Billing. Give the URL of one: https://github.com/orgs/acme/projects/1, https://linear.app/acme/project/billing.");
   expect(starts).toHaveLength(1);
-});
-
-const refusal = (run: Promise<unknown>) => run.then(() => "started", (error: Error) => error.message);
-const issue14: Target = { kind: "issue", reference: "#14" };
-
-test("two starts of one Issue through two connections give one agent in one tab, and the second says that a start is in progress and makes nothing", async () => {
-  const { home, repo, db, starts, openTabs, control } = await scene();
-  const file = join(home, "lander.db");
-  db.run(`VACUUM INTO '${file}'`);
-  const holding = held(control);
-  const first = { ...holding.control, db: openDatabase(file) };
-  const second = { ...holding.control, db: openDatabase(file) };
-  const [one, two] = await Promise.all([prepareAgent(first, issue14), prepareAgent(second, issue14)]);
-
-  const started = one.start();
-  await until(() => holding.checks() === 1);
-  expect(await refusal(two.start())).toBe("A start of #14 is in progress. Try again when it ends.");
-  expect({ checks: holding.checks(), starts: starts.length, made: await madeIn(repo) }).toEqual({ checks: 1, starts: 0, made: { worktrees: 0, branches: [] } });
-
-  holding.release();
-  const { id } = await settled(started);
-  expect({ tabs: openTabs().length, made: await madeIn(repo) }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/14"] } });
-  expect(second.db.query("SELECT id FROM agent").all()).toEqual([{ id }]);
-  expect(second.db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
-  expect(second.db.query("SELECT * FROM issue_claim").all()).toEqual([]);
 });

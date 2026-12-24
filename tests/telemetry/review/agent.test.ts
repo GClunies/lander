@@ -143,6 +143,7 @@ function supervised(control: Control) {
     },
     true,
     () => undefined,
+    async () => undefined,
   );
   return { telemetry, notifications };
 }

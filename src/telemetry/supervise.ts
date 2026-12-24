@@ -1,11 +1,13 @@
 import type { Config } from "../core/config/load.ts";
+import { recordDoneFacts } from "../core/done.ts";
 import { recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
-import { deliverSignals, type AgentRow, readAgents, undeliveredSignals } from "../core/agent.ts";
+import { deliverSignals, type AgentRow, endingAgents, readAgents, undeliveredSignals } from "../core/agent.ts";
 import { readWorkRows } from "../core/rows.ts";
-import { olderPullRequestOpen, stage } from "../core/stage.ts";
+import { isFinal, olderPullRequestOpen, stage } from "../core/stage.ts";
 import type { Agent } from "../harness/contract.ts";
-import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, mergeGateOf, permits, resumeAgent, watchAgents } from "./agent.ts";
+import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, mergeGateOf, permits, resumeAgent, type Tabs, watchAgents } from "./agent.ts";
+import { cleanUp } from "./end.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 import type { Pending, Resumed } from "./process/socket.ts";
 import { factLine } from "./prompt.ts";
@@ -38,12 +40,13 @@ function needText(reason: Need, row: AgentRow): string {
  * decides the state of each agent with `agentState`, one state for each Issue or request of the agent, and the agent needs the user
  * when one of them does. When an agent starts to need the user, it sends one notification with the reason, and none again until the
  * agent works, unless the channel is "none" or the time is in the quiet time. It keeps that per tab, so an agent that ended leaves nothing
- * for a new agent that gets its ID. It starts no agent: only the user starts one. `reconcile`
- * writes the fact of each PR that is mergeable and of each merge commit that can go to its rung, and reads the agents and the signals
- * again. A yes of the user on the board to a promotion commits a row, so the next `reconcile` writes the fact of that promotion.
- * `configure` gives it a new config, for example after the setup wrote `config.toml`, and each later step uses that config. `stop`
- * starts no new step and stops the watches. It gives each step that runs, and a promise that ends when each step and each watch ends,
- * so the exit of the process leaves no process of a watch.
+ * for a new agent that gets its ID. It starts no agent: only the user starts one. `reconcile` writes the fact of each PR that is
+ * mergeable, of each merge commit that can go to its rung, and of each Issue or request that is done, and reads the agents and the
+ * signals again. It also watches each agent that ended and keeps its rows, and when the turn of that agent has ended, idle or lost, it
+ * closes its tab with `close`, removes its worktree, and deletes its branch one time. A yes of the user on the board to a promotion
+ * commits a row, so the next `reconcile` writes the fact of that promotion. `configure` gives it a new config, for example after the
+ * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
+ * that runs, and a promise that ends when each step and each watch ends, so the exit of the process leaves no process of a watch.
  */
 export function superviseAgents(
   control: Control,
@@ -51,20 +54,27 @@ export function superviseAgents(
   notify: ((notification: Notification) => Promise<void>) | undefined,
   rexFound: boolean,
   onResumed: (resumed: readonly Resumed[]) => void,
+  close: Tabs["close"],
 ): { reconcile(): void; configure(config: Config): void; stop(): { readonly pending: readonly Pending[]; readonly ended: Promise<void> } } {
   const { db } = control;
   let current = control;
   let stopped = false;
-  /** Each step that runs: a delivery or a resume. */
+  /** Each step that runs: a delivery, a resume, or a cleanup. */
   const running = new Map<Pending, Promise<void>>();
   /** Each resume by this process that ended. An agent that is lost again stays lost, and it needs the user. */
   const resumed: Resumed[] = [];
   /** The tabs of the agents whose last state needs the user, so each of them got its one notification. */
   const needingYou = new Set<string>();
   const works = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?");
+  /** The agents that ended and wait for their cleanup, as the last `reconcile` read them. */
+  let ending = new Set<number>();
+  /** The agents whose cleanup failed in this process. The next telemetry process tries again, so a fault gives one warning. */
+  const unclean = new Set<number>();
 
   const runs = (match: (pending: Pending) => boolean) => [...running.keys()].some(match);
   const resumable = (row: AgentRow) => canResume(row, { autoResume: current.config.agent.auto_resume, rexFound, resumed });
+  /** Whether the turn of the agent has ended: it is idle, or its tab is gone. */
+  const turnEnded = (contact: Contact | undefined) => contact?.kind === "idle" || contact?.kind === "lost";
 
   /** Keeps the step in `running` until it ends. */
   function track(pending: Pending, step: Promise<void>): void {
@@ -101,7 +111,7 @@ export function superviseAgents(
     // An agent with no session has nothing to resume: its start removes it when the harness gives no session, and `goToAgent` removes it when it is lost after its start process stopped.
     if (stopped || row.session === null || !resumable(row) || runs((pending) => pending.kind === "resume" && pending.agent === row.id)) return;
     const { session, block: from } = row;
-    // The agent can be in a final stage now, or another process resumed it in a new tab.
+    // The agent can have ended now, or another process resumed it in a new tab.
     const now = readAgents(db, current.config).find(({ id }) => id === row.id);
     if (now?.block !== from) return;
     track(
@@ -123,15 +133,34 @@ export function superviseAgents(
     );
   }
 
+  /** Cleans up the agent that ended, one time, after its turn ended. A cleanup that fails gives a warning, and the next telemetry process tries again. */
+  function clean(row: AgentRow): void {
+    if (stopped || unclean.has(row.id) || runs((pending) => pending.kind === "cleanup" && pending.agent === row.id)) return;
+    track(
+      { kind: "cleanup", agent: row.id },
+      cleanUp(db, row, close, current.now).then(
+        (text) => {
+          console.log(text);
+          reconcile();
+        },
+        (error: unknown) => {
+          unclean.add(row.id);
+          warn(`Lander could not clean up agent ${row.id}, and the next telemetry process tries again. ${String(error)}`);
+        },
+      ),
+    );
+  }
+
   /**
    * The state of the agent with the contact. An agent with Issues or a request has one state for each of them, from its stage and the
-   * merge gate of its Repo, and it needs the user when one of them does.
+   * merge gate of its Repo, and it needs the user when one of them does. When each of them is done, only the end of the agent moves it.
    * An agent with neither is a review agent or a Project-review agent.
    */
   function stateOf(row: AgentRow, contact: Contact): AgentState {
     const facts = { contact, firstPrompt: row.session !== null, undelivered: undeliveredSignals(db, row.id).length > 0, resumable: resumable(row) };
     const rows = works.all(row.id).map(({ id }) => readWorkRows(db, id));
     if (rows.length === 0) return agentState(facts, { kind: "review" });
+    if (rows.every((work) => isFinal(stage(work)))) return agentState(facts, { kind: "done" });
     const merge = mergeGateOf(current.config, row);
     const states = rows.map((work) => agentState(facts, { kind: "work", stage: stage(work), olderOpen: olderPullRequestOpen(work.pullRequests), merge }));
     return states.find(({ kind }) => kind === "needs_you") ?? { kind: "working" };
@@ -155,8 +184,15 @@ export function superviseAgents(
     notify({ title: `Lander: agent ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of agent ${row.id} failed. ${String(error)}`));
   }
 
-  /** Resumes the agent when its contact is lost, delivers to it when its contact permits it, and decides its state. */
+  /**
+   * Cleans up an agent that ended when its turn has ended, and gives it nothing else. Resumes an agent that runs when its contact is lost,
+   * delivers to it when its contact permits it, and decides its state.
+   */
   function act(row: AgentRow, contact: Contact | undefined): void {
+    if (ending.has(row.id)) {
+      if (turnEnded(contact)) clean(row);
+      return;
+    }
     if (contact?.kind === "lost") resume(row);
     else if (permits(contact)) deliver(row);
     evaluate(row, contact);
@@ -168,10 +204,13 @@ export function superviseAgents(
     if (stopped) return;
     recordMergeableFacts(db, current.now);
     recordPromoteFacts(db, current.config, current.now);
+    recordDoneFacts(db, current.now);
     const agents = readAgents(db, current.config);
-    watches.update(rexFound ? agents : []);
+    const ended = endingAgents(db);
+    ending = new Set(ended.map(({ id }) => id));
+    watches.update(rexFound ? [...agents, ...ended] : []);
     const contacts = watches.contacts();
-    for (const row of agents) act(row, contacts.get(row.id));
+    for (const row of [...agents, ...ended]) act(row, contacts.get(row.id));
   }
 
   return {

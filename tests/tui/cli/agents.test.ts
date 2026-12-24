@@ -243,10 +243,50 @@ test("lander end of a closed Issue removes it from lander status, and off a term
     expect(world.run("end", "#14")).toEqual({ exitCode: 1, stdout: "", stderr: `${world.question}\nOff a terminal Lander cannot ask, so give --yes to end agent 1.\n` });
     expect(world.rows().agents).toEqual([{ id: 1 }]);
     expect(world.run("status").stdout).toContain("#14");
-    expect(world.run("end", "#14", "--now")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander end <issue> [--yes]\n         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.\n" });
+    expect(world.run("end", "#14", "--now")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander end <issue> [--yes]\n         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.\n       lander end <issue>|<PR>, with the closing report on stdin\n         An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch.\n" });
     expect(world.run("end", "#14", "--yes").exitCode).toBe(0);
     expect(world.rows().ends).toEqual([{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }]);
     expect(world.run("status").stdout).not.toContain("#14");
+  } finally {
+    world.db.close();
+    world.stop();
+  }
+}, 30_000);
+
+test("lander end with a closing report on stdin refuses while the work is not done, then ends the agent at done, keeps each of its rows, and the agent of a request ends by its PR", async () => {
+  const world = await endHome("open");
+  const report = "Done\nLanded: PR 12 merged.\nLeft for you: nothing.\n";
+  const end = (reference: string, text = report) => {
+    const result = Bun.spawnSync([lander, "end", reference], { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdin: Buffer.from(text) });
+    return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  };
+  try {
+    expect(end("#14")).toEqual({ exitCode: 1, stdout: "", stderr: "Agent 1 cannot end, because its work is not done. #14 is not done yet: the agent has opened no PR. End after the done fact of each Issue or request.\n" });
+    world.db.exec(`
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
+      INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed');
+      INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (2, 1, 'flywheel', 'session-r', 'block-r', '/tmp/data-r', 1000);
+      INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Fix the typo');
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (2, 'acme/data', 13, 'change', 2, 1500, 'h2', 1500, 'merged', 'm2');
+    `);
+    const telemetry = "When its turn ends, telemetry closes its Rex tab, removes its worktree, and deletes its branch.";
+    expect(end("#14", "no\n")).toEqual({ exitCode: 1, stdout: "", stderr: "A closing report starts with the line Done, so Lander ended no agent.\n" });
+    expect(end("#14")).toEqual({ exitCode: 0, stdout: `Agent 1 ended. ${telemetry}\n`, stderr: "" });
+    expect(end("#14")).toEqual({ exitCode: 1, stdout: "", stderr: "Agent 1 ended already.\n" });
+    expect(end("https://github.com/acme/data/pull/13")).toEqual({ exitCode: 0, stdout: `Agent 2 ended. ${telemetry}\n`, stderr: "" });
+    expect(end("acme/data#99")).toEqual({ exitCode: 1, stdout: "", stderr: "Lander follows no PR acme/data#99 of an agent.\n" });
+    expect(world.db.query("SELECT agent_id, issue_id, reason, report, cleaned_at FROM agent_end ORDER BY agent_id").all()).toEqual([
+      { agent_id: 1, issue_id: null, reason: "done", report: report.trim(), cleaned_at: null },
+      { agent_id: 2, issue_id: null, reason: "done", report: report.trim(), cleaned_at: null },
+    ]);
+    // A done end keeps the agent, its work, its merged PR, and its checks, and no end by hand runs for it again.
+    expect(world.db.query("SELECT id FROM agent ORDER BY id").all()).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(world.db.query("SELECT id FROM work ORDER BY id").all()).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(world.rows().broken).toEqual([]);
+    expect(world.db.query("SELECT number, state FROM pull_request ORDER BY id").all()).toEqual([{ number: 12, state: "merged" }, { number: 13, state: "merged" }]);
+    expect(world.db.query("SELECT name, state FROM check_run").all()).toEqual([{ name: "test", state: "passed" }]);
+    expect(world.run("end", "#14", "--yes")).toEqual({ exitCode: 1, stdout: "", stderr: "Agent 1 ended already.\n" });
+    expect(existsSync(join(world.bin, "closed"))).toBe(false);
   } finally {
     world.db.close();
     world.stop();

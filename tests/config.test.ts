@@ -37,8 +37,8 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: "lander-writing" };
-const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" }, tables: new Map() } as const;
-const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined };
+const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" }, tables: new Map() } as const;
+const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined };
 const defaultHarnesses = {
   flywheel: { command: "flywheel", ...noSkills },
   claude: { command: "claude", ...noSkills },
@@ -161,9 +161,9 @@ test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an aut
 
 test("the gates example in docs/configuration.md gives the Repos of work more stops than personal Repos", () => {
   const { gates } = userFile.parse(Bun.TOML.parse(docsExample("Work gates and personal gates")), { file: "config.toml", key: "" });
-  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask" });
-  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" });
-  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask" });
+  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask", end_agent: "auto" });
+  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" });
+  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" });
   expect(gatesOf(gates, "crexi/data", { ...noRepoGates, merge: "ask" }).merge).toBe("ask");
 });
 
@@ -321,7 +321,7 @@ test.each([
   {
     config: '[gates]\nmerj = "ask"\n',
     message:
-      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
+      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", "end_agent", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
   },
   {
     config: '[gates."crexi/*"]\nmerge = "yes"\n',
@@ -388,6 +388,10 @@ test.each([
   {
     repo: 'rungs = []\npost_review = "auto"\n',
     message: '<root>/repo/.lander.toml: post_review must be "ask", because only config.toml can set a gate to "auto".',
+  },
+  {
+    repo: 'rungs = []\nend_agent = "auto"\n',
+    message: '<root>/repo/.lander.toml: end_agent must be "ask", because only config.toml can set a gate to "auto".',
   },
 ])("a bad file gives one error: $message", async ({ message, ...files }) => {
   expect(await loadError(files)).toBe(message);

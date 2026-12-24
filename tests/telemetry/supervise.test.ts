@@ -31,7 +31,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
   };
   /** Each list of the resumes that ended that telemetry published, in order. */
   const resumedSets: (readonly Resumed[])[] = [];
-  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true, (resumed) => resumedSets.push(resumed));
+  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true, (resumed) => resumedSets.push(resumed), async () => undefined);
   const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
     recordSignal(world.db, {
       source_id: source,
@@ -205,7 +205,7 @@ test.each(stops)("a stop of telemetry $point, and the next telemetry process $ou
   telemetry.stop();
   expect(facts()).toEqual(before);
 
-  const next = superviseAgents(control, () => undefined, undefined, true, () => undefined);
+  const next = superviseAgents(control, () => undefined, undefined, true, () => undefined, async () => undefined);
   next.reconcile();
   await until(() => finished(1));
   await Bun.sleep(50);
@@ -348,7 +348,7 @@ test("telemetry that found no rex watches no agent, so it resumes no lost agent 
   `);
   for (const reference of ["#14", "#15", "#16"]) world.fake.exit((await startAgent(world.control, { kind: "issue", reference })).agent);
   const warnings: string[] = [];
-  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, false, () => undefined);
+  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, false, () => undefined, async () => undefined);
   telemetry.reconcile();
   await Bun.sleep(50);
   expect({ resumes: world.resumes, warnings }).toEqual({ resumes: [], warnings: [] });
@@ -445,7 +445,7 @@ test("a Project agent with a started Issue, a blocked Issue, and an Issue whose 
   pullRequest(1, 21, 1500, "open");
   inCi(1);
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(world.control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined);
+  const telemetry = superviseAgents(world.control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined, async () => undefined);
   telemetry.reconcile();
   await until(() => notifications.length === 1);
   expect(notifications[0]?.message).toStartWith("#21 Invoice table. It is stuck:");

@@ -115,14 +115,16 @@ export function byKey(a: IssueWork, b: IssueWork): number {
 
 /**
  * The lines of the list: each Repo, then each create of an Issue in it that links to no Issue yet, then each of its Projects, then the
- * Issues of that Project. The requests are last in `No Project`. A filter opens each group with a match. A line in a final stage is
- * done, and it shows only with `done` or with a filter. The Repo and the Project count their done Issues.
+ * Issues of that Project. The requests are last in `No Project`. A filter opens each group with a match. A line in a final stage whose
+ * agent does not run is done, and it shows only with `done` or with a filter, so a line stays while its agent asks to end. The Repo and the
+ * Project count their Issues in a final stage as done.
  */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
   const textOf = (row: IssueWork | RequestWork) => ("key" in row ? `${row.key} ${row.title}` : row.request);
   const matches = (row: IssueWork | RequestWork) => textOf(row).toLowerCase().includes(filter);
-  const shows = (row: IssueWork | RequestWork) => matches(row) && (view.done || filter !== "" || !isFinal(row.stage));
+  const runs = (row: IssueWork | RequestWork) => work.agents.some(({ id }) => id === row.agent_id);
+  const shows = (row: IssueWork | RequestWork) => matches(row) && (view.done || filter !== "" || !isFinal(row.stage) || runs(row));
   const isOpen = (id: string) => filter !== "" || !view.closed.has(id);
   return work.repos
     .toSorted((a, b) => a.name.localeCompare(b.name))

@@ -110,6 +110,13 @@ Lander does these things:
 - The merge gate is `ask` by default. When a change PR or a fix PR is mergeable, the agent asks the user in its tab whether it auto-merges: yes or no. It runs `gh pr merge --auto` only after a yes. No leaves the merge to the user on GitHub. The board asks nothing. To stop the questions for a Repo, the user sets `merge = "auto"` for it in `config.toml`.
 - Thread replies on the PR of an agent post with no approval from the user.
 
+### The end of an agent
+
+- An agent runs until it ends, also after its work is done. Lander gives it one done fact for each Issue or request that is landed, or merged in a Repo with no QA rungs.
+- At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo and writes a closing report in its tab: `Done`, what landed, and what is left for the user, one line each. Each turn that ends before done states what the work waits for and on whom.
+- The gate `end_agent` is `ask` by default: the agent asks the user in its tab, and runs `lander end` with its report only after a yes. With `auto`, it runs `lander end` after the report.
+- After the end and the turn of the agent, telemetry closes its tab, removes its worktree, and deletes its local branch. The rows of the work stay, and the board shows the closing report.
+
 ### Writing in the name of the user
 
 - The rule covers text that Lander posts to other people: PR titles and bodies, thread replies, review drafts, and Issue text.
@@ -151,7 +158,7 @@ Lander does these things:
 - An agent stops for three reasons: the harness asks, Lander asks, or the agent is lost. Lander shows the first, makes the second configurable, and recovers from the third.
 - Each harness in the config has a `command`, for example `command = "claude --model fable --permission-mode auto"`. Lander adds only what the contract needs, for example the first prompt. It starts the command in the environment of the Repo, so `direnv` applies.
 - The setup builds a `command` from the options that the user selects: the program, the model, the permission mode, and the effort level. Each adapter declares its options and their flags. Lander stores the command in the config and runs it as written. The user can also enter a command of their own.
-- A gate is a stop that Lander adds. Each gate is `ask` or `auto`: `merge` (default `ask`; with `auto`, GitHub decides), `promote_prod` (default `ask`), `start_project` (default `ask`), and `post_review` (default `ask`).
+- A gate is a stop that Lander adds. Each gate is `ask` or `auto`: `merge` (default `ask`; with `auto`, GitHub decides), `promote_prod` (default `ask`), `start_project` (default `ask`), `post_review` (default `ask`), and `end_agent` (default `ask`).
 - Gates have three layers in `config.toml`: `[gates]` is the default for each Repo, `[gates."<owner>/*"]` is for each Repo of one owner, and `[gates."<owner>/<repo>"]` is for one Repo. The most specific match wins, key by key. A Repo with no table uses the default.
 - A Repo can set a gate to `ask` in its `.lander.toml`. That `ask` wins over an `auto` of the user. A Repo cannot set `auto`.
 - When an agent reports `blocked`, Lander sends one notification with the agent, the reason that the harness gave, and the way to its tab. Config sets the channel and a quiet time. Lander knows only the reason that the harness reports.

@@ -41,7 +41,9 @@ async function board(rows = "") {
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
   const reviews = () => world.db.query("SELECT agent_id, made_at = ended_at AS skipped, ended_at IS NULL AS runs FROM project_review").all();
-  return { ...world, setup, frame, waitFor, focused, closed, reviews, agents: () => readAgents(world.db, control.config) };
+  // The agent of the Issues of the Project runs until it ends, so the agents of the test are the review agents.
+  const reviewAgents = () => world.db.query<{ agent_id: number }, []>("SELECT agent_id FROM project_review WHERE agent_id IS NOT NULL").all().map(({ agent_id }) => agent_id);
+  return { ...world, setup, frame, waitFor, focused, closed, reviews, agents: () => readAgents(world.db, control.config).filter(({ id }) => reviewAgents().includes(id)) };
 }
 
 const offered = " › ◇ Project review  Billing  data · 3 Issues · 2 PRs";

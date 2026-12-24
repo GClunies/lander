@@ -9,6 +9,7 @@ const each = table({
   promote_prod: withDefault(mode, "ask"),
   start_project: withDefault(mode, "ask"),
   post_review: withDefault(mode, "ask"),
+  end_agent: withDefault(mode, "ask"),
 });
 
 /** The mode of each gate of one Repo. */

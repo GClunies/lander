@@ -154,7 +154,7 @@ A review that you start by hand with `lander review` gets no rule and no filter 
 
 ## Gates
 
-Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step waits for the yes of the user. With `"auto"`, the step goes on. The table says where you give each yes. For `merge` and `post_review`, the agent asks you in its tab, and its line on the board shows that the agent needs you.
+Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step waits for the yes of the user. With `"auto"`, the step goes on. The table says where you give each yes. For `merge`, `post_review`, and `end_agent`, the agent asks you in its tab, and its line on the board shows that the agent needs you.
 
 | Gate | Default | With `"ask"`, Lander or the agent waits for the yes of the user before it |
 |---|---|---|
@@ -162,6 +162,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step
 | `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
 | `start_project` | `"ask"` | starts an agent for a Project. Press `y` at the question of the board or of `lander start`. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. The review agent shows its draft in its tab and asks you there. Ask it for changes, or say yes, and it posts the review one time. With `"auto"`, it posts the review when the draft is done. A review keeps the gate that it had at its start. |
+| `end_agent` | `"ask"` | ends an agent whose work is done. At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo, writes its closing report in its tab, and asks you there. You can go on in the chat first, for example to file a follow-up. After a yes, it runs `lander end` with the report. With `"auto"`, it runs `lander end` right after the report. Then Lander closes its tab, removes its worktree, and deletes its local branch. An agent keeps the gate that it had at its start. |
 
 `config.toml` sets the gates in three layers:
 
@@ -171,7 +172,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step
 
 For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
 
-Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, the gates `merge`, `promote_prod`, and `start_project` are `"ask"` when the tables of one of them give `"ask"`. A review uses the gate `post_review` of the GitHub repository of its PR. A Repo with no GitHub repository uses `[gates]`.
+Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, the gates `merge`, `promote_prod`, `start_project`, and `end_agent` are `"ask"` when the tables of one of them give `"ask"`. A review uses the gate `post_review` of the GitHub repository of its PR. A Repo with no GitHub repository uses `[gates]`.
 
 This example gives the Repos of work more stops than personal Repos:
 
@@ -181,22 +182,24 @@ This example gives the Repos of work more stops than personal Repos:
 merge = "auto"
 promote_prod = "auto"
 start_project = "auto"
+end_agent = "auto"
 
 [gates."crexi/*"]
 merge = "ask"
 promote_prod = "ask"
 start_project = "ask"
 post_review = "ask"
+end_agent = "ask"
 
 [gates."crexi/data"]
 merge = "auto"
 ```
 
-| Repo | `merge` | `promote_prod` | `start_project` | `post_review` |
-|---|---|---|---|---|
-| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` |
-| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
-| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` |
+| Repo | `merge` | `promote_prod` | `start_project` | `post_review` | `end_agent` |
+|---|---|---|---|---|---|
+| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` | `"auto"` |
+| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
+| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
 
 The `.lander.toml` of a Repo can also set a gate to `"ask"`. That `"ask"` wins over each table of `config.toml`. See the next section.
 
@@ -233,7 +236,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
 | `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. When a person changed the status in the Tracker after the last read of Lander, Lander skips the write and keeps the status of the person. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
-| `merge`, `promote_prod`, `start_project`, `post_review` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
+| `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
 
 ### Strategies
 

@@ -43,7 +43,7 @@ async function passedBefore(rung: "staging" | "prod", toml = "") {
     world.db.run("INSERT INTO deployment (rung_id, commit_sha) SELECT id, ? FROM rung WHERE name = ?", [merge, name]);
     world.db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) SELECT 1, id, ?, 'pass', 0 FROM rung WHERE name = ?", [merge, name]);
   }
-  const telemetry = superviseAgents(world.control, () => undefined, undefined, true, () => undefined);
+  const telemetry = superviseAgents(world.control, () => undefined, undefined, true, () => undefined, async () => undefined);
   const facts = () => world.fake.prompts(agent.session).slice(1);
   const stageOf = () => readWork(world.db, world.control.config).issues[0]?.stage;
   const reconcile = async () => {

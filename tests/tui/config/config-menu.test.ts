@@ -77,6 +77,7 @@ const secondPage = [
   top,
   ...[
     row("gates.post_review", "ask · default"),
+    row("gates.end_agent", "ask · default"),
     row("review_queue.enabled", "true · default"),
     row("review_queue.only_matching", "false · default"),
     row("review_queue.rules", "[] · default"),

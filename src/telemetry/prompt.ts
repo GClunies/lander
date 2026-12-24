@@ -174,11 +174,50 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
 }
 
 /**
+ * The command with which the agent ends itself, with the closing report on stdin: it names the Issue, the first Issue of a Project, the PR
+ * that the agent took over, or for a request the merged PR, which the agent knows only at done.
+ */
+function endCommand(assignment: Assignment): string {
+  switch (assignment.kind) {
+    case "issue":
+      return `lander end ${assignment.issue.url}`;
+    case "project":
+      return `lander end ${assignment.issues[0]?.url ?? "<the URL of one of your Issues>"}`;
+    case "pull_request":
+      return `lander end ${assignment.pull.change.url}`;
+    case "request":
+      return "lander end <the URL of your merged PR>";
+  }
+}
+
+/**
+ * What the agent does until done and at done: each turn that ends before done states what the work waits for and on whom, and at the done
+ * fact the agent runs the after-merge steps of the agent instructions of the Repo, keeps nothing in its worktree that must outlive it, writes
+ * its closing report, and ends with `lander end` under the gate `end_agent` of the Repo. With "ask", it asks the user in its tab first.
+ */
+function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
+  const each = assignment.kind === "project" ? "each of your Issues" : assignment.kind === "issue" ? "the Issue" : "the request";
+  const command = `\`${endCommand(assignment)}\``;
+  const end =
+    gate === "auto"
+      ? `The gate end_agent of this Repo is "auto". So right after the closing report, run ${command} with the closing report on stdin.`
+      : `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no. ${askRule} The user can go on in this chat first, for example to file a follow-up, and say yes later. Run ${command} with the closing report on stdin only after a yes.`;
+  return [
+    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
+    "When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or Issue, because Lander removes the worktree and its branch after the end.",
+    "Then write a closing report in this tab: the first line is `Done`, then what landed, then what is left for the user, for example follow-ups and local steps, one line each. List each follow-up, and file no Issue for it unless the user asks.",
+    end,
+    "Lander refuses the end while some of the work is not done. After the end, when your turn ends, Lander closes this tab, removes your worktree, and deletes its branch, so do not do these yourself.",
+  ];
+}
+
+/**
  * The first prompt: the Issues or the request, what done means, the account of the approach on each Issue, the rules of the signals, of
  * the review threads, and of the merge with the merge gate `merge` of the Repo, the promotion and the QA that the team prefers for each
- * rung, the QA report that Lander needs, the guidance on parallel parts, and the skills that the user prefers. A Project agent also gets
- * its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness
- * gives, is false. The prompt states no stage and no method. The agent keeps the gate of its first prompt for its life.
+ * rung, the QA report that Lander needs, what the agent does until done and at done with the gate `end_agent` of the Repo, the guidance on
+ * parallel parts, and the skills that the user prefers. A Project agent also gets its second result, no Rex tab for a subagent, and the
+ * Issues one at a time when `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no
+ * method. The agent keeps the gates of its first prompt for its life.
  */
 export function firstPrompt(
   repo: string,
@@ -187,7 +226,7 @@ export function firstPrompt(
   subagents: boolean,
   skills: Skills,
   rungs: readonly RungSettings[],
-  merge: Gates["merge"],
+  gates: Pick<Gates, "merge" | "end_agent">,
 ): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the Issues one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
@@ -197,9 +236,11 @@ export function firstPrompt(
     "",
     reviewRule,
     "",
-    mergeRule(merge, rungs),
+    mergeRule(gates.merge, rungs),
     ...promotionLines(rungs),
     ...qaLines(rungs, skills.qa_skill),
+    "",
+    ...endLines(assignment, gates.end_agent),
     "",
     parallelRule,
     ...project,

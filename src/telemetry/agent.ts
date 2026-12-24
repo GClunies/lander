@@ -69,10 +69,14 @@ export function permits(contact: Contact | undefined): boolean {
 export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_you"; readonly reason: "question" | "permission" | "auth" | "stuck" | "lost" };
 
 /**
- * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact. An Issue or request waits
- * on its stage, on whether an older PR of it is open, and on the merge gate of its Repo.
+ * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact, and neither does an agent whose
+ * Issues and request are each done, because only its end moves it. Else an Issue or request waits on its stage, on whether an older PR of
+ * it is open, and on the merge gate of its Repo, so a done Issue of a Project agent waits on the other Issues of the agent.
  */
-export type Subject = { readonly kind: "review" } | { readonly kind: "work"; readonly stage: Stage; readonly olderOpen: boolean; readonly merge: "ask" | "auto" };
+export type Subject =
+  | { readonly kind: "review" }
+  | { readonly kind: "done" }
+  | { readonly kind: "work"; readonly stage: Stage; readonly olderOpen: boolean; readonly merge: "ask" | "auto" };
 
 /**
  * What Lander knows of an agent, apart from its line: its contact; whether it took its first prompt, which is when its harness gave the
@@ -80,9 +84,9 @@ export type Subject = { readonly kind: "review" } | { readonly kind: "work"; rea
  */
 export type AgentFacts = { readonly contact: Contact; readonly firstPrompt: boolean; readonly undelivered: boolean; readonly resumable: boolean };
 
-/** Whether the subject waits for the agent, and for no outside fact: a review, or an Issue or request whose stage only the agent moves. */
+/** Whether the subject waits for the agent, and for no outside fact: a review, work that is each done, or an Issue or request whose stage only the agent moves. */
 function waitsForAgent(subject: Subject): boolean {
-  if (subject.kind === "review") return true;
+  if (subject.kind !== "work") return true;
   if (subject.olderOpen) return false;
   const { stage } = subject;
   switch (stage.kind) {
@@ -385,7 +389,10 @@ export async function prepareAgent(control: Control, target: Target): Promise<Pr
         const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
         return await launch(control, repo, place, (settings, support) => ({
           skill: settings.work_skill,
-          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "merge")),
+          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, {
+            merge: gateOf(control.config.gates, repo, "merge"),
+            end_agent: gateOf(control.config.gates, repo, "end_agent"),
+          }),
           subject: { kind: "work", work: newWorkOf(assignment) },
           tabName: tabOf(assignment),
         }));
@@ -448,6 +455,6 @@ export async function resumeAgent(control: Control, row: AgentRow): Promise<Agen
   const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
   const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo), ...(row.tab_name === null ? {} : { tabName: row.tab_name }) };
   const resumed = await control.adapterFor(row.harness).resume(session, launch);
-  if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already. Close the second tab ${resumed.block}.`);
+  if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already, or it ended during the resume. Close the second tab ${resumed.block}.`);
   return resumed;
 }

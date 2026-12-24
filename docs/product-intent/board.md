@@ -17,7 +17,7 @@
 - `PROD-BOARD-015` Left and `h` close the group of the selected line, and right and `l` open the selected group, for this run only.
 - `PROD-BOARD-016` `/` opens the filter, which shows only the Issues whose ID or title holds the typed text in any case, with each group of a match open.
 - `PROD-BOARD-017` In the filter, `enter` keeps the filter and gives the keys back, and `esc` clears the filter.
-- `PROD-BOARD-018` The board hides each Issue and each request that is done, that is landed or merged in a Repo with no QA rungs, and `d` shows them or hides them again, for this run only.
+- `PROD-BOARD-018` The board hides each Issue and each request that is done, that is landed or merged in a Repo with no QA rungs, and whose agent does not run, so a line stays while its agent asks to end, and `d` shows them or hides them again, for this run only.
 - `PROD-BOARD-019` `R` reads the database again, and the ages count from the time of the last read.
 - `PROD-BOARD-020` `?` lists each key of the board with its action, and what the wheel and a click do, `j` and `k` scroll the list, each other key closes it, and the line above the rule shows the next setup step at any place of the scroll.
 - `PROD-BOARD-021` `q` quits the board and gives the terminal back.

@@ -1,6 +1,7 @@
 import { isFinal } from "../core/stage.ts";
 import type { StoredProject } from "../core/sync/values.ts";
 import { trackerWords, type Write, writeText } from "../core/sync/write.ts";
+import type { AgentEnd } from "../core/agent.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
 import type { AgentState } from "../telemetry/agent.ts";
 import { changedText, type Drafted, draftState } from "./form/draft.ts";
@@ -51,6 +52,12 @@ function approachLines(approach: IssueDetail["approach"], runs: boolean, now: nu
   ];
 }
 
+/** The closing report of an agent that ended at done, with its age, under its heading, or none for an agent that runs or ended at the upgrade. */
+function reportLines(end: AgentEnd | undefined, now: number, size: number): Line[] {
+  if (end === undefined || end.report === null) return [];
+  return [blank(size), heading("Closing report", size), textLine(` ${ago(end.ended_at, now)}`, size, "faint"), ...wrap(end.report, size - 3).map((text) => textLine(` ${text}`, size))];
+}
+
 /**
  * The drafts of the Issue or the Project under their heading, or none: one line for each, with its field, its state, the reason of a
  * kept draft, and whether the text changed in the Tracker since the user started, then the keys that resend, revert, and edit a draft.
@@ -79,8 +86,8 @@ function textLines(title: string, text: string, size: number): Line[] {
 
 /**
  * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage, its status in each Project, the
- * state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, its signals, its drafts and the
- * writes of Lander to it with the newest first, when it has them, and its body.
+ * state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, the closing report of its agent, its
+ * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
  */
 export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
@@ -106,6 +113,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     ...more.flatMap((pr) => field("", pr, size)),
     ...field("age", [{ text: ago(issue.changed_at, now) || "no signal yet", ...(issue.changed_at === null ? { color: "faint" as const } : {}) }], size),
     ...approachLines(detail.approach, work.agents.some((agent) => agent.id === issue.agent_id), now, size),
+    ...reportLines(detail.end, now, size),
     blank(size),
     heading("Signals", size),
     ...(signals.length === 0 ? field("", none, size) : signals),
@@ -116,13 +124,18 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
   ];
 }
 
-/** The last texts that an agent posted, newest first: where each text is, its age, and its body. */
-export function textsLines(agentId: number, texts: AgentText[], now: number, size: number): Line[] {
+/** The closing report of the agent when it ended at done, then the last texts that it posted, newest first: where each text is, its age, and its body. */
+export function textsLines(agentId: number, end: AgentEnd | undefined, texts: AgentText[], now: number, size: number): Line[] {
   const shown = texts.flatMap((text) => [
     line([{ text: ` ${ago(text.posted_at, now).padStart(4)}  `, color: "faint" }, { text: plain(text.place) }], size),
     ...wrap(text.body, size - 8).map((body) => textLine(`       ${body}`, size)),
   ]);
-  return [textLine(`Texts of agent ${agentId}, newest first`, size, "text", true), blank(size), ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown)];
+  return [
+    textLine(`Texts of agent ${agentId}, newest first`, size, "text", true),
+    ...reportLines(end, now, size),
+    blank(size),
+    ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown),
+  ];
 }
 
 /**
