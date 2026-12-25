@@ -273,7 +273,7 @@ describe("the PRs of a request", () => {
     await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
     const github = fakeGitHub((request) => responses[request]);
     const link = () => linkBranchPullRequests(db, github.github, repos, ({ error }) => github.warnings.push(error.message), () => 2_000);
-    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "working", reason: "no PR yet" });
+    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "started", reason: "the agent has opened no PR" });
 
     await link();
     expect(db.query("SELECT number, role, work_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", work_id: 1 }]);

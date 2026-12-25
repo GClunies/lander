@@ -2,11 +2,12 @@ import { expect, test } from "bun:test";
 import { recordSignal } from "../../src/core/signal.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
-import { readAgents } from "../../src/core/agent.ts";
+import { endAgent, readAgents } from "../../src/core/agent.ts";
 import type { Control } from "../../src/telemetry/agent.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
+import type { Resumed } from "../../src/telemetry/process/socket.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { scene, startAgent, withSession } from "./scene.ts";
+import { billing, scene, startAgent, withSession } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -28,7 +29,9 @@ async function supervised(change: (control: Control) => Control = (control) => c
   const notify = async (notification: Notification) => {
     notifications.push(notification);
   };
-  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true);
+  /** Each list of the resumes that ended that telemetry published, in order. */
+  const resumedSets: (readonly Resumed[])[] = [];
+  const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true, (resumed) => resumedSets.push(resumed));
   const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
     recordSignal(world.db, {
       source_id: source,
@@ -51,7 +54,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
   // The fake ends the turn of the first prompt on the next tick, and the watch reads the status.
   telemetry.reconcile();
   await Bun.sleep(20);
-  return { ...world, id, agent, telemetry, warnings, notifications, signal, facts, delivered, finished, block, current };
+  return { ...world, id, agent, telemetry, warnings, notifications, resumedSets, signal, facts, delivered, finished, block, current };
 }
 
 test("telemetry delivers each new signal of the Issue one time, as a line with the ID of the signal, the fact, and a link, finishes its delivery row, and starts no agent for an open Issue with the label lander", async () => {
@@ -202,7 +205,7 @@ test.each(stops)("a stop of telemetry $point, and the next telemetry process $ou
   telemetry.stop();
   expect(facts()).toEqual(before);
 
-  const next = superviseAgents(control, () => undefined, undefined, true);
+  const next = superviseAgents(control, () => undefined, undefined, true, () => undefined);
   next.reconcile();
   await until(() => finished(1));
   await Bun.sleep(50);
@@ -252,19 +255,49 @@ test("after a stop, telemetry delivers no signal and resumes no lost agent, and 
   expect(block()).toBe(agent.block);
 });
 
-test("a lost agent resumes one time by itself in a new tab, and gets the signals that it missed", async () => {
-  const { fake, agent, telemetry, signal, facts, block, current } = await supervised();
+/** The notification of agent 1 for #14 when Lander lost contact with it and did not resume it. */
+const lostNotification = { title: "Lander: agent 1 needs you", message: "#14 One agent for one Issue. Lander lost contact with it and did not resume it. Press t on the board to resume it." };
+
+test("a lost agent resumes one time by itself in a new tab, gets the signals that it missed, and needs the user when it is lost again", async () => {
+  const { fake, agent, telemetry, notifications, resumedSets, signal, facts, block, current } = await supervised();
   fake.exit(agent);
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   await until(() => block() !== agent.block);
   await until(() => facts().length === 1);
   expect(facts()).toEqual([line]);
 
+  const moved = [{ session: agent.session, from: agent.block, moved: true }];
+  expect({ notifications, resumedSets }).toEqual({ notifications: [], resumedSets: [moved] });
+
   const resumed = current();
   expect(resumed.session).toBe(agent.session);
   fake.exit(resumed);
+  await until(() => notifications.length === 1);
   await Bun.sleep(50);
-  expect(block()).toBe(resumed.block);
+  expect({ block: block(), notifications, resumedSets }).toEqual({ block: resumed.block, notifications: [lostNotification], resumedSets: [moved] });
+  telemetry.stop();
+});
+
+test("a lost agent sends no notification while its resume runs", async () => {
+  const resuming = Promise.withResolvers<void>();
+  const slow = (control: Control): Control => ({
+    ...control,
+    adapterFor: (harness) => {
+      const adapter: HarnessAdapter = control.adapterFor(harness);
+      return { ...adapter, resume: (session, launch) => resuming.promise.then(() => adapter.resume(session, launch)) };
+    },
+  });
+  const { fake, agent, telemetry, notifications, resumedSets, block } = await supervised(slow);
+  fake.exit(agent);
+  await Bun.sleep(30);
+  telemetry.reconcile();
+  await Bun.sleep(30);
+  expect({ notifications, resumedSets }).toEqual({ notifications: [], resumedSets: [] });
+
+  resuming.resolve();
+  await until(() => block() !== agent.block);
+  await Bun.sleep(50);
+  expect({ notifications, resumedSets }).toEqual({ notifications: [], resumedSets: [[{ session: agent.session, from: agent.block, moved: true }]] });
   telemetry.stop();
 });
 
@@ -276,11 +309,33 @@ test("a lost agent whose Repo left the config resumes in the Rex session with th
   telemetry.stop();
 });
 
-test("with auto_resume = false, a lost agent stays lost", async () => {
-  const { fake, agent, telemetry, block } = await supervised(undefined, "[agent]\nauto_resume = false\n");
+test("with auto_resume = false, a lost agent stays lost, and sends one notification of the lost contact, and the reconcile after auto_resume turns on resumes it", async () => {
+  const { fake, agent, telemetry, notifications, block, control } = await supervised(undefined, "[agent]\nauto_resume = false\n");
   fake.exit(agent);
   await Bun.sleep(50);
-  expect(block()).toBe(agent.block);
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  expect({ block: block(), notifications }).toEqual({ block: agent.block, notifications: [lostNotification] });
+
+  telemetry.configure({ ...control.config, agent: { ...control.config.agent, auto_resume: true } });
+  telemetry.reconcile();
+  await until(() => block() !== agent.block);
+  telemetry.stop();
+});
+
+test("a new agent that gets the ID of an agent that ended gets its own resume", async () => {
+  const { db, fake, agent, telemetry, block, current, control, resumes } = await supervised();
+  fake.exit(agent);
+  await until(() => block() !== agent.block);
+  expect(endAgent(db, 1, current().block, true, 3000)).toBe("ended");
+  db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'A second agent', '', 'https://github.com/acme/data/issues/15', 'open')");
+  const next = await startAgent(control, { kind: "issue", reference: "#15" });
+  expect(next.id).toBe(1);
+  telemetry.reconcile();
+  await Bun.sleep(20);
+  fake.exit(next.agent);
+  await until(() => block() !== next.agent.block);
+  expect(resumes).toHaveLength(2);
   telemetry.stop();
 });
 
@@ -293,20 +348,22 @@ test("telemetry that found no rex watches no agent, so it resumes no lost agent 
   `);
   for (const reference of ["#14", "#15", "#16"]) world.fake.exit((await startAgent(world.control, { kind: "issue", reference })).agent);
   const warnings: string[] = [];
-  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, false);
+  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, false, () => undefined);
   telemetry.reconcile();
   await Bun.sleep(50);
   expect({ resumes: world.resumes, warnings }).toEqual({ resumes: [], warnings: [] });
   await telemetry.stop().ended;
 });
 
-test("a resume that fails leaves the agent lost, with a warning", async () => {
+test("a resume that fails leaves the agent lost, with a warning, publishes the agent as resumed, and sends one notification of the lost contact", async () => {
   // A harness that has no session of the agent: its status ends at once, and its resume fails.
   const other = fakeHarness();
-  const { agent, telemetry, warnings, block } = await supervised((control) => ({ ...control, adapterFor: () => other }));
-  await until(() => warnings.length === 1);
+  const { agent, telemetry, warnings, notifications, resumedSets, block } = await supervised((control) => ({ ...control, adapterFor: () => other }));
+  await until(() => notifications.length === 1);
+  telemetry.reconcile();
+  await Bun.sleep(20);
   expect(warnings).toEqual([`Lander could not resume agent 1, so the board shows lost contact. Error: The fake harness has no session ${agent.session}.`]);
-  expect(block()).toBe(agent.block);
+  expect({ block: block(), notifications, resumedSets }).toEqual({ block: agent.block, notifications: [lostNotification], resumedSets: [[{ session: agent.session, from: agent.block, moved: false }]] });
   telemetry.stop();
 });
 
@@ -337,5 +394,73 @@ test("an agent that needs the user in the quiet time sends no notification", asy
   fake.report(agent, { kind: "needs_user", reason: "permission" });
   await Bun.sleep(50);
   expect(notifications).toEqual([]);
+  telemetry.stop();
+});
+
+/** The notification of agent 1 for #14 when it is stuck. */
+const stuckNotification = {
+  title: "Lander: agent 1 needs you",
+  message: "#14 One agent for one Issue. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab.",
+};
+
+test("an agent that becomes stuck sends one notification that names stuck, and none again until it works", async () => {
+  const { db, fake, agent, telemetry, notifications } = await supervised();
+  // The check of PR 12 fails, so the stage waits for the agent, which is idle with each fact.
+  db.run("UPDATE check_run SET state = 'failed'");
+  telemetry.reconcile();
+  await until(() => notifications.length === 1);
+  fake.report(agent, { kind: "idle" });
+  telemetry.reconcile();
+  await Bun.sleep(30);
+  expect(notifications).toEqual([stuckNotification]);
+
+  fake.report(agent, { kind: "working" });
+  fake.report(agent, { kind: "idle" });
+  await until(() => notifications.length === 2);
+  expect(notifications).toEqual([stuckNotification, stuckNotification]);
+  telemetry.stop();
+});
+
+test("a stuck agent still gets a new fact", async () => {
+  const { db, telemetry, notifications, signal, facts } = await supervised();
+  db.run("UPDATE check_run SET state = 'failed'");
+  telemetry.reconcile();
+  await until(() => notifications.length === 1);
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual(["[signal 1] alice commented on #14: https://github.com/acme/data/comment"]);
+  telemetry.stop();
+});
+
+test("a Project agent with a started Issue, a blocked Issue, and an Issue whose PR is in CI is stuck by its started Issue, and not while an older PR of it is open", async () => {
+  const world = await billing();
+  const { id } = await startAgent(world.control, { kind: "project", reference: "Billing", repo: undefined });
+  const pullRequest = (pullRequestId: number, issueId: number, openedAt: number, state: "open" | "closed") =>
+    world.db.run(
+      "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (?, 'acme/data', ?, 'change', (SELECT id FROM work WHERE agent_id = ? AND issue_id = ?), ?, ?, ?, ?)",
+      [pullRequestId, 10 + pullRequestId, id, issueId, openedAt, `h${pullRequestId}`, openedAt, state],
+    );
+  const inCi = (pullRequestId: number) => world.db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (?, ?, 'test', 'running')", [pullRequestId, `h${pullRequestId}`]);
+  pullRequest(1, 21, 1500, "open");
+  inCi(1);
+  const notifications: Notification[] = [];
+  const telemetry = superviseAgents(world.control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined);
+  telemetry.reconcile();
+  await until(() => notifications.length === 1);
+  expect(notifications[0]?.message).toStartWith("#21 Invoice table. It is stuck:");
+
+  // #22 opens a PR in CI, so the agent works. Its newer PR closes with no merge while the older one is still open, so it still works.
+  pullRequest(2, 22, 1600, "open");
+  inCi(2);
+  telemetry.reconcile();
+  pullRequest(3, 22, 1700, "closed");
+  telemetry.reconcile();
+  await Bun.sleep(30);
+  expect(notifications).toHaveLength(1);
+
+  world.db.run("UPDATE pull_request SET state = 'closed' WHERE id = 2");
+  telemetry.reconcile();
+  await until(() => notifications.length === 2);
   telemetry.stop();
 });

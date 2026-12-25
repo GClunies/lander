@@ -146,7 +146,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   }));
   const warnings: string[] = [];
   const warn = (message: string) => warnings.push(message);
-  const telemetry = superviseAgents(scenery.control, warn, undefined, true);
+  const telemetry = superviseAgents(scenery.control, warn, undefined, true, () => undefined);
   const repos = [{ name: "data", github: ["acme/data"], linear: [] }];
   const writers = connectWriters(github.github, noLinear);
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */

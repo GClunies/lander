@@ -389,7 +389,7 @@ erDiagram
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of an Issue or request, with its reason, from the rows that `readWorkRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no agent has has no `work` row. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `planned`.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of an Issue or request, with its reason, from the rows that `readWorkRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no agent has has no `work` row. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `ready` or `blocked`.
 
 The newest change PR or fix PR of the Issue or request decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the Issue or request goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
@@ -399,9 +399,9 @@ A review thread has an answer when it is resolved, or when the agent answered th
 
 | Stage | `kind` | Example reason | Rows that cause it |
 |---|---|---|---|
-| planned | `planned` | blocked by #12 | The Issue has no `work` row, or its `work` row has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. |
-| planned | `planned` | no agent yet | The Issue has no `work` row, and no blocker holds it. |
-| working | `working` | no PR yet | The `work` row has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge. |
+| blocked | `blocked` | blocked by #12 | The Issue has no `work` row, or its `work` row has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. The `blockers` of the stage give each such blocker, oldest first. |
+| ready | `ready` | no agent yet | The Issue has no `work` row, and no blocker holds it. |
+| started | `started` | the agent has opened no PR | The `work` row has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge, with the reason `PR 12 closed with no merge`. |
 | CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A check that counts is queued, running, or failed, or a `required_check` has no `check_run` of the head commit. |
 | in review | `in-review` | waiting for an answer to greptile-apps[bot] | The newest `pull_request` is open, and CI passed. An open `thread` waits for an answer. The author of its last comment from another author gives the reason. |
 | mergeable | `mergeable` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |

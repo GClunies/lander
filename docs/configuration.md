@@ -91,13 +91,13 @@ linear = ["DATA"]
 | Key | Example | Default | Value |
 |---|---|---|---|
 | `agent.harness` | `harness = "claude"` | `"flywheel"` | The harness of each agent: `"flywheel"`, `"claude"`, or `"openai"`. |
-| `agent.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost agent one time by itself, and delivers the signals that it missed. `false` turns this off. |
+| `agent.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost agent one time by itself, and delivers the signals that it missed. While Lander can still resume the agent, its line shows `● working`. `false` turns this off, so a lost agent shows `✕ needs you`. |
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of an agent. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
 | `harness.<name>.review_skill` | `review_skill = "pr-review"` | No skill | The skill of a review agent. |
 | `harness.<name>.writing_skill` | `writing_skill = "simple-english"` | `"lander-writing"`, the writing skill of Lander | The skill that the user prefers for each PR title, PR body, thread reply, and Issue text of an agent, and for the draft of a review agent. The first prompt names it. For `"lander-writing"`, the first prompt also gives the command that installs it. |
-| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when an agent reports `blocked`. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
+| `notifications.channel` | `channel = "none"` | `"macos"` | Where Lander sends a notification when an agent starts to need you: for a question, a permission, a sign-in, an agent that is stuck, or lost contact. `"macos"` is the Notification Center of macOS. `"none"` sends no notification. |
 | `notifications.quiet_time` | `quiet_time = "22:00-07:00"` | No quiet time | The time of day when Lander sends no notification, as `"HH:MM-HH:MM"` on the clock of the Mac. The quiet time can go past midnight. |
 | `review_queue.enabled` | `enabled = false` | `true` | `false` turns off the review queue. `lander review` works also with `false`. |
 | `review_queue.only_matching` | `only_matching = true` | `false` | `true` keeps out each PR that matches no rule. |
@@ -117,7 +117,7 @@ Lander starts each harness with its command, as you wrote it. Lander adds only w
 
 ### A question of a Codex agent
 
-The board shows a question of a Codex agent as `needs you · question` only when Codex asks with its blocking question tool. Two settings give the agent that tool:
+The board shows a question of a Codex agent as `? needs you` only when Codex asks with its blocking question tool. Two settings give the agent that tool:
 
 1. The Codex feature `default_mode_request_user_input` is on. Set it in `~/.codex/config.toml`, then restart the shared background server of Codex with `codex app-server daemon restart`:
 
@@ -133,7 +133,7 @@ The board shows a question of a Codex agent as `needs you · question` only when
    command = "codex -m gpt-5.5"
    ```
 
-With the feature on, each start of Codex shows a warning that a feature under development is on. In Codex 0.179.0, a gpt-6 model, for example `gpt-6-luna`, asks with an asynchronous question tool. Its turn goes on while it waits for your answer, so the board shows the agent as working. Without the feature, the agent asks its question in the text of its turn, and the board shows the agent as idle.
+With the feature on, each start of Codex shows a warning that a feature under development is on. In Codex 0.179.0, a gpt-6 model, for example `gpt-6-luna`, asks with an asynchronous question tool. Its turn goes on while it waits for your answer, so the board shows the agent as `● working`. Without the feature, the agent asks its question in the text of its turn and ends its turn, so the board shows the agent as `■ needs you`, stuck, while its line waits on the agent.
 
 ### Skills
 

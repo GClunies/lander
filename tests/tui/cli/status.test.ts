@@ -32,11 +32,11 @@ test("lander status prints each line of the board with its stage, and the status
     out: [
       "data · 4 Issues",
       "  Billing · 0/3 done",
-      "    #21 Invoice table · planned · no agent yet",
-      "    #22 Invoice export · planned · no agent yet",
-      "    #23 Invoice email · planned · blocked by #21",
+      "    #21 Invoice table · ready · no agent yet",
+      "    #22 Invoice export · ready · no agent yet",
+      "    #23 Invoice email · blocked · blocked by #21",
       "  No Project · 0/1 done",
-      `    #14 One agent for one Issue · working · no PR yet · agent ● working · tab ${agent?.block}`,
+      `    #14 One agent for one Issue · started · the agent has opened no PR · agent ● working · tab ${agent?.block}`,
     ].join("\n"),
     err: "",
   });
@@ -57,11 +57,11 @@ test("lander status shows no Repo that left the config, and no Issue or Project 
     out: [
       "data · 4 Issues",
       "  Billing · 0/3 done",
-      "    #21 Invoice table · planned · no agent yet",
-      "    #22 Invoice export · planned · no agent yet",
-      "    #23 Invoice email · planned · blocked by #21",
+      "    #21 Invoice table · ready · no agent yet",
+      "    #22 Invoice export · ready · no agent yet",
+      "    #23 Invoice email · blocked · blocked by #21",
       "  No Project · 0/1 done",
-      "    #14 One agent for one Issue · planned · no agent yet",
+      "    #14 One agent for one Issue · ready · no agent yet",
     ].join("\n"),
     err: "",
   });
@@ -95,7 +95,7 @@ test("lander status waits a short time for the status of an agent, and then name
   const started = Date.now();
   const { out } = await statusOf(control);
   expect(Date.now() - started).toBeLessThan(5_000);
-  expect(out.split("\n").at(-1)).toMatch(/^ {4}#14 One agent for one Issue · working · no PR yet · agent no status yet · tab \S+$/);
+  expect(out.split("\n").at(-1)).toMatch(/^ {4}#14 One agent for one Issue · started · the agent has opened no PR · agent no status yet · tab \S+$/);
 });
 
 test("lander status with no Repo names it, and an argument gives the usage", async () => {

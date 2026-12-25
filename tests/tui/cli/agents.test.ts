@@ -98,8 +98,8 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
     const world = agentHome(harness);
     await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
     try {
-      // The row of #14 shows the status of its agent.
-      await screen.waitFor((lines) => lines[5]?.includes("○ idle") === true);
+      // The row of #14 shows the state of its agent: idle with each fact while the agent has the stage, so it needs the user.
+      await screen.waitFor((lines) => lines[5]?.includes("■ needs you") === true);
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
       expect(await world.left()).toEqual([]);
@@ -222,14 +222,14 @@ async function endHome(state: "open" | "closed") {
   return { ...world, db, rows, run, question };
 }
 
-test("lander end with --yes ends the agent of an open Issue: it prints the question, closes the tab, writes one end record by hand, and the Issue is planned again", async () => {
+test("lander end with --yes ends the agent of an open Issue: it prints the question, closes the tab, writes one end record by hand, and the Issue is ready again", async () => {
   const world = await endHome("open");
   try {
     const ended = world.run("end", "#14", "--yes");
     expect(ended).toEqual({ exitCode: 0, stdout: `${world.question}\nEnded agent 1 of #14. ${world.question.split("session. ")[1]}\n`, stderr: "" });
     expect(readFileSync(join(world.bin, "closed"), "utf8")).toBe("block-14\n");
     expect(world.rows()).toEqual({ agents: [], work: [], ends: [{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }], broken: [] });
-    expect(world.run("status").stdout).toContain("#14 One agent for one Issue · planned · no agent yet");
+    expect(world.run("status").stdout).toContain("#14 One agent for one Issue · ready · no agent yet");
     expect(world.run("end", "https://github.com/acme/data/issues/14", "--yes")).toEqual({ exitCode: 1, stdout: "", stderr: "#14 has no agent.\n" });
   } finally {
     world.db.close();

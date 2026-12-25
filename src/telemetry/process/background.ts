@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import type { GitHubError } from "../github.ts";
 import { type LinearRequestError, LinearRateLimited } from "../tracker/linear.ts";
 import { build } from "./build.ts";
-import { type Connection, connectTelemetry, type FailingRead, type Told } from "./socket.ts";
+import type { Release } from "./release.ts";
+import { type Connection, connectTelemetry, type FailingRead, type Resumed } from "./socket.ts";
 
 /** The log of telemetry, next to the database file. The telemetry that the board starts writes its output and its warnings there. */
 export function logOf(databaseFile: string): string {
@@ -126,9 +127,15 @@ export type TelemetryState =
   | { readonly kind: "waiting" }
   /**
    * Telemetry of this build runs. `failing` holds each read of its polls that keeps failing, `rexFound` whether it found rex at its start,
-   * and `release` the release of Lander that is newer than this build, or null.
+   * `resumed` each resume by telemetry that ended, and `release` the release of Lander that is newer than this build, or null.
    */
-  | ({ readonly kind: "runs" } & Told)
+  | {
+      readonly kind: "runs";
+      readonly failing: readonly FailingRead[];
+      readonly rexFound: boolean;
+      readonly resumed: readonly Resumed[];
+      readonly release: Release | null;
+    }
   /** The board stops telemetry of another build, and then starts telemetry of this build. */
   | { readonly kind: "restarting" }
   /** Telemetry of another build runs, so it does not run the code of this binary, and the board could not stop it. */
@@ -167,7 +174,7 @@ async function reasonOf(child: Subprocess): Promise<string> {
  * board asks the socket again, and it starts telemetry again one time when no process answers. The socket claim of telemetry decides
  * which process runs, so two boards that start at the same time give one process. When telemetry of another build answers, the board
  * sends SIGTERM to it one time, so that it stops cleanly, and then the board starts telemetry of its own build. Telemetry of this build
- * runs from its first line of the reads that keep failing, and each change of that line or of the release line gives a new state.
+ * runs from its first line of its state, and each change of that line gives a new state.
  */
 export function watchTelemetry(databaseFile: string, command: readonly string[]): TelemetryWatch {
   return (onState) => {
@@ -212,7 +219,7 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
       while (answer !== undefined) {
         connection = answer;
         if (!watching) return answer.end();
-        if (answer.identity?.build === build) answer.watchTold((told) => show({ kind: "runs", ...told }));
+        if (answer.identity?.build === build) answer.watchState((state) => show({ kind: "runs", ...state }));
         else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
         await answer.closed;
         answer = watching ? await connectTelemetry(databaseFile) : undefined;

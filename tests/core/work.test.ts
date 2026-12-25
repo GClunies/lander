@@ -6,12 +6,12 @@ import { addCreate, deriveWrite } from "../../src/core/sync/write.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { scratchFolder } from "../scratch.ts";
 
-/** The config with the TOML of the test and the one Repo lander, whose `.lander.toml` has no rungs. */
-async function configOf() {
+/** The config with the TOML of the test, the one Repo lander, whose `.lander.toml` has no rungs, and the TOML `more`. */
+async function configOf(more = "") {
   const root = scratchFolder("lander-work-");
   const repo = join(root, "lander");
   await Bun.write(join(repo, ".lander.toml"), "rungs = []\n");
-  return checkConfig(join(root, "config.toml"), `[[repos]]\npath = "${repo}"\n`);
+  return checkConfig(join(root, "config.toml"), `[[repos]]\npath = "${repo}"\n${more}`);
 }
 
 /** One Repo with one Project. Issue 1 has an agent and two PRs. Issue 2 has no agent, and issue 1 blocks it. */
@@ -40,7 +40,7 @@ function seeded() {
   return db;
 }
 
-test("the work has each Repo, Project, and Issue, the stage of each Issue, the time of its newest signal, and the blocked-by links", async () => {
+test("the work has each Repo, Project, and Issue, the stage of each Issue, and the time of its newest signal", async () => {
   expect(readWork(seeded(), await configOf())).toEqual({
     repos: [{ id: 1, name: "lander" }],
     projects: [{ id: 1, title: "Board", url: "https://github.com/users/GClunies/projects/2" }],
@@ -54,6 +54,7 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         body: "The board shows each Repo.",
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
+        older_open: false,
         changed_at: 300,
         agent_id: 1,
         write_pending: false,
@@ -66,16 +67,17 @@ test("the work has each Repo, Project, and Issue, the stage of each Issue, the t
         title: "Board chat input",
         body: "",
         url: "https://github.com/GClunies/lander/issues/15",
-        stage: { kind: "planned", waits: "blockers", reason: "blocked by #9" },
+        stage: { kind: "blocked", blockers: ["#9"], reason: "blocked by #9" },
+        older_open: false,
         changed_at: 900,
         agent_id: null,
         write_pending: false,
       },
     ],
     requests: [],
-    blockedBy: [{ issue_id: 2, blocker_id: 1 }],
     agents: [],
     creates: [],
+    undelivered: new Set(),
   });
 });
 
@@ -92,13 +94,47 @@ test("the work has each request, with its stage and its agent, and each agent th
   `);
   const work = readWork(db, await configOf());
   expect(work.requests).toEqual([
-    { id: 2, repo_id: 1, request: "Fix the typo in the README", stage: { kind: "working", reason: "no PR yet" }, changed_at: null, agent_id: 2 },
-    { id: 3, repo_id: 1, request: "Bump the version", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, changed_at: 400, agent_id: 3 },
+    {
+      id: 2,
+      repo_id: 1,
+      request: "Fix the typo in the README",
+      stage: { kind: "started", reason: "the agent has opened no PR" },
+      older_open: false,
+      changed_at: null,
+      agent_id: 2,
+    },
+    {
+      id: 3,
+      repo_id: 1,
+      request: "Bump the version",
+      stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
+      older_open: false,
+      changed_at: 400,
+      agent_id: 3,
+    },
   ]);
   // Agent 1 has no tab, as an agent from before migration 4, and the request of agent 3 is in a final stage.
   expect<unknown>(work.agents).toEqual([
     { id: 2, repo: "lander", harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README", tab_name: null },
   ]);
+});
+
+test("an Issue whose newest PR closed with no merge while an older PR is open is started, and an older PR is open", async () => {
+  const db = seeded();
+  db.run("UPDATE pull_request SET state = CASE id WHEN 1 THEN 'open' ELSE 'closed' END");
+  expect(readWork(db, await configOf()).issues.find((issue) => issue.id === 1)).toMatchObject({ stage: { kind: "started", reason: "PR 13 closed with no merge" }, older_open: true });
+});
+
+test("an agent with a signal is undelivered until the delivery of each of its signals finishes", async () => {
+  const db = seeded();
+  db.run("UPDATE agent SET session = 's1', block = 'block:1', folder = '/tmp/lander/1', started_at = 1 WHERE id = 1");
+  const config = await configOf();
+  const undelivered = () => [...readWork(db, config).undelivered];
+  expect(undelivered()).toEqual([1]);
+  db.run("INSERT INTO delivery (signal_id, agent_id, finished) SELECT id, 1, 0 FROM signal WHERE issue_id = 1 OR pull_request_id IS NOT NULL");
+  expect(undelivered()).toEqual([1]);
+  db.run("UPDATE delivery SET finished = 1");
+  expect(undelivered()).toEqual([]);
 });
 
 test("the newest write of an Issue is pending only until telemetry settles it, as done, skipped, or failed", async () => {
@@ -128,18 +164,15 @@ test("the work has each pending create of an Issue in its Repos, and no create t
   expect(readWork(db, config).creates.map((write) => write.value.title)).toEqual(["Refunds"]);
 });
 
-test("a closed Issue shows only while it has a work row, and a link to a closed Issue that does not show leaves the work", async () => {
+test("a closed Issue shows only while it has a work row", async () => {
   const db = seeded();
   db.exec(`
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
       (3, 1, 'github', 'GClunies/lander', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed');
     INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 1, 0);
-    INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 3);
     UPDATE issue SET state = 'closed' WHERE id = 1;
   `);
-  const work = readWork(db, await configOf());
-  expect(work.issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
-  expect(work.blockedBy).toEqual([{ issue_id: 2, blocker_id: 1 }]);
+  expect(readWork(db, await configOf()).issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
 });
 
 test("a Repo that left the config leaves the work with its Issues, requests, and agents, an agent of an Issue that shows stays, and the rows stay", async () => {

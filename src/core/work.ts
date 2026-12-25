@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
-import { type AgentRow, readAgents, repoNames } from "./agent.ts";
+import { type AgentRow, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
 import { withPromoteGate } from "./promote.ts";
-import { readIssueRows, readWorkRows } from "./rows.ts";
-import { stage, type Stage } from "./stage.ts";
+import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
+import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
 import { type IssueValues, readIssueValues } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
@@ -21,6 +21,8 @@ export type IssueWork = {
   body: string;
   url: string;
   stage: Stage;
+  /** Whether a change PR or fix PR of the Issue other than its newest one is open. */
+  older_open: boolean;
   /** The time of the newest signal of the Issue or of its PRs, or null when it has no signal. */
   changed_at: number | null;
   /** The agent of the Issue, or null when no agent has the Issue. */
@@ -29,12 +31,12 @@ export type IssueWork = {
   write_pending: boolean;
 };
 
-/** One request: its text, its stage, the time of the newest signal of its PRs, and its agent. */
-export type RequestWork = { id: number; repo_id: number; request: string; stage: Stage; changed_at: number | null; agent_id: number };
+/** One request: its text, its stage, whether an older PR of it is open, the time of the newest signal of its PRs, and its agent. */
+export type RequestWork = Pick<IssueWork, "id" | "repo_id" | "stage" | "older_open" | "changed_at"> & { request: string; agent_id: number };
 
 /**
- * The planned work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
- * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, the blocked-by links between these Issues, each
+ * The work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
+ * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, each
  * pending create of an Issue in these Repos, and the agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
  * of a Repo that left the config stay in the database, and the work has none of them.
  */
@@ -43,10 +45,11 @@ export type Work = {
   projects: Project[];
   issues: IssueWork[];
   requests: RequestWork[];
-  blockedBy: { issue_id: number; blocker_id: number }[];
   /** Each create of an Issue in these Repos that telemetry has not settled yet. A done create links to its Issue. */
   creates: CreateWrite[];
   agents: AgentRow[];
+  /** The IDs of the agents of `agents` that have a signal whose delivery did not finish. */
+  undelivered: ReadonlySet<number>;
 };
 
 /**
@@ -76,12 +79,17 @@ export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
 export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
-/** The planned work. A promotion to prod that waits for the yes of the user shows that reason. */
+/** The work. A promotion to prod that waits for the yes of the user shows that reason. */
 export function readWork(db: Database, config: Config): Work {
   const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
+  /** Where the Issue or request is, from its rows. */
+  const progress = (rows: WorkRows | UnstartedRows) => ({
+    stage: withPromoteGate(db, config, stage(rows)),
+    older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests),
+  });
   const issues = db
-    .query<Omit<IssueWork, "stage" | "write_pending"> & { write_pending: number }, [string]>(
+    .query<Omit<IssueWork, "stage" | "older_open" | "write_pending"> & { write_pending: number }, [string]>(
       `SELECT id, repo_id, ${shownProject} AS project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
@@ -89,26 +97,23 @@ export function readWork(db: Database, config: Config): Work {
       FROM issue WHERE ${shownIssue}`,
     )
     .all(repoIds);
-  const shown = new Set(issues.map((issue) => issue.id));
   const shownAgents = new Set(issues.map((issue) => issue.agent_id));
+  const agents = readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id));
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, stage: withPromoteGate(db, config, stage(readIssueRows(db, issue.id))) })),
+    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, ...progress(readIssueRows(db, issue.id)) })),
     requests: db
-      .query<Omit<RequestWork, "stage">, [string]>(
+      .query<Omit<RequestWork, "stage" | "older_open">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
           (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.work_id = work.id)) AS changed_at
         FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL AND agent.repo_id IN (SELECT value FROM json_each(?)) ORDER BY work.id`,
       )
       .all(repoIds)
-      .map((request) => ({ ...request, stage: withPromoteGate(db, config, stage(readWorkRows(db, request.id))) })),
-    blockedBy: db
-      .query<Work["blockedBy"][number], []>("SELECT issue_id, blocker_id FROM blocked_by")
-      .all()
-      .filter((link) => shown.has(link.issue_id) && shown.has(link.blocker_id)),
+      .map((request) => ({ ...request, ...progress(readWorkRows(db, request.id)) })),
     creates: readWrites(db, "pending").flatMap((write) => (write.kind === "create" && repos.some(({ id }) => id === write.repo_id) ? [write] : [])),
-    agents: readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id)),
+    agents,
+    undelivered: new Set(agents.flatMap(({ id }) => (undeliveredSignals(db, id).length > 0 ? [id] : []))),
   };
 }
 

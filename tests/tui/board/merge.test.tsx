@@ -31,7 +31,7 @@ async function mergeBoard() {
   };
   /** Waits for the line of #14, and selects it. */
   const selectIssue = async () => {
-    await waitFor((lines) => lines[5]?.includes("idle") === true);
+    await waitFor((lines) => lines[5]?.includes("needs you") === true);
     setup.mockInput.pressKey("j");
     setup.mockInput.pressKey("j");
     return waitFor((lines) => lines[5]?.startsWith(" ›") === true);
@@ -41,15 +41,15 @@ async function mergeBoard() {
 
 test("with the merge gate ask, the line of a mergeable PR asks nothing and has no m, the agent that asks the user in its tab shows needs you, and w shows the last texts of the agent", async () => {
   const { db, fake, agent, setup, waitFor, selectIssue } = await mergeBoard();
-  const mergeable = await waitFor((lines) => lines[5]?.includes("idle") === true);
+  const mergeable = await waitFor((lines) => lines[5]?.includes("needs you") === true);
   expect(mergeable[1]).toBe(" 1 Issue  ● 1 mergeable");
   expect(mergeable[5]).toContain("#14  One agent for one Issue");
-  expect(mergeable[5]).toContain("● mergeable  waiting for a review");
-  expect((await selectIssue())[17]).toBe("   data · No Project · ● mergeable · ○ idle · waiting for a review");
+  expect(mergeable[5]).toEndWith("● mergeable  ■ needs you");
+  expect((await selectIssue())[17]).toBe("   data · No Project · ● mergeable · ■ needs you · stuck · waiting for a review");
 
   // The agent asks the user in its tab whether to turn on auto-merge, and its harness reports the question.
   fake.report(agent, { kind: "needs_user", reason: "question" });
-  expect((await waitFor((lines) => lines[17]?.includes("needs you") === true))[17]).toBe("   data · No Project · ● mergeable · ◆ needs you · question · waiting for a review");
+  expect((await waitFor((lines) => lines[17]?.includes("needs you") === true))[17]).toBe("   data · No Project · ● mergeable · ? needs you · question · waiting for a review");
 
   // m opens no question, so the w after it shows the texts of the agent.
   setup.mockInput.pressKey("m");
@@ -107,17 +107,17 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
     throw new Error(`The board did not match:\n${frame().join("\n")}`);
   };
 
-  const waiting = await waitFor((lines) => lines[5]?.includes("idle") === true);
+  const waiting = await waitFor((lines) => lines[5]?.includes("working") === true);
   expect(waiting[1]).toBe(" 1 Issue  ◆ 1 QA passed");
-  // The reason column keeps the title the widest column, so it cuts the reason, and the preview of the selected line shows the whole reason.
-  expect(waiting[5]).toContain("◆ QA passed  press y to allow the promotion…");
+  // The row shows no reason, and the preview of the selected line shows the whole reason.
+  expect(waiting[5]).toEndWith("◆ QA passed  ● working");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[17]).toBe("   data · No Project · ◆ QA passed · ○ idle · press y to allow the promotion to prod");
+  expect((await waitFor((lines) => lines[5]?.startsWith(" ›") === true))[17]).toBe("   data · No Project · ◆ QA passed · ● working · press y to allow the promotion to prod");
   setup.mockInput.pressKey("y");
   const said = await waitFor((lines) => lines[19]?.startsWith(" ── You said yes to the promotion to prod. ──") === true);
-  expect(said[5]).toContain("◆ QA passed  QA passed on dev, waiting for …");
-  expect(said[17]).toBe("   data · No Project · ◆ QA passed · ○ idle · QA passed on dev, waiting for prod");
+  expect(said[5]).toEndWith("◆ QA passed  ● working");
+  expect(said[17]).toBe("   data · No Project · ◆ QA passed · ● working · QA passed on dev, waiting for prod");
   expect(world.db.query("SELECT rung_id, commit_sha FROM promote_yes").all()).toEqual([{ rung_id: 2, commit_sha: "m1" }]);
 
   setup.mockInput.pressKey("y");

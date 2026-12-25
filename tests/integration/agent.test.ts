@@ -41,7 +41,7 @@ test(
     await until(() => contacts.at(-1)?.kind === "idle");
 
     const warnings: string[] = [];
-    const telemetry = superviseAgents(control, (message) => warnings.push(message), undefined, true);
+    const telemetry = superviseAgents(control, (message) => warnings.push(message), undefined, true, () => undefined);
     const turns = contacts.length;
     recordSignal(world.db, {
       source_id: "comment:1",

@@ -60,8 +60,9 @@ test("a Project whose Issues all merged shows one offered review that starts not
 
   setup.mockInput.pressEnter({ shift: true });
   setup.mockInput.pressEnter({ shift: true });
-  const started = await waitFor((lines) => lines[3]?.endsWith("idle") === true);
-  expect(started[3]).toBe(`${offered}  ○ idle`);
+  const started = await waitFor((lines) => lines[3]?.endsWith("■ needs you") === true);
+  // An idle review agent waits for no outside fact, so it needs the user.
+  expect(started[3]).toBe(`${offered}  ■ needs you`);
   expect(started[height - 1]).toBe(notice("Agent 2 reviews the Project Billing in data."));
   expect(starts).toHaveLength(1);
   const [review] = agents();
@@ -93,7 +94,7 @@ test("s on a Project review that runs ends it, closes its tab, and removes its l
   const { setup, waitFor, closed, agents, reviews } = await board();
   await waitFor((lines) => lines[3] === offered);
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[3]?.endsWith("idle") === true);
+  await waitFor((lines) => lines[3]?.endsWith("■ needs you") === true);
   const [review] = agents();
   if (review === undefined) throw new Error("No Project review agent.");
   setup.mockInput.pressKey("s");
@@ -117,8 +118,8 @@ test("the started review keeps its place and the selection when another Project 
   setup.mockInput.pressArrow("down");
   await waitFor((lines) => lines[4] === offered);
   setup.mockInput.pressEnter({ shift: true });
-  const started = await waitFor((lines) => lines[4]?.endsWith("idle") === true);
-  expect(started.slice(3, 5)).toEqual([alpha, `${offered}  ○ idle`]);
+  const started = await waitFor((lines) => lines[4]?.endsWith("■ needs you") === true);
+  expect(started.slice(3, 5)).toEqual([alpha, `${offered}  ■ needs you`]);
   setup.mockInput.pressKey("s");
   const ended = await waitFor((lines) => lines[height - 1]?.includes("Ended") === true);
   expect(ended[height - 1]).toBe(notice("Ended the review of the Project Billing in data."));

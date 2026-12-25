@@ -90,7 +90,7 @@ export function buildOf(binary: string): Promise<string> {
 export async function quietTelemetry(home: string, binary: string, release: Release | null = null) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
   const build = JSON.stringify(await buildOf(binary));
-  const listen = `const line = [{ pid: process.pid, build: ${build} }, ${JSON.stringify({ release })}, { failing: [], rexFound: true }].map((line) => JSON.stringify(line) + "\\n").join("");
+  const listen = `const line = [{ pid: process.pid, build: ${build} }, { failing: [], rexFound: true, resumed: [], release: ${JSON.stringify(release)} }].map((line) => JSON.stringify(line) + "\\n").join("");
 Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
 console.log("listens");`;
   const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });

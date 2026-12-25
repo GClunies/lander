@@ -15,7 +15,7 @@ import type { FailureKind } from "./failure-kind.ts";
 import { connectGitHub, type GitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
 import { version } from "./process/build.ts";
 import { isNewer, latestReleasePage, releaseText } from "./process/release.ts";
-import { connectTelemetry, type FailingRead, noRexNotice, telemetryRuns, type Told } from "./process/socket.ts";
+import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
 
@@ -194,7 +194,7 @@ function fileOf({ source, read }: FailingRead, repos: readonly RepoEntry[], env:
 
 /**
  * How long the check waits for what telemetry tells: the reads that keep failing, whether telemetry found rex, and the newer release.
- * Telemetry of this build writes them with its identity line, and telemetry of an older build writes only some of them, or none.
+ * Telemetry of this build writes them with its identity line.
  */
 const toldWait = 1000;
 
@@ -204,21 +204,12 @@ const noRex: Fault = { fault: noRexNotice, repair: "lander telemetry stop && lan
 /**
  * The findings that the telemetry that runs tells on its socket: a fault for rex that it did not find, a fault for each read that keeps
  * failing, with the repair of the kind of its failure, and a note for the release of Lander that telemetry tells when it is newer than
- * `current`, the version of this binary, because telemetry of an older build can run, for example after `lander upgrade`. `repos` are
- * the Repos of `config.toml`, or none when it does not load. Telemetry that does not run has a fault of its own, and telemetry
- * that tells nothing in time gives no finding.
+ * `current`, the version of this binary. `repos` are the Repos of `config.toml`, or none when it does not load. Telemetry that does not
+ * run has a fault of its own, and telemetry of another build, which runs other code, or that tells nothing in time gives no finding.
  */
 async function toldFindings(env: Environment, repos: readonly RepoEntry[], current: string): Promise<Findings> {
-  const connection = await connectTelemetry(userDatabaseFile(env.home));
-  if (connection === undefined) return { faults: [], notes: [] };
-  const told = await new Promise<Told>((resolve) => {
-    const silent = setTimeout(() => resolve({ failing: [], rexFound: true, release: null }), toldWait);
-    connection.watchTold((now) => {
-      clearTimeout(silent);
-      resolve(now);
-    });
-  });
-  connection.end();
+  const told = await telemetryLine(userDatabaseFile(env.home), toldWait);
+  if (told === undefined) return { faults: [], notes: [] };
   const reads = told.failing.map((failure) => ({
     fault: `Telemetry cannot read the ${failure.read} of ${placeOf(failure.tracker, failure.source)}: ${failure.problem}`,
     repair: readRepair(failure.tracker, failure.kind, fileOf(failure, repos, env)),

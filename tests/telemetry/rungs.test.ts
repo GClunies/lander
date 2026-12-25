@@ -142,7 +142,7 @@ async function crexiData() {
     [id, sha("1")],
   );
   const warnings: string[] = [];
-  const telemetry = superviseAgents(scenery.control, (message) => warnings.push(message), undefined, true);
+  const telemetry = superviseAgents(scenery.control, (message) => warnings.push(message), undefined, true, () => undefined);
   /** The time of the next poll. */
   const clock = { now: 2_000 };
   /** One poll of telemetry: the PRs, then the rungs, then a reconcile that writes the facts and delivers them. */

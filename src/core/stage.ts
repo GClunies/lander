@@ -15,9 +15,12 @@ import {
 export type Climb = { pull_request_id: number; commit: string; rung: RungRow };
 
 export type Stage =
-  | { kind: "working" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
-  /** No agent executes the Issue yet. It waits for an agent or for its open blockers. */
-  | { kind: "planned"; waits: "agent" | "blockers"; reason: string }
+  /** An agent has the Issue or request, and its newest PR is not open: it has no PR, or its newest PR closed with no merge. */
+  | { kind: "started" | "in-review" | "landed" | "no-qa-rungs"; reason: string }
+  /** No agent has the Issue, and no open Issue blocks it. */
+  | { kind: "ready"; reason: string }
+  /** Open Issues block the Issue, and it has no PR. `blockers` holds their keys, oldest first. */
+  | { kind: "blocked"; blockers: [string, ...string[]]; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
@@ -39,16 +42,28 @@ export function newestPullRequest<P extends Pick<PullRequestRow, "id" | "opened_
   return pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
 }
 
-/** The newest change PR or fix PR decides where the Issue or request is, so a new fix PR starts the climb again. An Issue that no agent has is planned. */
+/**
+ * Whether a change PR or fix PR other than the newest one is open. The stage follows only the newest PR, and an older open PR still waits
+ * for an outside fact, for example its CI or its review.
+ */
+export function olderPullRequestOpen(pullRequests: readonly PullRequestRow[]): boolean {
+  const newest = newestPullRequest(pullRequests);
+  return pullRequests.some((p) => p !== newest && p.state === "open");
+}
+
+/**
+ * The newest change PR or fix PR decides where the Issue or request is, so a new fix PR starts the climb again. An Issue with no PR and
+ * an open blocker is blocked, and an Issue that no agent has is ready.
+ */
 export function stage(rows: WorkRows | UnstartedRows): Stage {
-  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "planned", waits: "agent", reason: "no agent yet" };
+  if (!("pullRequests" in rows)) return blocked(rows) ?? { kind: "ready", reason: "no agent yet" };
   const pullRequest = newestPullRequest(rows.pullRequests);
-  if (pullRequest === undefined) return blocked(rows) ?? { kind: "working", reason: "no PR yet" };
+  if (pullRequest === undefined) return blocked(rows) ?? { kind: "started", reason: "the agent has opened no PR" };
   switch (pullRequest.state) {
     case "open":
       return beforeTheMerge(rows, pullRequest);
     case "closed":
-      return { kind: "working", reason: `PR ${pullRequest.number} closed with no merge` };
+      return { kind: "started", reason: `PR ${pullRequest.number} closed with no merge` };
     case "merged":
       return climb(rows, pullRequest.id, pullRequest.merge_sha);
   }
@@ -63,8 +78,8 @@ export function openBlockers({ blockers }: UnstartedRows): string[] {
 }
 
 function blocked(rows: UnstartedRows): Stage | undefined {
-  const open = openBlockers(rows);
-  return open.length === 0 ? undefined : { kind: "planned", waits: "blockers", reason: `blocked by ${open.join(", ")}` };
+  const [first, ...more] = openBlockers(rows);
+  return first === undefined ? undefined : { kind: "blocked", blockers: [first, ...more], reason: `blocked by ${[first, ...more].join(", ")}` };
 }
 
 /** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */

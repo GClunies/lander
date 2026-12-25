@@ -18,7 +18,7 @@ import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
-import { headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { agentInputsOf, agentStateOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
 import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
@@ -127,6 +127,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const view = { closed: closed(), filter: filter(), done: done() };
     return [...reviewItems(data().review, data().projectReviews, view), ...itemsOf(data().work, view)];
   });
+  const inputs = createMemo(() => agentInputsOf(data().work, contacts(), control().config, telemetry()));
+  const states = createMemo(() => agentStatesOf(items(), inputs()));
   // A selected line that leaves the list gives the selection to the line at its place.
   const index = createMemo<number>((last) => {
     const found = items().findIndex((item) => item.id === selectedId());
@@ -142,7 +144,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (shown.target.kind === "texts") return textsLines(id, readAgentTexts(db, id), now, size().width);
     const issue = work.issues.find((i) => i.id === id);
     if (issue === undefined) return [];
-    return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), issue.agent_id === null ? undefined : contacts().get(issue.agent_id), now, size().width);
+    return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), agentStateOf(issue.agent_id, issue, inputs()), now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -216,10 +218,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** The agent of the Issue of the detail pane, if it runs. */
   const paneAgent = () => {
     const pane = mode();
-    if (pane.kind !== "detail" || pane.target.kind !== "issue") return undefined;
-    const { id } = pane.target;
-    const agentId = data().work.issues.find((issue) => issue.id === id)?.agent_id;
-    return data().work.agents.find((row) => row.id === agentId);
+    const issue = pane.kind === "detail" && pane.target.kind === "issue" ? data().work.issues.find(({ id }) => id === pane.target.id) : undefined;
+    return data().work.agents.find((row) => row.id === issue?.agent_id);
   };
   const goToTab = (row: AgentRow | undefined) => row !== undefined && goTo(row);
   /** The Issue or the request of the selected line, with its stage and its agent. */
@@ -413,11 +413,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const columns = columnsOf(items(), contacts(), data().drafts, width);
+    const columns = columnsOf(items(), states(), data().drafts, width);
     const chosen = selected();
     return rows()
       .slice(top(), top() + height())
-      .map((item) => (item === undefined ? line([], width) : itemLine(item, contacts(), data().drafts, columns, data().now, width, item === chosen)));
+      .map((item) => (item === undefined ? line([], width) : itemLine(item, states(), data().drafts, columns, data().now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -438,7 +438,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const shown = "under" in pane ? pane.under : pane;
     const item = selected();
     if (pane.kind === "help" || pane.kind === "editor" || shown.kind === "detail" || item === undefined) return [];
-    const lines = previewLines(item, data().work, contacts(), size().width);
+    const lines = previewLines(item, data().work, states(), size().width);
     // A blank line keeps the preview apart from the selected line when the list fills its room.
     return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
   });

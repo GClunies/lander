@@ -2,9 +2,9 @@ import { isFinal } from "../core/stage.ts";
 import type { StoredProject } from "../core/sync/values.ts";
 import { trackerWords, type Write, writeText } from "../core/sync/write.ts";
 import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
-import type { Contact } from "../telemetry/agent.ts";
+import type { AgentState } from "../telemetry/agent.ts";
 import { changedText, type Drafted, draftState } from "./form/draft.ts";
-import { ago, contactParts, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
+import { agentParts, ago, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
 import { byKey, projectTitle } from "./tree.ts";
 
 const labelWidth = 9;
@@ -78,10 +78,11 @@ function textLines(title: string, text: string, size: number): Line[] {
 }
 
 /**
- * The detail pane of an Issue: its title and place, a block of its stage, reason, status in each Project, agent, PRs, and age, then the
- * approach of its agent, its signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage, its status in each Project, the
+ * state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, its signals, its drafts and the
+ * writes of Lander to it with the newest first, when it has them, and its body.
  */
-export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], contact: Contact | undefined, now: number, size: number): Line[] {
+export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
   const project = projectTitle(work, issue.project_id);
   const none: Part[] = [{ text: "none", color: "faint" }];
@@ -100,7 +101,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     ...field("stage", stageParts(issue.stage), size),
     ...field("reason", [{ text: plain(issue.stage.reason) }], size),
     ...statuses.flatMap((status, at) => field(at === 0 ? "status" : "", status, size)),
-    ...field("agent", contact === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : contactParts(contact), size),
+    ...field("agent", state === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : agentParts(state, true), size),
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
     ...field("age", [{ text: ago(issue.changed_at, now) || "no signal yet", ...(issue.changed_at === null ? { color: "faint" as const } : {}) }], size),
@@ -125,12 +126,11 @@ export function textsLines(agentId: number, texts: AgentText[], now: number, siz
 }
 
 /**
- * The detail pane of a Project: its title with its progress and its URL, its summary, each of its Issues with its stage and the Issues
- * that block it, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ * The detail pane of a Project: its title with its progress and its URL, its summary, each of its Issues with its stage and, for a
+ * blocked Issue, its open blockers, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
  */
 export function projectLines(project: StoredProject, work: Work, writes: Write[], drafts: Drafted[], now: number, size: number): Line[] {
   const issues = work.issues.filter((issue) => issue.project_id === project.id).toSorted(byKey);
-  const keys = new Map(work.issues.map((issue) => [issue.id, plain(issue.key)]));
   const key = Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key))));
   const title = Math.min(Math.floor(size / 2), Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.title)))));
   const done = issues.filter((issue) => isFinal(issue.stage)).length;
@@ -142,10 +142,10 @@ export function projectLines(project: StoredProject, work: Work, writes: Write[]
     blank(size),
     heading("Issues", size),
     ...issues.flatMap((issue) => {
-      const blockers = work.blockedBy.filter((link) => link.issue_id === issue.id).map((link) => keys.get(link.blocker_id) ?? "");
+      const { stage } = issue;
       return [
-        line([{ text: "   " }, { text: plain(issue.key).padStart(key), color: "muted" }, { text: `  ${fit(plain(issue.title), title)}  ` }, ...stageParts(issue.stage)], size),
-        ...(blockers.length === 0 ? [] : [textLine(`  ${" ".repeat(key)}  blocked by ${blockers.toSorted().join(", ")}`, size, "muted")]),
+        line([{ text: "   " }, { text: plain(issue.key).padStart(key), color: "muted" }, { text: `  ${fit(plain(issue.title), title)}  ` }, ...stageParts(stage)], size),
+        ...(stage.kind === "blocked" ? [textLine(`  ${" ".repeat(key)}  blocked by ${stage.blockers.map(plain).join(", ")}`, size, "muted")] : []),
       ];
     }),
     ...draftLines(drafts, size),
