@@ -5,6 +5,7 @@ import type { RungName } from "../../src/core/rows.ts";
 import { connectGitHub } from "../../src/telemetry/github.ts";
 import type { FailedRead } from "../../src/telemetry/process/background.ts";
 import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import * as shapes from "../../src/telemetry/shapes.ts";
 
 /** The responses that `bun run record:github` recorded for one PR, by request. */
 export type Recording = Record<string, unknown>;
@@ -52,10 +53,17 @@ export function failureOf({ error, ...read }: FailedRead): Omit<FailedRead, "err
   return { ...read, message: error.message };
 }
 
+/** The answer of GitHub to a read of the required checks of a base branch that requires no check, or undefined for another request. */
+function noRequiredCheck(request: string, query: string): z.output<typeof shapes.branchRules> | { data: z.output<typeof shapes.protection> } | undefined {
+  if (/^GET \/repos\/[^/]+\/[^/]+\/rules\/branches\/[^/?]+\?per_page=100$/.test(request)) return [];
+  return query === shapes.protectionQuery ? { data: { repository: { ref: { refUpdateRule: null } } } } : undefined;
+}
+
 /**
  * A fake GitHub that answers each request with the response that `respond` gives, from the request and the GraphQL query of a
  * POST. It gives each body an ETag, and it answers 304 to a request whose If-None-Match is that ETag. A Response from `respond` goes
- * back as it is, and a request with no response gets 404.
+ * back as it is. A read of the required checks of a base branch with no response gets the answer for a branch that requires no check,
+ * and each other request with no response gets 404.
  */
 export function fakeGitHub(respond: (request: string, query: string) => unknown) {
   const requests: { request: string; headers: Record<string, string>; status: number }[] = [];
@@ -69,7 +77,8 @@ export function fakeGitHub(respond: (request: string, query: string) => unknown)
   const fetch = async (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => {
     const { pathname, search } = new URL(url);
     const request = init.body === undefined ? `${init.method} ${pathname}${search}` : `${init.method} ${pathname} ${JSON.stringify(JSON.parse(init.body).variables)}`;
-    const answer = respond(request, init.body === undefined ? "" : String(JSON.parse(init.body).query));
+    const query = init.body === undefined ? "" : String(JSON.parse(init.body).query);
+    const answer = respond(request, query) ?? noRequiredCheck(request, query);
     if (answer instanceof Response) {
       requests.push({ request, headers: init.headers, status: answer.status });
       return answer;

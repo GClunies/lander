@@ -13,13 +13,17 @@ const ciConclusion = z.enum(["success", "failure", "neutral", "cancelled", "skip
 /** The progress of a check run or a workflow run. */
 export type CiProgress = { status: z.output<typeof ciStatus>; conclusion: z.output<typeof ciConclusion> };
 
-/** A PR. GitHub gives no head repository after the fork of the head branch was deleted, and no body for a PR with an empty body. */
+/**
+ * A PR with its base branch. GitHub gives no head repository after the fork of the head branch was deleted, and no body for a PR with
+ * an empty body.
+ */
 const pullFields = {
   html_url: z.string(),
   created_at: time,
   title: z.string(),
   body: z.string().nullable(),
   state: z.enum(["open", "closed"]),
+  base: z.object({ ref: z.string() }),
   head: z.object({ sha, ref: z.string(), repo: z.object({ full_name: z.string() }).nullable() }),
 };
 export const pull = z.discriminatedUnion("merged", [
@@ -48,8 +52,8 @@ export const reviews = z.array(
 );
 
 /**
- * The texts and the required checks of a PR: its body, its comments, its review threads with their comments, and each check run of
- * its head commit that GitHub requires before the merge. `viewerDidAuthor` tells whether the account of the gh CLI wrote a text.
+ * The texts of a PR: its body, its comments, and its review threads with their comments. `viewerDidAuthor` tells whether the account of
+ * the gh CLI wrote a text.
  */
 export const conversationQuery = `query ($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -66,9 +70,6 @@ export const conversationQuery = `query ($owner: String!, $name: String!, $numbe
             nodes { id url body createdAt updatedAt viewerDidAuthor author { login __typename } }
           }
         }
-      }
-      commits(last: 1) {
-        nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { __typename ... on CheckRun { name isRequired(pullRequestNumber: $number) } } } } } }
       }
     }
   }
@@ -88,20 +89,38 @@ export function authorOf(actor: z.output<typeof author>): { name: string; kind: 
 }
 const text = { id: z.string(), body: z.string(), createdAt: time, viewerDidAuthor: z.boolean(), author };
 const comment = z.object({ ...text, url: z.string(), updatedAt: time });
-/** A context of the rollup is a check run or a commit status. Telemetry reads no commit status, so GitHub alone holds the merge for one. */
-const context = z.discriminatedUnion("__typename", [
-  z.object({ __typename: z.literal("CheckRun"), name: z.string(), isRequired: z.boolean() }),
-  z.object({ __typename: z.literal("StatusContext") }),
-]);
 export const conversation = z.object({
   repository: z.object({
     pullRequest: z.object({
       ...text,
       comments: z.object({ nodes: z.array(comment) }),
       reviewThreads: z.object({ nodes: z.array(z.object({ id: z.string(), isResolved: z.boolean(), comments: z.object({ nodes: z.tuple([comment], comment) }) })) }),
-      commits: z.object({ nodes: z.array(z.object({ commit: z.object({ statusCheckRollup: z.object({ contexts: z.object({ nodes: z.array(context) }) }).nullable() }) })) }),
     }),
   }),
+});
+
+/**
+ * The active rules of a branch, from the rulesets of the repository and of its organization. A rule of the type
+ * `required_status_checks` names the checks that it requires, and telemetry reads no other rule.
+ */
+export const branchRules = z.array(
+  z.union([
+    z.object({ type: z.literal("required_status_checks"), parameters: z.object({ required_status_checks: z.array(z.object({ context: z.string() })) }) }),
+    z.object({ type: z.string().refine((type) => type !== "required_status_checks") }),
+  ]),
+);
+
+/**
+ * The checks that the classic branch protection of a branch requires. GitHub gives `refUpdateRule` also to a login that is not an admin
+ * of the repository, no ref for a branch that does not exist, and no rule for a branch with no classic protection.
+ */
+export const protectionQuery = `query ($owner: String!, $name: String!, $ref: String!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) { refUpdateRule { requiredStatusCheckContexts } }
+  }
+}`;
+export const protection = z.object({
+  repository: z.object({ ref: z.object({ refUpdateRule: z.object({ requiredStatusCheckContexts: z.array(z.string()).nullable() }).nullable() }).nullable() }),
 });
 
 export const workflowRuns = z.object({

@@ -163,6 +163,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
           title: "Export the invoices",
           body: "Closes DATA-159",
           state: "open",
+          base: { ref: "main" },
           head: { sha: "1033000000000000000000000000000000000000", ref: "data-159", repo: { full_name: "acme/data" } },
           merged: false,
         },

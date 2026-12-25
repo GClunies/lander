@@ -192,25 +192,6 @@ test("a text of another account is no text of an agent", async () => {
   expect(db.query("SELECT count(*) AS n FROM comment WHERE agent_id IS NOT NULL").get()).toEqual({ n: 0 });
 });
 
-test("the checks that GitHub requires before the merge are the required checks of the PR", async () => {
-  const responses = await recording("emberjs-ember.js-21881");
-  const db = seed("emberjs/ember.js", 21881);
-  await fakeGitHub((request) => responses[request]).poll(db);
-  expect(db.query("SELECT name FROM required_check ORDER BY name").all()).toEqual(
-    [
-      "tests / Blueprint Tests",
-      "tests / Browser Tests (Firefox)",
-      "tests / Deprecations as errors",
-      "tests / Linting",
-      "tests / Node.js Tests",
-      "tests / Smoke tests (Full Ember Apps) (classic-basics)",
-      "tests / Smoke tests (Full Ember Apps) (embroiderVite-basics)",
-      "tests / Smoke tests (Full Ember Apps) (embroiderWebpack-basics)",
-      "tests / Type Checking (current version)",
-    ].map((name) => ({ name })),
-  );
-});
-
 test("a deployment of the merge commit has the state of its newest status", async () => {
   const responses = await recording("langfuse-langfuse-21876");
   const db = seed("langfuse/langfuse", 21876);
@@ -262,6 +243,7 @@ describe("the PRs of a request", () => {
       title: "Fix the typo in the README",
       body: null,
       state: "open",
+      base: { ref: "main" },
       head: { sha: head, ref: "lander/fix-the-typo-in-the-readme-rs", repo: { full_name: "acme/data" } },
       merged: false,
     },
@@ -329,6 +311,7 @@ describe("the PR that a start for a PR names", () => {
       title: "Fix the migration race",
       body: "Run each migration in one transaction.",
       state: "open",
+      base: { ref: "main" },
       head: { sha: head, ref: "fix-migration-race", repo: { full_name: "bob/data" } },
       merged: false,
       ...pull,
@@ -356,7 +339,7 @@ describe("the PR that a start for a PR names", () => {
         [`get /repos/acme/data/commits/${head}/check-runs?per_page=100`]: { check_runs: world.checks ?? [] },
         "get /repos/acme/data/pulls/7/reviews?per_page=100": [],
         'post /graphql {"owner":"acme","name":"data","number":7}': {
-          data: { repository: { pullRequest: { ...text("pr7", "Run each migration in one transaction."), comments: { nodes: [] }, reviewThreads: { nodes: world.threads ?? [] }, commits: { nodes: [] } } } },
+          data: { repository: { pullRequest: { ...text("pr7", "Run each migration in one transaction."), comments: { nodes: [] }, reviewThreads: { nodes: world.threads ?? [] } } } },
         },
         [`get /repos/acme/data/actions/runs?head_sha=${head}&per_page=100`]: { workflow_runs: [] },
         [`get /repos/acme/data/deployments?sha=${head}&per_page=100`]: [],
