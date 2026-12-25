@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { readWorkRows } from "../../core/rows.ts";
+import { followedId, readWorkRows } from "../../core/rows.ts";
 import { deletedIssueSignal, recordSignal, type Signal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import type { Named } from "../../core/sync/values.ts";
@@ -11,7 +11,7 @@ import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import type { FailedRead } from "../process/background.ts";
-import { agentOfText, followedId, linkPullRequest, type Poll } from "../pull-request.ts";
+import { agentOfText, linkPullRequest, type Poll } from "../pull-request.ts";
 import type { Current, Tracker, TrackerComment, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
 
 /** What a write of a row needs: the database, and the clock of the signals. A poll and a send of a write both have them. */

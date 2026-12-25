@@ -59,7 +59,7 @@ export function fakeMac() {
      * Listens on the socket of telemetry, as `lander telemetry` does, until the fake Mac goes, and writes the lines on each connection: by
      * default the lines of telemetry of this build that found rex, has no read that keeps failing, and resumed no agent.
      */
-    telemetry(lines: readonly object[] = [{ pid: process.pid, build }, { failing: [], rexFound: true, resumed: [] }]) {
+    telemetry(lines: readonly object[] = [{ pid: process.pid, build }, { failing: [], rexFound: true, resumed: [], release: null }]) {
       const socket = join(dirname(database), "telemetry.sock");
       mkdirSync(dirname(socket), { recursive: true });
       const said = lines.map((line) => `${JSON.stringify(line)}\n`).join("");

@@ -8,6 +8,7 @@ import { GitHubError } from "../../src/telemetry/github.ts";
 import { type FailedRead, pollWarnings, type TelemetryState, watchTelemetry } from "../../src/telemetry/process/background.ts";
 import { LinearRateLimited, LinearRequestError } from "../../src/telemetry/tracker/linear.ts";
 import { build } from "../../src/telemetry/process/build.ts";
+import type { Release } from "../../src/telemetry/process/release.ts";
 import { claim, type Connection, connectTelemetry, type FailingRead, type TelemetryLine } from "../../src/telemetry/process/socket.ts";
 import { scratchFolder } from "../scratch.ts";
 import { fakeMac } from "./fake-mac.ts";
@@ -208,34 +209,53 @@ test.each([true, false])(
     const first = await connect(file);
     expect(first.identity?.pid).toBe(process.pid);
     const next = stateLinesOf(first);
-    expect(await next()).toEqual({ failing: [], rexFound, resumed: [] });
+    expect(await next()).toEqual({ failing: [], rexFound, resumed: [], release: null });
 
     telemetry.failing([failingOptions, failingIssues]);
-    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [] });
+    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [], release: null });
     telemetry.resumed([resume]);
-    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume] });
+    expect(await next()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume], release: null });
     const second = await connect(file);
-    expect(await stateLinesOf(second)()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume] });
+    expect(await stateLinesOf(second)()).toEqual({ failing: [failingOptions, failingIssues], rexFound, resumed: [resume], release: null });
 
     telemetry.stops([{ kind: "delivery", agent: 1 }]);
     telemetry.failing([failingIssues]);
-    expect(await next()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume] });
+    expect(await next()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume], release: null });
     expect(await first.waits).toEqual([{ kind: "delivery", agent: 1 }]);
     const third = await connect(file);
     expect(await third.waits).toEqual([{ kind: "delivery", agent: 1 }]);
-    expect(await stateLinesOf(third)()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume] });
+    expect(await stateLinesOf(third)()).toEqual({ failing: [failingIssues], rexFound, resumed: [resume], release: null });
     for (const connection of [first, second, third]) connection.end();
   },
 );
+
+const release: Release = { version: "0.3.0", pullRequests: 4, binary: "https://example.invalid/lander-darwin-arm64", checksum: "https://example.invalid/lander-darwin-arm64.sha256" };
+
+test("a connection gets the newer release in its first state and at each change, the same release again writes no line, and a later connection gets the last release", async () => {
+  const { file, telemetry } = await claimed();
+  const first = await connect(file);
+  const next = stateLinesOf(first);
+  expect(await next()).toEqual({ failing: [], rexFound: true, resumed: [], release: null });
+  telemetry.release(release);
+  expect(await next()).toEqual({ failing: [], rexFound: true, resumed: [], release });
+  telemetry.release(release);
+  telemetry.failing([failingIssues]);
+  expect(await next()).toEqual({ failing: [failingIssues], rexFound: true, resumed: [], release });
+  const second = await connect(file);
+  expect(await stateLinesOf(second)()).toEqual({ failing: [failingIssues], rexFound: true, resumed: [], release });
+  telemetry.release(null);
+  expect(await next()).toEqual({ failing: [failingIssues], rexFound: true, resumed: [], release: null });
+  for (const connection of [first, second]) connection.end();
+});
 
 test("a connection drops a list of the reads that keep failing with a read that has no known kind", async () => {
   using mac = fakeMac();
   const noKind = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", since: 1_000 };
   mac.telemetry([
     { pid: process.pid, build },
-    { failing: [noKind], rexFound: true, resumed: [] },
-    { failing: [{ ...noKind, kind: "offline" }], rexFound: true, resumed: [] },
-    { failing: [failingIssues], rexFound: true, resumed: [] },
+    { failing: [noKind], rexFound: true, resumed: [], release: null },
+    { failing: [{ ...noKind, kind: "offline" }], rexFound: true, resumed: [], release: null },
+    { failing: [failingIssues], rexFound: true, resumed: [], release: null },
   ]);
   const connection = await connect(mac.database);
   expect((await stateLinesOf(connection)()).failing).toEqual([failingIssues]);
@@ -259,7 +279,7 @@ test("a large list of the reads that keep failing, with characters of more than 
   for (const connection of [first, second]) connection.end();
 });
 
-test("the board shows telemetry of this build as running from its first line of the state, with whether it found rex and the resumes that ended, and shows each change", async () => {
+test("the board shows telemetry of this build as running from its first line of the state, with whether it found rex, the resumes that ended, and the newer release, and shows each change", async () => {
   const { file, telemetry } = await claimed(false);
   const states: TelemetryState[] = [];
   const shown = async (count: number) => {
@@ -272,10 +292,13 @@ test("the board shows telemetry of this build as running from its first line of 
   await shown(2);
   telemetry.resumed([resume]);
   await shown(3);
+  telemetry.release(release);
+  await shown(4);
   end();
   expect(states).toEqual([
-    { kind: "runs", failing: [], rexFound: false, resumed: [] },
-    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [] },
-    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume] },
+    { kind: "runs", failing: [], rexFound: false, resumed: [], release: null },
+    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [], release: null },
+    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume], release: null },
+    { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume], release },
   ]);
 });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { failureKinds } from "../failure-kind.ts";
 import { build } from "./build.ts";
+import { newerRelease, type Release } from "./release.ts";
 
 /** The line that a telemetry process writes on each connection to its socket: its process ID, and the build of its binary. */
 const identityLine = z.strictObject({ pid: z.number().int().positive(), build: z.string() });
@@ -52,10 +53,16 @@ export type Resumed = z.output<typeof resumed>;
 
 /**
  * The line that a telemetry process writes on each connection after the identity line, and again on each open connection when it changes:
- * the reads that keep failing, whether the process found rex at its start, and each resume by the process that ended, so the process
- * resumes those agents no more. A line of another build can have another shape, so it does not fit, and the connection gives none of it.
+ * the reads that keep failing, whether the process found rex at its start, each resume by the process that ended, so the process
+ * resumes those agents no more, and the release of Lander that is newer than the binary of telemetry, or null. A line of another build
+ * can have another shape, so it does not fit, and the connection gives none of it.
  */
-const stateLine = z.strictObject({ failing: z.array(failingRead), rexFound: z.boolean(), resumed: z.array(resumed) });
+const stateLine = z.strictObject({
+  failing: z.array(failingRead),
+  rexFound: z.boolean(),
+  resumed: z.array(resumed),
+  release: newerRelease.nullable(),
+});
 
 /** What telemetry of this build tells each connection while it runs. */
 export type TelemetryLine = z.output<typeof stateLine>;
@@ -83,9 +90,14 @@ export type Connection = {
 
 /**
  * What a telemetry process that has its socket can do: tell each connection the steps that its stop waits for, the reads that keep
- * failing, and the resumes that ended. A connection that opens later gets the last of each.
+ * failing, the resumes that ended, and the newer release of Lander. A connection that opens later gets the last of each.
  */
-type Claim = { stops(waits: readonly Pending[]): void; failing(failing: readonly FailingRead[]): void; resumed(resumes: readonly Resumed[]): void };
+type Claim = {
+  stops(waits: readonly Pending[]): void;
+  failing(failing: readonly FailingRead[]): void;
+  resumed(resumes: readonly Resumed[]): void;
+  release(release: Release | null): void;
+};
 
 /** An open connection to the socket, as the process writes to it: `write` gives the number of bytes that the socket took, or -1 when it closed. */
 type Client = { write(bytes: Uint8Array): number };
@@ -130,8 +142,8 @@ function parseLine<T>(schema: z.ZodType<T>, line: string): T | undefined {
 }
 
 /**
- * Connects to the socket of the telemetry of the database file, and reads the identity line of the process, and later the lines of the
- * reads that keep failing and of its stop. Gives undefined when no process listens, or when the connection closes before the identity line.
+ * Connects to the socket of the telemetry of the database file, and reads the identity line of the process, and later the lines of its
+ * state and of its stop. Gives undefined when no process listens, or when the connection closes before the identity line.
  */
 export async function connectTelemetry(databaseFile: string): Promise<Connection | undefined> {
   const closed = Promise.withResolvers<void>();
@@ -219,9 +231,10 @@ export async function telemetryLine(databaseFile: string, wait: number): Promise
 
 /**
  * Listens on the socket of the telemetry of the database, so that one process runs for each database file. The process writes its
- * identity line on each connection, then the line of its state, at first with no read that keeps failing and no resume that ended, with
- * `rexFound`, whether the process found rex at its start, and after `stops` the line of its stop. A connection that opens later gets the
- * last line of each kind, and `failing`, `resumed`, and `stops` also write their line on each open connection. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
+ * identity line on each connection, then the line of its state, at first with no read that keeps failing, no resume that ended, and no
+ * release, with `rexFound`, whether the process found rex at its start, and after `stops` the line of its stop. A connection that opens
+ * later gets the last line of each kind, and `failing`, `resumed`, `release`, and `stops` also write their line on each open connection
+ * when it changes. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
  * drains. Gives undefined when another process listens there. A process that stopped can leave its socket file, so the claim removes a
  * file where no process answers. The claim holds the write lock of the database, so two processes that start at the same time take turns,
  * and the second one finds the first.
@@ -229,7 +242,7 @@ export async function telemetryLine(databaseFile: string, wait: number): Promise
 export async function claim(db: Database, rexFound: boolean): Promise<Claim | undefined> {
   const socket = socketOf(db.filename);
   const lineOf = (value: Identity | z.input<typeof laterLine>) => `${JSON.stringify(value)}\n`;
-  let state: TelemetryLine = { failing: [], rexFound, resumed: [] };
+  let state: TelemetryLine = { failing: [], rexFound, resumed: [], release: null };
   /** The last line of each kind, in the order that a new connection gets them. */
   const said = new Map([
     ["identity", lineOf({ pid: process.pid, build })],
@@ -246,6 +259,7 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
     flush(client);
   };
   const say = (kind: "state" | "stop", line: string) => {
+    if (said.get(kind) === line) return;
     said.set(kind, line);
     for (const client of unsent.keys()) send(client, line);
   };
@@ -271,6 +285,7 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
       stops: (waits) => say("stop", lineOf({ waits: [...waits] })),
       failing: (failing) => tell({ failing: [...failing] }),
       resumed: (resumes) => tell({ resumed: [...resumes] }),
+      release: (release) => tell({ release }),
     };
   };
   db.exec("BEGIN IMMEDIATE");

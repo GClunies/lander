@@ -138,7 +138,7 @@ test("when telemetry cannot start, the board shows the reason and the log, and i
 
 test("two builds of the same sources in two folders have the same build, and a change of one source file gives another build", async () => {
   const copies = await Promise.all([copy(), copy(), copy(changeOneSource)]);
-  const builds = await Promise.all(copies.map(buildBinary));
+  const builds = await Promise.all(copies.map((folder) => buildBinary(folder)));
   expect(builds.map(({ exitCode, errors }) => ({ exitCode, errors }))).toEqual(Array(3).fill({ exitCode: 0, errors: "" }));
   const [left, right, changed] = await Promise.all(builds.map(({ binary }) => buildOf(binary)));
   expect(left).toMatch(/^[0-9a-f]{12}$/);

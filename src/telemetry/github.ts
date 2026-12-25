@@ -112,19 +112,21 @@ function blockedUntil(response: Response, at: number): number {
 
 /**
  * A client of GitHub for one caller that sends one request at a time. A GET sends the ETag of the last response to
- * the same path, and a 304 response gives the body of that response again: GitHub does not count a 304 against the
- * rate limit. After GitHub says that the rate limit is used up, in the headers of a response or in a GraphQL error of the type
- * RATE_LIMITED, each call throws RateLimited until the limit resets, or for one minute when GitHub gives no time of the reset.
+ * the same path, and a 304 response gives the body of that response again: GitHub does not count a 304 of a signed-in request against
+ * the rate limit, but a 304 of a request with no sign-in counts against the limit of the IP address. After GitHub says that the rate limit is used up, in the headers of a response or in a GraphQL error of the type
+ * RATE_LIMITED, each call throws RateLimited until the limit resets, or for one minute when GitHub gives no time of the reset. With no
+ * `token`, each request goes with no sign-in, for example a read of the releases of the public repository of Lander.
  */
-export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: () => number): GitHub {
+export function connectGitHub(token: (() => Promise<string>) | null, fetch: Fetch, now: () => number): GitHub {
   const cache = new Map<string, { etag: string; body: unknown }>();
   let signIn: Promise<string> | undefined;
   let waitUntil = 0;
 
-  async function authorization(): Promise<string> {
+  async function authorization(): Promise<Record<string, string>> {
+    if (token === null) return {};
     signIn ??= token();
     try {
-      return `Bearer ${await signIn}`;
+      return { Authorization: `Bearer ${await signIn}` };
     } catch (error) {
       signIn = undefined;
       throw error;
@@ -133,7 +135,7 @@ export function connectGitHub(token: () => Promise<string>, fetch: Fetch, now: (
 
   async function send<T>(request: string, url: string, init: Omit<Init, "headers">, parse: (body: unknown) => T): Promise<T> {
     if (now() < waitUntil) throw new RateLimited(waitUntil);
-    const headers: Record<string, string> = { Accept: "application/vnd.github+json", Authorization: await authorization(), "X-GitHub-Api-Version": "2022-11-28" };
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json", ...(await authorization()), "X-GitHub-Api-Version": "2022-11-28" };
     const cached = init.method === "GET" ? cache.get(url) : undefined;
     if (cached !== undefined) headers["If-None-Match"] = cached.etag;
     const response = await fetch(url, { ...init, headers }).catch((error: unknown) => {

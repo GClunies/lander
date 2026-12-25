@@ -38,3 +38,36 @@ jobs:
       - run: bun run check:architecture
       - run: bun run test
       - run: bun run test:tui
+
+  release:
+    needs: checks
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Find the next version
+        id: next
+        run: |
+          version=$(bun scripts/release.ts)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        if: steps.next.outputs.version != ''
+        run: |
+          bun scripts/build.ts --version "$VERSION"
+          cp dist/lander lander-darwin-arm64
+          shasum -a 256 lander-darwin-arm64 > lander-darwin-arm64.sha256
+          gh release create "v$VERSION" lander-darwin-arm64 lander-darwin-arm64.sha256 --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
-import { findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork } from "../core/agent.ts";
+import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
 import { findProject, projectIssues } from "../core/project.ts";
-import { readIssueRows } from "../core/rows.ts";
+import { followedId, readIssueRows } from "../core/rows.ts";
 import { openBlockers, type Stage } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
@@ -12,14 +12,14 @@ import { type GitHub, pullRequestNamed } from "./github.ts";
 import { branchName, type Launched, launch, tabNameOf } from "./launch.ts";
 import type { Resumed } from "./process/socket.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
-import { followedId, readFacts, readPull, takeOver } from "./pull-request.ts";
+import { readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
 
 type Repo = Config["repos"][number];
 
 /**
  * What an agent needs from Lander: the database, the configuration, the home folder, the adapter of each harness, the checks of
- * `lander doctor` for the Repo of an agent, the client of GitHub, and the clock.
+ * `lander doctor` for the Repo of an agent, the client of GitHub, the clock, and the close of a Rex tab, which succeeds for a tab that is gone.
  */
 export type Control = {
   readonly db: Database;
@@ -29,7 +29,19 @@ export type Control = {
   readonly faultsOf: (config: Config, repo: Repo) => Promise<Fault[]>;
   readonly github: GitHub;
   readonly now: () => number;
+  readonly closeTab: (block: RexBlockId) => Promise<void>;
 };
+
+/** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    // No process has the ID, or the process belongs to another user, so it holds no claim of Lander.
+    return false;
+  }
+}
 
 /**
  * The work of a new agent: an Issue by its key or its URL, a request with no Issue in a Repo of the config, the
@@ -330,25 +342,56 @@ export function watchAgents(
 export type PreparedStart = { readonly question: string | undefined; start(): Promise<Launched> };
 
 /**
+ * Claims the Issues or the PR of the assignment for this process, and gives the release of the claim. A request has no claim. A claim
+ * that another start holds, or an Issue or PR that an agent has, throws the reason, so the start makes nothing. A Project claims each of its
+ * Issues or none, so its start never runs with fewer Issues than its question counted.
+ */
+function claimOf({ db }: Control, assignment: Assignment): () => void {
+  if (assignment.kind === "request") return () => undefined;
+  if (assignment.kind === "pull_request") {
+    const { pull } = assignment;
+    const name = `${pull.github_repo}#${pull.number}`;
+    const claim = claimTakeover(db, pull, process.pid, isAlive);
+    if (claim.kind === "followed") throw new Error(`Lander follows ${name} already.`);
+    if (claim.kind === "starting") throw new Error(`A takeover of ${name} is in progress. Try again when it ends.`);
+    return () => releaseTakeover(db, pull, process.pid);
+  }
+  const issues = assignment.kind === "issue" ? [assignment.issue] : assignment.issues;
+  const ids = issues.map(({ id }) => id);
+  const claim = claimIssues(db, ids, process.pid, isAlive);
+  if (claim.kind === "claimed") return () => releaseIssues(db, ids, process.pid);
+  const key = issues.find(({ id }) => id === claim.issue_id)?.key;
+  if (assignment.kind === "issue") throw new Error(claim.kind === "taken" ? `The Issue ${key} has the agent ${claim.agent_id} already.` : `A start of ${key} is in progress. Try again when it ends.`);
+  const reason = claim.kind === "taken" ? `the Issue ${key} has the agent ${claim.agent_id} already` : `a start of ${key} is in progress`;
+  throw new Error(`The Project ${assignment.project.title} did not start, because ${reason}. Try again: the start reads the Issues of the Project again.`);
+}
+
+/**
  * Prepares the start of an agent for the target. It reads the target one time, so the question and the start have the same Issues.
  * The caller asks the question before the start. For an Issue with an open blocker, the question names each open blocker. For a Project
  * whose Repo has the gate `start_project` "ask", the question states the count of Issues. It fails with the reason when the target cannot
- * start. The start makes a worktree on a new branch, opens one Rex tab with the harness of the config, the first prompt, and the work
+ * start. The start first claims its Issues or its PR, so a second start of one of them at the same time fails with the reason and makes
+ * nothing. Then it makes a worktree on a new branch, opens one Rex tab with the harness of the config, the first prompt, and the work
  * skill of the harness when the config names one, and then writes one `agent` row and one `work` row for each Issue or request, and for
- * a PR target the `pull_request` row of its change PR with the facts of its head.
+ * a PR target the `pull_request` row of its change PR with the facts of its head. It removes its claim when it wrote the rows or failed.
  */
 export async function prepareAgent(control: Control, target: Target): Promise<PreparedStart> {
   const { repo, assignment } = await assignmentOf(control, target);
   return {
     question: questionOf(control, repo, assignment),
-    start: () => {
-      const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
-      return launch(control, repo, place, (settings, support) => ({
-        skill: settings.work_skill,
-        prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "merge")),
-        subject: { kind: "work", work: newWorkOf(assignment) },
-        tabName: tabOf(assignment),
-      }));
+    start: async () => {
+      const release = claimOf(control, assignment);
+      try {
+        const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
+        return await launch(control, repo, place, (settings, support) => ({
+          skill: settings.work_skill,
+          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "merge")),
+          subject: { kind: "work", work: newWorkOf(assignment) },
+          tabName: tabOf(assignment),
+        }));
+      } finally {
+        release();
+      }
     },
   };
 }

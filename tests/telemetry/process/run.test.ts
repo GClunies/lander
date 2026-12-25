@@ -80,7 +80,7 @@ function telemetryOf(home: string, { delivery = "release", rex = true }: { deliv
     const rateLimited = async () => (console.log("github"), new Response("{}", { status: 429, headers: { "retry-after": "1" } }));
     const github = connectGitHub(async () => "token", rateLimited, Date.now);
     const config = await loadConfig(userConfigFile(home));
-    await runTelemetry({ db: openUserDatabase(home), config, home, adapterFor: () => adapter, faultsOf: async () => [], github, now: Date.now });
+    await runTelemetry({ db: openUserDatabase(home), config, home, adapterFor: () => adapter, faultsOf: async () => [], github, now: Date.now, closeTab: async () => undefined });
   `;
   const places = rex ? { REX_BIN_DIR: rexFolder() } : { REX_BIN_DIR: undefined, PATH: "/usr/bin:/bin" };
   const child = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, HOME: home, ...places }, stdout: "pipe", stderr: "ignore" });

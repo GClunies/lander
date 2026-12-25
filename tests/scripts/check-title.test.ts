@@ -10,6 +10,7 @@ test.each([
   "feat(board): draw the empty board",
   "fix(core-model): keep the stage pure",
   "ci(checks): run on macOS",
+  "feat(config)!: rename the gates table",
 ])("accepts %p", (title) => {
   expect(check(title)).toBe(0);
 });
@@ -17,6 +18,9 @@ test.each([
 test.each([
   "Scaffold the repo",
   "feat: draw the board",
+  "feat!(board): draw the board",
+  "feat(board)! draw the board",
+  "feat(board)!!: draw the board",
   "Feat(board): draw the board",
   "feat(Board): draw the board",
   "feat(board):draw the board",

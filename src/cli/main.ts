@@ -9,15 +9,17 @@ import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToAgent, agentOf } from "../telemetry/agent.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
+import { version } from "../telemetry/process/build.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
-import { projectCommand } from "./delete.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
+import { projectCommand } from "./project.ts";
 import { qaReport } from "./qa.ts";
 import { startCommand } from "./start.ts";
 import { printStatus } from "./status.ts";
 import { stopBeforeMigration, telemetryCommand } from "./telemetry.ts";
+import { upgradeCommand } from "./upgrade.ts";
 import { usageOf } from "./usage.ts";
 
 const [command, ...args] = Bun.argv.slice(2);
@@ -43,8 +45,13 @@ const configFile = userConfigFile(home);
 // The doctor reports a bad config file as a fault, and the guide names its repair as the next setup step.
 if (command === "doctor") process.exit(await runDoctor());
 if (command === "guide") process.exit(await printGuide(configFile, args));
+if (command === "upgrade") process.exit(await upgradeCommand(args));
 if (command === "--help" || command === "-h") {
   console.log(usageOf());
+  process.exit(0);
+}
+if (command === "--version") {
+  console.log(version);
   process.exit(0);
 }
 if (command === "telemetry" && args.length > 0) process.exit(await telemetryCommand(userDatabaseFile(home), args));
@@ -99,7 +106,7 @@ const db = await openMigrated().catch((error: unknown) => {
   console.error(error.message);
   process.exit(1);
 });
-const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now };
+const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, github: connectGitHub(ghToken, fetch, Date.now), now: Date.now, closeTab };
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);
 else {

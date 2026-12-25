@@ -4,7 +4,6 @@ Lander is a terminal program that executes software work with agents. It follows
 
 Lander runs on macOS. It needs these programs:
 
-- [Bun](https://bun.com) 1.5.0, to build Lander.
 - Rex, with Remote Control on in the Rex app. Lander opens one Rex tab for each agent. To go to the tab of an agent, with `t` on the board or with `lander review`, Lander has the Rex app show the Rex session of the tab with a client action, and a client action needs Remote Control.
 - The `gh` CLI, signed in to github.com.
 - One harness: Flywheel, Claude Code, or the Codex CLI.
@@ -13,18 +12,25 @@ Lander runs on macOS. It needs these programs:
 
 ## Install
 
-Build the binary, and link it into a folder on your PATH:
+Lander comes as one binary for macOS on Apple silicon (arm64). Each GitHub Release of Lander holds the binary and its SHA-256 checksum. These commands download the binary of the latest release into a new temp folder, check it, and move it to `~/.local/bin/lander`:
 
 ```sh
-git clone https://github.com/GClunies/lander.git
-cd lander
-bun install --frozen-lockfile
-bun run build
-mkdir -p ~/.local/bin
-ln -sf "$PWD/dist/lander" ~/.local/bin/lander
+cd "$(mktemp -d)" &&
+  curl -fsSLO https://github.com/GClunies/lander/releases/latest/download/lander-darwin-arm64 &&
+  curl -fsSLO https://github.com/GClunies/lander/releases/latest/download/lander-darwin-arm64.sha256 &&
+  shasum -a 256 -c lander-darwin-arm64.sha256 &&
+  chmod +x lander-darwin-arm64 &&
+  mkdir -p ~/.local/bin &&
+  mv lander-darwin-arm64 ~/.local/bin/lander
 ```
 
-`bun run build` writes one binary, `dist/lander`. The link stays correct after the next build. An agent in a Repo with rungs runs `lander qa report`, so `lander` must be on the PATH of the shell of your harness.
+Each command runs only when the command before it succeeds. So a binary that does not match its checksum stays out of `~/.local/bin`. The `mv` replaces an old `lander` there, also a link to `dist/lander` of a checkout. `curl` marks no download for quarantine, so macOS shows no Gatekeeper prompt when the binary first runs.
+
+`lander --version` prints the version that you installed.
+
+`~/.local/bin` must be on your PATH. An agent in a Repo with rungs runs `lander qa report`, so `lander` must also be on the PATH of the shell of your harness.
+
+A checkout of this repository is for the development of Lander. `CONTRIBUTING.md` gives the build from source.
 
 Then install the three skills of Lander for your agent:
 
@@ -35,6 +41,15 @@ npx skills add GClunies/lander --skill lander-writing -g -a universal -y
 ```
 
 The `lander` skill tells your agent to run `lander guide` and to follow it. The guide comes from the binary, so it matches the version that you installed. The `lander-setup` skill runs the setup. The `lander-writing` skill is the writing skill of each agent when `config.toml` names no other one.
+
+## Upgrade
+
+Telemetry reads the latest GitHub Release of Lander every 5 minutes, with no sign-in. The key `release_check_minutes` of `config.toml` changes the time. When a newer release exists, the header of the board shows its version and the number of its merged PRs, for example `Lander 0.3.0 is out, with 4 merged PRs. Press u to upgrade.`, and `lander doctor` prints a note.
+
+- Press `u` on the board. Lander downloads the binary and its checksum, replaces the binary only when the checksum matches, and opens the board of the new version in the same pane.
+- Or run `lander upgrade`. It reads the latest release, installs it when it is newer, and prints `Lander upgraded from 0.2.1 to 0.3.0.`. The next board restarts telemetry on the new version.
+
+A download that fails, or a checksum that does not match, leaves the installed binary as it was, and Lander prints one line with the reason. A source build reads no release and does not upgrade.
 
 ## Configure
 
@@ -178,10 +193,11 @@ lander doctor
 - `linear` is signed in, if a Repo uses Linear.
 - The agent harness reads the shared skill folder of each skill of its table: `~/.agents/skills`, or `.agents/skills` of a Repo. If `lander-writing` is a skill of the table, a shared skill folder that the harness reads has it.
 - The `status` of each rung names a workflow state of each Linear team of the Repo, and an option of the Status field of at least one open GitHub Project that is linked to each GitHub repository of the Repo. Each of these Projects that has an option of a `status` also has the option "Done".
+- The default branch of each GitHub repository of a Repo requires a pull request.
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
 
-Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A note does not change the exit code.
+Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A default branch that requires no pull request also gives a note, with a command that shows its rules and a command that opens its settings on GitHub. A note does not change the exit code.
 
 ## Start an agent
 

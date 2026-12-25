@@ -8,7 +8,7 @@ import type { Control } from "../telemetry/agent.ts";
 import type { TelemetryWatch } from "../telemetry/process/background.ts";
 import { deleteIssue } from "./delete.ts";
 import { changeFlags, type ChangeFlagName, trackersOf, usageOf } from "./usage.ts";
-import { settle, type Stopped, until, withTelemetry } from "./writes.ts";
+import { refusing, settle, type Stopped, until, withTelemetry } from "./writes.ts";
 
 /** A change flag of the command line with its value. */
 type Given = { flag: ChangeFlagName; value: string };
@@ -77,7 +77,7 @@ function blockerOf({ db, repos, tracker, source }: Context, reference: string): 
 }
 
 /** The text of the file, or of stdin for `-`. */
-async function bodyOf(path: string): Promise<string> {
+export async function bodyOf(path: string): Promise<string> {
   if (path === "-") return Bun.stdin.text();
   const file = Bun.file(path);
   if (!(await file.exists())) throw new Error(`There is no file ${path} for --body-file.`);
@@ -269,10 +269,5 @@ export async function issueCommand(control: Control, telemetry: TelemetryWatch, 
     console.error(usageOf("issue"));
     return 1;
   }
-  try {
-    return reference !== undefined ? await edit(control, telemetry, reference, flags) : await create(control, telemetry, flags);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
+  return refusing(() => (reference !== undefined ? edit(control, telemetry, reference, flags) : create(control, telemetry, flags)));
 }

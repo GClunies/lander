@@ -661,3 +661,17 @@ CREATE TABLE agent_end (
 ) STRICT;
 
 PRAGMA user_version = 24;
+
+CREATE TABLE issue_claim (
+  issue_id INTEGER PRIMARY KEY REFERENCES issue (id),
+  pid INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE takeover_claim (
+  github_repo TEXT NOT NULL CHECK (github_repo = lower(github_repo)),
+  number INTEGER NOT NULL CHECK (number > 0),
+  pid INTEGER NOT NULL,
+  PRIMARY KEY (github_repo, number)
+) STRICT;
+
+PRAGMA user_version = 25;

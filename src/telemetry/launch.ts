@@ -81,10 +81,29 @@ function sessionOf(db: Database, id: number, session: Promise<SessionId>): Promi
 }
 
 /**
+ * Gives the ID of the agent that `record` writes for the tab. A record that throws leaves the tab with no agent, for example when
+ * telemetry linked the PR of a takeover while the tab opened. Then Lander closes the tab, and the error of the record is the error of the
+ * start. A close that fails adds its reason to that error.
+ */
+async function recorded(control: Control, tab: Tab, session: Promise<SessionId>, record: () => number): Promise<number> {
+  try {
+    return record();
+  } catch (error) {
+    session.catch(() => {
+      // The tab closes with no agent, so no start waits for its session.
+    });
+    await control.closeTab(tab.block).catch((closeError: unknown) => {
+      throw new Error(`${String(error)} Lander could not close the tab ${tab.block} of the start. ${String(closeError)}`, { cause: error });
+    });
+    throw error;
+  }
+}
+
+/**
  * Starts an agent in the Repo: the checks of `lander doctor`, the worktree, one Rex tab in the Rex session of the Repo with the command
  * of the harness of `agent.harness` and the first prompt, and then the `agent` row and the rows of its subject when the tab opens,
  * before the harness has a session. `brief` gives the skill, the prompt, and the subject for the settings and the subagent support of that harness. A fault of
- * the checks stops the start before it makes anything.
+ * the checks stops the start before it makes anything, and a write of the rows that fails closes the tab.
  */
 export async function launch(
   control: Control,
@@ -108,6 +127,8 @@ export async function launch(
     prompt,
     ...(skill === undefined ? {} : { skill }),
   });
-  const id = recordAgent(control.db, { repo: repo.name, harness, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null, tab_name: tabName ?? null }, subject);
+  const id = await recorded(control, tab, session, () =>
+    recordAgent(control.db, { repo: repo.name, harness, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null, tab_name: tabName ?? null }, subject),
+  );
   return { id, tab, tabName, rexSession, session: sessionOf(control.db, id, session) };
 }

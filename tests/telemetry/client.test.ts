@@ -32,6 +32,17 @@ describe("conditional requests", () => {
     expect(sent.map((s) => s.init.headers.Authorization)).toEqual(["Bearer gho_test", "Bearer gho_test"]);
     expect(sent[0]?.url).toBe("https://api.github.com/repos/o/r/pulls/7");
   });
+
+  test("a client with no token sends no Authorization header, and still sends the ETag", async () => {
+    const { fetch, sent } = answers(Response.json({ number: 7 }, { headers: { etag: '"abc"' } }), new Response(null, { status: 304, headers: { etag: '"abc"' } }));
+    const github = connectGitHub(null, fetch, () => 0);
+    expect(await github.get("/repos/o/r/pulls/7", shape)).toEqual({ number: 7 });
+    expect(await github.get("/repos/o/r/pulls/7", shape)).toEqual({ number: 7 });
+    expect(sent.map((s) => [s.init.headers.Authorization, s.init.headers["If-None-Match"]])).toEqual([
+      [undefined, undefined],
+      [undefined, '"abc"'],
+    ]);
+  });
 });
 
 describe("the rate limit", () => {

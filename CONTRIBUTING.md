@@ -15,6 +15,26 @@ Open an issue first, and wait until the maintainer agrees to the approach, for a
 
 Lander has strict design rules, so an agreement on the shape first keeps you from work that the review cannot accept. For a change to a rule, the maintainer agrees to the new rule first.
 
+## Build from source
+
+The build needs [Bun](https://bun.com) 1.5.0. Run these commands in a checkout of this repository:
+
+```sh
+bun install --frozen-lockfile
+bun run build
+```
+
+`bun run build` writes one binary, `dist/lander`. `dist/lander --version` prints `source`. Only the binary of a GitHub Release prints a version.
+
+To run your build as `lander`, link it into a folder on your PATH:
+
+```sh
+mkdir -p ~/.local/bin
+ln -sf "$PWD/dist/lander" ~/.local/bin/lander
+```
+
+The link stays correct after the next build.
+
 ## Open a pull request
 
 `AGENTS.md` holds the rules for each pull request: the checks that it must pass, the form of its title, and the changes that the review rejects.

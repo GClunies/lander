@@ -1,13 +1,19 @@
 import type { Database } from "bun:sqlite";
 import { type ConfigRepos, findIssues } from "../core/agent.ts";
-import { readIssueValues } from "../core/sync/values.ts";
+import { readIssueValues, type StoredIssue } from "../core/sync/values.ts";
 import { readWrites, type Write, writeText } from "../core/sync/write.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
+
+/** What the write changes: its text after the key of its Issue, or before the title of its Project for an edit of the text of a Project, as the board names it. */
+function subjectOf(write: Write, issue: StoredIssue | undefined): string {
+  if ("project" in write) return write.kind === "delete" ? writeText(write) : `${writeText(write)} on the Project "${write.project.title}"`;
+  return write.kind === "create" || issue === undefined ? writeText(write) : `${issue.key} ${writeText(write)}`;
+}
 
 /** The line of a write: what it changes, and its outcome with the reason, or `pending`. A done create names its new Issue. */
 function writeLine(db: Database, repos: ConfigRepos, write: Write): string {
   const issue = write.issue_id === null ? undefined : readIssueValues(db, write.issue_id);
-  const subject = write.kind === "create" || issue === undefined ? writeText(write) : `${issue.key} ${writeText(write)}`;
+  const subject = subjectOf(write, issue);
   if (write.outcome === null) return `${subject}: pending`;
   if (write.outcome !== "done") return `${subject}: ${write.outcome}: ${write.reason}`;
   if (write.kind !== "create" || issue === undefined) return `${subject}: done`;
@@ -41,6 +47,16 @@ export async function withTelemetry(telemetry: TelemetryWatch, work: (stopped: S
     );
   } finally {
     end();
+  }
+}
+
+/** Runs the command, and gives 1 with the reason printed when it throws. */
+export async function refusing(command: () => Promise<number>): Promise<number> {
+  try {
+    return await command();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
   }
 }
 

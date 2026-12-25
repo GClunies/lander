@@ -48,9 +48,12 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
 - A `project_review` row is a Project review of one Project in one Repo: a start of its review agent, or a skip with no agent, whose `ended_at` is its `made_at`. Its `project_review_pull_request` rows are the merged change PRs and fix PRs that it covers. No column stores an offer: `src/core/project.ts` offers a review when the newest change PR or fix PR of each Issue of the Project in the Repo merged, or the Issue is closed and its newest PR is not open, the Issues have a merged PR, and no `project_review` row of the Project and the Repo covers each of these PRs. A review runs from its start until `s` on its line writes `ended_at`. A start whose harness gives no session removes its row with the agent, so the offer comes back.
 - A `project_review_claim` row holds the start of a Project review of one Project in one Repo while that start runs, as a `review_claim` row holds the start of a review of a PR.
+- An `issue_claim` row holds one Issue for the start of an agent of that Issue, or of a Project that has it, while that start runs, as a `review_claim` row holds a PR. A Project start writes one row for each Issue that it prepared, or none. When the start writes the `agent` row, the `work` row of the Issue holds it.
+- A `takeover_claim` row holds one PR for the start of an agent that takes over that PR, while that start runs, as a `review_claim` row holds a PR. When the start writes the `agent` row, the `pull_request` row of the PR holds it.
 - Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
 - An `agent_end` row is the end of an agent for one of its Issues, so an agent of a Project writes one row for each Issue. It names no agent, because the end removes the agent with each row that names it. The reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user.
 - Migration 23 drops `agent.start`. Each agent and each row that names it stays. An agent with a tab and no session is then the same as an agent whose start process stopped before its harness gave the session: telemetry delivers no signal to it and does not resume it.
+- Migration 25 adds the `issue_claim` and `takeover_claim` tables with no rows.
 
 ## Tables
 
@@ -372,6 +375,16 @@ erDiagram
   }
   issue ||--o{ agent_end : "issue_id"
   repo ||--o{ agent_end : "repo_id"
+  issue_claim {
+    INTEGER issue_id PK, FK "an Issue of a start that runs"
+    INTEGER pid "the process whose start of an agent of the Issue runs"
+  }
+  issue ||--o| issue_claim : "issue_id"
+  takeover_claim {
+    TEXT github_repo PK "owner/name in lowercase"
+    INTEGER number PK
+    INTEGER pid "the process whose takeover of the PR runs"
+  }
 ```
 
 ## Stages

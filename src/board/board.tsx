@@ -28,7 +28,7 @@ import { draftsOf, draftTags, issueTexts, projectTexts } from "./form/draft.ts";
 import { answerOf, bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { NewerFrame } from "./newer.tsx";
+import { NewerFrame, upgradeKey } from "./newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
@@ -101,7 +101,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   }, 15_000);
   onCleanup(() => clearInterval(tick));
   const theme = followTheme(() => control().config.theme);
-  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size());
+  const upgrade = upgradeKey(telemetry, renderer);
+  const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size(), upgrade.state());
   // The contact of each agent that runs, from the status of its harness. A resume gives an agent a new tab, so its watch starts again.
   const [contacts, setContacts] = createSignal<ReadonlyMap<number, Contact>>(new Map());
   const watches = watchAgents(props.control.adapterFor, () => setContacts(watches.contacts()), fail);
@@ -169,9 +170,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     setNotice({ text: text(launched.id) });
     watchStart(launched);
   };
-  const moveSelection = (from: string, to: string) => {
-    if (selected()?.id === from) select(to);
-  };
+  const moveSelection = (from: string, to: string) => selected()?.id === from && select(to);
   const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
@@ -222,9 +221,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const issue = pane.kind === "detail" && pane.target.kind === "issue" ? data().work.issues.find(({ id }) => id === pane.target.id) : undefined;
     return data().work.agents.find((row) => row.id === issue?.agent_id);
   };
-  const goToTab = (row: AgentRow | undefined) => {
-    if (row !== undefined) goTo(row);
-  };
+  const goToTab = (row: AgentRow | undefined) => row !== undefined && goTo(row);
   /** The Issue or the request of the selected line, with its stage and its agent. */
   const selectedWork = () => {
     const item = selected();
@@ -363,6 +360,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
     { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: writes.resend },
     { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
+    { keys: ["u"], label: "u", does: "upgrade Lander to the release that the header names", list: upgrade.press, detail: upgrade.press },
     { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
     { keys: [], label: "click", does: "select a line, and do what enter does on it" },
   ];

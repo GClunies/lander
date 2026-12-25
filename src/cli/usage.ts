@@ -51,6 +51,7 @@ const forms = {
   guide: ["lander guide", "lander guide config"],
   doctor: ["lander doctor"],
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
+  upgrade: ["lander upgrade"],
   start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
   end: ["lander end <issue> [--yes]", yesLine("The end")],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
@@ -66,6 +67,8 @@ const forms = {
     yesLine("A delete"),
   ],
   project: [
+    "lander project edit <project> [--summary <text>] [--body-file <file>|-]",
+    "  Give one flag or both. For an empty text, GitHub keeps the summary and the body of a Project, and Linear keeps its body. An empty Linear summary clears it.",
     "lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]",
     "  A Project with Issues needs --move-to, which moves them first, or --keep-issues, which leaves them to you.",
     yesLine("A delete"),
