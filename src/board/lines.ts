@@ -9,7 +9,7 @@ import type { TelemetryState } from "../telemetry/process/background.ts";
 import { type Release, releaseText } from "../telemetry/process/release.ts";
 import { type FailingRead, noRexNotice } from "../telemetry/process/socket.ts";
 import type { Token } from "./theme/theme.ts";
-import { type Item, agentIdOf, requestRow } from "./tree.ts";
+import { type Item, agentIdOf, ownerName, requestRow } from "./tree.ts";
 
 /**
  * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
@@ -93,6 +93,16 @@ const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) =
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
 export function plain(text: string): string {
   return text.replace(/\p{Cc}+/gu, " ");
+}
+
+/** The count with its word, which takes an "s" for each count but one, for example "1 Repo" or "6 Repos". */
+export function counted(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** The counts of the Repos of an owner and of their Issues, for example "6 Repos · 345 Issues". */
+export function ownerCounts(item: Extract<Item, { kind: "owner" }>): string {
+  return `${counted(item.repos, "Repo")} · ${counted(item.count, "Issue")}`;
 }
 
 /** The text, cut with "…" or filled with spaces to the width. */
@@ -403,7 +413,7 @@ function telemetryLines(state: TelemetryState, upgrade: Upgrade | undefined, hom
 
 /** The parts of the count of the Issues with each look of a stage, in the order of the climb, as many as fit in the width. */
 function chips(work: Work, size: number): Part[] {
-  const parts: Part[] = [{ text: `${work.issues.length} ${work.issues.length === 1 ? "Issue" : "Issues"}`, color: "muted" }];
+  const parts: Part[] = [{ text: counted(work.issues.length, "Issue"), color: "muted" }];
   for (const mark of climbMarks) {
     const count = work.issues.filter((issue) => markOf(issue.stage) === mark).length;
     if (count === 0) continue;
@@ -440,7 +450,7 @@ export function headerLines(
 /** The counts of the Issues and of the merged PRs of a Project review, for example "3 Issues · 4 PRs". */
 export function projectReviewCounts(review: ProjectReview): string {
   const prs = pullRequestIdsOf(review).length;
-  return `${review.issues.length} ${review.issues.length === 1 ? "Issue" : "Issues"} · ${prs} ${prs === 1 ? "PR" : "PRs"}`;
+  return `${counted(review.issues.length, "Issue")} · ${counted(prs, "PR")}`;
 }
 
 /** The stage of a line with its reason, as `lander status` gives it, for example "ready · no agent yet". */
@@ -453,9 +463,9 @@ export type AgentNow = { tab: string; state: AgentState | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 Export · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", or for a Project review
- * "Project review · Billing · data · 3 Issues · 4 PRs". Only a line whose agent runs names an agent,
- * and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
+ * "    #14 Export · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", for a Project review
+ * "Project review · Billing · data · 3 Issues · 4 PRs", or for an owner "crexi · 6 Repos · 345 Issues". Only a line whose agent runs
+ * names an agent, and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
  * `    new Refunds · in acme/data · write pending`.
  */
 export function itemText(item: Item, now: AgentNow | undefined): string {
@@ -467,7 +477,8 @@ export function itemText(item: Item, now: AgentNow | undefined): string {
   if (item.kind === "project-offer" || item.kind === "project-review") {
     return ["Project review", plain(item.review.project.title), plain(item.repo), projectReviewCounts(item.review), ...agent].join(" · ");
   }
-  if (item.kind === "repo") return `${plain(item.repo)} · ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`;
+  if (item.kind === "owner") return `${plain(ownerName(item.owner))} · ${ownerCounts(item)}`;
+  if (item.kind === "repo") return `${plain(item.repo)} · ${counted(item.count, "Issue")}`;
   if (item.kind === "create") {
     return [`    new ${plain(item.write.value.title)}`, `in ${plain(item.write.source)}`, pendingWords].join(" · ");
   }

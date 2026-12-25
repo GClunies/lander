@@ -84,12 +84,12 @@ export const inside = (lines: string[]) => lines.map((line) => line.replace(/^[^
 
 export type Shown = Awaited<ReturnType<typeof board>>;
 
-/** Moves the selection from the Repo line to the line `at` of the list. */
+/** Moves the selection to the line `at` of the list under the owner line, where line 0 is the Repo line. */
 export function select({ setup }: Shown, at: number) {
-  for (const key of ["k", "k", "k", "k", "k", "k", "k", "k"]) setup.mockInput.pressKey(key);
-  for (let step = 0; step < at; step += 1) setup.mockInput.pressKey("j");
+  for (const key of ["k", "k", "k", "k", "k", "k", "k", "k", "k"]) setup.mockInput.pressKey(key);
+  for (let step = 0; step <= at; step += 1) setup.mockInput.pressKey("j");
 }
 
-/** The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, DATA-2. */
+/** The lines of the list under the owner line acme: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, DATA-2. */
 export const github = 2;
 export const linear = 4;

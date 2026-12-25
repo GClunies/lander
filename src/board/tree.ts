@@ -7,21 +7,24 @@ import type { IssueWork, RequestWork, Work } from "../core/work.ts";
 import type { Target } from "../telemetry/agent.ts";
 
 /**
- * One line of the list: the review queue, a review by hand, an offered Project review, a Project review that runs, a Repo, a pending
- * create of an Issue in the Repo, a Project group under its Repo, an Issue, or a request. `repo` is the name of the Repo of the line, of
- * the PR of a review line, or of a Project review.
+ * One line of the list: the review queue, a review by hand, an offered Project review, a Project review that runs, an owner with the
+ * counts of its Repos and of their Issues, a Repo, a pending create of an Issue in the Repo, a Project group under its Repo, an Issue, or
+ * a request. An owner line names no Repo. On each other line, `repo` is the name of the Repo of the line, of the PR of a review line, or
+ * of a Project review.
  */
-export type Item = { repo: string } & (
-  | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
-  | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
-  | { kind: "project-offer"; id: string; review: ProjectReview }
-  | { kind: "project-review"; id: string; review: ProjectReview; agent: AgentRow }
-  | { kind: "repo"; id: string; count: number; done: number; open: boolean }
-  | { kind: "create"; id: string; write: CreateWrite }
-  | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; open: boolean }
-  | { kind: "issue"; id: string; issue: IssueWork }
-  | { kind: "request"; id: string; request: RequestWork }
-);
+export type Item =
+  | { kind: "owner"; id: string; owner: string | null; repos: number; count: number; done: number; open: boolean }
+  | ({ repo: string } & (
+      | { kind: "review"; id: string; count: number; pr: Candidate; agent: AgentRow | undefined }
+      | { kind: "hand"; id: string; pr: Candidate; agent: AgentRow }
+      | { kind: "project-offer"; id: string; review: ProjectReview }
+      | { kind: "project-review"; id: string; review: ProjectReview; agent: AgentRow }
+      | { kind: "repo"; id: string; count: number; done: number; open: boolean }
+      | { kind: "create"; id: string; write: CreateWrite }
+      | { kind: "project"; id: string; projectId: number | null; title: string; done: number; total: number; open: boolean }
+      | { kind: "issue"; id: string; issue: IssueWork }
+      | { kind: "request"; id: string; request: RequestWork }
+    ));
 
 /** The choices of the user that change which lines show. `closed` holds the IDs of the closed groups, and `done` shows the done lines. */
 export type View = { closed: ReadonlySet<string>; filter: string; done: boolean };
@@ -65,6 +68,7 @@ export function agentIdOf(item: Item): number | null {
     case "project-review":
       return item.agent?.id ?? null;
     case "project-offer":
+    case "owner":
     case "repo":
     case "create":
     case "project":
@@ -104,6 +108,11 @@ export function requestRow(request: RequestWork): Row {
   return { ...request, key: "", title: request.request, write_pending: false };
 }
 
+/** The name of an owner, or `No owner` for the Repos with no GitHub repository. */
+export function ownerName(owner: string | null): string {
+  return owner ?? "No owner";
+}
+
 /** The title of the Project of an Issue, or `No Project`. */
 export function projectTitle(work: Work, projectId: number | null): string {
   return projectId === null ? "No Project" : (work.projects.find((project) => project.id === projectId)?.title ?? "");
@@ -114,10 +123,11 @@ export function byKey(a: IssueWork, b: IssueWork): number {
 }
 
 /**
- * The lines of the list: each Repo, then each create of an Issue in it that links to no Issue yet, then each of its Projects, then the
- * Issues of that Project. The requests are last in `No Project`. A filter opens each group with a match. A line in a final stage whose
- * agent does not run is done, and it shows only with `done` or with a filter, so a line stays while its agent asks to end. The Repo and the
- * Project count their Issues in a final stage as done.
+ * The lines of the list: each owner by name with `No owner` last, then each of its Repos by name, then each create of an Issue in the
+ * Repo that links to no Issue yet, then each Project of the Repo, then the Issues of that Project. The requests are last in `No Project`.
+ * A filter shows only the owners and the Repos with a match, and opens each group with a match. A line in a final stage whose agent does
+ * not run is done, and it shows only with `done` or with a filter, so a line stays while its agent asks to end. The owner, the Repo, and
+ * the Project count their Issues in a final stage as done.
  */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
@@ -126,37 +136,52 @@ export function itemsOf(work: Work, view: View): Item[] {
   const runs = (row: IssueWork | RequestWork) => work.agents.some(({ id }) => id === row.agent_id);
   const shows = (row: IssueWork | RequestWork) => matches(row) && (view.done || filter !== "" || !isFinal(row.stage) || runs(row));
   const isOpen = (id: string) => filter !== "" || !view.closed.has(id);
-  return work.repos
-    .toSorted((a, b) => a.name.localeCompare(b.name))
-    .flatMap((repo): Item[] => {
-      const issues = work.issues.filter((issue) => issue.repo_id === repo.id).toSorted(byKey);
-      const requests = work.requests.filter((request) => request.repo_id === repo.id);
-      const creates = work.creates.filter((write) => write.repo_id === repo.id && write.value.title.toLowerCase().includes(filter));
-      if (filter !== "" && !issues.some(matches) && !requests.some(matches) && creates.length === 0) return [];
-      const id = `repo:${repo.id}`;
-      const done = (group: IssueWork[]) => group.filter((issue) => isFinal(issue.stage)).length;
-      const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, done: done(issues), open: isOpen(id) };
-      if (!line.open) return [line];
-      const projectIds = [...new Set([...issues.map((issue) => issue.project_id), ...requests.map(() => null)])].toSorted(
-        (a, b) => Number(a === null) - Number(b === null) || projectTitle(work, a).localeCompare(projectTitle(work, b)),
-      );
-      return [
-        line,
-        ...creates.map((write): Item => ({ kind: "create", id: `create:${write.id}`, repo: repo.name, write })),
-        ...projectIds.flatMap((projectId): Item[] => {
-          const group = issues.filter((issue) => issue.project_id === projectId);
-          const shown = group.filter(shows);
-          const extra = projectId === null ? requests.filter(shows) : [];
-          if (shown.length + extra.length === 0) return [];
-          const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
-          const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, open: isOpen(groupId) };
-          if (!head.open) return [head];
-          return [
-            head,
-            ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, repo: repo.name, issue })),
-            ...extra.map((request): Item => ({ kind: "request", id: `request:${request.id}`, repo: repo.name, request })),
-          ];
-        }),
-      ];
-    });
+  const done = (group: IssueWork[]) => group.filter((issue) => isFinal(issue.stage)).length;
+  /** The lines of the Repo, or none when a filter has no match in it. */
+  const repoLines = (repo: Work["repos"][number]): Item[] => {
+    const issues = work.issues.filter((issue) => issue.repo_id === repo.id).toSorted(byKey);
+    const requests = work.requests.filter((request) => request.repo_id === repo.id);
+    const creates = work.creates.filter((write) => write.repo_id === repo.id && write.value.title.toLowerCase().includes(filter));
+    if (filter !== "" && !issues.some(matches) && !requests.some(matches) && creates.length === 0) return [];
+    const id = `repo:${repo.id}`;
+    const line: Item = { kind: "repo", id, repo: repo.name, count: issues.length, done: done(issues), open: isOpen(id) };
+    if (!line.open) return [line];
+    const projectIds = [...new Set([...issues.map((issue) => issue.project_id), ...requests.map(() => null)])].toSorted(
+      (a, b) => Number(a === null) - Number(b === null) || projectTitle(work, a).localeCompare(projectTitle(work, b)),
+    );
+    return [
+      line,
+      ...creates.map((write): Item => ({ kind: "create", id: `create:${write.id}`, repo: repo.name, write })),
+      ...projectIds.flatMap((projectId): Item[] => {
+        const group = issues.filter((issue) => issue.project_id === projectId);
+        const shown = group.filter(shows);
+        const extra = projectId === null ? requests.filter(shows) : [];
+        if (shown.length + extra.length === 0) return [];
+        const groupId = groupOf({ repo_id: repo.id, project_id: projectId });
+        const head: Item = { kind: "project", id: groupId, projectId, repo: repo.name, title: projectTitle(work, projectId), done: done(group), total: group.length, open: isOpen(groupId) };
+        if (!head.open) return [head];
+        return [
+          head,
+          ...shown.map((issue): Item => ({ kind: "issue", id: `issue:${issue.id}`, repo: repo.name, issue })),
+          ...extra.map((request): Item => ({ kind: "request", id: `request:${request.id}`, repo: repo.name, request })),
+        ];
+      }),
+    ];
+  };
+  // GitHub owners have no case, so one owner written in two cases is one owner, spelled as its first Repo by name writes it.
+  const sameOwner = (a: string | null, b: string | null) => a?.toLowerCase() === b?.toLowerCase();
+  const repos = work.repos.toSorted((a, b) => a.name.localeCompare(b.name));
+  const owners = repos
+    .flatMap((repo, at) => (repos.findIndex((first) => sameOwner(first.owner, repo.owner)) === at ? [repo.owner] : []))
+    .toSorted((a, b) => Number(a === null) - Number(b === null) || ownerName(a).localeCompare(ownerName(b)));
+  return owners.flatMap((owner): Item[] => {
+    const owned = repos.filter((repo) => sameOwner(repo.owner, owner));
+    const issues = work.issues.filter((issue) => owned.some(({ id }) => id === issue.repo_id));
+    // The ID of `No owner` has no `owner:` prefix, so it is never the ID of a GitHub owner.
+    const id = owner === null ? "no-owner" : `owner:${owner.toLowerCase()}`;
+    const line: Item = { kind: "owner", id, owner, repos: owned.length, count: issues.length, done: done(issues), open: isOpen(id) };
+    if (!line.open) return [line];
+    const lines = owned.flatMap(repoLines);
+    return filter !== "" && lines.length === 0 ? [] : [line, ...lines];
+  });
 }

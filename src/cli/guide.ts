@@ -15,7 +15,7 @@ Lander executes software work with agents. Each Repo has Issues in GitHub or Lin
 
 ## How to work with Lander
 
-- Run \`lander status\` to see the board now: each Repo, Project, Issue, request, line of the review queue, and Project review, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent.
+- Run \`lander status\` to see the board now: each owner, Repo, Project, Issue, request, line of the review queue, and Project review, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent.
 - Only Lander starts the work of an Issue, a Project, or a request: the user starts it from the board, or an agent runs \`lander start\`. Lander then runs the work in a new agent in its own Rex tab, so \`lander status\` shows which agent works on which Issue, and in which tab. Work that starts in any other place has no line on the board.
 - When you make or edit an Issue, for example with \`lander issue new\`, do not do its work in your own session. Run \`lander start\` for it only when the user asks. Otherwise the user starts it from the board.
 - When one Issue must land before another, because it needs the change of the other or the user or an Issue sets the order, record the order as a blocked-by link with \`lander issue edit <issue> --add-blocker <blocker>\`, after \`lander issue new\` when the Issue is new. Text in the body can give the reason, but Lander reads only the link. Issues that only change the same file or take the next free migration number get no link, because either order works and a link stops parallel work.

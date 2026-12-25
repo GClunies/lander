@@ -10,6 +10,7 @@ Code and docs use each word with the one meaning below.
 | subagent | A helper that the harness of an agent starts in the session of that agent. A subagent has no Rex tab. |
 | telemetry | The background process that polls GitHub and Linear, stores signals, and delivers them to agents. |
 | rung | One environment of a Repo: dev, staging, or prod. |
+| owner | The GitHub user or organization of the first GitHub repository of a Repo in `config.toml`, for example `crexi` for `crexi/data`, in any case, so `Crexi/web` has the same owner. The board shows each Repo under the line of its owner, and the Repos with no GitHub repository under `No owner`. |
 | signal | One change in GitHub or Linear that telemetry saw, for example a failed check on a PR. Only a signal moves an Issue or request to its next stage. |
 | stage | The place of an Issue or request on its climb up the rungs, for example `ci`, `mergeable`, or `landed`. A stage belongs to an Issue or request. Lander computes the stage from the rows of the database and does not store it. |
 | gate | A stop that Lander adds before a step. The value of a gate is `ask` or `auto`. With `ask`, the step waits for the yes of the user. For `merge`, `post_review`, and `end_agent`, the agent asks the user in its tab. With `auto`, the step goes on. The five gates are `merge`, `promote_prod`, `start_project`, `post_review`, and `end_agent`. |

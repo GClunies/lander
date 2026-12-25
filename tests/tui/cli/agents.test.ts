@@ -99,7 +99,7 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
     await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
     try {
       // The row of #14 shows the state of its agent: idle with each fact while the agent has the stage, so it needs the user.
-      await screen.waitFor((lines) => lines[5]?.includes("■ needs you") === true);
+      await screen.waitFor((lines) => lines[6]?.includes("■ needs you") === true);
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
       expect(await world.left()).toEqual([]);
@@ -133,7 +133,7 @@ test(
     const started = { id: 2, session: "0613aca13bd7", block: "block-new" };
     try {
       await screen.waitFor((lines) => lines.some((line) => line.includes("#15")));
-      screen.press("jjj");
+      screen.press("jjjj");
       await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#15")));
       // shift+enter, in the keyboard protocol of kitty.
       screen.press("\x1b[13;2u");

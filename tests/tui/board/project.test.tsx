@@ -5,7 +5,7 @@ import { readAgents } from "../../../src/core/agent.ts";
 import { billing, noTelemetry } from "../../telemetry/scene.ts";
 
 const width = 100;
-const height = 17;
+const height = 18;
 
 /** The rule on the last line of the board, with the key hints at the right, and with a notice at the left. */
 const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
@@ -29,7 +29,8 @@ async function board(toml = "") {
 
 test("shift+enter on a Project line asks for a yes with the count of Issues, another key starts nothing, and y starts one agent that shows the stage of each Issue", async () => {
   const { db, control, starts, setup, waitFor } = await board();
-  await waitFor((lines) => lines[4]?.includes("Billing") === true);
+  await waitFor((lines) => lines[5]?.includes("Billing") === true);
+  setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
   const question = keys("Start one agent for 3 Issues of Billing in data?  y yes  other key no");
@@ -42,12 +43,13 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === question);
   setup.mockInput.pressKey("y");
-  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for Billing.") && lines[7]?.includes("● working") === true);
-  expect(started.slice(0, 10)).toEqual([
+  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for Billing.") && lines[8]?.includes("● working") === true);
+  expect(started.slice(0, 11)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 4 Issues  ○ 1 blocked  ○ 1 ready  ◐ 2 started",
     "",
-    "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────",
+    `   No owner  1 Repo · 4 Issues  ${"─".repeat(width - 33)}`,
+    "   data  4 Issues",
     " ›   Billing     ━━━━━━━━━━  0/3 done",
     "       #21  Invoice table                                           ◐ started      ■ needs you",
     "       #22  Invoice export                                          ◐ started      ■ needs you",
@@ -62,7 +64,8 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
 
 test("shift+enter in the detail pane of a Project asks the same yes over the pane, another key starts nothing, and y starts its agent while the pane still shows", async () => {
   const { starts, setup, waitFor } = await board();
-  await waitFor((lines) => lines[4]?.includes("Billing") === true);
+  await waitFor((lines) => lines[5]?.includes("Billing") === true);
+  setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
   const title = " Billing  0/3 done";
@@ -86,32 +89,32 @@ test("shift+enter in the detail pane of a Project asks the same yes over the pan
 test("shift+enter on the line of a blocked Issue asks for a yes that names its open blocker, another key starts nothing, and y starts its agent", async () => {
   const { db, control, starts, setup, waitFor } = await board();
   const blockedLine = "       #23  Invoice email                                                        ○ blocked #21";
-  await waitFor((lines) => lines[7] === blockedLine);
-  // The line of #23 is under the line of the Repo, the line of Billing, #21, and #22.
-  for (const key of "jjjj") setup.mockInput.pressKey(key);
+  await waitFor((lines) => lines[8] === blockedLine);
+  // The line of #23 is under the line of the owner, the line of the Repo, the line of Billing, #21, and #22.
+  for (const key of "jjjjj") setup.mockInput.pressKey(key);
   setup.mockInput.pressEnter({ shift: true });
   const question = keys("#23 is blocked by #21. Start an agent for #23 anyway?  y yes  other key no");
   expect((await waitFor((lines) => lines[height - 1] === question))[height - 1]).toBe(question);
 
   setup.mockInput.pressKey("n");
   const refused = await waitFor((lines) => lines[height - 1] !== question);
-  expect(refused[7]).toBe(` › ${blockedLine.slice(3)}`);
+  expect(refused[8]).toBe(` › ${blockedLine.slice(3)}`);
   expect({ starts, agents: readAgents(db, control.config) }).toEqual({ starts: [], agents: [] });
 
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === question);
   setup.mockInput.pressKey("y");
-  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.") && lines[7]?.includes("● working") === true);
+  const started = await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.") && lines[8]?.includes("● working") === true);
   // The stage of #23 waits for its blocker, not for its agent, so the idle agent works.
-  expect(started[7]).toBe(" ›     #23  Invoice email                                             ○ blocked #21  ● working");
+  expect(started[8]).toBe(" ›     #23  Invoice email                                             ○ blocked #21  ● working");
   expect(starts).toHaveLength(1);
   setup.renderer.destroy();
 });
 
 test("shift+enter in the detail pane of a blocked Issue asks the yes that names its open blocker over the pane, and y starts its agent while the pane still shows", async () => {
   const { starts, setup, waitFor } = await board();
-  await waitFor((lines) => lines[7]?.includes("#23") === true);
-  for (const key of "jjjj") setup.mockInput.pressKey(key);
+  await waitFor((lines) => lines[8]?.includes("#23") === true);
+  for (const key of "jjjjj") setup.mockInput.pressKey(key);
   setup.mockInput.pressEnter();
   const title = " #23  Invoice email";
   await waitFor((lines) => lines[3] === title);
@@ -127,8 +130,8 @@ test("shift+enter in the detail pane of a blocked Issue asks the yes that names 
 
 test("shift+enter in the detail pane starts nothing for the line that takes the selection when the line of the pane leaves the list", async () => {
   const { db, starts, setup, waitFor } = await board();
-  await waitFor((lines) => lines[6]?.includes("#22") === true);
-  for (const key of "jjj") setup.mockInput.pressKey(key);
+  await waitFor((lines) => lines[7]?.includes("#22") === true);
+  for (const key of "jjjj") setup.mockInput.pressKey(key);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines[3] === " #22  Invoice export");
   // A closed Issue with no agent leaves the list, so the selection goes to the line at its place: the blocked #23.
@@ -144,7 +147,8 @@ test("shift+enter in the detail pane starts nothing for the line that takes the 
 
 test('with start_project = "auto", shift+enter on a Project line starts the agent with no question', async () => {
   const { starts, setup, waitFor } = await board('[gates]\nstart_project = "auto"\n');
-  await waitFor((lines) => lines[4]?.includes("Billing") === true);
+  await waitFor((lines) => lines[5]?.includes("Billing") === true);
+  setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for Billing."));
@@ -154,7 +158,8 @@ test('with start_project = "auto", shift+enter on a Project line starts the agen
 
 test('with start_project = "auto", shift+enter in the detail pane of a Project starts the agent with no question, and the pane still shows', async () => {
   const { starts, setup, waitFor } = await board('[gates]\nstart_project = "auto"\n');
-  await waitFor((lines) => lines[4]?.includes("Billing") === true);
+  await waitFor((lines) => lines[5]?.includes("Billing") === true);
+  setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
   const title = " Billing  0/3 done";

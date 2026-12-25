@@ -43,7 +43,7 @@ async function board(toml: string) {
 /** The rule on the last line with the key hints at the right, and with a notice at the left. */
 const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 const notice = (text: string) => ` ── ${text} ${"─".repeat(width - 6 - text.length)}`;
-const repoLine = (marker: string) => ` ${marker} data  1 Issue  ${"─".repeat(81)}`;
+const ownerLine = (marker: string) => ` ${marker} tc39  1 Repo · 1 Issue  ${"─".repeat(72)}`;
 // An idle review agent waits for no outside fact, so it needs the user.
 const queueIdle = " › ◇ Review queue 1  tc39/proposal-temporal#3344  fix: step months arithmet…  Goldloli  ■ needs you";
 const handIdle = "   ◇ Review  tc39/proposal-temporal#2894  WIP: Cookbook example showing how …  ptomato  ■ needs you";
@@ -61,7 +61,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   if (review.kind !== "started") throw new Error("The review by hand did not start.");
   setup.mockInput.pressKey("R");
   const started = await waitFor((lines) => lines[4]?.endsWith("■ needs you") === true);
-  expect(started.slice(3, 7)).toEqual([queueIdle, handIdle, "", repoLine(" ")]);
+  expect(started.slice(3, 7)).toEqual([queueIdle, handIdle, "", ownerLine(" ")]);
   // Both tabs run: the review of the queue and the review by hand, and no tab closed.
   const [, byHand] = agents();
   if (byHand === undefined) throw new Error("No review by hand.");
@@ -74,7 +74,7 @@ test("a review by hand from lander review shows on its own line next to the revi
   setup.mockInput.pressKey("s");
   const ended = await waitFor((lines) => lines[15]?.includes("Ended") === true);
   expect(ended[15]).toBe(notice("Ended the review of tc39/proposal-temporal#2894."));
-  expect(ended.slice(3, 6)).toEqual([queueIdle.replace("›", " "), "", repoLine("›")]);
+  expect(ended.slice(3, 6)).toEqual([queueIdle.replace("›", " "), "", ownerLine("›")]);
   expect(closed).toEqual([byHand.block]);
   expect(agents().map(({ id }) => id)).toEqual([queued.id]);
   setup.renderer.destroy();
@@ -82,11 +82,11 @@ test("a review by hand from lander review shows on its own line next to the revi
 
 test("with enabled = false, each review by hand of the GitHub repository of the Repo shows on its own line", async () => {
   const { control, setup, waitFor } = await board("[review_queue]\nenabled = false\n");
-  expect((await waitFor((lines) => lines[5]?.includes("#14") === true))[3]).toBe(repoLine("›"));
+  expect((await waitFor((lines) => lines[6]?.includes("#14") === true))[3]).toBe(ownerLine("›"));
   await reviewByHand(control, "tc39/proposal-temporal#2894");
   await reviewByHand(control, "tc39/proposal-temporal#3317");
   setup.mockInput.pressKey("R");
   const both = await waitFor((lines) => lines[4]?.includes("#3317") === true);
-  expect(both.slice(3, 7).map((line) => line.slice(0, 40))).toEqual([" › ◇ Review  tc39/proposal-temporal#2894", "   ◇ Review  tc39/proposal-temporal#3317", "", repoLine(" ").slice(0, 40)]);
+  expect(both.slice(3, 7).map((line) => line.slice(0, 40))).toEqual([" › ◇ Review  tc39/proposal-temporal#2894", "   ◇ Review  tc39/proposal-temporal#3317", "", ownerLine(" ").slice(0, 40)]);
   setup.renderer.destroy();
 });

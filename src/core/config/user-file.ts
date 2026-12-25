@@ -99,6 +99,11 @@ export function rexSessionOf(repo: Pick<RepoEntry, "name" | "github">): string {
   return repo.github[0] ?? repo.name;
 }
 
+/** The owner of the Repo, which the board groups it under: the owner part of its first GitHub repository, or null when it has none. */
+export function ownerOf(repo: Pick<RepoEntry, "github">): string | null {
+  return repo.github[0]?.split("/")[0] ?? null;
+}
+
 /**
  * The Repos of the user. Each Repo has its own folder name, and each GitHub repository and each Linear team belongs
  * to one Repo, so each Issue belongs to one Repo.

@@ -23,13 +23,14 @@ async function statusOf(control: Control, args: string[] = []) {
 /** A harness that gives no status, as a program gives none before it reports its first status. */
 const silent = (adapter: HarnessAdapter): HarnessAdapter => ({ ...adapter, status: (): AsyncIterable<Status> => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => undefined) }) }) });
 
-test("lander status prints each line of the board with its stage, and the status and the tab of each agent that runs", async () => {
+test("lander status prints each line of the board, the owner line above its Repos, with its stage, and the status and the tab of each agent that runs", async () => {
   const world = await billing();
   await startAgent(world.control, { kind: "issue", reference: "#14" });
   const [agent] = readAgents(world.db, world.control.config);
   expect(await statusOf(world.control)).toEqual({
     code: 0,
     out: [
+      "No owner · 1 Repo · 4 Issues",
       "data · 4 Issues",
       "  Billing · 0/3 done",
       "    #21 Invoice table · ready · no agent yet",
@@ -55,6 +56,7 @@ test("lander status shows no Repo that left the config, and no Issue or Project 
   expect(await statusOf(world.control)).toEqual({
     code: 0,
     out: [
+      "No owner · 1 Repo · 4 Issues",
       "data · 4 Issues",
       "  Billing · 0/3 done",
       "    #21 Invoice table · ready · no agent yet",

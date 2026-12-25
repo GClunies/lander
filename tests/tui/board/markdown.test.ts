@@ -21,10 +21,10 @@ async function homeWith(body: string): Promise<string> {
   return home;
 }
 
-/** Opens the detail pane of DATA-1 on the screen, the line under the Repo and its group. */
+/** Opens the detail pane of DATA-1 on the screen, the line under the owner, the Repo, and its group. */
 async function openIssue(screen: Screen): Promise<void> {
   await screen.waitFor((l) => l.some((line) => line.includes("DATA-1")));
-  screen.press("jj\r");
+  screen.press("jjj\r");
   await screen.waitFor((l) => l[3]?.trimEnd() === " DATA-1  Email the invoice");
 }
 

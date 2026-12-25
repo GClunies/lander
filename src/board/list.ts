@@ -6,10 +6,12 @@ import {
   agentWord,
   ago,
   type Blockers,
+  counted,
   fit,
   type Line,
   line,
   outcomeParts,
+  ownerCounts,
   type Part,
   pendingParts,
   plain,
@@ -20,7 +22,7 @@ import {
   wrapParts,
 } from "./lines.ts";
 import type { Token } from "./theme/theme.ts";
-import { type Item, projectTitle, type Row, requestRow } from "./tree.ts";
+import { type Item, ownerName, projectTitle, type Row, requestRow } from "./tree.ts";
 
 /**
  * The width of each column of the list. A column of width 0 does not show: the column of the mark of a pending write with no pending
@@ -191,9 +193,14 @@ function bar(done: number, total: number): Part[] {
   return [{ text: "━".repeat(filled), color: "good" }, { text: "━".repeat(barWidth - filled), color: "line" }];
 }
 
+/** The mark of a closed group after its counts. */
+function closedMark(open: boolean): Part[] {
+  return open ? [] : [{ text: " …", color: "faint" }];
+}
+
 /** The parts of a Project line after its bar: the count, and the mark of a closed group. */
 function projectTail(item: Extract<Item, { kind: "project" }>): Part[] {
-  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...(item.open ? [] : [{ text: " …", color: "faint" as const }])];
+  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...closedMark(item.open)];
 }
 
 function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean, tag: Token | undefined): Line {
@@ -213,15 +220,20 @@ function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns,
   );
 }
 
-function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected: boolean): Line {
-  const head: Part[] = [
-    ...marker(selected),
-    { text: plain(item.repo), bold: true },
-    { text: `  ${item.count} ${item.count === 1 ? "Issue" : "Issues"}`, color: "muted" },
-    ...(item.open ? [] : [{ text: " …", color: "faint" as const }]),
-    { text: "  " },
-  ];
+/**
+ * The line of an owner: its name, or `No owner` in the color muted, its counts, and a rule to the edge of the screen. The name gives up
+ * its width first, so a narrow board keeps the counts, the mark of a closed owner, and at least "──" of the rule.
+ */
+function ownerLine(item: Extract<Item, { kind: "owner" }>, size: number, selected: boolean): Line {
+  const name = plain(ownerName(item.owner));
+  const tail: Part[] = [{ text: `  ${ownerCounts(item)}`, color: "muted" }, ...closedMark(item.open), { text: "  " }];
+  const room = Math.max(1, Math.min(Bun.stringWidth(name), size - 1 - widthOf(marker(selected)) - widthOf(tail) - 2));
+  const head: Part[] = [...marker(selected), { text: fit(name, room), bold: true, ...(item.owner === null ? { color: "muted" as const } : {}) }, ...tail];
   return line([...head, { text: "─".repeat(Math.max(0, size - 1 - widthOf(head))), color: "line" }], size, selected);
+}
+
+function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected: boolean): Line {
+  return line([...marker(selected), { text: plain(item.repo), bold: true }, { text: `  ${counted(item.count, "Issue")}`, color: "muted" }, ...closedMark(item.open)], size, selected);
 }
 
 /**
@@ -237,6 +249,8 @@ export function itemLine(item: Item, states: ReadonlyMap<string, AgentState>, ta
     case "project-offer":
     case "project-review":
       return projectReviewLine(item, state, size, selected);
+    case "owner":
+      return ownerLine(item, size, selected);
     case "repo":
       return repoLine(item, size, selected);
     case "create":
@@ -250,9 +264,16 @@ export function itemLine(item: Item, states: ReadonlyMap<string, AgentState>, ta
   }
 }
 
-/** The lines of the list in order, with a blank line before each Repo that has a line above it. A blank line is not a line that the user can select. */
+/**
+ * The lines of the list in order, with a blank line before each owner that has a line above it, and before each Repo whose line above
+ * is no owner and no Repo, so a Repo with no line shown under it stacks on the next Repo. A blank line is not a line that the user can select.
+ */
 export function spaced(items: Item[]): (Item | undefined)[] {
-  return items.flatMap((item, at) => (item.kind === "repo" && at > 0 ? [undefined, item] : [item]));
+  return items.flatMap((item, at) => {
+    const above = items[at - 1]?.kind;
+    const gap = above !== undefined && (item.kind === "owner" || (item.kind === "repo" && above !== "owner" && above !== "repo"));
+    return gap ? [undefined, item] : [item];
+  });
 }
 
 /**
@@ -264,7 +285,7 @@ export function previewLines(item: Item, work: Work, states: ReadonlyMap<string,
   const status: Part[] = state === undefined ? [] : [{ text: " · ", color: "muted" }, ...agentParts(state, true)];
   const shown = (parts: Part[]) => wrapParts(parts, size - 3).map((wrapped) => line([{ text: "   " }, ...wrapped], size, true));
   if (item.kind === "review" || item.kind === "hand") {
-    const where = item.kind === "review" ? `review queue · ${item.count} ${item.count === 1 ? "PR" : "PRs"}` : "review by hand";
+    const where = item.kind === "review" ? `review queue · ${counted(item.count, "PR")}` : "review by hand";
     return [
       ...shown([{ text: `${plain(item.pr.github_repo)}#${item.pr.number}`, color: "muted", bold: true }, { text: `  ${plain(item.pr.title)}`, bold: true }]),
       ...shown([{ text: `${where} · by ${plain(item.pr.author)}`, color: "muted" }, ...status]),
@@ -279,8 +300,11 @@ export function previewLines(item: Item, work: Work, states: ReadonlyMap<string,
       ...shown([{ text: plain(item.review.project.url), color: "faint" }]),
     ];
   }
+  if (item.kind === "owner") {
+    return [...shown([{ text: plain(ownerName(item.owner)), bold: true }]), ...shown([{ text: `${ownerCounts(item)} · ${item.done} done`, color: "muted" }]), ...shown([])];
+  }
   if (item.kind === "repo") {
-    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${item.count} ${item.count === 1 ? "Issue" : "Issues"} · ${item.done} done`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${counted(item.count, "Issue")} · ${item.done} done`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "create") {
     const { write } = item;

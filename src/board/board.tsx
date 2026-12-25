@@ -264,10 +264,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const item = selected();
     if (item !== undefined && item.kind !== "issue" && item.kind !== "create") setClosed(new Set([...closed()].filter((id) => id !== item.id)));
   };
-  /** Closes or opens the selected Repo, or opens the selected Project or Issue in the detail pane. */
+  /** Closes or opens the selected owner or Repo, or opens the selected Project or Issue in the detail pane. */
   const enter = () => {
     const item = selected();
-    if (item?.kind === "repo") (item.open ? closeGroup : openGroup)();
+    if (item?.kind === "owner" || item?.kind === "repo") (item.open ? closeGroup : openGroup)();
     const opened = openedOf(item);
     if (opened !== undefined) setMode({ kind: "detail", target: opened });
   };
@@ -279,7 +279,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (pane.kind === "help") setMode({ ...pane, offset: Math.max(0, Math.min(helpLines().length - height(), pane.offset + delta)) });
   };
   /**
-   * Moves the selection and the list by `delta` lines, and one more past the blank line between two Repos, so the selected line keeps its
+   * Moves the selection and the list by `delta` lines, and one more past a blank line of the list, so the selected line keeps its
    * place, and at an end of the list moves the selection alone. Else the wheel scrolls the text of a form, the detail pane, or the help.
    */
   const wheel = (delta: number) => {
@@ -316,7 +316,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open or close the selected Repo, or open the selected Project or Issue in the detail pane", list: enter },
+    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, or open the Project or Issue in the detail pane", list: enter },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
@@ -412,7 +412,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
 
   /** The lines of the popup and its border, between the header and the rule. */
   const popupHeight = () => size().height - header().length - bottom().length;
-  // The list scrolls over its lines with the blank lines between the Repos. It shows from `seenTop`, moved only as far as the selected line needs.
+  // The list scrolls over its lines with their blank lines. It shows from `seenTop`, moved only as far as the selected line needs.
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);

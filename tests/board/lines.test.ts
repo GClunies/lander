@@ -41,7 +41,7 @@ function listText(lines: Item[], states: ReadonlyMap<string, AgentState>, size: 
 }
 
 const work: Work = {
-  repos: [{ id: 1, name: "data" }],
+  repos: [{ id: 1, name: "data", owner: "acme" }],
   projects: [],
   issues: [
     issue(1, "Add invoice export", ready),
@@ -59,14 +59,15 @@ const rows = (size: number) => listText(items, new Map(), size);
 
 test("a row with no agent reads ready, or blocked with its first open blocker and the count of the others, with no reason column, and the preview and the status text keep each reason", () => {
   expect(rows(120)).toEqual([
-    "   data  4 Issues  ────────────────────────────────────────────────────────────────────────────────────────────────────",
+    `   acme  1 Repo · 4 Issues  ${"─".repeat(91)}`,
+    "   data  4 Issues",
     "     No Project  ━━━━━━━━━━  1/4 done",
     "       #1  Add invoice export                                                                   ○ ready             now",
     "       #2  Backfill invoice totals                                                              ○ blocked #1        now",
     "       #3  Round each line to cents                                                             ✓ no QA rungs       now",
     "       #4  Show the currency                                                                    ○ blocked #1000 +2  now",
   ]);
-  const [, , first, , third, fourth] = items;
+  const [, , , first, , third, fourth] = items;
   if (first === undefined || third === undefined || fourth === undefined) throw new Error("The list has no Issue lines.");
   expect(text(previewLines(first, work, new Map(), 100))[1]).toBe("   data · No Project · ○ ready · no agent yet");
   expect(text(previewLines(third, work, new Map(), 100))[1]).toBe("   data · No Project · ✓ no QA rungs · merged, and the Repo has no QA rungs");
@@ -85,21 +86,21 @@ test("a row whose newest write is pending shows the mark in a column of its own 
   };
   const lines = itemsOf(writing, { closed: new Set(), filter: "", done: true });
   const columns = columnsOf(lines, new Map(), new Map(), 80);
-  expect(text(lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 80, false))).slice(2)).toEqual([
+  expect(text(lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 80, false))).slice(3)).toEqual([
     "       #1  Add invoice export                     ◌ write pending  ○ ready  now",
     "       #2  Backfill invoice totals                                 ○ ready  now",
   ]);
-  expect(lines.slice(2).map((item) => itemText(item, undefined))).toEqual([
+  expect(lines.slice(3).map((item) => itemText(item, undefined))).toEqual([
     "    #1 Add invoice export · ready · no agent yet · write pending",
     "    #2 Backfill invoice totals · ready · no agent yet",
   ]);
   // The tag of a draft stays in the title column, also when the title has less room than the tag, so each column keeps its place.
   const tags = new Map([["issue:2", "warn" as const]]);
   for (const size of [40, 44, 46, 50, 80]) {
-    const [pending = "", drafted = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, size), now, size, false))).slice(2);
+    const [pending = "", drafted = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, size), now, size, false))).slice(3);
     expect(drafted.indexOf("○ ready  now")).toBe(pending.indexOf("○ ready  now"));
   }
-  const [, wide = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, 80), now, 80, false))).slice(2);
+  const [, wide = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, 80), now, 80, false))).slice(3);
   expect(wide).toBe("       #2  Backfill invoice totals  draft                          ○ ready  now");
 });
 
@@ -115,8 +116,9 @@ test("the list hides each Issue and request in a final stage whose agent does no
     requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, older_open: false, merge: null, changed_at: now, agent_id: 1 }],
   };
   const shown = (done: boolean) => itemsOf(finished, { closed: new Set(), filter: "", done }).map((item) => itemText(item, undefined));
-  expect(shown(false)).toEqual(["data · 3 Issues", "  Billing · 2/3 done", "    #3 Show the currency · started · the agent has opened no PR"]);
+  expect(shown(false)).toEqual(["acme · 1 Repo · 3 Issues", "data · 3 Issues", "  Billing · 2/3 done", "    #3 Show the currency · started · the agent has opened no PR"]);
   expect(shown(true)).toEqual([
+    "acme · 1 Repo · 3 Issues",
     "data · 3 Issues",
     "  Billing · 2/3 done",
     "    #1 Add invoice export · landed · QA passed on prod",
@@ -128,6 +130,7 @@ test("the list hides each Issue and request in a final stage whose agent does no
   // A line in a final stage whose agent runs, for example while it asks the user to end, stays until the agent ends.
   const asking: Work = { ...finished, agents: [{ id: 1, repo: "data", harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/data-r" as AbsolutePath, label: "Bump the lockfile", tab_name: null }] };
   expect(itemsOf(asking, { closed: new Set(), filter: "", done: false }).map((item) => itemText(item, undefined))).toEqual([
+    "acme · 1 Repo · 3 Issues",
     "data · 3 Issues",
     "  Billing · 2/3 done",
     "    #3 Show the currency · started · the agent has opened no PR",
@@ -154,7 +157,7 @@ const busyContacts = new Map<number, Contact>([
 
 test("the row of an Issue with an agent and no PR reads started with the state of its agent, and names no PR", () => {
   const lines = itemsOf(busy, { closed: new Set(), filter: "", done: true });
-  expect(listText(lines, statesOf(lines, busy, busyContacts), 100).slice(2)).toEqual([
+  expect(listText(lines, statesOf(lines, busy, busyContacts), 100).slice(3)).toEqual([
     "       #1  Add invoice export                                        ○ ready                    now",
     "       #2  Backfill invoice totals                                   ○ blocked #1               now",
     "       #5  Start the export agent                                    ◐ started     ■ needs you  now",
@@ -171,7 +174,7 @@ test("no row shows a reason or the word idle at any width, and the preview and t
       expect(row).not.toContain("idle");
       for (const { stage } of busy.issues) expect(row).not.toContain(stage.reason);
     }
-    for (const item of lines.slice(2)) {
+    for (const item of lines.slice(3)) {
       if (item.kind !== "issue") throw new Error("The list has a line that is no Issue.");
       expect(whole(text(previewLines(item, busy, states, size)))).toContain(item.issue.stage.reason);
       expect(whole(paneRows(issueSections(item.issue, busy, { pullRequests: [], signals: [], status: [], approach: null, end: undefined }, [], [], states.get(item.id), now, size)))).toContain(item.issue.stage.reason);
@@ -188,7 +191,7 @@ test("each line of an idle Project agent with each fact gets the state of its ow
   const project: Work = { ...work, projects: [{ id: 3, title: "Billing", url: "https://github.com/orgs/acme/projects/3" }], issues, agents: [agent(7)] };
   const shown = (now: Work) => {
     const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
-    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80).slice(2);
+    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80).slice(3);
   };
   expect(shown(project)).toEqual([
     "       #11  Export                              ◐ started      ■ needs you  now",
@@ -212,7 +215,7 @@ test("an idle Project agent with each fact works on a done Issue while another o
   const project: Work = { ...work, projects: [{ id: 3, title: "Billing", url: "https://github.com/orgs/acme/projects/3" }], issues, agents: [agent(7)] };
   const shown = (now: Work) => {
     const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
-    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80).slice(2);
+    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80).slice(3);
   };
   expect(shown(project)).toEqual([
     "       #11  Export                                     ✓ landed  ● working  now",
@@ -231,7 +234,7 @@ test("a started Issue whose newest PR closed with no merge works while an older 
   const cell = (older_open: boolean) => {
     const now: Work = { ...work, issues: [{ ...closed, older_open }], agents: [agent(7)] };
     const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
-    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80)[2];
+    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80)[3];
   };
   expect(cell(true)).toEndWith("◐ started  ● working  now");
   expect(cell(false)).toEndWith("◐ started  ■ needs you  now");
@@ -241,7 +244,7 @@ test("an idle agent with each fact on a mergeable Issue needs the user when the 
   const cell = (merge: "ask" | "auto" | "leave") => {
     const now: Work = { ...work, issues: [{ ...issue(14, "Export", { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" }), agent_id: 7, merge }], agents: [agent(7)] };
     const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
-    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80)[2];
+    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80)[3];
   };
   expect(cell("ask")).toEndWith("● mergeable  ■ needs you  now");
   expect(cell("auto")).toEndWith("● mergeable  ● working  now");
@@ -258,7 +261,7 @@ test("on a narrow board a row with a pending write and a blocked row keep the st
     agents: [agent(7)],
   };
   const lines = itemsOf(narrow, { closed: new Set(), filter: "", done: true });
-  const at = (size: number) => listText(lines, statesOf(lines, narrow, new Map([[7, idle]])), size).slice(2);
+  const at = (size: number) => listText(lines, statesOf(lines, narrow, new Map([[7, idle]])), size).slice(3);
   expect(at(80)).toEqual([
     "        #14  Export the…  ◌ write pending  ◐ started           ■ needs you  now",
     "       #169  Backfill i…                   ○ blocked #1000 +2               now",
@@ -329,11 +332,11 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
   const lines = itemsOf(ci, { closed: new Set(), filter: "", done: true });
   const columns = columnsOf(lines, new Map(), new Map(), 100);
   const shown = lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 100, false));
-  expect(text(shown).slice(2)).toEqual([
+  expect(text(shown).slice(3)).toEqual([
     "       #1  Add invoice export                                                      ◑ CI         now",
     "       #2  Backfill invoice totals                                                 ◑ CI failed  now",
   ]);
-  expect(shown[3]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
+  expect(shown[4]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
   expect(text(headerLines(ci, { kind: "runs", failing: [], rexFound: true, resumed: [], release: null }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
 });
 
@@ -351,7 +354,7 @@ const long: Work = {
 };
 
 test("the preview shows the state of the agent with its reason in words before the reason of the stage, and wraps a long reason onto the next lines with each mark whole", () => {
-  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
+  const [, , , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
   if (selected === undefined) throw new Error("The list has no Issue line.");
   expect(text(previewLines(selected, long, needsYou, 80))).toEqual([
     "   #1  Add invoice export",
@@ -436,22 +439,23 @@ test("the detail pane of an Issue and the texts pane of its agent show the closi
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the title and keeps the agent cell", () => {
   const lines = itemsOf(long, { closed: new Set(), filter: "", done: true });
   const at = (size: number) => text(lines.map((item) => itemLine(item, needsYou, new Map(), columnsOf(lines, needsYou, new Map(), size), now, size, false)));
-  expect(at(80)[1]).toBe("     Move every invoice of the old billing system to th…  ━━━━━━━━━━  0/1 done");
+  expect(at(80)[2]).toBe("     Move every invoice of the old billing system to th…  ━━━━━━━━━━  0/1 done");
   expect(at(60)).toEqual([
-    "   data  1 Issue  ─────────────────────────────────────────",
+    `   acme  1 Repo · 1 Issue  ${"─".repeat(32)}`,
+    "   data  1 Issue",
     "     Move every invoice of the old …  ━━━━━━━━━━  0/1 done",
     "       #1  Add invoice expo…  ◑ CI failed  ! needs you  now",
   ]);
 });
 
 test("the status text of a line names the whole reason, the state of its agent with its reason in words, and the ID of its tab, or no status yet", () => {
-  const [, , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
+  const [, , , selected] = itemsOf(long, { closed: new Set(), filter: "", done: true });
   if (selected === undefined) throw new Error("The list has no Issue line.");
   const line = (now: AgentNow) => itemText(selected, now);
   expect(line({ tab: "block-7", state: needsYou.get("issue:1") })).toEndWith(" · agent ! needs you · permission · tab block-7");
   expect(line({ tab: "block-7", state: undefined })).toEndWith(" · agent no status yet · tab block-7");
   const stuck: Work = { ...work, issues: [{ ...issue(14, "Export", noPr), agent_id: 7 }], agents: [agent(7)] };
-  const [, , export14] = itemsOf(stuck, { closed: new Set(), filter: "", done: true });
+  const [, , , export14] = itemsOf(stuck, { closed: new Set(), filter: "", done: true });
   if (export14 === undefined) throw new Error("The list has no Issue line.");
   const state = statesOf([export14], stuck, new Map([[7, idle]])).get(export14.id);
   expect(itemText(export14, { tab: "block-7", state })).toBe("    #14 Export · started · the agent has opened no PR · agent ■ needs you · stuck · tab block-7");

@@ -19,13 +19,16 @@ test("the last line is a rule with the keys at the right, and keys that do not f
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 
-test("the keys of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+  const owner = { kind: "owner", id: "owner:acme", owner: "acme", repos: 2, count: 4, done: 1, open: true } as const;
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, done: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
   const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 } } } as const;
   const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
-  const views = [{ ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
+  const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
   expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([
+    [rule("enter close owner  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("enter open owner  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter close Repo  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter open Repo  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
