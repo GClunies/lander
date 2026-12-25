@@ -1,0 +1,54 @@
+README.md
+  h_54e5c83907823d 192,201
+docs/architecture-intent/agent.md
+  h_54e5c83907823d 3
+docs/architecture-intent/doctor.md
+  h_54e5c83907823d 5,12-13
+docs/product-intent/doctor.md
+  h_54e5c83907823d 3,21-22
+src/board/board.tsx
+  h_54e5c83907823d 18
+src/board/review.ts
+  h_54e5c83907823d 6
+src/cli/start.ts
+  h_54e5c83907823d 2
+src/telemetry/README.md
+  h_54e5c83907823d 65,92,100-102
+src/telemetry/agent.ts
+  h_54e5c83907823d 12,17
+src/telemetry/doctor.ts
+  h_54e5c83907823d 1-2,4,10,23,29-31,33,40-41,43-49,81-90,119-145,160-161,169,387-403,419-421,435-436,439,445,447,458
+src/telemetry/launch/launch.ts
+  h_54e5c83907823d 2-7,91
+src/telemetry/launch/worktree.ts
+  h_54e5c83907823d 1-57
+src/telemetry/review/agent.ts
+  h_54e5c83907823d 7
+src/telemetry/review/project.ts
+  h_54e5c83907823d 3
+tests/scripts/check-boundaries.test.ts
+  h_54e5c83907823d 65
+tests/telemetry/doctor/checks.test.ts
+  h_54e5c83907823d 152,161,170,175,185,189,192-193,195,201,208,259,266,284,290,300,415,434
+tests/telemetry/doctor/pull-request.test.ts
+  h_54e5c83907823d 35,50,72,81,95
+tests/telemetry/doctor/worktrees.test.ts
+  h_54e5c83907823d 1-91
+tests/telemetry/fake-mac.ts
+  h_54e5c83907823d 20-21,30-41,66-69
+tests/telemetry/scene.ts
+  h_54e5c83907823d 6
+tests/tui/doctor.test.ts
+  h_54e5c83907823d 26-30,49,59,71,73,90,102,118,153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5768d3f78ad63b97556e5e6cd72173af02707db6",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
