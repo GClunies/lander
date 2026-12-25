@@ -7,16 +7,32 @@ const mostLines = 500;
 const mostEntries = 15;
 const allowlist = "scripts/architecture-allowlist.json";
 
+type Size = Readonly<Record<string, number>>;
+
+// The keys of weights name the fields of the size of a finding of the rule.
+// The grade of a size adds each field times its weight, and a higher grade is worse.
 const rules = {
-  "ARCH-STRUCTURE-001": "Two files or folders in one folder never import each other in a circle, except through type imports.",
-  "ARCH-STRUCTURE-002": `A folder that shows more than ${mostShown} functions to code outside it hides more functions than it shows.`,
-  "ARCH-STRUCTURE-003": `A source file has at most ${mostLines} lines.`,
-  "ARCH-STRUCTURE-004": `A folder holds at most ${mostEntries} source files and folders.`,
-};
+  "ARCH-STRUCTURE-001": {
+    statement: "Two files or folders in one folder never import each other in a circle, except through type imports.",
+    weights: {},
+  },
+  "ARCH-STRUCTURE-002": {
+    statement: `A folder that shows more than ${mostShown} functions to code outside it hides more functions than it shows.`,
+    weights: { shown: 1, hidden: -1 },
+  },
+  "ARCH-STRUCTURE-003": { statement: `A source file has at most ${mostLines} lines.`, weights: { lines: 1 } },
+  "ARCH-STRUCTURE-004": { statement: `A folder holds at most ${mostEntries} source files and folders.`, weights: { entries: 1 } },
+} satisfies Record<string, { statement: string; weights: Size }>;
 
 type RuleId = keyof typeof rules;
-type Finding = { rule: RuleId; key: string; message: string };
-type KnownFinding = { rule: RuleId; key: string; reason: string };
+type Finding = { rule: RuleId; key: string; message: string; size: Size };
+type KnownFinding = { rule: RuleId; key: string; size?: Size; reason: string };
+
+function grade<Field extends string>(weights: Readonly<Record<Field, number>>, size: Readonly<Record<Field, number>>): number {
+  let sum = 0;
+  for (const field in weights) sum += weights[field] * size[field];
+  return sum;
+}
 
 function foldersOf(path: string): string[] {
   const folders: string[] = [];
@@ -58,7 +74,7 @@ function moduleCycles(sources: Source[]): Finding[] {
   for (const [node, seen] of reachable) {
     if (seen.has(node)) circles.add([...seen].filter((other) => reachable.get(other)?.has(node)).sort().join(", "));
   }
-  return [...circles].map((key): Finding => ({ rule: "ARCH-STRUCTURE-001", key, message: "These modules import each other in a circle." }));
+  return [...circles].map((key): Finding => ({ rule: "ARCH-STRUCTURE-001", key, message: "These modules import each other in a circle.", size: {} }));
 }
 
 function localExports(module: EcmaScriptModule): Map<string, string> {
@@ -94,14 +110,14 @@ function shallowModules(sources: Source[]): Finding[] {
   return [...shown].flatMap(([folder, functions]): Finding[] => {
     const hidden = (total.get(folder) ?? 0) - functions.size;
     if (functions.size <= mostShown || hidden > functions.size) return [];
-    return [{ rule: "ARCH-STRUCTURE-002", key: folder, message: `The folder shows ${functions.size} functions to code outside it, and hides ${hidden}.` }];
+    return [{ rule: "ARCH-STRUCTURE-002", key: folder, message: `The folder shows ${functions.size} functions to code outside it, and hides ${hidden}.`, size: { shown: functions.size, hidden } }];
   });
 }
 
 function longFiles(sources: Source[]): Finding[] {
   return sources.flatMap(({ file, text }): Finding[] => {
     const lines = text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-    return lines > mostLines ? [{ rule: "ARCH-STRUCTURE-003", key: file, message: `The file has ${lines} lines.` }] : [];
+    return lines > mostLines ? [{ rule: "ARCH-STRUCTURE-003", key: file, message: `The file has ${lines} lines.`, size: { lines } }] : [];
   });
 }
 
@@ -111,8 +127,24 @@ function wideFolders(sources: Source[]): Finding[] {
     for (const path of [file, ...foldersOf(file)]) entries.set(dirname(path), (entries.get(dirname(path)) ?? new Set<string>()).add(basename(path)));
   }
   return [...entries].flatMap(([folder, names]): Finding[] =>
-    names.size > mostEntries ? [{ rule: "ARCH-STRUCTURE-004", key: folder, message: `The folder holds ${names.size} source files and folders.` }] : [],
+    names.size > mostEntries ? [{ rule: "ARCH-STRUCTURE-004", key: folder, message: `The folder holds ${names.size} source files and folders.`, size: { entries: names.size } }] : [],
   );
+}
+
+function isRule(id: string): id is RuleId {
+  return Object.hasOwn(rules, id);
+}
+
+function isCount(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function hasSize(entry: object, fields: string[]): boolean {
+  if (!("size" in entry)) return fields.length === 0;
+  const { size } = entry;
+  if (fields.length === 0 || typeof size !== "object" || size === null) return false;
+  const counts = Object.entries(size);
+  return counts.length === fields.length && counts.every(([field, count]) => fields.includes(field) && isCount(count));
 }
 
 function isKnownFinding(entry: unknown): entry is KnownFinding {
@@ -121,20 +153,37 @@ function isKnownFinding(entry: unknown): entry is KnownFinding {
     entry !== null &&
     "rule" in entry &&
     typeof entry.rule === "string" &&
-    Object.hasOwn(rules, entry.rule) &&
+    isRule(entry.rule) &&
     "key" in entry &&
     typeof entry.key === "string" &&
     "reason" in entry &&
     typeof entry.reason === "string" &&
-    entry.reason.trim() !== ""
+    entry.reason.trim() !== "" &&
+    hasSize(entry, Object.keys(rules[entry.rule].weights))
   );
 }
 
 async function readAllowlist(path: string): Promise<KnownFinding[]> {
   const entries: unknown = await Bun.file(path).json();
   if (Array.isArray(entries) && entries.every(isKnownFinding)) return entries;
-  console.error(`${allowlist} must hold a list. Each entry needs a rule ID from docs/architecture-intent/structure.md, a key, and a reason.`);
+  const list = new Intl.ListFormat("en");
+  const sizes = Object.entries(rules).flatMap(([rule, { weights }]) => {
+    const fields = Object.keys(weights);
+    return fields.length > 0 ? [`${list.format(fields)} for ${rule}`] : [];
+  });
+  console.error(
+    `${allowlist} must hold a list. Each entry needs a rule ID from docs/architecture-intent/structure.md, a key, and a reason. An entry of a rule with a size also needs a size, with a whole number for each field of its rule: ${list.format(sizes)}. An entry of another rule has no size.`,
+  );
   process.exit(1);
+}
+
+function sizeProblems({ rule, key, message, size }: Finding, { size: listed = {} }: KnownFinding): string[] {
+  const { statement, weights } = rules[rule];
+  if (Object.entries(size).every(([field, count]) => listed[field] === count)) return [];
+  if (grade(weights, size) > grade(weights, listed)) {
+    return [`${rule} ${key}: the finding got worse. ${message} Its entry of ${allowlist} has size ${JSON.stringify(listed)}. ${statement}`];
+  }
+  return [`${rule} ${key}: the finding changed to size ${JSON.stringify(size)}. Write this size in its entry of ${allowlist}.`];
 }
 
 const root = process.cwd();
@@ -143,12 +192,15 @@ const findings = [...moduleCycles(sources), ...shallowModules(sources), ...longF
 const known = await readAllowlist(join(root, allowlist));
 const matches = (finding: Finding, entry: KnownFinding) => finding.rule === entry.rule && finding.key === entry.key;
 const problems = [
-  ...findings.filter((finding) => !known.some((entry) => matches(finding, entry))).map(({ rule, key, message }) => `${rule} ${key}: ${message} ${rules[rule]}`),
+  ...findings.flatMap((finding) => {
+    const entry = known.find((candidate) => matches(finding, candidate));
+    return entry === undefined ? [`${finding.rule} ${finding.key}: ${finding.message} ${rules[finding.rule].statement}`] : sizeProblems(finding, entry);
+  }),
   ...known.filter((entry) => !findings.some((finding) => matches(finding, entry))).map(({ rule, key }) => `${rule} ${key}: no finding matches this entry of ${allowlist}. Remove the entry.`),
 ];
 
 if (problems.length > 0) {
-  console.error([...problems, `Fix each new finding, or add it to ${allowlist} with a reason.`].join("\n"));
+  console.error([...problems, `Fix each new finding and each finding that got worse, or write it in ${allowlist} with its size and a reason.`].join("\n"));
   process.exit(1);
 }
 console.log(`Checked ${sources.length} files. ${known.length} known findings, and no new findings.`);
