@@ -13,6 +13,37 @@ import { scratchFolder } from "../scratch.ts";
 
 type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 
+/** Git with an author, so a test commits with no config of the Mac. */
+export const gitAuthor = ["-c", "user.name=lander", "-c", "user.email=lander@example.invalid", "-c", "commit.gpgsign=false"];
+
+/**
+ * Makes the Git repo at `path` with one commit on `main`, and its remote `origin`, a bare repo at `<path>.origin.git`, with that commit,
+ * and `origin/HEAD` at `origin/main`, as a clone of GitHub has. The folder at `path` can exist already, with its files. Gives the path
+ * of the remote. The commit comes from `git fast-import`, and `git remote add -f -m` fetches it and sets `origin/HEAD`, so the setup
+ * runs four programs of git: each one costs time in each test that starts an agent.
+ */
+export async function repoWithOrigin(path: string): Promise<string> {
+  const origin = `${path}.origin.git`;
+  await Bun.$`git init -q -b main ${path}`;
+  const commit = "commit refs/heads/main\ncommitter lander <lander@example.invalid> 1767225600 +0000\ndata 4\ninit\n";
+  await Bun.$`git -C ${path} fast-import --quiet < ${new Response(commit)}`;
+  await Bun.$`git clone -q --bare ${path} ${origin}`;
+  await Bun.$`git -C ${path} remote add -f -m main origin ${origin}`.quiet();
+  return origin;
+}
+
+/**
+ * Adds one commit to `main` of the remote, as a merge on GitHub does, with no change to the repo of the test. The commit writes each
+ * file of `files`, by its path, with its text. Gives the hash of the commit.
+ */
+export async function commitOnOrigin(origin: string, message: string, files: Readonly<Record<string, string>> = {}): Promise<string> {
+  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  const writes = Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`);
+  const commit = `commit refs/heads/main\ncommitter lander <lander@example.invalid> 1767225600 +0000\n${data(message)}from refs/heads/main^0\n${writes.join("")}`;
+  await Bun.$`git -C ${origin} fast-import --quiet < ${new Response(commit)}`;
+  return (await Bun.$`git -C ${origin} rev-parse main`.text()).trim();
+}
+
 /** A watch of telemetry that gives no state, so the board shows no line of telemetry and starts no process. */
 export const noTelemetry: TelemetryWatch = () => () => undefined;
 
@@ -20,17 +51,18 @@ export const noTelemetry: TelemetryWatch = () => () => undefined;
 export const noStop = new AbortController().signal;
 
 /**
- * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
- * the test, and a database with the Repo and the Issue #14. The harness of each agent is the fake, `starts` holds each request that
- * it got, `resumes` holds the launch of each resume, and `openTabs` gives each tab of a start that `closeTab` of the control did
- * not close. GitHub answers 404 to each request.
+ * A home folder with the Git repo `repos/data` of `repoWithOrigin`, whose remote is at `origin`, and its `.lander.toml`, a config with
+ * that Repo, its GitHub repositories, and the TOML of the test, and a database with the Repo and the Issue #14. The harness of each
+ * agent is the fake, `starts` holds each request that it got, `resumes` holds the launch of each resume, and `openTabs` gives each tab
+ * of a start that `closeTab` of the control did not close. GitHub answers 404 to each request.
  */
 export async function scene(toml = "", landerToml = "rungs = []\n", github: readonly string[] = []) {
   const home = scratchFolder("lander-home-");
   const repo = join(home, "repos", "data");
-  await Bun.$`git init -q ${repo}`;
-  await Bun.$`git -C ${repo} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
+  const origin = await repoWithOrigin(repo);
   await Bun.write(join(repo, ".lander.toml"), landerToml);
+  // The Repo ignores its .lander.toml, so its checkout has no change, and a start fast-forwards its main.
+  await Bun.write(join(repo, ".git", "info", "exclude"), ".lander.toml\n");
   const configFile = join(home, ".config", "lander", "config.toml");
   const configText = `${toml}\n[[repos]]\npath = "${repo}"\ngithub = ${JSON.stringify(github)}\n`;
   await Bun.write(configFile, configText);
@@ -61,7 +93,7 @@ export async function scene(toml = "", landerToml = "rungs = []\n", github: read
   const closeTab = async (block: RexBlockId) => void tabs.delete(block);
   const control: Control = { db, config, home, adapterFor: () => adapter, faultsOf: async () => [], github: fakeGitHub(() => undefined).github, now: () => 1_000, closeTab };
   const openTabs = () => [...tabs];
-  return { home, configFile, repo, db, fake, starts, resumes, openTabs, control };
+  return { home, configFile, repo, origin, db, fake, starts, resumes, openTabs, control };
 }
 
 /** The Project Billing of the Repo data: #21 and #22, and #23, which #21 blocks when `links` is true. The scene also has #14, with no Project. */

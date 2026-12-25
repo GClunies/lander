@@ -6,7 +6,7 @@ import { type ProjectReview, readProjectReviews } from "../../../src/core/projec
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { startProjectReview } from "../../../src/telemetry/review/project.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
-import { billing, reviewLaunched, settled } from "../scene.ts";
+import { billing, commitOnOrigin, gitAuthor, reviewLaunched, settled } from "../scene.ts";
 
 /** The worktree of the review of the set of merged PRs 5, 6, and 7 of the Project Billing. */
 const worktree = "review-project-1-2ratxs0j7t639";
@@ -36,14 +36,19 @@ async function merged(toml = "") {
   return { ...world, offer };
 }
 
-test("a Project review starts one agent in a new tab, in a worktree at the HEAD of the Repo, with no skill, and its first prompt names each Issue and merged PR and the rule of files and lines", async () => {
-  const { home, repo, db, fake, starts, control, offer } = await merged('[harness.flywheel]\nreview_skill = "pr-review"\nwriting_skill = "simple-english"\n');
+test("a Project review starts one agent in a new tab, in a worktree at the commit of main on the remote with no branch, with no skill, and its first prompt names each Issue and merged PR and the rule of files and lines", async () => {
+  const { home, repo, origin, db, fake, starts, control, offer } = await merged('[harness.flywheel]\nreview_skill = "pr-review"\nwriting_skill = "simple-english"\n');
+  // The HEAD of the Repo is a local branch with a commit of its own, and the last merge on GitHub is one that the Repo did not fetch yet.
+  await Bun.$`git -C ${repo} switch -q -c work && git -C ${repo} ${gitAuthor} commit -q --allow-empty -m ${"Local work"}`;
+  const merge = await commitOnOrigin(origin, "Merge PR 7");
   const { id, agent } = await settled(reviewLaunched(startProjectReview(control, offer())));
 
   const folder = join(home, ".local", "share", "lander", "worktrees", "data", worktree);
   expect<unknown>(agent.folder).toBe(folder);
   expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("");
-  expect((await Bun.$`git -C ${folder} rev-parse HEAD`.text()).trim()).toBe((await Bun.$`git -C ${repo} rev-parse HEAD`.text()).trim());
+  const at = async (ref: string, folder = repo) => (await Bun.$`git -C ${folder} rev-parse ${ref}`.text()).trim();
+  // The start also moves main, which no worktree has checked out, to the commit of the remote, and the HEAD of the Repo stays on its branch.
+  expect({ worktree: await at("HEAD", folder), main: await at("main"), head: (await Bun.$`git -C ${repo} branch --show-current`.text()).trim() }).toEqual({ worktree: merge, main: merge, head: "work" });
   const prompt = [
     "Your review is the Project Billing in the Repo data: https://github.com/orgs/acme/projects/1",
     "",
@@ -64,7 +69,7 @@ test("a Project review starts one agent in a new tab, in a worktree at the HEAD 
     "",
     "Each finding names a file and a line or a range of lines in the merged changes, for example `src/tax.ts:40-52`.",
     "",
-    "Your worktree is at the HEAD of the Repo, which can be older than these merge commits.",
+    "Your worktree is at origin/HEAD, the default branch on GitHub at the start of this review.",
     "",
     "Post nothing to GitHub. Show the findings in this chat.",
     "",

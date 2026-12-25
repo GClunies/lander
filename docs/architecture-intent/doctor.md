@@ -1,6 +1,6 @@
 # Doctor
 
-- `ARCH-DOCTOR-001` `src/telemetry/doctor/doctor.ts` holds the checks, with the notes of the merge answers in `src/telemetry/doctor/merge-answers.ts`, and `agentFaults` gives the agent start the checks of `lander doctor` for one agent.
+- `ARCH-DOCTOR-001` `src/telemetry/doctor/doctor.ts` holds the checks, with the notes of the merge answers in `src/telemetry/doctor/merge-answers.ts` and the fault of `origin/HEAD` and the note of a default branch that is behind in `src/telemetry/doctor/default-branch.ts`, and `agentFaults` gives the agent start the checks of `lander doctor` for one agent.
 - `ARCH-DOCTOR-002` Lander knows that telemetry runs only when a process answers on `telemetry.sock`, the socket of the one-process rule.
 - `ARCH-DOCTOR-003` The doctor runs no program itself: the check of a harness command and the owning module of `gh`, `linear`, and `git` find their program with `Bun.which` and the `PATH` of Lander, and the Rex adapter finds `rex` with its own search and the `PATH`, `REX_BIN_DIR`, home folder, and `/Applications` folder of Lander, so the doctor checks Rex as each other Lander process finds it.
 - `ARCH-DOCTOR-004` The Linear check and telemetry know the sign-in of Linear in one way, `linearTokenCommand` (`linear auth token`), which only reads the API key, and the check does not print the key.

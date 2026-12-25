@@ -30,7 +30,7 @@ function firstPrompt(review: ProjectReview, writingSkill: SkillName): string {
     "",
     "Each finding names a file and a line or a range of lines in the merged changes, for example `src/tax.ts:40-52`.",
     "",
-    "Your worktree is at the HEAD of the Repo, which can be older than these merge commits.",
+    "Your worktree is at origin/HEAD, the default branch on GitHub at the start of this review.",
     "",
     "Post nothing to GitHub. Show the findings in this chat.",
     "",

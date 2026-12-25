@@ -21,6 +21,7 @@ import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "../
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "../tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "../tracker/statuses.ts";
 import { landerBranchCount, worktreeCount, worktreesFolder } from "../launch/worktree.ts";
+import { behindNotes, originHeadFaults } from "./default-branch.ts";
 import { repoYesNotes } from "./merge-answers.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
@@ -31,7 +32,7 @@ export type Fault = { readonly fault: string; readonly repair: string };
  * default branch that requires no pull request, or about what the agents left, for example their worktrees: the note, the command that
  * shows the user what the note names, and the command that repairs it, if the note has one. A note is not a fault.
  */
-type Note = { readonly note: string; readonly check: string; readonly repair?: string };
+export type Note = { readonly note: string; readonly check: string; readonly repair?: string };
 
 /** The faults and the notes of the checks of `lander doctor`. */
 export type Findings = { readonly faults: Fault[]; readonly notes: Note[] };
@@ -158,10 +159,15 @@ async function signInFaults(repos: readonly RepoEntry[], env: Environment): Prom
 }
 
 /**
- * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, telemetry, and the free space of
- * the disk. A caller that also reads the faults of the sign-ins gives them.
+ * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, telemetry, the free space of the
+ * disk, and the `origin/HEAD` of each Repo that git reads. A caller that also reads the faults of the sign-ins gives them.
  */
-async function faultsOf(commands: readonly HarnessCommand[], repos: readonly RepoEntry[], env: Environment, signedOut = signInFaults(repos, env)): Promise<Fault[]> {
+async function faultsOf(
+  commands: readonly HarnessCommand[],
+  repos: readonly RepoEntry[],
+  env: Environment,
+  signedOut = signInFaults(repos, env),
+): Promise<Fault[]> {
   const found = await Promise.all([
     ...commands.map((command) => harnessFault(command, env)),
     signedOut.then((faults) => [...faults.values()]),
@@ -169,6 +175,7 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
     telemetryFault(env),
     diskFault(env),
     ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
+    originHeadFaults(repos, env.PATH),
   ]);
   return found.flat().filter((fault) => fault !== undefined);
 }
@@ -418,7 +425,8 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
  * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
  * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, each read that keeps failing in
  * telemetry, the release of Lander that telemetry found when it is newer than `current`, the version of this binary, the free space
- * of the disk, with the note of the worktrees and the branches `lander/*`, and each yes for every PR of a Repo that the database keeps.
+ * of the disk, with the note of the worktrees and the branches `lander/*`, the `origin/HEAD` of each Repo that git reads, with a note for
+ * a local default branch that is behind `origin/<branch>` as the last fetch left it, and each yes for every PR of a Repo that the database keeps.
  * A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
  * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
  * a client of its own, and its rate limit gives a note and stops no read of the statuses. The checks only read.
@@ -437,16 +445,17 @@ export async function doctorFindings(
     return { faults: [await configFault(error), ...faults, ...told.faults], notes: [...told.notes, worktrees, ...repoYeses] };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, told, statuses, skills, pullRequests, worktrees, repoYeses] = await Promise.all([
+  const [faults, told, statuses, skills, pullRequests, behind, worktrees, repoYeses] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
     toldFindings(env, config.repos, current),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
     signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
+    behindNotes(config.repos, env.PATH),
     worktreeNote(config.repos, env),
     repoYesNotes(config, env.home),
   ]);
-  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, worktrees, ...repoYeses] };
+  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, ...behind, worktrees, ...repoYeses] };
 }
 
 /**

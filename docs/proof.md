@@ -99,11 +99,10 @@ Do these steps one time.
    ```
 
 4. Merge that PR to `develop`, and promote it to `main` in the usual way.
-5. Check out `develop` in the main checkout, because each mission branch starts at the HEAD of the Repo:
+5. Set `origin/HEAD` to `develop`, because each mission branch starts at `origin/HEAD` after a fetch:
 
    ```sh
-   git -C ~/repos/data switch develop
-   git -C ~/repos/data pull
+   git -C ~/repos/data remote set-head origin --auto
    ```
 
 6. Make GitHub merge each PR to `main` with a merge commit. The `branch` strategy of prod holds only when `main` contains the merge commit of the change PR. A squash or a rebase merge of the promotion PR puts other commits on `main`, so prod never becomes live. In GitHub, open Settings, then Rules, then Rulesets. Add a branch ruleset for `main` with "Require a pull request before merging", and set the allowed merge method to "Merge".

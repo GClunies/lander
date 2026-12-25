@@ -250,7 +250,7 @@ Each review by hand has its own line under the line of the queue. On that line, 
 
 ## Review a Project after it merges
 
-When each Issue of a Project in a Repo is merged, or closed with no open PR, the board offers one Project review: a line `◇ Project review` above the Repos, with the title of the Project, the Repo, and the counts of its Issues and merged PRs. Lander never starts it by itself. `⇧enter` on the line starts a review agent in a new Rex tab, at the HEAD of the Repo. Its first prompt names each Issue and each merged PR, and asks how the merged changes fit together, with a file and lines for each finding. The agent posts nothing. `s` skips the offer. On a review that runs, `t` goes to its tab, and `s` ends the review and closes its tab. A later merge in the Project gives a new offer.
+When each Issue of a Project in a Repo is merged, or closed with no open PR, the board offers one Project review: a line `◇ Project review` above the Repos, with the title of the Project, the Repo, and the counts of its Issues and merged PRs. Lander never starts it by itself. `⇧enter` on the line starts a review agent in a new Rex tab, at `origin/HEAD` of the Repo after a fetch. Its first prompt names each Issue and each merged PR, and asks how the merged changes fit together, with a file and lines for each finding. The agent posts nothing. `s` skips the offer. On a review that runs, `t` goes to its tab, and `s` ends the review and closes its tab. A later merge in the Project gives a new offer.
 
 ## Keys
 

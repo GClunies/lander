@@ -127,33 +127,30 @@ test("a start for a request with no Issue gives the request in the first prompt,
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: null, request: "Fix the typo in the README" }]);
 });
 
-test('the first prompt names no merge gate, so with no [gates] table, with merge = "auto", and with an "ask" in .lander.toml over it, the agent follows the mergeable fact and records the answer of the user', async () => {
-  for (const [toml, landerToml] of [
-    ["", "rungs = []\n"],
-    ['[gates]\nmerge = "auto"\n', "rungs = []\n"],
-    ['[gates]\nmerge = "auto"\n', 'rungs = []\nmerge = "ask"\n'],
-  ] as const) {
-    const { starts, control } = await scene(toml, landerToml);
-    await startAgent(control, { kind: "issue", reference: "#14" });
-    const lines = starts[0]?.prompt.split("\n") ?? [];
-    expect(lines).toContain(mergeRule);
-    expect(lines.filter((line) => line.includes("merge gate"))).toEqual([]);
-  }
+// One start for each config, in its own test, because each start fetches from the remote of its Repo.
+test.each([
+  ["no [gates] table", "", "rungs = []\n"],
+  ['merge = "auto"', '[gates]\nmerge = "auto"\n', "rungs = []\n"],
+  ['an "ask" in .lander.toml over merge = "auto"', '[gates]\nmerge = "auto"\n', 'rungs = []\nmerge = "ask"\n'],
+] as const)("the first prompt names no merge gate, so with %s the agent follows the mergeable fact and records the answer of the user", async (_, toml, landerToml) => {
+  const { starts, control } = await scene(toml, landerToml);
+  await startAgent(control, { kind: "issue", reference: "#14" });
+  const lines = starts[0]?.prompt.split("\n") ?? [];
+  expect(lines).toContain(mergeRule);
+  expect(lines.filter((line) => line.includes("merge gate"))).toEqual([]);
 });
 
-test('the first prompt states the done fact, the line that ends each turn before done, the after-merge steps, the closing report, and the end: with end_agent = "ask" the agent asks the user first, with "auto" it ends after its report, and an "ask" in .lander.toml wins', async () => {
+test.each([
+  ["no [gates] table, the agent asks the user first", "", "rungs = []\n", "ask"],
+  ['end_agent = "auto", it ends after its report', '[gates]\nend_agent = "auto"\n', "rungs = []\n", "auto"],
+  ['an "ask" in .lander.toml over end_agent = "auto", it asks the user first', '[gates]\nend_agent = "auto"\n', 'rungs = []\nend_agent = "ask"\n', "ask"],
+] as const)("the first prompt states the done fact, the line that ends each turn before done, the after-merge steps, the closing report, and the end: with %s", async (_, toml, landerToml, gate) => {
   const command = "lander end https://github.com/acme/data/issues/14";
-  for (const [toml, landerToml, gate] of [
-    ["", "rungs = []\n", "ask"],
-    ['[gates]\nend_agent = "auto"\n', "rungs = []\n", "auto"],
-    ['[gates]\nend_agent = "auto"\n', 'rungs = []\nend_agent = "ask"\n', "ask"],
-  ] as const) {
-    const { starts, control } = await scene(toml, landerToml);
-    await startAgent(control, { kind: "issue", reference: "#14" });
-    const lines = starts[0]?.prompt.split("\n") ?? [];
-    const first = lines.indexOf(endRules("the Issue", command)[0] ?? "");
-    expect(lines.slice(first, first + 5)).toEqual(endRules("the Issue", command, gate));
-  }
+  const { starts, control } = await scene(toml, landerToml);
+  await startAgent(control, { kind: "issue", reference: "#14" });
+  const lines = starts[0]?.prompt.split("\n") ?? [];
+  const first = lines.indexOf(endRules("the Issue", command)[0] ?? "");
+  expect(lines.slice(first, first + 5)).toEqual(endRules("the Issue", command, gate));
 });
 
 test("the first prompt names the writing skill of the config, with no command that installs it and no text of the writing skill of Lander", async () => {
@@ -193,14 +190,15 @@ test("a fault of the checks of lander doctor for the Repo stops the start before
   expect(db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
 });
 
-test("two starts in one Repo never run git worktree add at the same time", async () => {
+test("two starts in one Repo never run their fetches from origin and their worktree adds at the same time", async () => {
   const { home, control } = await scene();
-  // A git that logs the start and the end of each worktree add, and holds each add for 300 ms.
+  // A git that logs the start and the end of each fetch from origin and each worktree add, and holds each one for 300 ms.
   const shims = join(home, "shims");
-  const log = join(home, "adds.log");
+  const log = join(home, "locked.log");
+  const git = Bun.which("git");
   await Bun.write(
     join(shims, "git"),
-    `#!/bin/sh\nif [ "$3" = worktree ] && [ "$4" = add ]; then echo start >> "${log}"; sleep 0.3; "${Bun.which("git")}" "$@"; code=$?; echo end >> "${log}"; exit $code; fi\nexec "${Bun.which("git")}" "$@"\n`,
+    `#!/bin/sh\ncase "$3 $4 $5" in "fetch -q origin") kind=fetch ;; "worktree add "*) kind=add ;; *) exec "${git}" "$@" ;; esac\necho "start $kind" >> "${log}"; sleep 0.3; "${git}" "$@"; code=$?; echo "end $kind" >> "${log}"; exit $code\n`,
   );
   await Bun.$`chmod +x ${join(shims, "git")}`;
   const path = process.env.PATH;
@@ -210,7 +208,11 @@ test("two starts in one Repo never run git worktree add at the same time", async
   } finally {
     process.env.PATH = path;
   }
-  expect((await Bun.file(log).text()).trim().split("\n")).toEqual(["start", "end", "start", "end"]);
+  const lines = (await Bun.file(log).text()).trim().split("\n");
+  const begun = lines.filter((_, index) => index % 2 === 0);
+  // Each command ends before the next one starts.
+  expect(lines).toEqual(begun.flatMap((line) => [line, line.replace("start", "end")]));
+  expect(begun.toSorted()).toEqual(["start add", "start add", "start fetch", "start fetch"]);
 });
 
 const project: Target = { kind: "project", reference: "Billing", repo: undefined };

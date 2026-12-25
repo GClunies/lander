@@ -44,7 +44,7 @@ export type Origin = { readonly kind: "queue"; readonly close: (block: RexBlockI
 export type ReviewStart = { readonly kind: "started"; readonly launched: Launched } | { readonly kind: "running"; readonly row: AgentRow };
 
 /**
- * Starts the review agent of the PR: a worktree at the HEAD of the Repo, a new session in a new Rex tab with the review skill of the
+ * Starts the review agent of the PR: a worktree at a detached HEAD at `origin/HEAD` after a fetch, a new session in a new Rex tab with the review skill of the
  * harness, and its first prompt. Then it writes the `agent` row and the `review_agent` row. A review of the queue closes the tab of
  * the review of the queue before it, so each review has a fresh context, as `docs/harness-spike.md` recommends. A review by hand has its
  * own new session too, and it closes no tab, so it runs next to the review of the queue and the other reviews by hand. A fault of the

@@ -4,6 +4,7 @@ import { abandonedAgents, type AgentRow, endAgent, type EndingAgent, type EndRes
 import type { AbsolutePath } from "../core/config/user-file.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Control, Tabs } from "./agent.ts";
+import { originHead, originHeadRef } from "./launch/default-branch.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 
 /** The end by hand of an agent: the question that names what the end does and keeps, and the end, which gives the text of its result. */
@@ -11,9 +12,6 @@ export type PreparedEnd = { readonly question: string; readonly end: () => Promi
 
 /** The commits of a branch that are not on the default branch: each one as its short hash and its subject, newest first, or the reason that git gave no answer. */
 type Unmerged = { readonly kind: "read"; readonly commits: readonly string[] } | { readonly kind: "unread"; readonly reason: string };
-
-/** The default branch of a Repo, as the clone of the Repo names it. */
-const defaultBranch = "origin/HEAD";
 
 /** At most this many commits show by name, so a long branch keeps the question short. */
 const shownCommits = 5;
@@ -34,7 +32,7 @@ async function commitsOf({ folder, branch }: EndingAgent): Promise<Unmerged> {
 }
 
 async function unmergedCommits(folder: AbsolutePath, ref: string): Promise<Unmerged> {
-  const read = await Bun.$`git -C ${folder} log --format=${"%h %s"} ${ref} --not ${defaultBranch} --`.nothrow().quiet();
+  const read = await Bun.$`git -C ${folder} log --format=${"%h %s"} ${ref} --not ${originHeadRef} --`.nothrow().quiet();
   if (read.exitCode !== 0) return { kind: "unread", reason: read.stderr.toString().trim() };
   return { kind: "read", commits: read.stdout.toString().split("\n").filter((line) => line !== "") };
 }
@@ -44,10 +42,10 @@ function keptText(agent: EndingAgent, unmerged: Unmerged): string {
   const place = agent.branch === null ? `its worktree ${agent.folder}` : `its branch ${agent.branch} in ${agent.folder}`;
   if (unmerged.kind === "unread") return `Lander keeps ${place}, and git could not read its commits: ${unmerged.reason}.`;
   const { commits } = unmerged;
-  if (commits.length === 0) return `Lander keeps ${place}, which has no commit that is not on ${defaultBranch}.`;
+  if (commits.length === 0) return `Lander keeps ${place}, which has no commit that is not on ${originHead}.`;
   const more = commits.length > shownCommits ? `; and ${commits.length - shownCommits} more` : "";
   const count = commits.length === 1 ? "1 commit" : `${commits.length} commits`;
-  return `Lander keeps ${place}, which has ${count} that ${commits.length === 1 ? "is" : "are"} not on ${defaultBranch}: ${commits.slice(0, shownCommits).join("; ")}${more}.`;
+  return `Lander keeps ${place}, which has ${count} that ${commits.length === 1 ? "is" : "are"} not on ${originHead}: ${commits.slice(0, shownCommits).join("; ")}${more}.`;
 }
 
 /**
