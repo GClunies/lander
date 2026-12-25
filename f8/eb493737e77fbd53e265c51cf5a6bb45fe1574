@@ -4,6 +4,8 @@ scripts/check-architecture.ts
   h_54e5c83907823d 10-13,15-25,28-35,77,113,120,130,134-149,156,161-162,169-176,180-188,195-198,203
 tests/scripts/check-architecture.test.ts
   h_54e5c83907823d 7,67-77,82-125,127-129,135-142
+scripts/architecture-allowlist.json
+  s_d65ce0d7260d0d::t_fde3acb2efddfc 5-6,11-12
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -13,6 +15,16 @@ tests/scripts/check-architecture.test.ts
   "humans": {
     "h_54e5c83907823d": {
       "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_d65ce0d7260d0d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "3e0ae645edf8",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
     }
   }
 }
