@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { claimIssues, claimTakeover, releaseIssues, releaseTakeover } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
@@ -124,7 +125,7 @@ test("an Issue start and a Project start that holds the Issue give one agent: th
 });
 
 test("a start holds its claim until its tab fails to start, and then writes no row and releases its claim, so the user can try again", async () => {
-  const { repo, db, starts, openTabs, control } = await scene();
+  const { repo, origin, db, starts, openTabs, control } = await scene();
   const adapter = control.adapterFor("flywheel");
   const opening = Promise.withResolvers<never>();
   let opens = 0;
@@ -141,8 +142,11 @@ test("a start holds its claim until its tab fails to start, and then writes no r
   opening.reject(new Error("Rex could not open the tab."));
   expect(await first).toBe("Rex could not open the tab.");
   expect([db.query("SELECT id FROM agent").all(), db.query("SELECT id FROM work").all(), db.query("SELECT * FROM issue_claim").all(), openTabs()]).toEqual([[], [], [], []]);
-  // The start that failed left its worktree, and the next start uses it again.
+  // The start that failed left its worktree, and the next start uses it again as it is, with no fetch, so it needs no origin.
+  const left = (await Bun.$`git -C ${repo} rev-parse lander/14`.text()).trim();
+  renameSync(origin, `${origin}.moved`);
   const { id } = await startAgent(control, { kind: "issue", reference: "#14" });
+  expect((await Bun.$`git -C ${starts[0]?.folder ?? ""} rev-parse HEAD`.text()).trim()).toBe(left);
   expect(db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
   expect({ tabs: openTabs().length, made: await madeIn(repo) }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/14"] } });
 });

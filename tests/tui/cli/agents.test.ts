@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { gitAuthor, repoWithOrigin } from "../../telemetry/scene.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { ends, openScreen } from "../screen.ts";
 
@@ -116,9 +117,8 @@ test(
   "a board whose Flywheel agent for an Issue started and runs its first turn exits with 0 in 2 seconds after q, leaves no process, and keeps the agent and its tab",
   async () => {
     const world = agentHome("flywheel");
-    const repo = join(world.folder, "data");
-    // A start needs a commit for its worktree, and the checks of `lander doctor` need a gh that is signed in.
-    await Bun.$`git init -q ${repo} && git -C ${repo} -c user.name=Lander -c user.email=lander@example.com -c commit.gpgsign=false commit -q --allow-empty -m start`;
+    // A start fetches the default branch of its Repo for its worktree, and the checks of `lander doctor` need a gh that is signed in.
+    await repoWithOrigin(join(world.folder, "data"));
     writeFileSync(join(world.bin, "gh"), '#!/bin/sh\n[ "$1 $2" = "auth status" ]\n');
     chmodSync(join(world.bin, "gh"), 0o755);
     const db = openDatabase(userDatabaseFile(world.folder));
@@ -202,9 +202,8 @@ test(
 async function endHome(state: "open" | "closed") {
   const world = agentHome("flywheel");
   const repo = join(world.folder, "data");
-  const git = ["-c", "user.name=Lander", "-c", "user.email=lander@example.com", "-c", "commit.gpgsign=false"];
-  await Bun.$`git init -q ${repo} && git -C ${repo} ${git} commit -q --allow-empty -m start && git -C ${repo} update-ref refs/remotes/origin/HEAD HEAD`;
-  await Bun.$`git -C ${repo} ${git} commit -q --allow-empty -m ${"Write the agent row"}`;
+  await repoWithOrigin(repo);
+  await Bun.$`git -C ${repo} ${gitAuthor} commit -q --allow-empty -m ${"Write the agent row"}`;
   const sha = (await Bun.$`git -C ${repo} rev-parse --short HEAD`.text()).trim();
   const db = openDatabase(userDatabaseFile(world.folder));
   db.run("UPDATE issue SET state = ? WHERE id = 1", [state]);

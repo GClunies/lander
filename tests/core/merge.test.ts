@@ -165,24 +165,28 @@ test('with merge = "auto" in config.toml, the command keeps a yes for every PR o
   telemetry.stop();
 });
 
-test("the agent of a mergeable Issue is stuck while it is idle and the fact tells it to ask with no answer, and works after a yes for the PR, a yes for the Repo, or a no", async () => {
-  for (const given of [undefined, "pr", "repo", "no"] as const) {
-    const { db, telemetry, facts, reconcile, answer, cell } = await merging();
-    await reconcile();
-    await until(() => facts().length === 1);
-    if (given === "repo") {
-      // The yes for the Repo comes from PR 13 of another agent of the Repo, so PR 12 has no answer of its own and takes the yes of its Repo.
-      db.exec(`
-        INSERT INTO agent (id, repo_id, harness) VALUES (99, 1, 'fake');
-        INSERT INTO work (id, agent_id, request) VALUES (99, 99, 'Show the currency');
-        INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (2, 'acme/data', 13, 'change', 99, 1600, 'k1', 1600, 'open');
-      `);
-      answer("repo", { github_repo: "acme/data", number: 13 });
-      expect(db.query("SELECT pull_request_id FROM merge_answer").all()).toEqual([{ pull_request_id: 2 }]);
-    } else if (given !== undefined) answer(given);
-    expect(cell()).toEqual(given === undefined ? { kind: "needs_you", reason: "stuck" } : { kind: "working" });
-    telemetry.stop();
-  }
+// One start for each answer, in its own test, because each start fetches from the remote of its Repo.
+test.each([
+  ["no answer", undefined],
+  ["a yes for the PR", "pr"],
+  ["a yes for the Repo", "repo"],
+  ["a no", "no"],
+] as const)("the agent of a mergeable Issue is stuck while it is idle and the fact tells it to ask with no answer, and works after a yes for the PR, a yes for the Repo, or a no: %s", async (_, given) => {
+  const { db, telemetry, facts, reconcile, answer, cell } = await merging();
+  await reconcile();
+  await until(() => facts().length === 1);
+  if (given === "repo") {
+    // The yes for the Repo comes from PR 13 of another agent of the Repo, so PR 12 has no answer of its own and takes the yes of its Repo.
+    db.exec(`
+      INSERT INTO agent (id, repo_id, harness) VALUES (99, 1, 'fake');
+      INSERT INTO work (id, agent_id, request) VALUES (99, 99, 'Show the currency');
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (2, 'acme/data', 13, 'change', 99, 1600, 'k1', 1600, 'open');
+    `);
+    answer("repo", { github_repo: "acme/data", number: 13 });
+    expect(db.query("SELECT pull_request_id FROM merge_answer").all()).toEqual([{ pull_request_id: 2 }]);
+  } else if (given !== undefined) answer(given);
+  expect(cell()).toEqual(given === undefined ? { kind: "needs_you", reason: "stuck" } : { kind: "working" });
+  telemetry.stop();
 });
 
 test("a later answer for the PR replaces the earlier one, and a clear of the yes for the Repo makes the agents of the Repo ask again while the answer of each PR stays", async () => {

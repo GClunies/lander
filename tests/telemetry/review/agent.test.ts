@@ -28,14 +28,14 @@ async function reviews(toml = "") {
   return { ...world, control, closed, close };
 }
 
-test("a review starts a new session in a new tab, in a worktree at the HEAD of the Repo, with the review skill, and the first prompt names the PR, the writing skill, and the gate post_review", async () => {
+test("a review starts a new session in a new tab, in a worktree at origin/HEAD with no branch, with the review skill, and the first prompt names the PR, the writing skill, and the gate post_review", async () => {
   const { home, repo, db, fake, starts, control, close } = await reviews('[harness.flywheel]\nreview_skill = "pr-review"\nwriting_skill = "simple-english"\n');
   const { id, agent } = await settled(reviewLaunched(startReview(control, pr, { kind: "queue", close })));
 
   const folder = join(home, ".local", "share", "lander", "worktrees", "data", "review-acme-data-12");
   expect<unknown>(agent.folder).toBe(folder);
   expect((await Bun.$`git -C ${folder} branch --show-current`.text()).trim()).toBe("");
-  expect((await Bun.$`git -C ${folder} rev-parse HEAD`.text()).trim()).toBe((await Bun.$`git -C ${repo} rev-parse HEAD`.text()).trim());
+  expect((await Bun.$`git -C ${folder} rev-parse HEAD`.text()).trim()).toBe((await Bun.$`git -C ${repo} rev-parse origin/HEAD`.text()).trim());
   const prompt = [
     "Your review is the PR acme/data#12 of mona: Fix the totals",
     "https://github.com/acme/data/pull/12",

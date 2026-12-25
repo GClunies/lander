@@ -16,7 +16,6 @@ const git = ["-c", "user.name=lander", "-c", "user.email=lander@example.invalid"
  * records each tab that it closes, or fails when `failing` holds.
  */
 async function ended(world: Awaited<ReturnType<typeof scene>>) {
-  await Bun.$`git -C ${world.repo} update-ref refs/remotes/origin/HEAD HEAD`;
   const agent = await startAgent(world.control, { kind: "issue", reference: "#14" });
   const folder = join(dataFolder(world.home), "worktrees", "data", "14");
   await Bun.$`git -C ${folder} ${git} commit -q --allow-empty -m ${"Write the agent row"}`;
@@ -123,7 +122,6 @@ test("an end by hand asks a question that names the commits, and the yes writes 
 
 test("an end by hand of an agent with a PR removes the PR and its facts with the agent, and a branch with no new commit says so", async () => {
   const world = await scene();
-  await Bun.$`git -C ${world.repo} update-ref refs/remotes/origin/HEAD HEAD`;
   const agent = await startAgent(world.control, { kind: "issue", reference: "#14" });
   world.db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1, 'h', 1, 'open')");
   world.db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h', 'test', 'running')");

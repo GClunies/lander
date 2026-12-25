@@ -301,8 +301,7 @@ test("each key of an agent acts in 1 second or less while its harness gives no s
 
 test("E on an Issue with an agent asks a question that names its branch and commits, y ends the agent and closes its tab, and the Issue is ready again", async () => {
   const world = await board(17);
-  const { setup, db, repo, home, focused, closed, waitFor, agent } = world;
-  await Bun.$`git -C ${repo} update-ref refs/remotes/origin/HEAD HEAD`;
+  const { setup, db, home, focused, closed, waitFor, agent } = world;
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");

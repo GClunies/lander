@@ -5,7 +5,7 @@ import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts
 import type { RepoEntry } from "../../../src/core/config/user-file.ts";
 import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor/doctor.ts";
 import { fakeMac } from "../fake-mac.ts";
-import { madeIn, scene, startAgent } from "../scene.ts";
+import { madeIn, repoWithOrigin, scene, startAgent } from "../scene.ts";
 
 const gibibyte = 1024 ** 3;
 
@@ -69,8 +69,7 @@ test("lander doctor notes the count of the worktrees and of the branches lander/
   mac.telemetry();
   mac.program("git", `exec '${Bun.which("git")}' "$@"`);
   const repoWith = async (path: string, branches: string[]) => {
-    await Bun.$`git init -q ${path}`;
-    await Bun.$`git -C ${path} -c user.name=lander -c user.email=lander@example.invalid commit -q --allow-empty -m init`;
+    await repoWithOrigin(path);
     for (const branch of branches) await Bun.$`git -C ${path} branch ${branch}`;
   };
   await repoWith(mac.repo, ["lander/14", "lander/fix-the-typo", "lander-old"]);
