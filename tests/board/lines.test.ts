@@ -15,7 +15,7 @@ const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => par
 const paneRows = (sections: Section[]) => text(sections.flatMap((section) => (section.kind === "lines" ? section.lines : [])));
 
 function issue(id: number, title: string, stage: Stage): IssueWork {
-  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, older_open: false, changed_at: now, agent_id: null, write_pending: false };
+  return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, older_open: false, merge: null, changed_at: now, agent_id: null, write_pending: false };
 }
 
 /** An agent that took its first prompt, so its harness gave its session. */
@@ -28,14 +28,10 @@ const blocked = (...blockers: [string, ...string[]]): Stage => ({ kind: "blocked
 const noPr: Stage = { kind: "started", reason: "the agent has opened no PR" };
 const idle: Contact = { kind: "idle" };
 
-/**
- * The state of the agent of each line, as the board decides it, with telemetry that can resume a lost agent, and a config with no Repo,
- * so the merge gate of each agent is the gate `merge` of each Repo.
- */
-function statesOf(lines: Item[], shown: Work, contacts: ReadonlyMap<number, Contact>, merge: "ask" | "auto" = "ask"): ReadonlyMap<string, AgentState> {
-  const gates = { each: { merge, promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" }, tables: new Map() } as const;
+/** The state of the agent of each line, as the board decides it, with telemetry that can resume a lost agent. */
+function statesOf(lines: Item[], shown: Work, contacts: ReadonlyMap<number, Contact>): ReadonlyMap<string, AgentState> {
   const telemetry = { kind: "runs", failing: [], rexFound: true, resumed: [], release: null } as const;
-  return agentStatesOf(lines, agentInputsOf(shown, contacts, { agent: { harness: "claude", auto_resume: true }, repos: [], gates }, telemetry));
+  return agentStatesOf(lines, agentInputsOf(shown, contacts, { agent: { harness: "claude", auto_resume: true } }, telemetry));
 }
 
 /** The text of each line of the list at the width, with the state of the agent of each line. */
@@ -116,7 +112,7 @@ test("the list hides each Issue and request in a final stage whose agent does no
       { ...issue(2, "Backfill invoice totals", { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }), project_id: 3 },
       { ...issue(3, "Show the currency", noPr), project_id: 3 },
     ],
-    requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, older_open: false, changed_at: now, agent_id: 1 }],
+    requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, older_open: false, merge: null, changed_at: now, agent_id: 1 }],
   };
   const shown = (done: boolean) => itemsOf(finished, { closed: new Set(), filter: "", done }).map((item) => itemText(item, undefined));
   expect(shown(false)).toEqual(["data · 3 Issues", "  Billing · 2/3 done", "    #3 Show the currency · started · the agent has opened no PR"]);
@@ -241,12 +237,15 @@ test("a started Issue whose newest PR closed with no merge works while an older 
   expect(cell(false)).toEndWith("◐ started  ■ needs you  now");
 });
 
-test("an idle agent with each fact on a mergeable Issue needs the user under the merge gate ask of its Repo, and works under auto", () => {
-  const now: Work = { ...work, issues: [{ ...issue(14, "Export", { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" }), agent_id: 7 }], agents: [agent(7)] };
-  const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
-  const cell = (merge: "ask" | "auto") => listText(lines, statesOf(lines, now, new Map([[7, idle]]), merge), 80)[2];
+test("an idle agent with each fact on a mergeable Issue needs the user when the merge action of its PR asks, and works when it turns on auto-merge or leaves the merge to the user", () => {
+  const cell = (merge: "ask" | "auto" | "leave") => {
+    const now: Work = { ...work, issues: [{ ...issue(14, "Export", { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" }), agent_id: 7, merge }], agents: [agent(7)] };
+    const lines = itemsOf(now, { closed: new Set(), filter: "", done: true });
+    return listText(lines, statesOf(lines, now, new Map([[7, idle]])), 80)[2];
+  };
   expect(cell("ask")).toEndWith("● mergeable  ■ needs you  now");
   expect(cell("auto")).toEndWith("● mergeable  ● working  now");
+  expect(cell("leave")).toEndWith("● mergeable  ● working  now");
 });
 
 test("on a narrow board a row with a pending write and a blocked row keep the stage cell and the agent cell whole", () => {

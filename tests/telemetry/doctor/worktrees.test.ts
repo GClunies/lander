@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import type { RepoEntry } from "../../../src/core/config/user-file.ts";
-import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor.ts";
+import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor/doctor.ts";
 import { fakeMac } from "../fake-mac.ts";
 import { madeIn, scene, startAgent } from "../scene.ts";
 

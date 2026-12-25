@@ -4,7 +4,7 @@ import { placeOf, type Write } from "../core/sync/write.ts";
 import type { IssueWork, Work } from "../core/work.ts";
 import type { AgentRow } from "../core/agent.ts";
 import type { Config } from "../core/config/load.ts";
-import { type AgentState, agentState, canResume, type Contact, mergeGateOf, type ResumeState, type Subject } from "../telemetry/agent.ts";
+import { type AgentState, agentState, canResume, type Contact, type ResumeState, type Subject } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import { type Release, releaseText } from "../telemetry/process/release.ts";
 import { type FailingRead, noRexNotice } from "../telemetry/process/socket.ts";
@@ -262,8 +262,7 @@ export function agentParts(state: AgentState, reason = false): Part[] {
 
 /**
  * What the state of the agent of a line comes from, apart from the line: the contact of each agent, the agents that run, the agents with
- * a fact to get, the agents whose Issues and request are each done, what decides a resume, and the Repos and gates of the config, which
- * give the merge gate of each agent.
+ * a fact to get, the agents whose Issues and request are each done, and what decides a resume.
  */
 export type AgentInputs = {
   contacts: ReadonlyMap<number, Contact>;
@@ -271,14 +270,13 @@ export type AgentInputs = {
   undelivered: ReadonlySet<number>;
   done: ReadonlySet<number>;
   resume: ResumeState;
-  config: Pick<Config, "repos" | "gates">;
 };
 
 /**
  * The inputs of the states of the agents, from the work, the contact of each agent, the config, and the state of telemetry, which is
  * undefined when no telemetry answers. Only telemetry of this build that runs resumes a lost agent.
  */
-export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>, config: Pick<Config, "agent" | "repos" | "gates">, telemetry: TelemetryState | undefined): AgentInputs {
+export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>, config: Pick<Config, "agent">, telemetry: TelemetryState | undefined): AgentInputs {
   const runs = telemetry?.kind === "runs" ? telemetry : undefined;
   const resume = { autoResume: config.agent.auto_resume, rexFound: runs?.rexFound ?? false, resumed: runs?.resumed ?? [] };
   const lines = [...work.issues, ...work.requests];
@@ -286,21 +284,21 @@ export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>
     const own = lines.filter(({ agent_id }) => agent_id === id);
     return own.length > 0 && own.every(({ stage }) => isFinal(stage)) ? [id] : [];
   }));
-  return { contacts, agents: work.agents, undelivered: work.undelivered, done, resume, config };
+  return { contacts, agents: work.agents, undelivered: work.undelivered, done, resume };
 }
 
 /**
  * The state of the agent `agentId` on a line, when it runs and its harness gave a status. The line waits on `work`, the stage of its
- * Issue or request with the merge gate of the agent, or with no `work`, on nothing outside, as a review and a Project review do, and so
+ * Issue or request with the merge action of its PR, or with no `work`, on nothing outside, as a review and a Project review do, and so
  * does each line of an agent whose Issues and request are each done.
  */
-export function agentStateOf(agentId: number | null, work: Pick<IssueWork, "stage" | "older_open"> | undefined, inputs: AgentInputs): AgentState | undefined {
+export function agentStateOf(agentId: number | null, work: Pick<IssueWork, "stage" | "older_open" | "merge"> | undefined, inputs: AgentInputs): AgentState | undefined {
   const row = inputs.agents.find(({ id }) => id === agentId);
   const contact = row === undefined ? undefined : inputs.contacts.get(row.id);
   if (row === undefined || contact === undefined) return undefined;
   const facts = { contact, firstPrompt: row.session !== null, undelivered: inputs.undelivered.has(row.id), resumable: canResume(row, inputs.resume) };
   const subject: Subject =
-    work === undefined ? { kind: "review" } : inputs.done.has(row.id) ? { kind: "done" } : { kind: "work", stage: work.stage, olderOpen: work.older_open, merge: mergeGateOf(inputs.config, row) };
+    work === undefined ? { kind: "review" } : inputs.done.has(row.id) ? { kind: "done" } : { kind: "work", stage: work.stage, olderOpen: work.older_open, merge: work.merge };
   return agentState(facts, subject);
 }
 

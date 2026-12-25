@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor.ts";
+import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor/doctor.ts";
 import { branchPolicy, fakeGitHub } from "../fake-github.ts";
 import { fakeMac, scripts, snapshot } from "../fake-mac.ts";
 

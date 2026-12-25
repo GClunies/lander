@@ -405,7 +405,7 @@ describe("the PR that a start for a PR names", () => {
       { source_id: "comment:c1:2026-12-10T10:05:00Z", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
     ]);
     expect(stage(readWorkRows(db, 1)).kind).toBe("ci");
-    recordMergeableFacts(db, () => 1_500);
+    recordMergeableFacts(db, control.config, () => 1_500);
     expect(db.query("SELECT count(*) AS n FROM signal").get()).toEqual({ n: 4 });
     // A Tracker gives the name of the repository in another case, and the PR keeps its one row.
     await linkPullRequest(db, github.github, () => 1_500, () => 1, { github_repo: "acme/data", number: 7 });
@@ -414,11 +414,11 @@ describe("the PR that a start for a PR names", () => {
     world.checks = [{ ...failed, id: 2, conclusion: "success" }];
     world.threads = [thread(true)];
     await pollPullRequests(db, github.github, () => undefined, () => 2_000);
-    recordMergeableFacts(db, () => 2_000);
+    recordMergeableFacts(db, control.config, () => 2_000);
     expect(db.query("SELECT fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
       { fact: "check `test` passed on PR 7" },
       { fact: "a review thread on PR 7 is resolved" },
-      { fact: "PR 7 is mergeable: CI passed, and each review thread has an answer" },
+      { fact: "PR 7 is mergeable: CI passed, and each review thread has an answer. Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with `lander merge answer https://github.com/Acme/Data/pull/7 pr|repo|no`" },
     ]);
 
     world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });

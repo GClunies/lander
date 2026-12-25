@@ -1,10 +1,8 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show } from "solid-js";
-import { ConfigError } from "../core/config/field.ts";
 import { followConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
-import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
@@ -19,7 +17,7 @@ import type { TelemetryState, TelemetryWatch } from "../telemetry/process/backgr
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
 import { agentInputsOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
-import { type Menu, pressMenu } from "./menu.ts";
+import { boardMenu } from "./menu.ts";
 import { DetailPane } from "./pane/detail.tsx";
 import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
@@ -307,31 +305,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const pane = mode();
     if (!("under" in pane)) setMode({ kind: "help", under: pane, offset: 0 });
   };
-  const showMenu = (menu: Menu) => {
-    const pane = mode();
-    if (pane.kind === "config") setMode({ ...pane, menu });
+  const rereadConfig = async () => {
+    await readConfig().catch(fail);
+    return control().config;
   };
-  const openMenu = () => {
-    const under = mode();
-    if ("under" in under) return;
-    const empty: Menu = { settings: [], index: 0, change: undefined, error: "" };
-    readSettings(props.configFile).then(
-      (settings) => setMode({ kind: "config", under, menu: { ...empty, settings } }),
-      (error: unknown) => {
-        if (!(error instanceof ConfigError)) throw error;
-        setMode({ kind: "config", under, menu: { ...empty, error: error.message } });
-      },
-    );
-  };
-  const save = (menu: Menu, setting: Setting, text: string) => {
-    changeSetting(props.configFile, setting, text).then(
-      (settings) => showMenu({ ...menu, settings, change: undefined, error: "" }),
-      (error: unknown) => {
-        if (!(error instanceof ConfigError)) throw error;
-        showMenu({ ...menu, error: error.message });
-      },
-    );
-  };
+  const menu = boardMenu({ db, configFile: props.configFile, config: rereadConfig, reload, mode, setMode });
 
   const bindings: Binding[] = [
     { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
@@ -343,7 +321,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
-    { keys: [","], label: ",", does: "open the config menu, to change the settings of config.toml", list: openMenu, detail: openMenu },
+    { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, the review of the PR of the review queue, or the Project review", list: startSelected, detail: startShown },
@@ -371,12 +349,6 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       setFilter(edited(filter(), key));
     }
   };
-  const typeMenu = (pane: Extract<Mode, { kind: "config" }>, key: Key) => {
-    const press = pressMenu(pane.menu, nameOf(key), (text) => edited(text, key));
-    if (press.kind === "close") setMode(pane.under);
-    if (press.kind === "menu") showMenu(press.menu);
-    if (press.kind === "save") save(pane.menu, press.setting, press.text);
-  };
 
   useKeyboard((key) => {
     setNotice(undefined);
@@ -386,7 +358,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     key.preventDefault();
     if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
-    else if (pane.kind === "config") typeMenu(pane, key);
+    else if (pane.kind === "config") menu.press(pane, nameOf(key), (text) => edited(text, key));
     else if (pane.kind === "form") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);

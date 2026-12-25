@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
-import { checkConfig } from "../../../src/core/config/load.ts";
+import type { MergeAction } from "../../../src/core/merge.ts";
 import type { Climb, Stage } from "../../../src/core/stage.ts";
-import { type AgentFacts, type AgentState, agentState, canResume, type Contact, mergeGateOf, type Subject } from "../../../src/telemetry/agent.ts";
-import { scratchFolder } from "../../scratch.ts";
+import { type AgentFacts, type AgentState, agentState, canResume, type Contact, type Subject } from "../../../src/telemetry/agent.ts";
 
 const climb: Climb = { pull_request_id: 1, commit: "abc1234", rung: { id: 1, name: "dev" } };
 const stages = {
@@ -20,7 +18,8 @@ const stages = {
   qaPassed: { kind: "qa-passed", rung: "dev", next: { ...climb, rung: { id: 2, name: "prod" } }, reason: "QA passed on dev" },
 } satisfies Record<string, Stage>;
 
-const work = (stage: Stage, merge: "ask" | "auto" = "ask", olderOpen = false): Subject => ({ kind: "work", stage, olderOpen, merge });
+/** The subject of an Issue in the stage. The merge action is null for each stage other than mergeable. */
+const work = (stage: Stage, merge: MergeAction["kind"] | null = null, olderOpen = false): Subject => ({ kind: "work", stage, olderOpen, merge });
 const idle: Contact = { kind: "idle" };
 /** An agent that took its first prompt, has each fact, and that telemetry cannot resume. */
 const settled: AgentFacts = { contact: idle, firstPrompt: true, undelivered: false, resumable: false };
@@ -30,19 +29,20 @@ const needsYou = (reason: Extract<AgentState, { kind: "needs_you" }>["reason"]):
 test.each<{ name: string; facts: Partial<AgentFacts>; subject: Subject; state: AgentState }>([
   { name: "a turn that runs in a stage that waits for the agent", facts: { contact: { kind: "working" } }, subject: work(stages.started), state: working },
   { name: "idle while CI runs", facts: {}, subject: work(stages.ci), state: working },
-  { name: "idle and mergeable with merge = auto", facts: {}, subject: work(stages.mergeable, "auto"), state: working },
+  { name: "idle and mergeable when the fact tells it to turn on auto-merge, from merge = auto, a yes for the PR, or a yes for the Repo", facts: {}, subject: work(stages.mergeable, "auto"), state: working },
+  { name: "idle and mergeable after a no of the user, so the user merges", facts: {}, subject: work(stages.mergeable, "leave"), state: working },
   { name: "idle and merged", facts: {}, subject: work(stages.merged), state: working },
   { name: "idle with QA passed", facts: {}, subject: work(stages.qaPassed), state: working },
   { name: "idle and blocked", facts: {}, subject: work(stages.blocked), state: working },
   { name: "idle with a fact that it did not get yet", facts: { undelivered: true }, subject: work(stages.started), state: working },
   { name: "idle before its first prompt", facts: { firstPrompt: false }, subject: work(stages.started), state: working },
-  { name: "idle and started with an older PR open", facts: {}, subject: work(stages.started, "ask", true), state: working },
+  { name: "idle and started with an older PR open", facts: {}, subject: work(stages.started, null, true), state: working },
   { name: "idle with each fact and started", facts: {}, subject: work(stages.started), state: needsYou("stuck") },
   { name: "idle with each fact and CI failed", facts: {}, subject: work(stages.ciFailed), state: needsYou("stuck") },
   { name: "idle with each fact and in review with a thread that waits for its answer", facts: {}, subject: work(stages.inReview), state: needsYou("stuck") },
   { name: "idle with each fact in QA", facts: {}, subject: work(stages.qa), state: needsYou("stuck") },
   { name: "idle with each fact and QA failed", facts: {}, subject: work(stages.qaFailed), state: needsYou("stuck") },
-  { name: "idle with each fact and mergeable with merge = ask", facts: {}, subject: work(stages.mergeable, "ask"), state: needsYou("stuck") },
+  { name: "idle with each fact and mergeable when the fact tells it to ask the user, and no answer is stored", facts: {}, subject: work(stages.mergeable, "ask"), state: needsYou("stuck") },
   { name: "an idle review agent", facts: {}, subject: { kind: "review" }, state: needsYou("stuck") },
   { name: "an idle agent whose work is each done, with each done fact", facts: {}, subject: { kind: "done" }, state: needsYou("stuck") },
   { name: "an idle agent whose work is each done, before it got its done fact", facts: { undelivered: true }, subject: { kind: "done" }, state: working },
@@ -71,11 +71,4 @@ test.each([
   { name: "an agent with no session", row: { ...row, session: null }, resume, can: false },
 ])("telemetry can resume $name: $can", ({ row, resume, can }) => {
   expect(canResume(row, resume)).toBe(can);
-});
-
-test("the merge gate of an agent is the gate of its Repo, and the gate of each Repo once its Repo left the config", async () => {
-  const root = scratchFolder("lander-gate-");
-  await Bun.write(join(root, "data", ".lander.toml"), "rungs = []\n");
-  const config = await checkConfig(join(root, "config.toml"), `[[repos]]\npath = "${join(root, "data")}"\ngithub = ["acme/data"]\n[gates]\nmerge = "auto"\n[gates."acme/data"]\nmerge = "ask"\n`);
-  expect([mergeGateOf(config, { repo: "data" }), mergeGateOf(config, { repo: "web" })]).toEqual(["ask", "auto"]);
 });

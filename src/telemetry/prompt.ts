@@ -43,20 +43,18 @@ const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
 
 /**
- * When to turn on auto-merge, for the merge gate of the Repo. With "ask", the agent asks the user in its tab, and the harness shows the
- * wait as a question. A promotion PR has no merge gate, because the gate promote_prod decides when it is mergeable.
+ * What to do when a PR is mergeable. The mergeable fact names the merge action of the PR at the time that telemetry writes it, from the
+ * merge gate and the stored answers, so an answer reaches each agent that runs. To ask, the agent asks the user in its tab, and the harness
+ * shows the wait as a question. The agent records the answer with `lander merge answer`.
  */
-function mergeRule(merge: Gates["merge"], rungs: readonly RungSettings[]): string {
-  const promotes = rungs.some(({ promote }) => kindOf("promote", promote.kind).pullRequests !== undefined);
-  const rule =
-    merge === "auto"
-      ? ['The merge gate of this Repo is "auto". So when Lander tells you that a PR is mergeable, turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge.']
-      : [
-          `The merge gate of this Repo is "ask". So when Lander tells you that a PR is mergeable, ask the user in this tab whether to turn on auto-merge, with yes and no. ${askRule} Run \`gh pr merge --auto\` only after a yes, so that GitHub decides the merge. After a no, leave the merge to the user.`,
-          ...(promotes ? ["A promotion PR has no merge gate, so turn on auto-merge for it with `gh pr merge --auto` when Lander tells you that it is mergeable."] : []),
-        ];
-  return ["Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer.", ...rule, "Do not merge a PR before Lander tells you that it is mergeable."].join(" ");
-}
+const mergeRule = [
+  "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer.",
+  "The fact also tells you what to do: turn on auto-merge with `gh pr merge --auto`, leave the merge to the user and ask nothing, or ask the user whether to turn on auto-merge.",
+  `To ask, offer only the answers that the fact names, from this PR only, every PR of this Repo, and no. ${askRule}`,
+  "Then record the answer with `lander merge answer <the URL of the PR> pr|repo|no`: pr for this PR only, repo for every PR of this Repo, and no for no. Lander keeps the answer, so no agent asks again about that PR, and after repo, no agent of this Repo asks again.",
+  "After pr or repo, run `gh pr merge --auto`, so that GitHub decides the merge. After no, leave the merge to the user.",
+  "Do not merge a PR before Lander tells you that it is mergeable.",
+].join(" ");
 
 const closeRule =
   "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
@@ -213,11 +211,11 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
 
 /**
  * The first prompt: the Issues or the request, what done means, the account of the approach on each Issue, the rules of the signals, of
- * the review threads, and of the merge with the merge gate `merge` of the Repo, the promotion and the QA that the team prefers for each
+ * the review threads, and of the merge, which the mergeable fact completes, the promotion and the QA that the team prefers for each
  * rung, the QA report that Lander needs, what the agent does until done and at done with the gate `end_agent` of the Repo, the guidance on
  * parallel parts, and the skills that the user prefers. A Project agent also gets its second result, no Rex tab for a subagent, and the
  * Issues one at a time when `subagents`, the fact that `subagents()` of the harness gives, is false. The prompt states no stage and no
- * method. The agent keeps the gates of its first prompt for its life.
+ * method. The agent keeps the gate `end_agent` of its first prompt for its life.
  */
 export function firstPrompt(
   repo: string,
@@ -226,7 +224,7 @@ export function firstPrompt(
   subagents: boolean,
   skills: Skills,
   rungs: readonly RungSettings[],
-  gates: Pick<Gates, "merge" | "end_agent">,
+  endAgent: Gates["end_agent"],
 ): string {
   const project = assignment.kind === "project" ? [...(subagents ? [] : ["The harness has no subagents, so execute the Issues one at a time."]), "Open no Rex tab for a subagent."] : [];
   return [
@@ -236,11 +234,11 @@ export function firstPrompt(
     "",
     reviewRule,
     "",
-    mergeRule(gates.merge, rungs),
+    mergeRule,
     ...promotionLines(rungs),
     ...qaLines(rungs, skills.qa_skill),
     "",
-    ...endLines(assignment, gates.end_agent),
+    ...endLines(assignment, endAgent),
     "",
     parallelRule,
     ...project,

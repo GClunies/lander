@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
 import { buildBinary, copyOfSources, openScreen } from "../screen.ts";
 import { scratchFolder } from "../../scratch.ts";
 
@@ -164,4 +166,65 @@ test(
     expect(opened[popup.from + 2]).toStartWith("  │   agent.harness");
   },
   { timeout: 60_000 },
+);
+
+test(
+  "the menu shows a yes for every PR of a Repo after the keys, a file that sets the merge gate to ask makes it ignored, and clear deletes it",
+  async () => {
+    const files = await seededHome();
+    const database = userDatabaseFile(files.home);
+    mkdirSync(dirname(database), { recursive: true });
+    const db = openDatabase(database);
+    db.exec("INSERT INTO repo (id, name) VALUES (1, 'repo'); INSERT INTO merge_repo_yes (repo_id, said_at) VALUES (1, 1000);");
+    await using screen = await openScreen(files.home, { cols, rows });
+    await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
+    const yesLine = (value: string) => `  │ › ${row("merge answer of repo", value)}`.padEnd(97) + "│";
+    const yesAt = 30;
+    const mergeAt = 19;
+
+    screen.press(",");
+    await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true);
+    screen.press("j".repeat(yesAt));
+    const auto = "auto · every PR of this Repo";
+    const shown = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("› merge answer of repo"))));
+    expect(shown.find((line) => line.includes("merge answer of repo"))).toBe(yesLine(auto));
+    expect(shown.find((line) => line.includes("release_check_minutes"))).toStartWith("  │   release_check_minutes");
+    const note = shown.slice(shown.findIndex((line) => line.includes("merge answer of repo")) + 2, shown.findIndex((line) => line.includes("╰")));
+    expect(note.map((line) => line.slice(4, -1).trim()).join(" ")).toBe("a yes for every PR of the Repo repo, from an agent tab. clear removes it, so the agents of the Repo ask again");
+
+    screen.press("\r");
+    const list = trimmed(await screen.waitFor((l) => l[popup.from]?.includes("Config › merge answer of repo") === true));
+    expect(list.slice(popup.from + 1, popup.from + 3).map((line) => line.slice(0, -1).trimEnd())).toEqual([`  │ › ● ${auto}`, "  │     clear"]);
+    expect(list[rows - 1]).toBe(rule("j k move  enter choose  esc back"));
+    // enter on the current value goes back to the rows with no change.
+    screen.press("\r");
+    await screen.waitFor((l) => l[popup.from]?.includes("Config › merge answer") === false && l.some((line) => line.includes("› merge answer of repo")));
+
+    // A merge gate "ask" that config.toml sets wins over the yes, and the row shows it at once.
+    screen.press(`${"k".repeat(yesAt - mergeAt)}\r`);
+    await screen.waitFor((l) => l[popup.from]?.includes("Config › gates.merge") === true);
+    screen.press("\r");
+    await screen.waitFor((l) => l.some((line) => line.includes("› gates.merge") && line.includes("ask") && !line.includes("default")));
+    expect(await files.config()).toContain('merge = "ask"');
+    screen.press("j".repeat(yesAt - mergeAt));
+    const ignored = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("› merge answer of repo"))));
+    expect(ignored.find((line) => line.includes("merge answer of repo"))).toBe(yesLine("ignored: config.toml sets ask"));
+
+    // A config.toml that fails its check shows its error and no keys, and the yes still shows with the last config that loaded, so a clear works.
+    await Bun.write(join(files.home, ".config", "lander", "config.toml"), `${await files.config()}[gates."x"]\n`);
+    screen.press("\x1b");
+    await screen.waitFor((l) => !l.some((line) => line.includes("╰")));
+    screen.press(",");
+    const broken = trimmed(await screen.waitFor((l) => l.some((line) => line.includes("› merge answer of repo"))));
+    expect(broken.find((line) => line.includes("merge answer of repo"))).toBe("  │ › merge answer of repo  ignored: config.toml sets ask".padEnd(97) + "│");
+    expect(broken.some((line) => line.includes("gates.merge"))).toBe(false);
+    expect(broken.map((line) => line.slice(4, -1).trim()).join(" ")).toContain("gates.x must be one of the keys");
+
+    screen.press("\rj\r");
+    const cleared = trimmed(await screen.waitFor((l) => !l.some((line) => line.includes("merge answer of repo")) && l.some((line) => line.includes("╰"))));
+    expect(cleared.some((line) => line.includes("gates.merge"))).toBe(false);
+    expect(db.query("SELECT repo_id FROM merge_repo_yes").all()).toEqual([]);
+    db.close();
+  },
+  { timeout: 30_000 },
 );

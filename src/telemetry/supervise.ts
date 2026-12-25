@@ -1,12 +1,12 @@
 import type { Config } from "../core/config/load.ts";
 import { recordDoneFacts } from "../core/done.ts";
-import { recordMergeableFacts } from "../core/merge.ts";
+import { mergeKindOf, recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { deliverSignals, type AgentRow, endingAgents, readAgents, undeliveredSignals } from "../core/agent.ts";
 import { readWorkRows } from "../core/rows.ts";
 import { isFinal, olderPullRequestOpen, stage } from "../core/stage.ts";
 import type { Agent } from "../harness/contract.ts";
-import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, mergeGateOf, permits, resumeAgent, type Tabs, watchAgents } from "./agent.ts";
+import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, permits, resumeAgent, type Tabs, watchAgents } from "./agent.ts";
 import { cleanUp } from "./end.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 import type { Pending, Resumed } from "./process/socket.ts";
@@ -152,8 +152,8 @@ export function superviseAgents(
   }
 
   /**
-   * The state of the agent with the contact. An agent with Issues or a request has one state for each of them, from its stage and the
-   * merge gate of its Repo, and it needs the user when one of them does. When each of them is done, only the end of the agent moves it.
+   * The state of the agent with the contact. An agent with Issues or a request has one state for each of them, from its stage and, in
+   * `mergeable`, the merge action of its PR, and it needs the user when one of them does. When each of them is done, only the end of the agent moves it.
    * An agent with neither is a review agent or a Project-review agent.
    */
   function stateOf(row: AgentRow, contact: Contact): AgentState {
@@ -161,8 +161,10 @@ export function superviseAgents(
     const rows = works.all(row.id).map(({ id }) => readWorkRows(db, id));
     if (rows.length === 0) return agentState(facts, { kind: "review" });
     if (rows.every((work) => isFinal(stage(work)))) return agentState(facts, { kind: "done" });
-    const merge = mergeGateOf(current.config, row);
-    const states = rows.map((work) => agentState(facts, { kind: "work", stage: stage(work), olderOpen: olderPullRequestOpen(work.pullRequests), merge }));
+    const states = rows.map((work) => {
+      const now = stage(work);
+      return agentState(facts, { kind: "work", stage: now, olderOpen: olderPullRequestOpen(work.pullRequests), merge: mergeKindOf(db, current.config, now) });
+    });
     return states.find(({ kind }) => kind === "needs_you") ?? { kind: "working" };
   }
 
@@ -202,7 +204,7 @@ export function superviseAgents(
 
   function reconcile(): void {
     if (stopped) return;
-    recordMergeableFacts(db, current.now);
+    recordMergeableFacts(db, current.config, current.now);
     recordPromoteFacts(db, current.config, current.now);
     recordDoneFacts(db, current.now);
     const agents = readAgents(db, current.config);

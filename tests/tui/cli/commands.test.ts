@@ -58,6 +58,7 @@ const each = [
   "       lander end <issue>|<PR>, with the closing report on stdin",
   "         An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch.",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
+  "       lander merge answer <PR> pr|repo|no",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),
 ].join("\n") + projectUsage.replace("Usage: ", "       ");
@@ -278,6 +279,38 @@ test("lander qa report writes one qa_run row for the live commit, with one evide
     { qa_run_id: 1, command: "curl -fsS https://dev.example.com/health", output: "ok" },
     { qa_run_id: 1, command: "bun run qa", output: "3 checks\n0 warnings" },
   ]);
+  db.close();
+});
+
+test("lander merge answer keeps each answer of the user for an open PR that Lander follows, prints what the agent does now for each answer, and refuses a PR that Lander does not follow", async () => {
+  const { home, db } = await liveOnDev();
+  db.run("UPDATE pull_request SET state = 'open', merge_sha = NULL WHERE id = 1");
+  const answer = (...args: string[]) => {
+    const result = Bun.spawnSync([lander, "merge", ...args], { env: { ...process.env, HOME: home } });
+    return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  };
+  expect(answer("answer", "https://github.com/acme/data/pull/12", "yes")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander merge answer <PR> pr|repo|no\n" });
+  expect(answer("answer", "acme/data#13", "pr")).toEqual({ exitCode: 1, stdout: "", stderr: "Lander follows no PR acme/data#13, so it keeps no merge answer for it.\n" });
+  expect(answer("answer", "https://github.com/acme/data/pull/12", "pr")).toEqual({
+    exitCode: 0,
+    stdout: "Lander keeps the yes for PR 12, so no agent asks about it again. Turn on auto-merge now with `gh pr merge --auto`.\n",
+    stderr: "",
+  });
+  expect(db.query("SELECT pull_request_id, answer FROM merge_answer").all()).toEqual([{ pull_request_id: 1, answer: "yes" }]);
+  expect(db.query("SELECT repo_id FROM merge_repo_yes").all()).toEqual([]);
+  expect(answer("answer", "acme/data#12", "no")).toEqual({
+    exitCode: 0,
+    stdout: "Lander keeps the no for PR 12, so no agent asks about it again. Leave the merge to the user.\n",
+    stderr: "",
+  });
+  expect(db.query("SELECT pull_request_id, answer FROM merge_answer").all()).toEqual([{ pull_request_id: 1, answer: "no" }]);
+  expect(answer("answer", "https://github.com/acme/data/pull/12", "repo")).toEqual({
+    exitCode: 0,
+    stdout: "Lander keeps the yes for PR 12 and for every PR of the Repo data, so no agent of the Repo asks again. Turn on auto-merge now with `gh pr merge --auto`.\n",
+    stderr: "",
+  });
+  expect(db.query("SELECT pull_request_id, answer FROM merge_answer").all()).toEqual([{ pull_request_id: 1, answer: "yes" }]);
+  expect(db.query("SELECT repo_id FROM merge_repo_yes").all()).toEqual([{ repo_id: 1 }]);
   db.close();
 });
 

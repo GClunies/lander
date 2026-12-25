@@ -2,12 +2,13 @@ import type { Database } from "bun:sqlite";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
+import type { MergeAction } from "../core/merge.ts";
 import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
 import { findProject, projectIssues } from "../core/project.ts";
 import { followedId, readIssueRows } from "../core/rows.ts";
 import { openBlockers, type Stage } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
-import type { Fault } from "./doctor.ts";
+import type { Fault } from "./doctor/doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
 import { type Launched, launch, tabNameOf } from "./launch/launch.ts";
 import type { Resumed } from "./process/socket.ts";
@@ -72,12 +73,13 @@ export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_
 /**
  * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact, and neither does an agent whose
  * Issues and request are each done, because only its end moves it. Else an Issue or request waits on its stage, on whether an older PR of
- * it is open, and on the merge gate of its Repo, so a done Issue of a Project agent waits on the other Issues of the agent.
+ * it is open, and in `mergeable` on the merge action of its PR, which is null for each other stage, so a done Issue of a Project agent
+ * waits on the other Issues of the agent.
  */
 export type Subject =
   | { readonly kind: "review" }
   | { readonly kind: "done" }
-  | { readonly kind: "work"; readonly stage: Stage; readonly olderOpen: boolean; readonly merge: "ask" | "auto" };
+  | { readonly kind: "work"; readonly stage: Stage; readonly olderOpen: boolean; readonly merge: MergeAction["kind"] | null };
 
 /**
  * What Lander knows of an agent, apart from its line: its contact; whether it took its first prompt, which is when its harness gave the
@@ -142,12 +144,6 @@ export type ResumeState = { readonly autoResume: boolean; readonly rexFound: boo
 export function canResume(row: Pick<AgentRow, "session" | "block">, { autoResume, rexFound, resumed }: ResumeState): boolean {
   if (!autoResume || !rexFound || row.session === null) return false;
   return resumed.every(({ session, from, moved }) => session !== row.session || (moved && from === row.block));
-}
-
-/** The merge gate of the Repo of the agent, which its first prompt names, or the gate of each Repo once its Repo left the config. */
-export function mergeGateOf(config: Pick<Config, "repos" | "gates">, row: Pick<AgentRow, "repo">): "ask" | "auto" {
-  const repo = config.repos.find(({ name }) => name === row.repo);
-  return repo === undefined ? config.gates.each.merge : gateOf(config.gates, repo, "merge");
 }
 
 /** The Repo of the config with the name. A name that the config does not have throws an error. */
@@ -390,10 +386,7 @@ export async function prepareAgent(control: Control, target: Target): Promise<Pr
         const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
         return await launch(control, repo, place, (settings, support) => ({
           skill: settings.work_skill,
-          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, {
-            merge: gateOf(control.config.gates, repo, "merge"),
-            end_agent: gateOf(control.config.gates, repo, "end_agent"),
-          }),
+          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "end_agent")),
           subject: { kind: "work", work: newWorkOf(assignment) },
           tabName: tabOf(assignment),
         }));
