@@ -70,6 +70,8 @@ tests/core/fixtures.ts
   s_a28c37d51ed858::t_b06feaedc85a7c 6,21-22,100-106,189-190
 src/board/lines.ts
   s_a28c37d51ed858::t_875e4f019ec355 35
+scripts/architecture-allowlist.json
+  s_0ccfdb4938c6b5::t_6b98570782c8b2 5-6
 ---
 {
   "schema_version": "authorship/3.0.0",
