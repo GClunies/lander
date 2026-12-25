@@ -1,0 +1,68 @@
+src/telemetry/end.ts
+  s_7ac11d79ad055f::t_5d3bf211144e3c 7,35,45,48
+docs/product-intent/doctor.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 25
+  s_7ac11d79ad055f::t_67249ad61c65d8 26
+docs/architecture-intent/doctor.md
+  s_7ac11d79ad055f::t_554d982fb1f83e 3
+tests/telemetry/scene.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 16-41,46,54
+  s_7ac11d79ad055f::t_2fc748b8475ecd 42-45
+  s_7ac11d79ad055f::t_cf3984f076a17b 55-57
+src/telemetry/launch/default-branch.ts
+  s_7ac11d79ad055f::t_5d3bf211144e3c 2,6-10
+  s_7ac11d79ad055f::t_7a044de720b268 1,3-5,11-77
+  s_7ac11d79ad055f::t_f3df7e116b9db0 78-80
+docs/product-intent/project.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 19
+src/telemetry/README.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 65,79,81,96
+  s_7ac11d79ad055f::t_67249ad61c65d8 104
+  s_7ac11d79ad055f::t_fd7b86db8c3f46 105
+docs/proof.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 102,105
+tests/telemetry/doctor/default-branch.test.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 6
+  s_7ac11d79ad055f::t_59c40134f2d692 3-5
+  s_7ac11d79ad055f::t_ae2e3ed50a6c41 7-9
+tests/telemetry/doctor/worktrees.test.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 8
+tests/telemetry/review/project.test.ts
+  s_7ac11d79ad055f::t_8c570b6ac44cd6 9
+docs/architecture-intent/agent.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 6-7
+tests/telemetry/agent/base.test.ts
+  s_7ac11d79ad055f::t_8c570b6ac44cd6 5
+  s_7ac11d79ad055f::t_b00f37d9f3db7e 2-4
+  s_7ac11d79ad055f::t_f6541ab77b304d 6-8
+docs/product-intent/agent.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 4
+src/telemetry/review/agent.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 47
+src/telemetry/review/project.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 33
+README.md
+  s_7ac11d79ad055f::t_9c7e27ddd4a547 253
+src/telemetry/launch/worktree.ts
+  s_7ac11d79ad055f::t_5d3bf211144e3c 6
+  s_7ac11d79ad055f::t_daf789a1619f5f 22-30,38-39
+  s_7ac11d79ad055f::t_be18d53c5dcf6f 40-42
+tests/tui/cli/agents.test.ts
+  s_7ac11d79ad055f::t_66160a092b9abb 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "414e260cf88f651a809d323dbea964277a08f7ff",
+  "prompts": {},
+  "sessions": {
+    "s_7ac11d79ad055f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "d3bafff10047",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
