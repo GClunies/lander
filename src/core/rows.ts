@@ -39,7 +39,21 @@ export type ReviewRow = {
 
 export type DeploymentRow = { rung_id: number; commit_sha: string };
 
-export type QaRunRow = { rung_id: number; commit_sha: string; result: "pass" | "fail" };
+/** How a command of the `.lander.toml` of a Repo ended: its exit code, or why it did not finish. */
+export type CommandEnd = { exit_code: number; failure: null } | { exit_code: null; failure: "timeout" | "launch" };
+
+/** The words of the end of a QA check on the rung, for the reason of a stage and for the fact of a signal, for example "failed on dev with exit code 2". */
+export function checkPhrase({ exit_code, failure }: CommandEnd, rung: RungName): string {
+  if (failure === "timeout") return `timed out on ${rung}`;
+  if (failure === "launch") return `could not start on ${rung}`;
+  return exit_code === 0 ? `passed on ${rung}` : `failed on ${rung} with exit code ${exit_code}`;
+}
+
+/**
+ * The QA report of an agent for the merge commit on the rung. `qa_check` is the QA check that the rung named when the report came, or
+ * null, and `check` is how its run ended, or null before telemetry ran it.
+ */
+export type QaRunRow = { id: number; rung_id: number; commit_sha: string; result: "pass" | "fail"; qa_check: string | null; check: CommandEnd | null };
 
 /** An Issue that blocks another Issue, with its own PRs. */
 type Blocker = { issue: IssueRow; pullRequests: PullRequestRow[] };
@@ -135,7 +149,16 @@ function rowsOf(db: Database, work: WorkRow): WorkRows {
         "SELECT rung_id, commit_sha FROM deployment WHERE commit_sha IN (SELECT merge_sha FROM pull_request WHERE work_id = ?)",
       )
       .all(work.id),
-    qaRuns: db.query<QaRunRow, [number]>("SELECT rung_id, commit_sha, result FROM qa_run WHERE work_id = ?").all(work.id),
+    qaRuns: db
+      .query<Omit<QaRunRow, "check"> & { exit_code: number | null; failure: CommandEnd["failure"] }, [number]>(
+        "SELECT qa_run.id, qa_run.rung_id, qa_run.commit_sha, qa_run.result, qa_run.qa_check, qa_check_run.exit_code, qa_check_run.failure FROM qa_run LEFT JOIN qa_check_run ON qa_check_run.qa_run_id = qa_run.id WHERE qa_run.work_id = ?",
+      )
+      .all(work.id)
+      // A `qa_check_run` row has an exit code or a failure, never both, so neither means that the check of the report has not run.
+      .map(({ exit_code, failure, ...qa }) => ({
+        ...qa,
+        check: exit_code !== null ? { exit_code, failure: null } : failure !== null ? { exit_code: null, failure } : null,
+      })),
     blockers: blockersOf(db, work.issue_id),
   };
 }

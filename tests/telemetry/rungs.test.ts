@@ -6,7 +6,7 @@ import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "./fake-github.ts";
-import { scene, startAgent } from "./scene.ts";
+import { noStop, scene, startAgent } from "./scene.ts";
 
 /** The rungs of the Crexi data repo, as docs/configuration.md gives them: `develop` deploys to dev, and a PR from `develop` to `main` promotes to prod. */
 const crexiRungs = `[[rungs]]
@@ -147,7 +147,7 @@ async function crexiData() {
   /** One poll of telemetry: the PRs, then the rungs, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
     await pollPullRequests(scenery.db, github.github, ({ error }) => warnings.push(error.message), () => clock.now);
-    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warnings.push(error.message), () => clock.now);
+    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warnings.push(error.message), () => clock.now, noStop);
     telemetry.reconcile();
     await Bun.sleep(30);
   };
@@ -395,7 +395,7 @@ test("the deployment kind holds when the newest deployment to the environment th
     if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
     return undefined;
   });
-  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000);
+  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000, noStop);
   await poll();
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   statuses.set(1, "success");
@@ -410,7 +410,7 @@ test("the command kind holds when the command exits with 0 in the folder of the 
   await Bun.$`chmod +x ${folder}/is-live.sh`;
   await Bun.write(`${folder}/live.txt`, `${sha("c")}\n`);
   const { github, warnings, failed } = fakeGitHub(() => undefined);
-  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000);
+  const poll = () => pollRungs(db, github, control.config, failed, () => 2_000, noStop);
   await poll();
   expect(stageOf()).toMatchObject({ kind: "merged", reason: "waiting for dev" });
   await Bun.write(`${folder}/live.txt`, `${sha("c")}\n${merge}\n`);
@@ -424,7 +424,7 @@ test('with promote_prod = "ask" and the kind command, the wait for prod starts a
   await Bun.write(`${folder}/is-live.sh`, "#!/bin/sh\nexit 1\n");
   await Bun.$`chmod +x ${folder}/is-live.sh`;
   const { github, warnings, failed } = fakeGitHub(() => undefined);
-  const poll = (now: number) => pollRungs(db, github, control.config, failed, () => now);
+  const poll = (now: number) => pollRungs(db, github, control.config, failed, () => now, noStop);
   const waits = () => db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all();
   const minutes = (n: number) => n * 60_000;
   // Two hours after the merge, the promotion still waits for the yes, so the agent gets no fact of the wait.
@@ -444,7 +444,7 @@ test('with promote_prod = "ask" and the kind command, the wait for prod starts a
 test("a live check that GitHub refuses is a failed read of the rungs, and telemetry still writes the fact that the merge commit is not live after 30 minutes", async () => {
   const { db, control, merge } = await mergedWork('[[rungs]]\nname = "dev"\nlive = [{ kind = "deployment", environment = "dev" }]\npromote = { kind = "none" }\n');
   const { github, failed, failures } = fakeGitHub(() => undefined);
-  await pollRungs(db, github, control.config, failed, () => 1_500 + 30 * 60_000);
+  await pollRungs(db, github, control.config, failed, () => 1_500 + 30 * 60_000, noStop);
   expect(failures).toEqual([{ tracker: "github", source: "acme/data", read: "rungs", message: `GET ${repo}/deployments?environment=dev&per_page=10: GitHub answered 404.` }]);
   expect(db.query("SELECT source_id, fact FROM signal WHERE source_id LIKE 'wait:%'").all()).toEqual([
     { source_id: `wait:1:${merge}:1`, fact: "the merge commit aaaaaaa of PR 12 is still not live on dev after 30 minutes" },
@@ -463,7 +463,7 @@ test("a merge commit whose work row the cleanup of a failed start removes while 
     if (request === `GET ${repo}/compare/${merge}...${merge}?per_page=1`) return { status: "identical" };
     return undefined;
   });
-  await pollRungs(db, github, control.config, failed, () => 2_000);
+  await pollRungs(db, github, control.config, failed, () => 2_000, noStop);
   expect(db.query("SELECT count(*) AS n FROM deployment").get()).toEqual({ n: 0 });
   expect(warnings).toEqual([]);
 });
@@ -483,7 +483,7 @@ test("a merged PR whose work row the cleanup of a failed start removes while tel
       [`GET ${repo}/git/commits/${merge}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
     }[request];
   });
-  await pollRungs(db, github, control.config, failed, () => 2_000);
+  await pollRungs(db, github, control.config, failed, () => 2_000, noStop);
   expect(db.query("SELECT number, role FROM pull_request").all()).toEqual([{ number: 20, role: "promotion" }]);
   expect(db.query("SELECT count(*) AS n FROM promotion_work").get()).toEqual({ n: 0 });
   expect(warnings).toEqual([]);
@@ -492,7 +492,7 @@ test("a merged PR whose work row the cleanup of a failed start removes while tel
 test("a Repo with rungs = [] has no rung rows, and its merged Issue shows no QA rungs", async () => {
   const { db, control, stageOf } = await mergedWork("rungs = []\n");
   const { github, requests } = fakeGitHub(() => undefined);
-  await pollRungs(db, github, control.config, () => undefined, () => 2_000);
+  await pollRungs(db, github, control.config, () => undefined, () => 2_000, noStop);
   expect(db.query("SELECT count(*) AS n FROM rung").get()).toEqual({ n: 0 });
   expect(stageOf()).toEqual({ kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" });
   expect(requests).toEqual([]);

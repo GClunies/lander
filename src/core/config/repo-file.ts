@@ -28,6 +28,7 @@ const rung = table({
   promote: strategy("promote"),
   qa: strategy("qa", "skill"),
   status: optional(text('the name of a status of the Tracker, for example "In QA (staging)"')),
+  qa_check: optional(text('a command that checks the live deploy after a QA pass, for example "./scripts/check-staging.sh"')),
 });
 
 const rungList = list(rung, "a list of rungs, for example rungs = [] for a Repo with no deploy target");

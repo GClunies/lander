@@ -7,8 +7,8 @@ import { readWorkRows, type RungName, rungNames } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { workRows, seed } from "./fixtures.ts";
 
-/** The Repos of the config: the Repo of the seed. */
-const repos = [{ name: "lander" }];
+/** The Repos of the config: the Repo of the seed, whose staging rung names a QA check. */
+const repos = [{ name: "lander", rungs: [{ name: "staging" as const, qa_check: "./check-staging.sh" }] }];
 
 /** Runs one property run in a transaction that rolls back, so each run starts from the empty database. */
 function inEmptyDatabase(db: Database, run: () => void): void {
@@ -20,7 +20,7 @@ function inEmptyDatabase(db: Database, run: () => void): void {
   }
 }
 
-test("Lander writes a QA report only while the merge commit is live on the rung and waits for it, and the report moves the Issue on", () => {
+test("Lander writes a QA report only while the merge commit is live on the rung and waits for it, the report keeps the QA check of the rung, and the report moves the Issue on", () => {
   const db = openDatabase(":memory:");
   let taken = 0;
   fc.assert(
@@ -36,20 +36,22 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
         }
         taken++;
         expect(report()).toEqual({ key: "#1", commit: before.climb.commit });
-        expect(db.query("SELECT command, output, reported_at FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id WHERE qa_run.rung_id = ? AND qa_run.commit_sha = ?").all(before.climb.rung.id, before.climb.commit)).toEqual([
-          { command: "make qa", output: "ok", reported_at: 7_000 },
+        const qaCheck = rung === "staging" ? "./check-staging.sh" : null;
+        expect(db.query("SELECT command, output, reported_at, qa_check FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id WHERE qa_run.rung_id = ? AND qa_run.commit_sha = ?").all(before.climb.rung.id, before.climb.commit)).toEqual([
+          { command: "make qa", output: "ok", reported_at: 7_000, qa_check: qaCheck },
         ]);
         const after = stage(readWorkRows(db, 1));
         const { climb } = before;
         const order = (name: RungName) => rungNames.indexOf(name);
         const next = rows.rungs.filter((r) => order(r.name) > order(rung)).toSorted((a, b) => order(a.name) - order(b.name))[0];
         if (result === "fail") expect(after).toEqual({ kind: "qa-failed", rung, reason: `QA failed on ${rung}, waiting for a fix PR` });
+        else if (qaCheck !== null) expect(after).toMatchObject({ kind: "qa-check", rung, climb, check: { command: qaCheck }, reason: `QA passed on ${rung}, waiting for the QA check` });
         else if (next === undefined) expect(after).toEqual({ kind: "landed", reason: `QA passed on ${rung}` });
         else if (!rows.deployments.some((d) => d.rung_id === next.id && d.commit_sha === climb.commit)) {
           expect(after).toEqual({ kind: "qa-passed", rung, next: { ...climb, rung: next }, reason: `QA passed on ${rung}, waiting for ${next.name}` });
         } else {
           // The commit is live on the next rung already, so the rungs after this one give the stage, for example a QA pass there from before.
-          expect(["qa-passed", "qa", "qa-failed", "landed"]).toContain(after.kind);
+          expect(["qa-passed", "qa", "qa-check", "qa-failed", "landed"]).toContain(after.kind);
           if ("rung" in after) expect(order(after.rung)).toBeGreaterThan(order(rung));
         }
       }),
@@ -77,7 +79,7 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
               { rung_id: 2, commit_sha: "b2" },
               { rung_id: 1, commit_sha: "b2" },
             ],
-            qaRuns: [{ rung_id: 2, commit_sha: "b2", result: "pass" }],
+            qaRuns: [{ id: 1, rung_id: 2, commit_sha: "b2", result: "pass", qa_check: null, check: null }],
             workflowRuns: [],
             commitRuns: [],
             threads: [],

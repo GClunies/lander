@@ -7,7 +7,7 @@
 - `ARCH-DATA-MODEL-005` A change to the schema is a new migration that raises `PRAGMA user_version`.
 - `ARCH-DATA-MODEL-006` The stage of an Issue or request comes only from the pure function `stage` in `src/core/stage.ts`, which reads its `work` row and the rows that belong to it.
 - `ARCH-DATA-MODEL-007` The function `stage` gives a stage and a reason for each set of rows, and the same rows give the same stage.
-- `ARCH-DATA-MODEL-008` An Issue or request is landed only if QA passed on the last rung of its Repo, for the commit that is live there.
+- `ARCH-DATA-MODEL-008` An Issue or request is landed only if QA passed on the last rung of its Repo, for the commit that is live there, and the QA check of that report exited with 0 when the report names one.
 - `ARCH-DATA-MODEL-009` The newest change PR or fix PR of an Issue or request decides its stage, so a new fix PR moves it back before the first rung.
 - `ARCH-DATA-MODEL-010` The rungs of a Repo climb in the order dev, staging, prod.
 - `ARCH-DATA-MODEL-011` Each transaction that writes starts with `BEGIN IMMEDIATE`, so it waits up to the busy timeout for the write lock of another process, for example during the claim of `telemetry.sock`.

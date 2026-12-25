@@ -308,6 +308,7 @@ test("the header counts the Issues of each stage in the order of the climb", () 
     { kind: "landed", reason: "QA passed on prod" },
     { kind: "qa-passed", rung: "dev", next: climb, reason: "QA passed on dev, waiting for prod" },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
+    { kind: "qa-check", rung: "dev", climb, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" },
     { kind: "qa", rung: "dev", climb, reason: "live on dev, waiting for the QA report" },
     { kind: "merged", next: climb, reason: "waiting for dev" },
     { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" },
@@ -320,7 +321,7 @@ test("the header counts the Issues of each stage in the order of the climb", () 
   ];
   const climbing: Work = { ...work, issues: stages.map((stage, at) => issue(at + 1, "Step", stage)) };
   expect(text(headerLines(climbing, { kind: "runs", failing: [], rexFound: true, resumed: [], release: null }, "/home", { at: now, now }, { width: 240, height: 24 }))[1]).toBe(
-    " 13 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ◑ 1 CI  ◑ 1 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
+    " 14 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ◑ 1 CI  ◑ 1 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ◆ 1 QA check  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
   );
 });
 

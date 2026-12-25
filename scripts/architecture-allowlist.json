@@ -2,8 +2,8 @@
   {
     "rule": "ARCH-STRUCTURE-002",
     "key": "src/core",
-    "size": { "shown": 117, "hidden": 96 },
-    "reason": "On main at 486130e, src/core shows 95 functions and hides 96, one from the limit. The change of #172 removes the board merge question: 3 shown functions (answerMerge, mergeQuestion, withoutHeldFacts) and 4 hidden ones (withMergeGate, mergeRow, mergeOf, gated). That leaves 92 shown and 92 hidden. Later changes on main left 117 shown and 95 hidden, and the owner level of the board adds one hidden function, which leaves 96 hidden. A hidden helper added only to pass the ratio makes the design worse. A split of src/core into folders has no proven gain that pays for its churn across the core, the board, telemetry, and the tests. So this entry holds src/core at this size."
+    "size": { "shown": 118, "hidden": 97 },
+    "reason": "On main at 486130e, src/core shows 95 functions and hides 96, one from the limit. The change of #172 removes the board merge question: 3 shown functions (answerMerge, mergeQuestion, withoutHeldFacts) and 4 hidden ones (withMergeGate, mergeRow, mergeOf, gated). That leaves 92 shown and 92 hidden. Later changes on main left 117 shown and 95 hidden, and the owner level of the board adds one hidden function, which leaves 96 hidden. The QA check of #205 shows recordQaCheck to telemetry and hides checkPhrase, which gives 118 shown and 97 hidden. A hidden helper added only to pass the ratio makes the design worse. A split of src/core into folders has no proven gain that pays for its churn across the core, the board, telemetry, and the tests. So this entry holds src/core at this size."
   },
   {
     "rule": "ARCH-STRUCTURE-002",

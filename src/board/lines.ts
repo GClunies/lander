@@ -32,6 +32,7 @@ const stageMarks: Record<Stage["kind"], Mark> = {
   mergeable: { glyph: "●", word: "mergeable", color: "accent" },
   merged: { glyph: "◆", word: "merged", color: "muted" },
   qa: { glyph: "◆", word: "QA", color: "text" },
+  "qa-check": { glyph: "◆", word: "QA check", color: "text" },
   "qa-failed": { glyph: "✕", word: "QA failed", color: "bad" },
   "qa-passed": { glyph: "◆", word: "QA passed", color: "good" },
   landed: { glyph: "✓", word: "landed", color: "good" },

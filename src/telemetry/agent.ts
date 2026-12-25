@@ -105,6 +105,7 @@ function waitsForAgent(subject: Subject): boolean {
     case "ready":
     case "blocked":
     case "merged":
+    case "qa-check":
     case "qa-passed":
     case "landed":
     case "no-qa-rungs":

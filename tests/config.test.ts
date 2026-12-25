@@ -134,6 +134,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
       promote: { kind: "none" },
       qa: { kind: "skill", skill: undefined },
       status: undefined,
+      qa_check: undefined,
     },
     {
       name: "prod",
@@ -144,6 +145,7 @@ test("loads the Crexi data repo example in docs/configuration.md", async () => {
       promote: { kind: "pull_request", from: "develop", to: "main" },
       qa: { kind: "skill", skill: undefined },
       status: undefined,
+      qa_check: undefined,
     },
   ]);
 });
@@ -212,6 +214,11 @@ test("a rung can give more than one live strategy", async () => {
 });
 
 const devToml = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n';
+
+test("a rung reads its QA check", async () => {
+  const { config } = await load({ repo: `${devToml}qa_check = "./scripts/check-dev.sh"\n` });
+  expect((await config).repos[0]?.rungs[0]?.qa_check).toBe("./scripts/check-dev.sh");
+});
 
 test.each([
   {

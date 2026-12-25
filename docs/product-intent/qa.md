@@ -11,5 +11,8 @@
 - `PROD-QA-009` After a QA failure, the board shows `QA failed`, and telemetry writes the next PR that closes the Issue as a fix PR.
 - `PROD-QA-010` Telemetry reads a closed Issue again while it is not in a final stage, so a fix PR links to the Issue that GitHub or Linear closed at the merge of the change PR.
 - `PROD-QA-011` After the merge of a fix PR, its merge commit climbs again from the first rung.
-- `PROD-QA-012` An Issue or request is landed only after a QA pass on the last rung of its Repo, and the board shows `landed`.
+- `PROD-QA-012` An Issue or request is landed only after a QA pass on the last rung of its Repo, and a pass of the QA check of that rung when it has one, and the board shows `landed`.
 - `PROD-QA-013` Telemetry closes a landed Issue one time when GitHub or Linear did not close it, so an Issue that the user opens again stays open.
+- `PROD-QA-014` After a QA pass on a rung with a `qa_check`, telemetry runs that command one time in the folder of the Repo, with the merge commit as its last argument and a limit of 60 seconds, and the command comes from the `.lander.toml` at the time of the report, never from the evidence of the agent.
+- `PROD-QA-015` A rung with a `qa_check` passes only when the QA report passes and the QA check exits with 0, so another exit code, a timeout, or a shell that cannot start is a QA failure whose reason gives that cause, and a QA check that passes never makes a failed QA report pass.
+- `PROD-QA-016` While the QA check waits for its run, the board shows `QA check`, and after the run telemetry gives the agent its result.

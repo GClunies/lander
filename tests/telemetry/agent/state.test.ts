@@ -14,6 +14,7 @@ const stages = {
   mergeable: { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" },
   merged: { kind: "merged", next: climb, reason: "waiting for dev" },
   qa: { kind: "qa", rung: "dev", climb, reason: "waiting for the QA report on dev" },
+  qaCheck: { kind: "qa-check", rung: "dev", climb, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" },
   qaFailed: { kind: "qa-failed", rung: "dev", reason: "QA failed on dev" },
   qaPassed: { kind: "qa-passed", rung: "dev", next: { ...climb, rung: { id: 2, name: "prod" } }, reason: "QA passed on dev" },
 } satisfies Record<string, Stage>;
@@ -33,6 +34,7 @@ test.each<{ name: string; facts: Partial<AgentFacts>; subject: Subject; state: A
   { name: "idle and mergeable after a no of the user, so the user merges", facts: {}, subject: work(stages.mergeable, "leave"), state: working },
   { name: "idle and merged", facts: {}, subject: work(stages.merged), state: working },
   { name: "idle with QA passed", facts: {}, subject: work(stages.qaPassed), state: working },
+  { name: "idle while its QA check waits for telemetry", facts: {}, subject: work(stages.qaCheck), state: working },
   { name: "idle and blocked", facts: {}, subject: work(stages.blocked), state: working },
   { name: "idle with a fact that it did not get yet", facts: { undelivered: true }, subject: work(stages.started), state: working },
   { name: "idle before its first prompt", facts: { firstPrompt: false }, subject: work(stages.started), state: working },

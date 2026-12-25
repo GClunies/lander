@@ -40,8 +40,8 @@ const stopLimit = 30_000;
  * each connection whether it found it. When it found no rex, it writes one warning for it, and watches and resumes no agent. Beside the
  * polls, the check of `followReleases` reads the latest release of Lander with no sign-in every `release_check_minutes` of the config that
  * the polls read last, and the socket tells each connection the newer release; a source build makes no check.
- * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, tells each connection to the socket what it waits
- * for, and exits when each step that runs ends.
+ * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, kills each command of a rung that runs, tells each
+ * connection to the socket what it waits for, and exits when each step that runs ends.
  * When a newer build of Lander migrates the database, it writes the error and exits at once with 1.
  */
 export async function runTelemetry(start: Control): Promise<void> {
@@ -63,9 +63,10 @@ export async function runTelemetry(start: Control): Promise<void> {
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
   const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed, closeTab);
-  let stopping = false;
+  // The abort of the stop kills each command of a rung that runs, so no command outlives telemetry or its time limit.
+  const stop = new AbortController();
   exitOnStop(() => {
-    stopping = true;
+    stop.abort();
     const { pending, ended } = agents.stop();
     claimed.stops(pending);
     return ended;
@@ -81,7 +82,7 @@ export async function runTelemetry(start: Control): Promise<void> {
     db,
     () => {
       agents.reconcile();
-      if (!stopping) void sendWrites();
+      if (!stop.signal.aborted) void sendWrites();
     },
     (error) => {
       // A clean stop would finish the deliveries and the resumes that run, and they would run the SQL of this build on the new schema.
@@ -89,7 +90,7 @@ export async function runTelemetry(start: Control): Promise<void> {
       process.exit(1);
     },
   );
-  while (!stopping) {
+  while (!stop.signal.aborted) {
     try {
       trimLog(logOf(db.filename));
       const next = await configNow();
@@ -109,7 +110,7 @@ export async function runTelemetry(start: Control): Promise<void> {
       // After the reads of the PRs, so a PR that the agent opened in this poll keeps the agent.
       await endAbandonedAgents({ ...start, config }, readFailed, closeTab, notify, warn);
       await pollReviewQueue(db, github, config.review_queue, config.repos, failed);
-      await pollRungs(db, github, config, failed, Date.now);
+      await pollRungs(db, github, config, failed, Date.now, stop.signal);
       await sendWrites();
       endPoll();
       agents.reconcile();
