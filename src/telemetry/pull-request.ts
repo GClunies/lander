@@ -14,6 +14,11 @@ import type { PullRequestRef } from "./tracker/tracker.ts";
 type PullRequest = { id: number; github_repo: string; number: number; head_sha: string; merge_sha: string | null };
 /** A PR whose facts telemetry reads: its GitHub repository, its number, and its head and merge commits. */
 type PullCommits = Omit<PullRequest, "id">;
+/**
+ * A PR whose facts telemetry reads, with the base branch of an open PR, whose rules give its required checks. The base is null for a PR
+ * that is closed or merged, and for a PR whose state the poll could not read.
+ */
+type PullFacts = PullCommits & { readonly base: string | null };
 /** Where the facts of a PR go: the database, the clock of their signals, and the ID of the row of the PR. */
 type PullRow = { readonly db: Database; readonly now: () => number; readonly id: number };
 /** The write of the facts that one read of GitHub gave for a PR. Call it in a transaction. */
@@ -111,7 +116,7 @@ export function pullSourceId(githubRepo: string, number: number, state: "open" |
 
 /**
  * A PR as GitHub gives it now: its GitHub repository, its number, the time it opened, its row with the commit time of its head, the
- * change that its state is, its title and body, and its head branch with the GitHub repository of that branch.
+ * change that its state is, its title and body, its base branch, and its head branch with the GitHub repository of that branch.
  */
 export type PullRead = {
   readonly github_repo: string;
@@ -121,6 +126,7 @@ export type PullRead = {
   readonly change: Change;
   readonly title: string;
   readonly body: string;
+  readonly base: string;
   readonly head: { readonly branch: string; readonly repo: string | null };
 };
 
@@ -137,12 +143,13 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
     change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url },
     title: pull.title,
     body: pull.body ?? "",
+    base: pull.base.ref,
     head: { branch: pull.head.ref, repo: pull.head.repo?.full_name ?? null },
   };
 }
 
-async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest> {
-  const { row, change } = await readPull(poll.github, pr.github_repo, pr.number);
+async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest & PullFacts> {
+  const { row, change, base } = await readPull(poll.github, pr.github_repo, pr.number);
   poll.db.transaction(() => {
     const { changes } = poll.db
       .query<never, typeof row & { id: number }>(
@@ -152,7 +159,7 @@ async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Prom
     signal({ db: poll.db, now: poll.now, id: pr.id }, changes, change);
     if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
   }).immediate();
-  return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha };
+  return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha, base: row.state === "open" ? base : null };
 }
 
 /**
@@ -235,8 +242,14 @@ export async function linkBranchPullRequests(
   }
 }
 
+/**
+ * The reads of the checks that the rules of base branches require, by GitHub repository and base branch, so that one poll reads the
+ * rules of a base branch one time for all of its PRs.
+ */
+type RuleReads = Map<string, Promise<ReadonlySet<string>>>;
+
 /** A source of facts of a PR: it reads GitHub, and gives the write of what it read. */
-type Source = (github: GitHub, pr: PullCommits) => Promise<FactsWrite>;
+type Source = (github: GitHub, pr: PullFacts, rules: RuleReads) => Promise<FactsWrite>;
 
 const checkRuns: Source = async (github, pr) => {
   const { check_runs } = await github.get(`/repos/${pr.github_repo}/commits/${pr.head_sha}/check-runs?per_page=100`, shapes.checkRuns);
@@ -251,6 +264,34 @@ const checkRuns: Source = async (github, pr) => {
       const { changes } = upsert.run({ pull_request_id: row.id, commit_sha: pr.head_sha, name: run.name, state });
       signal(row, changes, { source_id: `check_run:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on PR ${pr.number}`, url: run.html_url });
     }
+  };
+};
+
+/**
+ * The names of the checks that the rules of the base branch require before a merge: each check of an active rule of the type
+ * `required_status_checks`, and each check of the classic branch protection.
+ */
+async function requiredChecksOf(github: GitHub, githubRepo: string, base: string): Promise<ReadonlySet<string>> {
+  const rules = await github.get(`/repos/${githubRepo}/rules/branches/${encodeURIComponent(base)}?per_page=100`, shapes.branchRules);
+  const variables = { ...ownerAndName(githubRepo), ref: `refs/heads/${base}` };
+  const { ref } = (await github.graphql(shapes.protectionQuery, variables, shapes.protection)).repository;
+  const ofRules = rules.flatMap((rule) => ("parameters" in rule ? rule.parameters.required_status_checks.map(({ context }) => context) : []));
+  return new Set([...ofRules, ...(ref?.refUpdateRule?.requiredStatusCheckContexts ?? [])]);
+}
+
+/**
+ * Makes the `required_check` rows of an open PR the checks that the rules of its base branch require now, so a check is required
+ * before any run of it starts, and a new head commit waits for each one. A PR that is not open keeps its rows.
+ */
+const requiredChecks: Source = async (github, pr, rules) => {
+  if (pr.base === null) return () => {};
+  const key = JSON.stringify([pr.github_repo, pr.base]);
+  const read = rules.get(key) ?? requiredChecksOf(github, pr.github_repo, pr.base);
+  rules.set(key, read);
+  const names = JSON.stringify([...(await read)]);
+  return (row) => {
+    row.db.query<never, [number, string]>("DELETE FROM required_check WHERE pull_request_id = ? AND name NOT IN (SELECT value FROM json_each(?))").run(row.id, names);
+    row.db.query<never, [number, string]>("INSERT INTO required_check (pull_request_id, name) SELECT ?, value FROM json_each(?) WHERE true ON CONFLICT DO NOTHING").run(row.id, names);
   };
 };
 
@@ -315,7 +356,7 @@ function upsertText(row: PullRow, text: Text, thread: string | null): number {
     }).changes;
 }
 
-/** Writes the texts of the PR, its review threads, and the checks that GitHub requires before its merge. A required check stays required after a new push. */
+/** Writes the texts of the PR and its review threads. */
 const conversation: Source = async (github, pr) => {
   const variables = { ...ownerAndName(pr.github_repo), number: pr.number };
   const { pullRequest } = (await github.graphql(shapes.conversationQuery, variables, shapes.conversation)).repository;
@@ -323,7 +364,6 @@ const conversation: Source = async (github, pr) => {
     const upsertThread = row.db.query<never, { source_id: string; pull_request_id: number; resolved: number }>(
       "INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ($source_id, $pull_request_id, $resolved) ON CONFLICT (source_id) DO UPDATE SET resolved = excluded.resolved WHERE resolved IS NOT excluded.resolved",
     );
-    const require = row.db.query<never, [number, string]>("INSERT INTO required_check (pull_request_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING");
     // The state of the PR gives its signals, so a change of its body gives none.
     upsertText(row, pullRequest, null);
     for (const comment of pullRequest.comments.nodes) {
@@ -341,9 +381,6 @@ const conversation: Source = async (github, pr) => {
         const changes = upsertText(row, comment, thread.id);
         signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented in a review thread on PR ${pr.number}`, url: comment.url });
       }
-    }
-    for (const { commit } of pullRequest.commits.nodes) {
-      for (const context of commit.statusCheckRollup?.contexts.nodes ?? []) if (context.__typename === "CheckRun" && context.isRequired) require.run(row.id, context.name);
     }
   };
 };
@@ -392,14 +429,15 @@ const deployments: Source = async (github, pr) => {
 };
 
 /** The sources of the facts of a PR after its state, in the order of a poll. */
-const sources = [checkRuns, reviews, conversation, workflowRuns, deployments];
+const sources = [checkRuns, requiredChecks, reviews, conversation, workflowRuns, deployments];
 
 /**
  * Reads each fact of the PR that a poll reads after its state, and gives one write of all of them, so a start can write them with the
  * row of the PR. A GitHubError of a read throws.
  */
-export async function readFacts(github: GitHub, pr: PullCommits): Promise<FactsWrite> {
-  const writes = await inTurn(sources, (source) => source(github, pr));
+export async function readFacts(github: GitHub, pr: PullFacts): Promise<FactsWrite> {
+  const rules: RuleReads = new Map();
+  const writes = await inTurn(sources, (source) => source(github, pr, rules));
   return (row) => {
     for (const write of writes) write(row);
   };
@@ -422,10 +460,11 @@ async function attempt<T>(failed: (failure: FailedRead) => void, githubRepo: str
  */
 export async function pollPullRequests(db: Database, github: GitHub, failed: (failure: FailedRead) => void, now: () => number): Promise<void> {
   const poll = { db, github, now };
+  const rules: RuleReads = new Map();
   for (const followed of db.query<PullRequest, []>("SELECT id, github_repo, number, head_sha, merge_sha FROM pull_request ORDER BY id").all()) {
-    const pr = (await attempt(failed, followed.github_repo, () => pullRequestState(poll, followed))) ?? followed;
+    const pr = (await attempt(failed, followed.github_repo, () => pullRequestState(poll, followed))) ?? { ...followed, base: null };
     for (const source of sources) {
-      const write = await attempt(failed, pr.github_repo, () => source(github, pr));
+      const write = await attempt(failed, pr.github_repo, () => source(github, pr, rules));
       if (write !== undefined) writeIfFollowed(db, pr.id, () => write({ db, now, id: pr.id }));
     }
   }

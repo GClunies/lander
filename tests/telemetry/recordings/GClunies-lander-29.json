@@ -58,6 +58,9 @@
     "title": "feat(core): add the SQLite schema and the stage function",
     "body": "## Why\n\nIssue #3 builds the one source of state. Your approval of this PR freezes the schema, so `docs/data-model.md` is the review surface: one ER diagram and one table of the stages. Tradeoffs lists each choice for you to judge, with the alternative I rejected.\n\n## What changed\n\n- `src/core/schema.sql` has the 17 tables of the Brief and `promotion_work`. Each table is `STRICT`, with foreign keys and `CHECK` lists. `openDatabase` runs it as migration 1.\n- `recordSignal` writes a signal once, by its unique `source_id`.\n- `stage(rows)` is pure and total. It returns a `kind` and a reason. `readWorkRows` reads its rows from SQLite.\n- A test fails if the diagram in `docs/data-model.md` and the schema differ.\n- `docs/architecture-intent/data-model.md` has the rules `ARCH-DATA-MODEL-001` to `010`.\n\n## Scope\n\nCloses #3. Nothing in `src/cli` calls these modules yet. Telemetry (#7) and the board (#9) do.\n\n## Tradeoffs\n\n- `promotion_work` is a table that the Brief does not list. One promotion PR carries many Issues and requests, so it needs a link. Rejected: one link table for all roles, which lets a change PR have two work rows.\n- A `deployment` row is the proof that a commit is live on a rung. Rejected: a copy of each GitHub deployment, because the `branch`, `workflow`, and `command` kinds have no GitHub deployment.\n- The rung name gives the order (dev, staging, prod). Rejected: a `position` column, a second source of the order.\n- One `qa_run` for each work row, rung, and commit. Rejected: many runs where the newest wins.\n- One work row for each Issue: `work.issue_id` is `UNIQUE`.\n- A blocker stops holding an Issue when the blocker is closed or a PR of the blocker merged.\n- An open PR with no checks is in review, not in CI.\n- `agent` holds its Repo and its harness only. The subject of a plan or review agent, the Rex tab, and the session wait for #18, #19, and the spike (#2).\n\n## Blast Radius\n\nNew files, and `fast-check` 4.11.0 as a dev dependency. No current code imports `src/core`.\n\n## Verification\n\n- The six Checks pass on each of the two commits. The commands and outputs are in the first comment.\n- I broke `stage` in 7 ways and `readWorkRows` in 3 ways. Each break that changes a stage failed at least one test.\n- A compiled test binary ran the migration: 18 tables, `user_version` 1.\n- `mmdc` 12.2.0 (Mermaid 12.4.1) rendered the diagram with no error.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
     "state": "closed",
+    "base": {
+      "ref": "main"
+    },
     "head": {
       "sha": "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f",
       "ref": "feat/data-model",
@@ -99,30 +102,6 @@
           },
           "reviewThreads": {
             "nodes": []
-          },
-          "commits": {
-            "nodes": [
-              {
-                "commit": {
-                  "statusCheckRollup": {
-                    "contexts": {
-                      "nodes": [
-                        {
-                          "__typename": "CheckRun",
-                          "name": "title",
-                          "isRequired": false
-                        },
-                        {
-                          "__typename": "CheckRun",
-                          "name": "checks",
-                          "isRequired": false
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            ]
           }
         }
       }

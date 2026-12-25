@@ -180,7 +180,7 @@ async function pullRequestOf({ db, config, github }: Control, reference: string)
   if (headRepo === null) throw new Error(`GitHub gives no head repository for ${name}, for example after its fork was deleted, so an agent cannot push to its head branch.`);
   const rung = await promotionRungOf(github, found.repo, found.github_repo, named.number);
   if (rung !== undefined) throw new Error(`${name} is a promotion PR to the rung ${rung}. Lander follows each promotion PR itself, so an agent does not take it over.`);
-  const facts = await readFacts(github, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null });
+  const facts = await readFacts(github, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null, base: pull.base });
   return { repo: found.repo, assignment: { kind: "pull_request", pull: { ...pull, head: { branch: pull.head.branch, repo: headRepo } }, facts } };
 }
 

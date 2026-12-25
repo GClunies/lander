@@ -111,8 +111,8 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     mergeable("waiting for a review"),
   ],
   [
-    "a required check with no run on the head commit",
-    { ...none, pullRequests: [open], requiredChecks: [{ pull_request_id: 1, name: "test" }], checkRuns: [passed("lint")] },
+    "a required check with no run on the head commit, and a thread of a bot that the agent replied to",
+    { ...none, pullRequests: [open], requiredChecks: [{ pull_request_id: 1, name: "test" }], checkRuns: [passed("lint")], ...botThread(21) },
     { kind: "ci", failed: false, reason: "waiting for CI: check `test` has not started" },
   ],
   [
@@ -125,6 +125,7 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     },
     mergeable("waiting for a review"),
   ],
+  ["no required check, and no run on the head commit", { ...none, pullRequests: [open] }, mergeable("waiting for a review")],
   [
     "no required check, and a workflow run of the head commit that is queued",
     { ...none, pullRequests: [open], checkRuns: [passed("lint")], workflowRuns: [{ pull_request_id: 1, workflow: ".github/workflows/ci.yml", state: "queued" }] },

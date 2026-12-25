@@ -57,7 +57,7 @@ function acmeData() {
     [/^GET \/repos\/acme\/data\/pulls\/(\d+)$/, (n) => {
       const pull = world.pulls.get(Number(n));
       if (pull === undefined) return undefined;
-      const fields = { html_url: `https://github.com/acme/data/pull/${n}`, created_at: pull.created_at, title: `PR ${n}`, body: null, head: { sha: pull.head, ref: `branch-${n}`, repo: { full_name: "acme/data" } } };
+      const fields = { html_url: `https://github.com/acme/data/pull/${n}`, created_at: pull.created_at, title: `PR ${n}`, body: null, base: { ref: "main" }, head: { sha: pull.head, ref: `branch-${n}`, repo: { full_name: "acme/data" } } };
       return pull.merged === undefined ? { ...fields, state: "open", merged: false } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged };
     }],
     [/^GET \/repos\/acme\/data\/git\/commits\/(\w+)$/, () => ({ committer: { date: "2026-12-10T09:00:00Z" } })],
@@ -73,7 +73,7 @@ function acmeData() {
         html_url: `https://github.com/acme/data/pull/${n}#review-${id}`,
       })),
     ],
-    [/^POST \/graphql /, () => ({
+    [/^POST \/graphql \{"owner":"acme","name":"data","number":\d+\}$/, () => ({
       data: {
         repository: {
           pullRequest: {
@@ -84,7 +84,6 @@ function acmeData() {
             author: { login: "GClunies", __typename: "User" },
             comments: { nodes: [] },
             reviewThreads: { nodes: [] },
-            commits: { nodes: [] },
           },
         },
       },
@@ -471,7 +470,7 @@ test("a merge commit whose work row the cleanup of a failed start removes while 
 
 test("a merged PR whose work row the cleanup of a failed start removes while telemetry reads a promotion PR joins no promotion PR, and the poll goes on", async () => {
   const { db, control, id, merge } = await mergedWork(crexiRungs);
-  const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", title: "Promote to prod", body: null, state: "open", head: { sha: merge, ref: "main", repo: { full_name: "acme/data" } }, merged: false };
+  const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", title: "Promote to prod", body: null, state: "open", base: { ref: "prod" }, head: { sha: merge, ref: "main", repo: { full_name: "acme/data" } }, merged: false };
   const { github, warnings, failed } = fakeGitHub((request) => {
     if (request === `GET ${repo}/pulls/20/commits?per_page=100&page=1`) {
       // The start of the agent failed, and its cleanup removes the agent with its work row and its PR while telemetry reads GitHub.
