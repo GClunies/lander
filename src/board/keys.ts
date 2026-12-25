@@ -9,7 +9,7 @@ import type { Item, Opened } from "./tree.ts";
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
-export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: Opened | { kind: "texts"; id: number }; offset: number };
+export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: Opened | { kind: "texts"; id: number } };
 /** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
 export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;
 /**
@@ -38,6 +38,31 @@ export type PopupContent = { title: string; lines: (width: number, height: numbe
 /** The cells inside the border and the padding of the popup, in a terminal `columns` wide with `height` lines between the header and the rule. */
 export function popupRoom(columns: number, height: number): { width: number; height: number } {
   return { width: Math.min(columns - 4, 100) - 4, height: height - 2 };
+}
+
+/**
+ * What the room between the header and the rule shows in the mode: the help or the editor, which take the place of the pane under them,
+ * or else the pane, which a popup or a question shows over. Each kind of mode names its place, so a new kind cannot leave it out.
+ */
+export function placeOf(mode: Mode): Pane | Extract<Mode, { kind: "help" | "editor" }> {
+  switch (mode.kind) {
+    case "list":
+    case "filter":
+    case "detail":
+    case "help":
+    case "editor":
+      return mode;
+    case "config":
+    case "form":
+    case "question":
+      return mode.under;
+  }
+}
+
+/** The detail pane of the mode, also under a popup or a question and under the help or the editor that take its place. */
+export function detailOf(mode: Mode): Extract<Pane, { kind: "detail" }> | undefined {
+  const shown = "under" in mode ? mode.under : mode;
+  return shown.kind === "detail" ? shown : undefined;
 }
 
 /** The popup of the mode: the config menu, or the form of an edit, of a new Issue, or of a delete. */

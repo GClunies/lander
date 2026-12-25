@@ -1,9 +1,9 @@
-import { getTreeSitterClient, type KeyBinding, type KeyEvent, type SimpleHighlight, type StyleDefinitionInput, SyntaxStyle, type TextareaRenderable } from "@opentui/core";
+import { getTreeSitterClient, type KeyBinding, type KeyEvent, type SimpleHighlight, SyntaxStyle, type TextareaRenderable } from "@opentui/core";
 import { useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { createEffect, createMemo, on, onCleanup, onMount, useContext } from "solid-js";
 import { line } from "../lines.ts";
 import { Colors, Row } from "../rows.tsx";
-import type { Theme } from "../theme/theme.ts";
+import { markdownStyles } from "../theme/theme.ts";
 import { savedText, spansOf } from "./text.ts";
 
 /**
@@ -12,30 +12,6 @@ import { savedText, spansOf } from "./text.ts";
  * it is each time that it is read, so an answer after esc acts on the text that the editor shows then.
  */
 type EditorProps = { title: string; start: string; changed: (text: string) => void; save: (text: string) => void; leave: (text: () => string) => void };
-
-/** The Markdown colors of the theme, by the group of a highlight. A group with no color of its own takes the color of the group that holds it. */
-function markdownStyles(theme: Theme): Record<string, StyleDefinitionInput> {
-  return {
-    "markup.heading": { fg: theme.accent, bold: true },
-    "markup.strong": { bold: true },
-    "markup.italic": { italic: true },
-    "markup.strikethrough": { strikethrough: true },
-    "markup.raw": { fg: theme.good },
-    "markup.link": { fg: theme.accent, underline: true },
-    "markup.link.url": { fg: theme.muted, underline: true },
-    "markup.list": { fg: theme.warn },
-    "markup.quote": { fg: theme.muted, italic: true },
-    "punctuation.special": { fg: theme.faint },
-    label: { fg: theme.muted },
-    keyword: { fg: theme.bad },
-    string: { fg: theme.good },
-    number: { fg: theme.warn },
-    constant: { fg: theme.warn },
-    type: { fg: theme.warn },
-    function: { fg: theme.accent },
-    comment: { fg: theme.faint, italic: true },
-  };
-}
 
 /** home and end move in the line, as in a text field, in place of the start and the end of the text. */
 const lineKeys: KeyBinding[] = [
@@ -69,6 +45,7 @@ export function Editor(props: EditorProps) {
     onCleanup(() => made.destroy());
     return made;
   });
+  // A group with no color of its own takes the color of the group that holds it.
   const styleOf = (group: string): number | null => {
     for (let name = group; ; name = name.slice(0, name.lastIndexOf("."))) {
       const id = style().resolveStyleId(name);

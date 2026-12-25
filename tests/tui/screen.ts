@@ -160,7 +160,9 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
-  const board = Bun.spawn([...wrapper, binary], { terminal, env: { ...process.env, ...offline, HOME: home, TMPDIR: temp } });
+  // The data folder of OpenTUI, where its tree-sitter client makes its folders, is the default one in the home folder, also when the user sets XDG_DATA_HOME.
+  const env = { ...process.env, ...offline, HOME: home, TMPDIR: temp, XDG_DATA_HOME: join(home, ".local", "share") };
+  const board = Bun.spawn([...wrapper, binary], { terminal, env });
   const lines = () => frame;
   return {
     board,

@@ -72,8 +72,9 @@ test("the detail pane of a Project shows its summary, its Issues, its drafts, it
     "   DATA-1  Rate limit the login  ○ ready",
     "",
     " Body",
-    "  * one",
-    "  * two",
+    // The Markdown list shows each item with the marker that OpenTUI draws.
+    "  - one",
+    "  - two",
     "",
   ]);
 }, 20_000);

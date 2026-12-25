@@ -1,12 +1,14 @@
-import { isFinal } from "../core/stage.ts";
-import type { StoredProject } from "../core/sync/values.ts";
-import { trackerWords, type Write, writeText } from "../core/sync/write.ts";
-import type { AgentEnd } from "../core/agent.ts";
-import type { IssueDetail, IssueWork, AgentText, Work } from "../core/work.ts";
-import type { AgentState } from "../telemetry/agent.ts";
-import { changedText, type Drafted, draftState } from "./form/draft.ts";
-import { agentParts, ago, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "./lines.ts";
-import { byKey, projectTitle } from "./tree.ts";
+import type { Database } from "bun:sqlite";
+import { isFinal } from "../../core/stage.ts";
+import { readProjectValues, type StoredProject } from "../../core/sync/values.ts";
+import { readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
+import { type AgentEnd, readAgentEnd } from "../../core/agent.ts";
+import { type IssueDetail, type IssueWork, type AgentText, readAgentTexts, readIssueDetail, type Work } from "../../core/work.ts";
+import type { AgentState } from "../../telemetry/agent.ts";
+import { changedText, type Drafted, draftsOf, draftState, issueTexts, projectTexts } from "../form/draft.ts";
+import type { Pane } from "../keys.ts";
+import { type AgentInputs, agentParts, agentStateOf, ago, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
+import { byKey, projectTitle } from "../tree.ts";
 
 const labelWidth = 9;
 
@@ -78,18 +80,27 @@ function draftLines(drafts: Drafted[], size: number): Line[] {
   ];
 }
 
-/** The lines of a text under its heading, as the Tracker holds it, or `none`. */
-function textLines(title: string, text: string, size: number): Line[] {
-  if (text === "") return [heading(title, size), textLine(" none", size, "faint")];
-  return [heading(title, size), ...wrap(text, size - 3).map((shown) => textLine(` ${shown}`, size))];
+/** A part of the detail pane: lines that show as rows, or a text of the Tracker that shows as Markdown. */
+export type Section = { kind: "lines"; lines: Line[] } | { kind: "markdown"; text: string };
+
+/**
+ * The sections of a text of the Tracker under its heading `title`: the text as Markdown, as the Tracker holds it, or `none`. Each control
+ * character of the text but a newline and a tab becomes a space, as `plain` does, so a text sends no escape to the terminal.
+ */
+function textSections(title: string, text: string, size: number): Section[] {
+  if (text === "") return [{ kind: "lines", lines: [heading(title, size), textLine(" none", size, "faint")] }];
+  return [
+    { kind: "lines", lines: [heading(title, size)] },
+    { kind: "markdown", text: text.replace(/\r\n/g, "\n").replace(/[^\P{Cc}\n\t]+/gu, " ") },
+  ];
 }
 
 /**
  * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage, its status in each Project, the
  * state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, the closing report of its agent, its
- * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body as Markdown.
  */
-export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Line[] {
+export function issueSections(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Section[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
   const project = projectTitle(work, issue.project_id);
   const none: Part[] = [{ text: "none", color: "faint" }];
@@ -100,7 +111,7 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     project === null ? (option === null ? [] : [[{ text: plain(option.name) }]]) : [[{ text: `${plain(project.name)}: `, color: "muted" }, option === null ? { text: "no status", color: "faint" } : { text: plain(option.name) }]],
   );
   const signals = detail.signals.map((s) => line([{ text: ` ${ago(s.observed_at, now).padStart(4)}  `, color: "faint" }, { text: plain(s.fact) }], size));
-  return [
+  const lines = [
     line([{ text: " " }, { text: `${plain(issue.key)}  `, color: "muted", bold: true }, { text: plain(issue.title), bold: true }], size),
     textLine(`${plain(repo)} · ${plain(project)}`, size, "muted"),
     textLine(plain(issue.url), size, "faint"),
@@ -120,8 +131,8 @@ export function issueLines(issue: IssueWork, work: Work, detail: IssueDetail, wr
     ...draftLines(drafts, size),
     ...writesLines(writes, now, size),
     blank(size),
-    ...textLines("Body", issue.body, size),
   ];
+  return [{ kind: "lines", lines }, ...textSections("Body", issue.body, size)];
 }
 
 /** The closing report of the agent when it ended at done, then the last texts that it posted, newest first: where each text is, its age, and its body. */
@@ -139,19 +150,17 @@ export function textsLines(agentId: number, end: AgentEnd | undefined, texts: Ag
 }
 
 /**
- * The detail pane of a Project: its title with its progress and its URL, its summary, each of its Issues with its stage and, for a
- * blocked Issue, its open blockers, its drafts and the writes of Lander to it with the newest first, when it has them, and its body.
+ * The detail pane of a Project: its title with its progress and its URL, its summary as Markdown, each of its Issues with its stage and,
+ * for a blocked Issue, its open blockers, its drafts and the writes of Lander to it with the newest first, when it has them, and its body
+ * as Markdown.
  */
-export function projectLines(project: StoredProject, work: Work, writes: Write[], drafts: Drafted[], now: number, size: number): Line[] {
+function projectSections(project: StoredProject, work: Work, writes: Write[], drafts: Drafted[], now: number, size: number): Section[] {
   const issues = work.issues.filter((issue) => issue.project_id === project.id).toSorted(byKey);
   const key = Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.key))));
   const title = Math.min(Math.floor(size / 2), Math.max(0, ...issues.map((issue) => Bun.stringWidth(plain(issue.title)))));
   const done = issues.filter((issue) => isFinal(issue.stage)).length;
-  return [
-    line([{ text: " " }, { text: plain(project.title), bold: true }, { text: `  ${done}/${issues.length} done`, color: "muted" }], size),
-    textLine(plain(project.url), size, "faint"),
-    blank(size),
-    ...textLines("Summary", project.values.summary, size),
+  const head = [line([{ text: " " }, { text: plain(project.title), bold: true }, { text: `  ${done}/${issues.length} done`, color: "muted" }], size), textLine(plain(project.url), size, "faint"), blank(size)];
+  const middle = [
     blank(size),
     heading("Issues", size),
     ...issues.flatMap((issue) => {
@@ -164,8 +173,21 @@ export function projectLines(project: StoredProject, work: Work, writes: Write[]
     ...draftLines(drafts, size),
     ...writesLines(writes, now, size),
     blank(size),
-    ...textLines("Body", project.values.body, size),
   ];
+  return [{ kind: "lines", lines: head }, ...textSections("Summary", project.values.summary, size), { kind: "lines", lines: middle }, ...textSections("Body", project.values.body, size)];
+}
+
+/**
+ * The sections of the detail pane of `target`, `size` cells wide, as the database holds them: an Issue, a Project, or the last texts of an
+ * agent. An Issue that is not in the work has no section.
+ */
+export function detailSections(db: Database, target: Extract<Pane, { kind: "detail" }>["target"], work: Work, inputs: AgentInputs, now: number, size: number): Section[] {
+  const { id } = target;
+  if (target.kind === "project") return projectSections(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size);
+  if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, size) }];
+  const issue = work.issues.find((i) => i.id === id);
+  if (issue === undefined) return [];
+  return issueSections(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), agentStateOf(issue.agent_id, issue, inputs), now, size);
 }
 
 const keyWidth = 8;
