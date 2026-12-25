@@ -37,10 +37,11 @@ Run each check at the time in its row. Run all of them again before a PR.
 | `bun run test` | The tests outside `tests/tui`. | After each change. |
 | `bun run test:tui` | The built binary in a headless terminal. | After a change that the user can see on the board. |
 
-`scripts/architecture-allowlist.json` holds each known finding of `check:architecture`, with its reason. The check fails on a finding that is not in the list. It also fails on an entry that matches no finding.
+`scripts/architecture-allowlist.json` holds each known finding of `check:architecture`, with its size and its reason. An import circle has no size. The check fails on a finding that is not in the list. It also fails on an entry that matches no finding. It fails when a finding gets worse than the size of its entry. When a finding changes in another way, the check fails and gives the new size.
 
 - If `check:architecture` reports a new finding, fix the design.
-- If the fix makes the design worse, add the finding to the list with a reason.
+- If the fix makes the design worse, add the finding to the list with its size and a reason.
+- If a known finding gets better, write the new size that the check gives.
 - If you fix a known finding, remove its entry.
 
 The anti-slop lint checks each whole file that changed. The message of each finding gives the reason and the fix.
