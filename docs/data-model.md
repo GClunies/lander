@@ -15,8 +15,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_work` row links it to each Issue or request whose merge commit is in the commits of the PR.
 - A change PR and a fix PR belong to an Issue or request. Telemetry writes a PR as a fix PR when its Issue or request has a merged PR already, for example after a QA failure.
-- A `qa_run` row is the QA report of an agent for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the Issue or request is QA on that rung, with one `evidence` row for each command that the QA ran. `qa_run.reported_at` is the time of the report. A QA pass starts the wait of the merge commit for the next rung, so telemetry counts the wait from this time. Migration 13 rebuilds the `qa_run` table for this column, because SQLite cannot add a column with no default and no null. Each report from before migration 13 has the time of the migration.
-- While a merge commit waits for a rung, telemetry writes a signal with the source ID `wait:<rung ID>:<commit>:<n>` after each 30 minutes of the wait, where `n` counts the intervals. The wait for the first rung starts at the `observed_at` of the signal of the merge. The wait for each other rung starts at the `reported_at` of the QA pass on the rung before it. A promotion that waits for the yes of the user waits from the later of that time and the yes: the `said_at` of its `promote_yes` row, or the `submitted_at` of the first approval of a promotion PR to the rung that carries the Issue or request. No column stores the wait: the rows give it.
+- A `qa_run` row is the QA report of an agent for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the Issue or request is QA on that rung, with one `evidence` row for each command that the QA ran. `qa_run.reported_at` is the time of the report. Migration 13 rebuilds the `qa_run` table for this column, because SQLite cannot add a column with no default and no null. Each report from before migration 13 has the time of the migration.
+- `qa_run.qa_check` is the `qa_check` that the rung had in the `.lander.toml` when the report came, or null. A `qa_check_run` row is the one run of that command for the report: its exit code, or the failure `timeout` or `launch` when it did not end. Only telemetry writes it, after a passing report, so a run for one commit or rung never passes another. Each report from before migration 28 has no QA check.
+- While a merge commit waits for a rung, telemetry writes a signal with the source ID `wait:<rung ID>:<commit>:<n>` after each 30 minutes of the wait, where `n` counts the intervals. The wait for the first rung starts at the `observed_at` of the signal of the merge. The wait for each other rung starts at the pass on the rung before it: the `ran_at` of the `qa_check_run` row of the QA pass, or its `reported_at` when it has no QA check. A promotion that waits for the yes of the user waits from the later of that time and the yes: the `said_at` of its `promote_yes` row, or the `submitted_at` of the first approval of a promotion PR to the rung that carries the Issue or request. No column stores the wait: the rows give it.
 - `signal.wait_rung_id` is the rung of the wait for a signal of a wait, and null for a signal of a change. The age on the board counts only the signals of a change, and the detail pane shows only the newest signal of each wait of a PR for a rung. Each signal from before migration 13 is a change.
 - A `write` row is one write of Lander to an Issue or a Project in a Tracker. Its `source_id` is unique. A write of the user from the board or the CLI has `edit:<UUID>`, `create:<UUID>`, or `delete:<UUID>`. A write that telemetry derives from the stage has the ID that names it, so each poll derives it one time: `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>` for the `status` of a rung, `closed:<tracker>:<ID of the Issue>` for the close of a landed Issue, which is a write of the `state` of a GitHub Issue and of the `status` of a Linear Issue, the first done state of its team, and `landed_status:<tracker>:<ID of the Issue>` for the status "Done" of a landed GitHub Issue.
 - `write.base` is the value of the field that the user saw when the board or the CLI read the Issue for the write, or that Lander had stored when telemetry derived it, and `write.value` is the new value, each as JSON. A create has no base, and its value holds the fields of the new Issue. Before the send, telemetry reads the Issue from the Tracker: a current value that is not the base makes the write skipped, because a person changed the value after Lander read it. A write that adds or removes one element of a list compares only that element.
@@ -266,6 +267,7 @@ erDiagram
     TEXT commit_sha "the commit that is live on the rung, unique with work_id and rung_id"
     TEXT result "pass or fail"
     INTEGER reported_at "the time of the QA report"
+    TEXT qa_check "the QA check that the rung named at the report, or null"
   }
   work ||--o{ qa_run : "work_id"
   rung ||--o{ qa_run : "rung_id"
@@ -401,11 +403,18 @@ erDiagram
     INTEGER said_at "the time of the yes"
   }
   repo ||--o| merge_repo_yes : "repo_id"
+  qa_check_run {
+    INTEGER qa_run_id PK, FK "the QA report whose QA check ran"
+    INTEGER exit_code "the exit code of the command, or null when it did not end"
+    TEXT failure "timeout or launch, when the command did not end"
+    INTEGER ran_at "the time when telemetry wrote the run"
+  }
+  qa_run ||--o| qa_check_run : "qa_run_id"
 ```
 
 ## Stages
 
-`stage` in `src/core/stage.ts` is a pure function. It gives the stage of an Issue or request, with its reason, from the rows that `readWorkRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. An Issue that no agent has has no `work` row. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `ready` or `blocked`.
+`stage` in `src/core/stage.ts` is a pure function. It gives the stage of an Issue or request, with its reason, from the rows that `readWorkRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. The stage `qa-check` gives them too, with the command and the `qa_run` ID of the QA check that waits for its run. An Issue that no agent has has no `work` row. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `ready` or `blocked`.
 
 The newest change PR or fix PR of the Issue or request decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the Issue or request goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
@@ -423,7 +432,8 @@ A review thread has an answer when it is resolved, or when the agent answered th
 | mergeable | `mergeable` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
 | merged | `merged` | waiting for dev | The newest `pull_request` is merged. The first rung has no `deployment` of its merge commit. |
 | QA on a rung | `qa` | live on dev, waiting for the QA report | A `deployment` puts the merge commit on the rung, and no `qa_run` of the `work` row has that rung and commit. QA passed on each rung before it. |
-| QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed. QA passed on each rung before it. |
-| QA passed on a rung | `qa-passed` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung. The next rung has no `deployment` of the merge commit. |
-| landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included. |
+| QA check | `qa-check` | QA passed on dev, waiting for the QA check | A `qa_run` of the merge commit passed on the rung and names a `qa_check`, and it has no `qa_check_run`. QA passed on each rung before it. |
+| QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed, or its `qa_check_run` has an exit code other than 0 or a failure, with a reason such as `the QA check failed on dev with exit code 2, waiting for a fix PR`. QA passed on each rung before it. |
+| QA passed on a rung | `qa-passed` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung, and its `qa_check_run` exited with 0 when it names a `qa_check`. The next rung has no `deployment` of the merge commit. |
+| landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included, and each such `qa_run` that names a `qa_check` has a `qa_check_run` that exited with 0. |
 | no QA rungs | `no-qa-rungs` | merged, and the Repo has no QA rungs | The newest `pull_request` is merged, and the Repo has no `rung` rows. |

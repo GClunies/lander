@@ -2,12 +2,12 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
-import { readIssueRows, readWorkRows, type WorkRows, type PullRequestRow, type UnstartedRows } from "../../src/core/rows.ts";
+import { readIssueRows, readWorkRows, type WorkRows, type PullRequestRow, type QaRunRow, type UnstartedRows } from "../../src/core/rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "../../src/core/stage.ts";
 import { workRows, seed } from "./fixtures.ts";
 
-const stages = ["ready", "blocked", "started", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
-const afterTheMerge = ["merged", "qa-passed", "qa", "qa-failed", "landed", "no-qa-rungs"];
+const stages = ["ready", "blocked", "started", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-check", "qa-failed", "landed", "no-qa-rungs"];
+const afterTheMerge = ["merged", "qa-passed", "qa", "qa-check", "qa-failed", "landed", "no-qa-rungs"];
 
 const none: WorkRows = {
   rungs: [],
@@ -38,7 +38,11 @@ const botThread = (...agent: number[]): Pick<WorkRows, "threads" | "threadCommen
 const merged: PullRequestRow = { ...open, state: "merged", merge_sha: "m1" };
 const climbing: WorkRows = { ...none, rungs: [dev, prod], pullRequests: [merged] };
 const liveOnDev: WorkRows = { ...climbing, deployments: [{ rung_id: 1, commit_sha: "m1" }] };
-const passedOnDev: WorkRows = { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "pass" }] };
+/** The QA report of the merge commit m1 on the rung, with no QA check unless `more` gives one. Its ID is the ID of the rung. */
+const report = (rung_id: number, result: QaRunRow["result"], more: Partial<QaRunRow> = {}): QaRunRow => ({ id: rung_id, rung_id, commit_sha: "m1", result, qa_check: null, check: null, ...more });
+/** A passing report on dev whose QA check ended so. */
+const checkedOnDev = (check: QaRunRow["check"]): WorkRows => ({ ...liveOnDev, qaRuns: [report(1, "pass", { qa_check: "./check.sh", check })] });
+const passedOnDev: WorkRows = { ...liveOnDev, qaRuns: [report(1, "pass")] };
 const liveOnProd: WorkRows = { ...passedOnDev, deployments: [...passedOnDev.deployments, { rung_id: 2, commit_sha: "m1" }] };
 /** The merge commit of PR 12 climbs to the rung next. */
 const toDev = { pull_request_id: 1, commit: "m1", rung: dev };
@@ -186,14 +190,51 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
   ["a merge commit live on dev", liveOnDev, { kind: "qa", rung: "dev", climb: toDev, reason: "live on dev, waiting for the QA report" }],
   [
     "a QA failure on dev",
-    { ...liveOnDev, qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }] },
+    { ...liveOnDev, qaRuns: [report(1, "fail")] },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
+  ],
+  [
+    "a QA pass on dev whose QA check has not run",
+    checkedOnDev(null),
+    { kind: "qa-check", rung: "dev", climb: toDev, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" },
+  ],
+  ["a QA pass on dev whose QA check exited with 0", checkedOnDev({ exit_code: 0, failure: null }), { kind: "qa-passed", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
+  [
+    "a QA pass on dev whose QA check exited with 2",
+    checkedOnDev({ exit_code: 2, failure: null }),
+    { kind: "qa-failed", rung: "dev", reason: "the QA check failed on dev with exit code 2, waiting for a fix PR" },
+  ],
+  ["a QA pass on dev whose QA check timed out", checkedOnDev({ exit_code: null, failure: "timeout" }), { kind: "qa-failed", rung: "dev", reason: "the QA check timed out on dev, waiting for a fix PR" }],
+  [
+    "a QA pass on dev whose QA check could not start",
+    checkedOnDev({ exit_code: null, failure: "launch" }),
+    { kind: "qa-failed", rung: "dev", reason: "the QA check could not start on dev, waiting for a fix PR" },
+  ],
+  [
+    "a QA failure on dev whose QA check exited with 0",
+    { ...liveOnDev, qaRuns: [report(1, "fail", { qa_check: "./check.sh", check: { exit_code: 0, failure: null } })] },
+    { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
+  ],
+  [
+    "a QA check that exited with 0 for an earlier commit on dev",
+    { ...liveOnDev, qaRuns: [report(1, "pass", { id: 7, commit_sha: "m0", qa_check: "./check.sh", check: { exit_code: 0, failure: null } }), report(1, "pass", { qa_check: "./check.sh" })] },
+    { kind: "qa-check", rung: "dev", climb: toDev, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" },
+  ],
+  [
+    "a QA check that exited with 0 on dev, and a QA pass on prod whose QA check has not run",
+    { ...liveOnProd, qaRuns: [report(1, "pass", { qa_check: "./check.sh", check: { exit_code: 0, failure: null } }), report(2, "pass", { qa_check: "./check-prod.sh" })] },
+    { kind: "qa-check", rung: "prod", climb: toProd, check: { qa_run_id: 2, command: "./check-prod.sh" }, reason: "QA passed on prod, waiting for the QA check" },
+  ],
+  [
+    "a merged fix PR after a failed QA check",
+    { ...checkedOnDev({ exit_code: 2, failure: null }), pullRequests: [merged, { ...merged, id: 2, number: 13, opened_at: 2, merge_sha: "f1" }] },
+    { kind: "merged", next: { pull_request_id: 2, commit: "f1", rung: dev }, reason: "waiting for dev" },
   ],
   ["a QA pass on dev", passedOnDev, { kind: "qa-passed", rung: "dev", next: toProd, reason: "QA passed on dev, waiting for prod" }],
   ["a merge commit live on prod", liveOnProd, { kind: "qa", rung: "prod", climb: toProd, reason: "live on prod, waiting for the QA report" }],
   [
     "a QA pass on each rung",
-    { ...liveOnProd, qaRuns: [...liveOnProd.qaRuns, { rung_id: 2, commit_sha: "m1", result: "pass" }] },
+    { ...liveOnProd, qaRuns: [...liveOnProd.qaRuns, report(2, "pass")] },
     { kind: "landed", reason: "QA passed on prod" },
   ],
   [
@@ -201,7 +242,7 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     {
       ...climbing,
       deployments: [{ rung_id: 2, commit_sha: "m1" }],
-      qaRuns: [{ rung_id: 2, commit_sha: "m1", result: "pass" }],
+      qaRuns: [report(2, "pass")],
     },
     { kind: "merged", next: toDev, reason: "waiting for dev" },
   ],
@@ -210,7 +251,7 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     {
       ...liveOnDev,
       pullRequests: [merged, { ...open, id: 2, number: 13, opened_at: 2 }],
-      qaRuns: [{ rung_id: 1, commit_sha: "m1", result: "fail" }],
+      qaRuns: [report(1, "fail")],
     },
     mergeable("waiting for a review", 2),
   ],
@@ -312,7 +353,7 @@ describe("stage", () => {
     );
   });
 
-  test("an Issue or request is landed only if QA passed on each rung, the last one included, for the commit that is live there", () => {
+  test("an Issue or request is landed only if QA passed on each rung, the last one included, for the commit that is live there, and each QA check of those reports exited with 0", () => {
     let landed = 0;
     fc.assert(
       fc.property(workRows, (rows) => {
@@ -323,7 +364,9 @@ describe("stage", () => {
         expect(rows.rungs.length).toBeGreaterThan(0);
         for (const rung of rows.rungs) {
           expect(rows.deployments).toContainEqual({ rung_id: rung.id, commit_sha: commit });
-          expect(rows.qaRuns).toContainEqual({ rung_id: rung.id, commit_sha: commit, result: "pass" });
+          const qa = rows.qaRuns.find((q) => q.rung_id === rung.id && q.commit_sha === commit);
+          expect(qa?.result).toBe("pass");
+          if (qa?.qa_check !== null) expect(qa?.check).toEqual({ exit_code: 0, failure: null });
         }
       }),
       { numRuns: 1000 },

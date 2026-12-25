@@ -3,6 +3,7 @@ import * as fc from "fast-check";
 import {
   rungNames,
   type CheckRunRow,
+  type CommandEnd,
   type DeploymentRow,
   type WorkRows,
   type PullRequestRow,
@@ -17,6 +18,8 @@ const none = <T>() => fc.constant<T[]>([]);
 const sha = fc.constantFrom("a1", "b2", "c3");
 const time = fc.integer({ min: 0, max: 3 });
 const ciState = fc.constantFrom("queued", "running", "passed", "failed");
+/** How the QA check of a report ended, or null before its run. */
+const checkEnd = fc.constantFrom<CommandEnd | null>(null, { exit_code: 0, failure: null }, { exit_code: 2, failure: null }, { exit_code: null, failure: "timeout" }, { exit_code: null, failure: "launch" });
 
 const pullRequestState = fc.oneof(
   fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
@@ -94,10 +97,13 @@ export const workRows: fc.Arbitrary<WorkRows & { commitRuns: CommitRun[] }> = fc
           ? fc.uniqueArray(fc.record({ rung_id: rungId(), commit_sha: sha }), { selector: (d) => `${d.rung_id} ${d.commit_sha}`, maxLength: 9 })
           : none<DeploymentRow>(),
         qaRuns: ofRungs
-          ? fc.uniqueArray(fc.record({ rung_id: rungId(), commit_sha: sha, result: fc.constantFrom("pass", "fail") }), {
-              selector: (q) => `${q.rung_id} ${q.commit_sha}`,
-              maxLength: 9,
-            })
+          ? fc
+              .uniqueArray(
+                fc.record({ rung_id: rungId(), commit_sha: sha, result: fc.constantFrom("pass", "fail"), qa_check: fc.constantFrom(null, "./check.sh"), check: checkEnd }),
+                { selector: (q) => `${q.rung_id} ${q.commit_sha}`, maxLength: 9 },
+              )
+              // Only a report that names a QA check has a run of it.
+              .map((list) => list.map((q, index): QaRunRow => ({ id: index + 1, ...q, check: q.qa_check === null ? null : q.check })))
           : none<QaRunRow>(),
       })
       .chain(({ commitRuns, threads, ...rest }) =>
@@ -180,6 +186,7 @@ export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] })
   });
   for (const d of rows.deployments) db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (?, ?)", [d.rung_id, d.commit_sha]);
   for (const q of rows.qaRuns) {
-    db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, ?, ?, ?, 0)", [q.rung_id, q.commit_sha, q.result]);
+    db.run("INSERT INTO qa_run (id, work_id, rung_id, commit_sha, result, qa_check, reported_at) VALUES (?, 1, ?, ?, ?, ?, 0)", [q.id, q.rung_id, q.commit_sha, q.result, q.qa_check]);
+    if (q.check !== null) db.run("INSERT INTO qa_check_run (qa_run_id, exit_code, failure, ran_at) VALUES (?, ?, ?, 0)", [q.id, q.check.exit_code, q.check.failure]);
   }
 }

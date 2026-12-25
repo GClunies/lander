@@ -728,3 +728,15 @@ CREATE TABLE merge_repo_yes (
 ) STRICT;
 
 PRAGMA user_version = 27;
+
+ALTER TABLE qa_run ADD COLUMN qa_check TEXT;
+
+CREATE TABLE qa_check_run (
+  qa_run_id INTEGER PRIMARY KEY REFERENCES qa_run (id),
+  exit_code INTEGER,
+  failure TEXT CHECK (failure IN ('timeout', 'launch')),
+  ran_at INTEGER NOT NULL,
+  CHECK ((exit_code IS NULL) <> (failure IS NULL))
+) STRICT;
+
+PRAGMA user_version = 28;

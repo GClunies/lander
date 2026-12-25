@@ -6,3 +6,6 @@
 - `ARCH-QA-004` The close of an Issue and each status that Lander sets are writes, and they go to the Tracker through the type `Writers` of `src/telemetry/tracker/send.ts` as each other write does.
 - `ARCH-QA-005` A `write` row with the source ID `closed:<tracker>:<ID of the Issue in the Tracker>` is the close of a landed Issue by Lander, which telemetry derives with `deriveWrite`, so Lander closes each Issue one time.
 - `ARCH-QA-006` `linkPullRequest` writes a PR of an Issue or request that has a merged PR with the role `fix`.
+- `ARCH-QA-007` `recordQaReport` writes the `qa_check` of the rung in the config into `qa_run.qa_check`, so the report holds what its rung needs, and a later change of the config does not change it.
+- `ARCH-QA-008` A `qa_check_run` row is the one run of the QA check of the `qa_run` row that is its key, so a run for one commit or rung never passes another, and only telemetry writes it, through `recordQaCheck` in `src/core/qa.ts`, with the exit code or the failure `timeout` or `launch` that `runCommand` in `src/harness/command.ts` gives.
+- `ARCH-QA-009` The stage `qa-check` gives the climb and the command and the `qa_run` ID of the QA check, so telemetry reads the check to run from the function `stage`, and a check with a `qa_check_run` row never runs again.

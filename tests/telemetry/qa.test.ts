@@ -8,7 +8,7 @@ import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub, githubComments } from "./fake-github.ts";
-import { scene, startAgent } from "./scene.ts";
+import { noStop, scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 import { withProjects } from "./tracker/fake-projects.ts";
 
@@ -39,8 +39,6 @@ qa = { kind = "instructions", file = "docs/qa.md" }
 const sha = (letter: string) => letter.repeat(40);
 const issueUrl = "https://github.com/acme/data/issues/14";
 const evidence = [{ command: "curl -fsS https://dev.example.com/health", output: "ok" }] as const;
-/** The Repos of the config of the scene. */
-const repos = [{ name: "data" }];
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -93,8 +91,8 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[], status: string | n
  * acme/data. Each branch is its history. The Issue is open, or GitHub closed it, it gives the numbers of the PRs that close it, and it
  * has a status in the Project Board. `writes` holds each write of Lander to the Issue.
  */
-async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywheel]\nqa_skill = "qa"\n') {
-  const scenery = await scene(toml, threeRungs);
+async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywheel]\nqa_skill = "qa"\n', rungs = threeRungs) {
+  const scenery = await scene(toml, rungs);
   const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   scenery.db.run(
@@ -152,7 +150,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
     await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, ({ error }) => warn(error.message), () => 2_000);
-    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warn(error.message), () => 2_000);
+    await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warn(error.message), () => 2_000, noStop);
     await writeTrackers({ db: scenery.db, github: github.github, warn, now: () => 3_000 }, writers, scenery.control.config);
     telemetry.reconcile();
     await Bun.sleep(30);
@@ -191,7 +189,7 @@ test("with no qa part and no QA skill in the config, the first prompt gives a ge
 });
 
 test("a pass on each rung in order moves the Issue to the promotion of the next rung, the status of each rung that has one goes on the Issue one time, and a pass on the last rung lands it and closes its Issue one time", async () => {
-  const { db, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing();
+  const { db, control, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing();
   const rung = (id: number, name: "dev" | "staging" | "prod") => ({ pull_request_id: 1, commit: merge, rung: { id, name } });
   await poll();
   expect(stageOf()).toEqual({ kind: "merged", next: rung(1, "dev"), reason: "waiting for dev" });
@@ -204,7 +202,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   await poll();
   expect(writes).toEqual(["In QA (dev) on i14"]);
 
-  expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence }, repos, 3_000)).toEqual({ key: "#14", commit: merge });
+  expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence }, control.config.repos, 3_000)).toEqual({ key: "#14", commit: merge });
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"));
@@ -212,7 +210,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   world.branches.staging?.push(merge);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: rung(2, "staging"), reason: "live on staging, waiting for the QA report" });
-  recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] }, repos, 3_000);
+  recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] }, control.config.repos, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), reason: "QA passed on staging, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
@@ -222,7 +220,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   expect(stageOf()).toMatchObject({ kind: "qa", rung: "prod" });
   // Prod has no status, so Lander writes nothing for it.
   expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14"]);
-  recordQaReport(db, { reference: "#14", rung: "prod", result: "pass", evidence }, repos, 3_000);
+  recordQaReport(db, { reference: "#14", rung: "prod", result: "pass", evidence }, control.config.repos, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
   expect(db.query("SELECT rung.name, qa_run.commit_sha, qa_run.result, count(evidence.id) AS evidence FROM qa_run JOIN rung ON rung.id = qa_run.rung_id JOIN evidence ON evidence.qa_run_id = qa_run.id GROUP BY qa_run.id ORDER BY qa_run.id").all()).toEqual([
@@ -246,15 +244,15 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
 });
 
 test("a QA failure on staging starts a fix PR for the same Issue, and the merge of the fix starts the climb again at the first rung and sets each status again", async () => {
-  const { db, world, merge, poll, stageOf, telemetry, writes, warnings } = await climbing();
+  const { db, control, world, merge, poll, stageOf, telemetry, writes, warnings } = await climbing();
   // GitHub closed #14 at the merge of PR 12.
   world.issue.state = "CLOSED";
   world.branches.develop?.push(merge);
   await poll();
-  recordQaReport(db, { reference: "#14", rung: "dev", result: "pass", evidence }, repos, 3_000);
+  recordQaReport(db, { reference: "#14", rung: "dev", result: "pass", evidence }, control.config.repos, 3_000);
   world.branches.staging?.push(merge);
   await poll();
-  recordQaReport(db, { reference: "#14", rung: "staging", result: "fail", evidence: [{ command: "./scripts/qa.sh", output: "1 check failed: the export has no rows" }] }, repos, 3_000);
+  recordQaReport(db, { reference: "#14", rung: "staging", result: "fail", evidence: [{ command: "./scripts/qa.sh", output: "1 check failed: the export has no rows" }] }, control.config.repos, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-failed", rung: "staging", reason: "QA failed on staging, waiting for a fix PR" });
   expect(db.query("SELECT state FROM issue").get()).toEqual({ state: "closed" });
@@ -281,7 +279,7 @@ test("a QA failure on staging starts a fix PR for the same Issue, and the merge 
   for (const [rung, branch] of [["dev", undefined], ["staging", "staging"], ["prod", "main"]] as const) {
     if (branch !== undefined) world.branches[branch]?.push(fix);
     await poll();
-    recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, repos, 3_000);
+    recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, control.config.repos, 3_000);
   }
   expect(stageOf()).toEqual({ kind: "landed", reason: "QA passed on prod" });
 
@@ -296,7 +294,7 @@ test("a QA failure on staging starts a fix PR for the same Issue, and the merge 
 
 test("Lander refuses a report for a commit that is not live on the rung, for another rung, a second report, and a report for an Issue with no agent", async () => {
   const { db, world, merge, poll, stageOf, telemetry, control } = await climbing();
-  const report = (rung: "dev" | "staging") => () => recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, repos, 3_000);
+  const report = (rung: "dev" | "staging") => () => recordQaReport(db, { reference: "#14", rung, result: "pass", evidence }, control.config.repos, 3_000);
   await poll();
   expect(report("dev")).toThrow("Lander takes a QA report for dev only while the merge commit of #14 is live there and has no report. #14 is now: waiting for dev.");
   world.branches.develop?.push(merge);
@@ -308,7 +306,108 @@ test("Lander refuses a report for a commit that is not live on the rung, for ano
   expect(db.query("SELECT count(*) AS n FROM qa_run").get()).toEqual({ n: 1 });
 
   control.db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'No agent', '', 'https://github.com/acme/data/issues/15', 'open')");
-  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, repos, 3_000)).toThrow("No agent has the Issue #15, so no merge commit of it is live on dev.");
-  expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence }, repos, 3_000)).toThrow("No Issue has the key or the URL #99.");
+  expect(() => recordQaReport(db, { reference: "#15", rung: "dev", result: "pass", evidence }, control.config.repos, 3_000)).toThrow("No agent has the Issue #15, so no merge commit of it is live on dev.");
+  expect(() => recordQaReport(db, { reference: "#99", rung: "dev", result: "pass", evidence }, control.config.repos, 3_000)).toThrow("No Issue has the key or the URL #99.");
   telemetry.stop();
 });
+
+/**
+ * The scene of `climbing` with a QA check on dev that writes its arguments to checks.txt and exits with the code, and the merge commit live
+ * on dev. `checks` gives the arguments of each run of the QA check, and `report` gives a QA pass on dev.
+ */
+async function checked(code: number) {
+  const scenery = await climbing(undefined, threeRungs.replace('status = "In QA (dev)"\n', 'status = "In QA (dev)"\nqa_check = "./check.sh"\n'));
+  const { repo: folder, world, merge, db, control } = scenery;
+  await Bun.write(`${folder}/check.sh`, `#!/bin/sh\necho "$@" >> checks.txt\nexit ${code}\n`);
+  await Bun.$`chmod +x ${folder}/check.sh`;
+  world.branches.develop?.push(merge);
+  const checks = async () => {
+    const file = Bun.file(`${folder}/checks.txt`);
+    return (await file.exists()) ? (await file.text()).trim().split("\n") : [];
+  };
+  const report = () => recordQaReport(db, { reference: "#14", rung: "dev", result: "pass", evidence }, control.config.repos, 3_000);
+  return { ...scenery, checks, report };
+}
+
+test("telemetry runs the QA check of the rung only after a passing QA report for the live merge commit, with the commit as its last argument, records its exit code apart from the evidence, and never runs it again", async () => {
+  const { db, world, merge, poll, stageOf, facts, checks, report, telemetry, warnings } = await checked(0);
+  const dev = { pull_request_id: 1, commit: merge, rung: { id: 1, name: "dev" as const } };
+  world.branches.staging?.push(merge);
+  await poll();
+  expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: dev, reason: "live on dev, waiting for the QA report" });
+  expect(await checks()).toEqual([]);
+
+  report();
+  expect(stageOf()).toEqual({ kind: "qa-check", rung: "dev", climb: dev, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" });
+  await poll();
+  expect(await checks()).toEqual([merge]);
+  expect(db.query("SELECT qa_run_id, exit_code, failure, ran_at FROM qa_check_run").all()).toEqual([{ qa_run_id: 1, exit_code: 0, failure: null, ran_at: 2_000 }]);
+  expect(db.query("SELECT command, output FROM evidence").all()).toEqual([{ command: evidence[0].command, output: evidence[0].output }]);
+  await until(() => facts().includes("the QA check passed on dev for the merge commit aaaaaaa of PR 12: https://github.com/acme/data/pull/12"));
+  // The pass of the QA check lets the merge commit go on in the same poll, and staging holds it already.
+  expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: { ...dev, rung: { id: 2, name: "staging" as const } }, reason: "live on staging, waiting for the QA report" });
+
+  await poll();
+  expect(await checks()).toEqual([merge]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+}, 30_000);
+
+test("a QA check that exits with another code than 0 is a QA failure with its exit code in the reason and in the fact of the agent, and the merge commit waits for a fix PR", async () => {
+  const { db, merge, poll, stageOf, facts, checks, report, telemetry, warnings } = await checked(3);
+  await poll();
+  report();
+  await poll();
+  await poll();
+  expect(await checks()).toEqual([merge]);
+  expect(db.query("SELECT exit_code, failure FROM qa_check_run").all()).toEqual([{ exit_code: 3, failure: null }]);
+  expect(stageOf()).toEqual({ kind: "qa-failed", rung: "dev", reason: "the QA check failed on dev with exit code 3, waiting for a fix PR" });
+  await until(() => facts().includes("the QA check failed on dev with exit code 3 for the merge commit aaaaaaa of PR 12: https://github.com/acme/data/pull/12"));
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+}, 30_000);
+
+test("the wait of the merge commit for the next rung starts when the QA check passed, not at the QA report", async () => {
+  const { db, github, control, merge, report, telemetry, warnings } = await checked(0);
+  const minutes = (n: number) => n * 60_000;
+  const pollAt = (now: number) => pollRungs(db, github.github, control.config, ({ error }) => warnings.push(error.message), () => now, noStop);
+  const waits = () => db.query("SELECT source_id FROM signal WHERE source_id LIKE 'wait:2:%'").all();
+  await pollAt(2_000);
+  report();
+  const ran = minutes(60);
+  await pollAt(ran);
+  expect(db.query("SELECT ran_at FROM qa_check_run").all()).toEqual([{ ran_at: ran }]);
+  await pollAt(ran + minutes(30) - 1);
+  expect(waits()).toEqual([]);
+  await pollAt(ran + minutes(30));
+  expect(waits()).toEqual([{ source_id: `wait:2:${merge}:1` }]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+}, 30_000);
+
+test("a stop of telemetry kills the QA check that runs and writes no end for it, so the report waits for its check, and the next telemetry runs it again", async () => {
+  const { db, github, control, repo: folder, merge, report, checks, stageOf, telemetry, warnings } = await checked(0);
+  // The check sleeps for a length that has the process ID of the test in it, so that the test finds only its own process.
+  const sleep = `sleep 61.${process.pid}`;
+  await Bun.write(`${folder}/check.sh`, `#!/bin/sh\necho "$@" >> checks.txt\n${sleep}\n`);
+  const pollAt = (stop: AbortSignal) => pollRungs(db, github.github, control.config, ({ error }) => warnings.push(error.message), () => 2_000, stop);
+  await pollAt(noStop);
+  report();
+  const stop = new AbortController();
+  const poll = pollAt(stop.signal);
+  for (const deadline = Date.now() + 20_000; (await checks()).length === 0; await Bun.sleep(20)) {
+    if (Date.now() > deadline) throw new Error("The QA check did not start in 20 seconds.");
+  }
+  stop.abort();
+  await poll;
+  expect(Bun.spawnSync(["pgrep", "-f", `^${sleep}$`]).stdout.toString()).toBe("");
+  expect(db.query("SELECT * FROM qa_check_run").all()).toEqual([]);
+  expect(stageOf()).toMatchObject({ kind: "qa-check", rung: "dev", reason: "QA passed on dev, waiting for the QA check" });
+
+  await Bun.write(`${folder}/check.sh`, `#!/bin/sh\necho "$@" >> checks.txt\nexit 0\n`);
+  await pollAt(noStop);
+  expect(await checks()).toEqual([merge, merge]);
+  expect(db.query("SELECT exit_code, failure FROM qa_check_run").all()).toEqual([{ exit_code: 0, failure: null }]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+}, 60_000);

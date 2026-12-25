@@ -256,6 +256,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.live` | `live = [{ kind = "branch", branch = "main" }]` | None. The key is necessary. | One or more `live` strategies. The commit is live on the rung when all of them hold. |
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
+| `rungs.qa_check` | `qa_check = "./scripts/check-staging.sh"` | No value | A command that checks the live deploy after a QA pass on the rung. Telemetry runs it after the QA report of the agent passes, in the folder of the Repo, with the merge commit as its last argument. The rung passes only when the command exits with 0. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure. With no value, the QA report decides alone. |
 | `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. When a person changed the status in the Tracker after the last read of Lander, Lander skips the write and keeps the status of the person. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
 | `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. With `merge = "ask"`, the merge question offers only the answers "this PR only" and "no", and Lander ignores a stored yes for every PR of this Repo. |
 
@@ -298,6 +299,8 @@ lander qa report <issue> <rung> pass|fail < evidence.jsonl
 ```
 
 Lander writes one `qa_run` row for the merge commit that is live on the rung, and one `evidence` row for each line. It refuses a report with no evidence. It also refuses a report for a rung where the merge commit is not live, or where it has a report already. The agent posts the evidence to the Issue with the writing skill.
+
+A rung with a `qa_check` does not take the word of the agent alone. After a QA pass, telemetry runs the command one time in the folder of the Repo, with the merge commit as its last argument, and the board shows `QA check` while it waits for the run. The command comes from the `.lander.toml` when the agent reports, never from the evidence. Exit code 0 passes the rung. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure, and the agent opens a fix PR. A QA failure in the report stays a failure, whatever the check gives.
 
 After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, the Issue or request is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
 

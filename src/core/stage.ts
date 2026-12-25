@@ -1,4 +1,5 @@
 import {
+  checkPhrase,
   ciPhrases,
   type CiState,
   rungNames,
@@ -30,6 +31,8 @@ export type Stage =
   | { kind: "qa-passed"; rung: RungName; next: Climb; reason: string }
   /** The merge commit is live on the rung of `climb`, and it waits for its QA report there. */
   | { kind: "qa"; rung: RungName; climb: Climb; reason: string }
+  /** QA passed on the rung of `climb`, and the report waits for telemetry to run its QA check: the command of the `qa_run` row with the ID. */
+  | { kind: "qa-check"; rung: RungName; climb: Climb; check: { qa_run_id: number; command: string }; reason: string }
   | { kind: "qa-failed"; rung: RungName; reason: string };
 
 /** An Issue or request in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
@@ -162,7 +165,10 @@ export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): S
   return { kind: "mergeable", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
 }
 
-/** The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung before it. */
+/**
+ * The climb of the merge commit of the PR up the rungs, in order. Each rung waits for a deployment of the commit and a QA pass on the rung
+ * before it. A rung passes when its QA report passed and, when the report names a QA check, the check exited with 0.
+ */
 function climb({ rungs, deployments, qaRuns }: WorkRows, pullRequestId: number, commit: string): Stage {
   let passed: RungRow | undefined;
   for (const rung of rungs.toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name))) {
@@ -174,6 +180,13 @@ function climb({ rungs, deployments, qaRuns }: WorkRows, pullRequestId: number, 
     const qa = qaRuns.find((q) => q.rung_id === rung.id && q.commit_sha === commit);
     if (qa === undefined) return { kind: "qa", rung: rung.name, climb: { pull_request_id: pullRequestId, commit, rung }, reason: `live on ${rung.name}, waiting for the QA report` };
     if (qa.result === "fail") return { kind: "qa-failed", rung: rung.name, reason: `QA failed on ${rung.name}, waiting for a fix PR` };
+    if (qa.qa_check !== null && qa.check === null) {
+      const check = { qa_run_id: qa.id, command: qa.qa_check };
+      return { kind: "qa-check", rung: rung.name, climb: { pull_request_id: pullRequestId, commit, rung }, check, reason: `QA passed on ${rung.name}, waiting for the QA check` };
+    }
+    if (qa.check !== null && qa.check.exit_code !== 0) {
+      return { kind: "qa-failed", rung: rung.name, reason: `the QA check ${checkPhrase(qa.check, rung.name)}, waiting for a fix PR` };
+    }
     passed = rung;
   }
   if (passed === undefined) return { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" };

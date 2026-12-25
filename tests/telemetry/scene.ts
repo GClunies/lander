@@ -16,6 +16,9 @@ type StartRequest = Parameters<HarnessAdapter["start"]>[0];
 /** A watch of telemetry that gives no state, so the board shows no line of telemetry and starts no process. */
 export const noTelemetry: TelemetryWatch = () => () => undefined;
 
+/** The stop signal of a poll of the rungs that no stop ends. */
+export const noStop = new AbortController().signal;
+
 /**
  * A home folder with the Git repo `repos/data` and its `.lander.toml`, a config with that Repo, its GitHub repositories, and the TOML of
  * the test, and a database with the Repo and the Issue #14. The harness of each agent is the fake, `starts` holds each request that

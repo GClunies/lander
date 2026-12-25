@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import type { ConfigRepos } from "../core/agent.ts";
+import type { Config } from "../core/config/load.ts";
 import { type Evidence, type QaReport, recordQaReport } from "../core/qa.ts";
 import { rungNames } from "../core/rows.ts";
 import { usageOf } from "./usage.ts";
@@ -30,7 +30,7 @@ function parseEvidence(text: string): QaReport["evidence"] {
  * `lander qa report <issue> <rung> pass|fail`: the QA report of the merge commit of the Issue that is live on the rung,
  * with the evidence on stdin. It gives the exit code.
  */
-export async function qaReport(db: Database, repos: ConfigRepos, args: string[]): Promise<number> {
+export async function qaReport(db: Database, repos: Config["repos"], args: string[]): Promise<number> {
   const [verb, reference, rungName, result, ...rest] = args;
   const rung = rungNames.find((name) => name === rungName);
   if (verb !== "report" || reference === undefined || rung === undefined || (result !== "pass" && result !== "fail") || rest.length > 0) {
