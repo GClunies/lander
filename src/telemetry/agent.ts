@@ -9,11 +9,12 @@ import { openBlockers, type Stage } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";
 import type { Fault } from "./doctor.ts";
 import { type GitHub, pullRequestNamed } from "./github.ts";
-import { branchName, type Launched, launch, tabNameOf } from "./launch.ts";
+import { type Launched, launch, tabNameOf } from "./launch/launch.ts";
 import type { Resumed } from "./process/socket.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 import { readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
+import { branchName } from "./launch/worktree.ts";
 
 type Repo = Config["repos"][number];
 

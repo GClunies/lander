@@ -4,7 +4,7 @@ import type { SkillName } from "../../core/config/user-file.ts";
 import { type Candidate, claimReview, lastReviewAgent, releaseReview } from "../../core/review-queue.ts";
 import type { AgentRow } from "../../core/agent.ts";
 import type { RexBlockId } from "../../harness/contract.ts";
-import { type Launched, launch } from "../launch.ts";
+import { type Launched, launch } from "../launch/launch.ts";
 import { type Control, agentOf, isAlive, repoNamed } from "../agent.ts";
 import { askRule, parallelRule, writingPreference } from "../prompt.ts";
 

@@ -17,8 +17,8 @@ export const scripts = {
 
 /**
  * A fake Mac in a new folder: a home folder with a `config.toml` that names one Repo and with the writing skill of Lander in
- * `~/.agents/skills`, the Repo with a `.lander.toml` that loads, and a PATH folder with a gh that is signed in, a rex whose server
- * runs, and a flywheel that leaves a file if it runs.
+ * `~/.agents/skills`, the Repo with a `.lander.toml` that loads, a PATH folder with a gh that is signed in, a rex whose server runs,
+ * and a flywheel that leaves a file if it runs, and a disk with 100 GiB free.
  */
 export function fakeMac() {
   const root = scratchFolder("lander-");
@@ -27,8 +27,18 @@ export function fakeMac() {
   const repo = join(root, "repo") as AbsolutePath;
   const ran = join(root, "flywheel-ran");
   const database = userDatabaseFile(home);
-  /** The environment of the checks of doctor: only the PATH folder and no REX_BIN_DIR find programs, and the folder of the Mac apps is empty. */
-  const env: RexPlaces = { PATH: bin, REX_BIN_DIR: undefined, home, applications: join(root, "Applications") };
+  const worktrees = join(home, ".local", "share", "lander", "worktrees");
+  /**
+   * The environment of the checks of doctor: only the PATH folder and no REX_BIN_DIR find programs, the folder of the Mac apps is empty,
+   * and the disk has 100 GiB free.
+   */
+  const env: RexPlaces & { readonly freeBytes: (folder: string) => Promise<number> } = {
+    PATH: bin,
+    REX_BIN_DIR: undefined,
+    home,
+    applications: join(root, "Applications"),
+    freeBytes: async () => 100 * 1024 ** 3,
+  };
   const write = (path: string, text: string) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
@@ -53,6 +63,10 @@ export function fakeMac() {
     ran,
     database,
     env,
+    /** The worktrees folder of the agents in the data folder. */
+    worktrees,
+    /** The note of `lander doctor` on the fake Mac while it has no worktree and no git on its PATH: a note with no repair. */
+    noWorktreeNote: { note: `The folder ${worktrees} holds 0 worktrees.`, check: `du -sh '${worktrees}'/*/*` },
     write,
     program,
     /**

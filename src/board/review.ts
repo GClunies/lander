@@ -3,7 +3,7 @@ import type { AgentRow } from "../core/agent.ts";
 import { endProjectReview, skipProjectReview } from "../core/project.ts";
 import { skipPullRequest } from "../core/review-queue.ts";
 import type { RexBlockId } from "../harness/contract.ts";
-import type { Launched } from "../telemetry/launch.ts";
+import type { Launched } from "../telemetry/launch/launch.ts";
 import { type Control, agentOf } from "../telemetry/agent.ts";
 import { type ReviewStart, startReview } from "../telemetry/review/agent.ts";
 import { startProjectReview } from "../telemetry/review/project.ts";

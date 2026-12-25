@@ -62,7 +62,7 @@ test.each([
 test.each([
   ["a spawn of rex outside the module of Rex", "src/telemetry/doctor.ts", 'export const run = () => Bun.spawn(["rex", "--autostart=false", "server", "status"]);', "spawns"],
   ["a spawn of rex with the cmd option", "src/telemetry/doctor.ts", 'export const run = () => Bun.spawnSync({ cmd: ["rex", "server", "status"] });', "spawns"],
-  ["a shell command of gh outside the module of GitHub", "src/telemetry/launch.ts", "export const view = () => Bun.$`gh pr view 1`;", "spawns"],
+  ["a shell command of gh outside the module of GitHub", "src/telemetry/launch/launch.ts", "export const view = () => Bun.$`gh pr view 1`;", "spawns"],
   ["a call to the GitHub API outside the module of GitHub", "src/telemetry/pull-request.ts", 'export const pull = (n: number) => fetch(`https://api.github.com/repos/acme/data/pulls/${n}`);', "names"],
   ["a spawn of linear outside the Tracker", "src/telemetry/doctor.ts", 'export const token = () => Bun.spawnSync(["linear", "auth", "token"]);', "spawns"],
   ["a call to the Linear API outside the Tracker", "src/core/model.ts", 'export const query = () => fetch("https://api.linear.app/graphql", { method: "POST" });', "names"],

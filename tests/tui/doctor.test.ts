@@ -23,6 +23,11 @@ async function doctor(mac: Mac) {
   return { code, lines: output.trimEnd().split("\n") };
 }
 
+/** The line of the note of `lander doctor` on the fake Mac while it has no worktree and no git on its PATH: a note with no repair. */
+function noWorktree(mac: Mac): string {
+  return `Note: ${mac.noWorktreeNote.note} Check: ${mac.noWorktreeNote.check}`;
+}
+
 /** Starts `lander telemetry`, and waits until it listens on its socket. */
 async function startTelemetry(mac: Mac) {
   const telemetry = run(mac, "telemetry");
@@ -41,7 +46,7 @@ async function startTelemetry(mac: Mac) {
 test("lander doctor exits with 0 when it finds no fault", async () => {
   using mac = fakeMac();
   await using _telemetry = await startTelemetry(mac);
-  expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault."] });
+  expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault.", noWorktree(mac)] });
 }, { timeout: 30_000 });
 
 // Each Lander process always looks for rex in /Applications, and CI has no Rex.
@@ -51,7 +56,7 @@ test.skipIf(rexAppHere)("lander doctor reports telemetry that did not find rex, 
   await using _telemetry = await startTelemetry(mac);
   expect(await doctor(mac)).toEqual({
     code: 1,
-    lines: ["Rex does not run. Repair: rex server start", "Telemetry cannot find rex, so it cannot start or resume agents. Repair: lander telemetry stop && lander"],
+    lines: ["Rex does not run. Repair: rex server start", "Telemetry cannot find rex, so it cannot start or resume agents. Repair: lander telemetry stop && lander", noWorktree(mac)],
   });
   const stop = run(mac, "telemetry", "stop");
   expect(await stop.exited).toBe(0);
@@ -63,9 +68,9 @@ test("lander doctor checks the sign-in of Linear for a Repo with a Linear team, 
   mac.telemetry();
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\nlinear = ["DATA"]\n`);
   mac.program("linear", scripts.linearSignedIn);
-  expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault."] });
+  expect(await doctor(mac)).toEqual({ code: 0, lines: ["Lander finds no fault.", noWorktree(mac)] });
   mac.program("linear", scripts.fails);
-  expect(await doctor(mac)).toEqual({ code: 1, lines: ["linear is not signed in to Linear. Repair: linear auth login"] });
+  expect(await doctor(mac)).toEqual({ code: 1, lines: ["linear is not signed in to Linear. Repair: linear auth login", noWorktree(mac)] });
 }, { timeout: 30_000 });
 
 test("lander doctor gives one line for each fault with the command that repairs it, and exits with 1", async () => {
@@ -82,6 +87,7 @@ test("lander doctor gives one line for each fault with the command that repairs 
       "Rex does not run. Repair: rex server start",
       "Telemetry does not run. Repair: lander",
       `${other}/.lander.toml does not exist. Repair: $EDITOR '${other}/.lander.toml'`,
+      noWorktree(mac),
     ],
   });
 }, { timeout: 30_000 });
@@ -93,7 +99,7 @@ test("a Tracker whose sign-in fails is one fault, and lander doctor reads none o
   mac.write(join(mac.repo, ".lander.toml"), '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\nstatus = "In QA"\n');
   mac.program("gh", scripts.fails);
   mac.program("linear", scripts.fails);
-  const signedOut = ["gh is not signed in to github.com. Repair: gh auth login", "linear is not signed in to Linear. Repair: linear auth login"];
+  const signedOut = ["gh is not signed in to github.com. Repair: gh auth login", "linear is not signed in to Linear. Repair: linear auth login", noWorktree(mac)];
   expect(await doctor(mac)).toEqual({ code: 1, lines: signedOut });
   rmSync(join(mac.bin, "gh"));
   rmSync(join(mac.bin, "linear"));
@@ -109,6 +115,7 @@ test("a bad config.toml is one fault, and the checks that need no config run too
     lines: [
       `${config}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes". Repair: $EDITOR '${config}'`,
       "Telemetry does not run. Repair: lander",
+      noWorktree(mac),
     ],
   });
 }, { timeout: 30_000 });
@@ -143,6 +150,7 @@ test("lander doctor prints a note apart from the faults, and a note alone keeps 
     lines: [
       "Lander finds no fault.",
       'Note: The harness claude reads ~/.agents/skills only through a folder of its own, which Lander does not read. Check: ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" Repair: mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
+      noWorktree(mac),
     ],
   });
 }, { timeout: 30_000 });

@@ -1,6 +1,6 @@
 import type { SkillName } from "../../core/config/user-file.ts";
 import { claimProjectReview, type ProjectReview, pullRequestIdsOf, releaseProjectReview } from "../../core/project.ts";
-import { launch } from "../launch.ts";
+import { launch } from "../launch/launch.ts";
 import { type Control, isAlive, repoNamed } from "../agent.ts";
 import { parallelRule, writingPreference } from "../prompt.ts";
 import type { ReviewStart } from "./agent.ts";

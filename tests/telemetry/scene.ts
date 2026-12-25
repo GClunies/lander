@@ -3,7 +3,7 @@ import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter, Launch, Agent, RexBlockId } from "../../src/harness/contract.ts";
 import type { AgentRow } from "../../src/core/agent.ts";
-import type { Launched } from "../../src/telemetry/launch.ts";
+import type { Launched } from "../../src/telemetry/launch/launch.ts";
 import type { TelemetryWatch } from "../../src/telemetry/process/background.ts";
 import type { ReviewStart } from "../../src/telemetry/review/agent.ts";
 import { type Control, agentOf, prepareAgent, type Target } from "../../src/telemetry/agent.ts";

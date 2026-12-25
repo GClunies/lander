@@ -149,7 +149,7 @@ test("lander doctor reports each read that keeps failing in the telemetry that r
       { fault: "Telemetry cannot read the Issues of the Linear team PD: the request failed: TypeError: fetch failed", repair: "open https://linearstatus.com" },
       { fault: "Telemetry cannot read the comments of the Linear team PD: Query too complex", repair: "gh issue create --repo GClunies/lander" },
     ],
-    notes: [],
+    notes: [mac.noWorktreeNote],
   });
   expect(await faults(mac)).toEqual([]);
   // With no config.toml that loads, no Repo names the GitHub repository of the rungs, so config.toml names it.
@@ -158,7 +158,7 @@ test("lander doctor reports each read that keeps failing in the telemetry that r
   expect((await doctorFindings(mac.env)).faults).toContainEqual({ fault: "Telemetry cannot read the rungs of the GitHub repository gclunies/Lander: GitHub answered 404.", repair: editConfig(mac) });
   telemetry.failing([]);
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\n`);
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
 });
 
 test("lander doctor reports telemetry that did not find rex, with its restart as the repair, also with reads that keep failing, and an agent start does not check it", async () => {
@@ -167,12 +167,12 @@ test("lander doctor reports telemetry that did not find rex, with its restart as
   const telemetry = await claim(openDatabase(mac.database), false);
   if (telemetry === undefined) throw new Error("another process has the socket");
   const noRex = { fault: "Telemetry cannot find rex, so it cannot start or resume agents.", repair: "lander telemetry stop && lander" };
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [noRex], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [noRex], notes: [mac.noWorktreeNote] });
   expect(await faults(mac)).toEqual([]);
   telemetry.failing([{ tracker: "github", source: "acme/data", read: "PRs", problem: "GitHub answered 502.", kind: "unavailable", since: 1_000 }]);
   expect(await doctorFindings(mac.env)).toEqual({
     faults: [noRex, { fault: "Telemetry cannot read the PRs of the GitHub repository acme/data: GitHub answered 502.", repair: "open https://www.githubstatus.com" }],
-    notes: [],
+    notes: [mac.noWorktreeNote],
   });
 });
 
@@ -182,30 +182,30 @@ test("lander doctor gives a note for the newer release that telemetry found, wit
   const telemetry = await claim(openDatabase(mac.database), true);
   if (telemetry === undefined) throw new Error("another process has the socket");
   const findings = (current: string) => doctorFindings(mac.env, undefined, undefined, current);
-  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [] });
+  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
   telemetry.release({ version: "0.3.0", pullRequests: 4, binary: "https://example.invalid/b", checksum: "https://example.invalid/c" });
   expect(await findings("0.2.1")).toEqual({
     faults: [],
-    notes: [{ note: "Lander 0.3.0 is out, with 4 merged PRs.", check: "open https://github.com/GClunies/lander/releases/latest", repair: "lander upgrade" }],
+    notes: [{ note: "Lander 0.3.0 is out, with 4 merged PRs.", check: "open https://github.com/GClunies/lander/releases/latest", repair: "lander upgrade" }, mac.noWorktreeNote],
   });
   // Telemetry of the old build still tells the release after lander upgrade installed it, and a source build upgrades from its checkout.
-  expect(await findings("0.3.0")).toEqual({ faults: [], notes: [] });
-  expect(await findings("source")).toEqual({ faults: [], notes: [] });
+  expect(await findings("0.3.0")).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
+  expect(await findings("source")).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
   telemetry.release(null);
-  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [] });
+  expect(await findings("0.2.1")).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
 });
 
 test("telemetry that writes no reads that keep failing, for example of an older build, gives no fault of a read", async () => {
   using mac = fakeMac();
   mac.telemetry([{ pid: process.pid, build: "older" }]);
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
 });
 
 test("telemetry of an older build, whose reads that keep failing have no kind, gives no fault of a read and none of rex", async () => {
   using mac = fakeMac();
   const read = { tracker: "linear", source: "ENG", read: "Issues", problem: "Not signed in.", since: 1_000 };
   mac.telemetry([{ pid: process.pid, build: "older" }, { failing: [read] }, { failing: [read], rexFound: false }]);
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
 });
 
 test("the .lander.toml of the Repo must exist and load", async () => {
@@ -256,14 +256,14 @@ test("lander doctor names each skill of the agent harness that is only in a shar
         repair: `cd '${mac.repo}' && mkdir -p .flywheel/skills && ln -s ../../.agents/skills/'spike' .flywheel/skills/`,
       },
     ],
-    notes: [],
+    notes: [mac.noWorktreeNote],
   });
   // An agent start runs no skill check.
   expect(await faults(mac)).toEqual([]);
 
   mac.program("codex", "exit 1");
   mac.write(userConfigFile(mac.home), config("openai"));
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
 
   // Claude reads ~/.agents/skills only through a folder of its own, so grilling and deslop give one note and no fault.
   mac.program("claude", "exit 1");
@@ -281,12 +281,13 @@ test("lander doctor names each skill of the agent harness that is only in a shar
         check: 'ls -ld "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"',
         repair: 'mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && { test -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" || ln -s ~/.agents/skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"; }',
       },
+      mac.noWorktreeNote,
     ],
   });
 
   // With no writing_skill, the writing skill is lander-writing, which Flywheel reads in ~/.agents/skills of the fake Mac.
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\n`);
-  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
   // In no shared skill folder, or only in a folder that the harness does not read, lander-writing gives a fault with the command that
   // installs it, which reaches each Repo, and not the link into one Repo.
   const noLanderWriting = {
@@ -296,7 +297,7 @@ test("lander doctor names each skill of the agent harness that is only in a shar
         repair: "npx skills add GClunies/lander --skill lander-writing -g -a universal -y",
       },
     ],
-    notes: [],
+    notes: [mac.noWorktreeNote],
   };
   rmSync(join(mac.home, ".agents", "skills", "lander-writing"), { recursive: true });
   expect(await doctorFindings(mac.env)).toEqual(noLanderWriting);
@@ -411,7 +412,7 @@ test.each([
   const policy = fakeGitHub(branchPolicy("GClunies/lander", "main", { rules: ["pull_request"] }));
   expect(await doctorFindings(mac.env, connectStatusReads(github, noLinear), policy.github)).toEqual({
     faults: [{ fault: expect.stringMatching(/^Lander could not read the statuses of GClunies\/lander\. /), repair: repair(mac) }],
-    notes: [],
+    notes: [mac.noWorktreeNote],
   });
 });
 
@@ -430,6 +431,7 @@ test("a rate limit of the check of the pull request requirement gives a note and
         check: "gh api 'repos/GClunies/lander'",
         repair: "open 'https://github.com/GClunies/lander/settings/branches'",
       },
+      mac.noWorktreeNote,
     ],
   });
   expect(github.requests.map(({ request }) => request)).toEqual(['POST /graphql {"owner":"GClunies","name":"lander"}']);
