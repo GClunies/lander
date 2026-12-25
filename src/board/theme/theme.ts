@@ -1,3 +1,4 @@
+import type { StyleDefinitionInput } from "@opentui/core";
 import { contrast, mix, shade } from "./color.ts";
 
 /** The built-in colors of the board, of the theme "lander". `bg` paints the screen, `raised` the selected line, the preview, and the popup, and `line` and `lineFocus` the borders and rules. */
@@ -20,6 +21,30 @@ export type Token = keyof typeof landerTheme;
 
 /** Each color of the board as `#rrggbb`. */
 export type Theme = Record<Token, string>;
+
+/** The Markdown colors of the theme, by the group of a highlight, for the editor and the detail pane. */
+export function markdownStyles(theme: Theme): Record<string, StyleDefinitionInput> {
+  return {
+    "markup.heading": { fg: theme.accent, bold: true },
+    "markup.strong": { bold: true },
+    "markup.italic": { italic: true },
+    "markup.strikethrough": { strikethrough: true },
+    "markup.raw": { fg: theme.good },
+    "markup.link": { fg: theme.accent, underline: true },
+    "markup.link.url": { fg: theme.muted, underline: true },
+    "markup.list": { fg: theme.warn },
+    "markup.quote": { fg: theme.muted, italic: true },
+    "punctuation.special": { fg: theme.faint },
+    label: { fg: theme.muted },
+    keyword: { fg: theme.bad },
+    string: { fg: theme.good },
+    number: { fg: theme.warn },
+    constant: { fg: theme.warn },
+    type: { fg: theme.warn },
+    function: { fg: theme.accent },
+    comment: { fg: theme.faint, italic: true },
+  };
+}
 
 /** The colors that a terminal reports, each as `#rrggbb` or null: its ANSI colors from 0 to 15, and its default text and background. */
 export type TerminalColors = { palette: readonly (string | null)[]; defaultForeground: string | null; defaultBackground: string | null };

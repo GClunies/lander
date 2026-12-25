@@ -22,7 +22,7 @@ test("the last line is a rule with the keys at the right, and keys that do not f
 test("the keys of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, done: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
-  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 }, offset: 0 } } as const;
+  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 } } } as const;
   const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
   const views = [{ ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
   expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([

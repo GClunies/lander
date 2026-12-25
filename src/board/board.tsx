@@ -1,3 +1,4 @@
+import type { ScrollBoxRenderable } from "@opentui/core";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show } from "solid-js";
 import { ConfigError } from "../core/config/field.ts";
@@ -5,27 +6,26 @@ import { followConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
-import { type AgentRow, readAgentEnd } from "../core/agent.ts";
+import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
 import { readDraftWrites } from "../core/sync/draft.ts";
-import { readProjectValues } from "../core/sync/values.ts";
-import { readWrites } from "../core/sync/write.ts";
-import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
+import { readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
-import { agentInputsOf, agentStateOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { agentInputsOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { type Menu, pressMenu } from "./menu.ts";
-import { issueLines, keyLines, projectLines, textsLines } from "./panes.ts";
+import { DetailPane } from "./pane/detail.tsx";
+import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
 import { Editor } from "./editor/editor.tsx";
-import { draftsOf, draftTags, issueTexts, projectTexts } from "./form/draft.ts";
-import { answerOf, bottomLines, bottomOf, edited, type Key, type Mode, nameOf, type Notice, type Pane, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { draftTags } from "./form/draft.ts";
+import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, type Pane, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { NewerFrame, upgradeKey } from "./newer.tsx";
@@ -134,17 +134,13 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const found = items().findIndex((item) => item.id === selectedId());
     return found >= 0 ? found : Math.max(0, Math.min(last, items().length - 1));
   }, 0);
-  const detail = createMemo((): Line[] => {
-    const pane = mode();
-    const shown = "under" in pane ? pane.under : pane;
-    if (shown.kind !== "detail") return [];
-    const { work, now } = data();
-    const { id } = shown.target;
-    if (shown.target.kind === "project") return projectLines(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size().width);
-    if (shown.target.kind === "texts") return textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, size().width);
-    const issue = work.issues.find((i) => i.id === id);
-    if (issue === undefined) return [];
-    return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), agentStateOf(issue.agent_id, issue, inputs()), now, size().width);
+  const place = createMemo(() => placeOf(mode()));
+  // The detail pane stays mounted while the help or the editor takes its place, so it keeps its scroll. A plain accessor and no memo, so
+  // the pane reads its rows again at each change of the mode, also back to the same pane, and a draft that a form or the editor stores shows in it.
+  const shownDetail = () => detailOf(mode());
+  const detail = createMemo(() => {
+    const shown = shownDetail();
+    return shown === undefined ? [] : detailSections(db, shown.target, data().work, inputs(), data().now, size().width);
   });
 
   const selected = () => items()[index()];
@@ -248,7 +244,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const showTexts = () => {
     const agentId = selectedWork()?.agent_id;
     if (agentId === undefined || agentId === null) setNotice({ text: "The selected line has no agent.", color: "muted" });
-    else setMode({ kind: "detail", target: { kind: "texts", id: agentId }, offset: 0 });
+    else setMode({ kind: "detail", target: { kind: "texts", id: agentId } });
   };
   /** Selects the line `id` for the user over the list that shows from the line `shown`, which keeps its place while the selected line shows. */
   const select = (id: string, shown = top()) => {
@@ -275,13 +271,14 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const item = selected();
     if (item?.kind === "repo") (item.open ? closeGroup : openGroup)();
     const opened = openedOf(item);
-    if (opened !== undefined) setMode({ kind: "detail", target: opened, offset: 0 });
+    if (opened !== undefined) setMode({ kind: "detail", target: opened });
   };
+  // The scrollbox of the detail pane holds the scroll of the pane.
+  const [paneBox, setPaneBox] = createSignal<ScrollBoxRenderable>();
   const scroll = (delta: number) => {
     const pane = mode();
-    if (pane.kind !== "detail" && pane.kind !== "help") return;
-    const length = pane.kind === "detail" ? detail().length : helpLines().length;
-    setMode({ ...pane, offset: Math.max(0, Math.min(length - height(), pane.offset + delta)) });
+    if (pane.kind === "detail") paneBox()?.scrollBy(delta);
+    if (pane.kind === "help") setMode({ ...pane, offset: Math.max(0, Math.min(helpLines().length - height(), pane.offset + delta)) });
   };
   /**
    * Moves the selection and the list by `delta` lines, and one more past the blank line between two Repos, so the selected line keeps its
@@ -404,10 +401,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
 
   const body = (): Line[] => {
     const width = size().width;
-    const current = mode();
+    const current = place();
     if (current.kind === "help") return helpLines().slice(current.offset, current.offset + height());
-    const pane = "under" in current ? current.under : current;
-    if (pane.kind === "detail") return detail().slice(pane.offset, pane.offset + height());
+    if (current.kind === "detail") return [];
     if (filter() !== "" && items().length === 0) return [textLine("  No Issue matches the filter.", width, "muted")];
     if (items().length === 0) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
@@ -434,10 +430,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {
-    const pane = mode();
-    const shown = "under" in pane ? pane.under : pane;
+    const shown = place().kind;
     const item = selected();
-    if (pane.kind === "help" || pane.kind === "editor" || shown.kind === "detail" || item === undefined) return [];
+    if ((shown !== "list" && shown !== "filter") || item === undefined) return [];
     const lines = previewLines(item, data().work, states(), size().width);
     // A blank line keeps the preview apart from the selected line when the list fills its room.
     return size().height - header().length - bottom().length >= 2 * lines.length + 1 ? [line([], size().width), ...lines] : [];
@@ -463,7 +458,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
         }}
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
-        <box flexDirection="column" flexGrow={1}>
+        <Show when={shownDetail()}>
+          <DetailPane sections={detail()} visible={place().kind === "detail"} ref={setPaneBox} />
+        </Show>
+        <box flexDirection="column" flexGrow={1} visible={place().kind !== "detail"}>
           <Show when={writes.shown()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
             {(pane: Extract<Mode, { kind: "editor" }>) => <Editor {...writes.editor(pane)} />}
           </Show>
