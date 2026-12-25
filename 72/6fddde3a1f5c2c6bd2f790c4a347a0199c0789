@@ -28,6 +28,7 @@ src/board/README.md
 src/telemetry/README.md
   s_1c22ef759ad952::t_f2142ecc98ae1b 67,71
   s_97c76f6dd2d173::t_0b02bb23f208e2 99
+  s_ede57e73f61f6a::t_7581118f7bc437 103
 tests/telemetry/agent/start.test.ts
   s_1c22ef759ad952::t_3b77799c5b9622 11-13,37,126-130,132,134-136
 tests/core/project-review.test.ts
@@ -87,6 +88,7 @@ src/telemetry/doctor.ts
   s_97c76f6dd2d173::t_bad86ff636e2dd 3,12,407-408,410-425,432,436-450,452-456,458
   s_d597872fff27d7::t_87ad194b494fbc 426-431,433-435
   s_d597872fff27d7::t_eace48f341701a 406,409,451,457,459-461,504
+  s_ede57e73f61f6a::t_7581118f7bc437 11,477-479,493-494,497,506
 docs/brief.md
   s_b8dab62f936dfa::t_5140431378083a 110
   s_b8dab62f936dfa::t_fb9c7b783cf6e5 111
@@ -138,12 +140,15 @@ tests/tui/board/board.test.ts
 docs/product-intent/doctor.md
   s_d597872fff27d7::t_d6ae622bcbfd7f 10
   s_b8dab62f936dfa::t_ed567043aa34a7 9
+  s_ede57e73f61f6a::t_7581118f7bc437 23-24
 tests/telemetry/doctor/checks.test.ts
   s_97c76f6dd2d173::t_902943a3a556e8 253-259
   s_d597872fff27d7::t_2b35a63db75bf5 6,212-224,227-232,245,247-252
   s_97c76f6dd2d173::t_9d7a99394b70c3 211,225-226,233-244
   s_d597872fff27d7::t_b0934ac69b5098 246
   s_97c76f6dd2d173::t_9cb0d11a176da2 260-261
+docs/architecture-intent/doctor.md
+  s_ede57e73f61f6a::t_7581118f7bc437 14
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -179,6 +184,14 @@ tests/telemetry/doctor/checks.test.ts
       "agent_id": {
         "tool": "opencode",
         "id": "agent-2e987f8c-dac4-4c5d-91ae-6e9cd8565735",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_ede57e73f61f6a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "3cfbe57c1818",
         "model": "claude-opus-5.5"
       },
       "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
