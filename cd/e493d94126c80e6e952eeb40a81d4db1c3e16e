@@ -1,0 +1,154 @@
+src/telemetry/shapes.ts
+  s_252b3b826609e8::t_6cd1e9697a8746 16-20,28-30
+src/core/stage.ts
+  s_252b3b826609e8::t_0ef54f1fe99447 26,28
+  s_252b3b826609e8::t_4e9746c891479f 24-25,27,158-162
+  s_252b3b826609e8::t_06a1165e852cce 164
+  s_252b3b826609e8::t_c0941f1cb391ac 165-168
+tests/core/database.test.ts
+  s_252b3b826609e8::t_3c36d26cfd2df6 67
+docs/data-model.md
+  s_252b3b826609e8::t_1b285cbf0cbc63 58,109-111,416-417,427-431
+tests/telemetry/agent/state.test.ts
+  s_252b3b826609e8::t_44ab9a4e000f92 11-12,43-46
+tests/board/lines.test.ts
+  s_252b3b826609e8::t_b700d0aee6b105 314-315,322,326-337,340-348
+  s_252b3b826609e8::t_cfe9ab5e9327e8 338-339
+  s_252b3b826609e8::t_2f7e592e0fae3e 349-350
+docs/product-intent/agent.md
+  s_252b3b826609e8::t_c2f8936a2a54fd 36
+docs/product-intent/merge.md
+  s_c7107392ddbe3c::t_50f31731fc9573 19
+  s_5f3fe09459314c::t_cc5d71de329c0a 3
+  s_252b3b826609e8::t_c2f8936a2a54fd 20-23
+docs/architecture-intent/merge.md
+  s_5f3fe09459314c::t_cc5d71de329c0a 13
+  s_c7107392ddbe3c::t_50f31731fc9573 15
+  s_5f3fe09459314c::t_6157e5ad2a9cb7 14
+tests/tui/cli/start.test.ts
+  s_252b3b826609e8::t_621d0f81134907 80
+tests/tui/cli/commands.test.ts
+  s_252b3b826609e8::t_0f08b5e6ff650f 104
+src/core/signal.ts
+  s_5f3fe09459314c::t_d5c618964155af 22,26-27,34
+  s_c7107392ddbe3c::t_0a2d852bdcd550 23-25,28-33
+tests/telemetry/tracker/issues.test.ts
+  s_252b3b826609e8::t_7c906c350cb272 167
+src/cli/guide.ts
+  s_252b3b826609e8::t_0f08b5e6ff650f 22
+scripts/architecture-allowlist.json
+  s_5f3fe09459314c::t_b49fe826f100d4 5-6
+tests/telemetry/recordings/devopness-devopness-4014.json
+  s_252b3b826609e8::t_c9fe5c145cc821 1117-1121
+docs/product-intent/guide.md
+  s_252b3b826609e8::t_0f08b5e6ff650f 11
+tests/core/fixtures.ts
+  s_252b3b826609e8::t_ec2a9c8db6d5ed 25-29,33,35,142-143
+src/telemetry/prompt.ts
+  s_252b3b826609e8::t_b1a6ca7d72c7d0 218
+  s_252b3b826609e8::t_92b5ad3ff8ee20 219
+  s_252b3b826609e8::t_f863948dae6ed9 59-62,242-243
+  s_252b3b826609e8::t_ce63e7c1773781 220-222
+tests/core/stage.test.ts
+  s_252b3b826609e8::t_7c906c350cb272 207,270,272
+  s_252b3b826609e8::t_23d7a19a829313 5,9,179-206,208-209,255,261,267-269,271,273-288,391
+  s_252b3b826609e8::t_ec2a9c8db6d5ed 27,399
+tests/telemetry/recordings/GClunies-lander-29.json
+  s_252b3b826609e8::t_c9fe5c145cc821 68-72
+src/core/agent.ts
+  s_c7107392ddbe3c::t_0a2d852bdcd550 6,130-131,137
+  s_5f3fe09459314c::t_b18864e8788312 128-129
+  s_c7107392ddbe3c::t_a8d93484119185 143-145
+tests/core/merge.test.ts
+  s_5f3fe09459314c::t_9e7843320670ef 6-7,11,26-32,66-67,75,257-345
+  s_c7107392ddbe3c::t_dae79a33283361 346-367
+tests/telemetry/stage.test.ts
+  s_5f3fe09459314c::t_b49fe826f100d4 123
+  s_5f3fe09459314c::t_88d698ebdefbce 85,124-126,130-135,137,139,143-146
+  s_252b3b826609e8::t_2d43547dcd5947 84,86-122,127-129,136,138,140-142,147-148
+tests/core/project-review.test.ts
+  s_252b3b826609e8::t_3c36d26cfd2df6 204
+src/core/schema.sql
+  s_252b3b826609e8::t_aff8a9045ec84f 731-738
+tests/telemetry/qa.test.ts
+  s_252b3b826609e8::t_621d0f81134907 142
+src/telemetry/agent.ts
+  s_252b3b826609e8::t_3dc8c95c2f7f90 97-98
+tests/telemetry/recordings/langfuse-langfuse-21876.json
+  s_252b3b826609e8::t_c9fe5c145cc821 1192-1196
+src/telemetry/rungs.ts
+  s_5f3fe09459314c::t_e5d7bb363777ec 6,98
+  s_252b3b826609e8::t_1e20d78e2ba6c1 89-90,99
+src/core/rows.ts
+  s_252b3b826609e8::t_aaa044d82e9fa6 10-15,19-21,83
+tests/telemetry/rungs.test.ts
+  s_252b3b826609e8::t_7c906c350cb272 61
+  s_252b3b826609e8::t_621d0f81134907 60,474
+tests/core/qa.test.ts
+  s_252b3b826609e8::t_ec2a9c8db6d5ed 69-70
+tests/telemetry/agent/start.test.ts
+  s_252b3b826609e8::t_621d0f81134907 232
+  s_252b3b826609e8::t_44ab9a4e000f92 14-16,42
+  s_252b3b826609e8::t_041f3a6571b7dc 43
+tests/telemetry/recordings/emberjs-ember.js-21881.json
+  s_252b3b826609e8::t_c9fe5c145cc821 587-591
+src/board/lines.ts
+  s_252b3b826609e8::t_3dc8c95c2f7f90 30-31
+tests/core/migration.test.ts
+  s_252b3b826609e8::t_3c36d26cfd2df6 19,36,56,150,198,235,271,298,324,358,389,413,458
+  s_252b3b826609e8::t_f8a4ed7feff6ca 7-8,454,476-492
+  s_252b3b826609e8::t_88a519bb6c85ca 493-494
+docs/brief.md
+  s_5f3fe09459314c::t_cc5d71de329c0a 110
+docs/product-intent/board.md
+  s_252b3b826609e8::t_c2f8936a2a54fd 7-8
+tests/telemetry/recordings/github-GClunies-lander-issues.json
+  s_252b3b826609e8::t_c9fe5c145cc821 60-64,81-85,102-106,123-127,144-148,164-168,185-189,206-210,227-231
+src/core/merge.ts
+  s_252b3b826609e8::t_853c24f4f02e59 95,97-98,101-102,105-106,121,123-125,127-131,136
+  s_5f3fe09459314c::t_c59f0c384b68e6 118
+  s_c7107392ddbe3c::t_0a2d852bdcd550 6,122
+  s_5f3fe09459314c::t_ea6d35a594160c 5,88,103-104,107-117,119-120,126,132-135,137-143
+  s_252b3b826609e8::t_c601d517d75eb0 96
+  s_252b3b826609e8::t_e1a0674880331a 99-100
+tests/telemetry/pull-request.test.ts
+  s_252b3b826609e8::t_65a0f2a543691b 265,332
+src/telemetry/pull-request.ts
+  s_252b3b826609e8::t_bad0beccd6161b 6,113-123,126-127,155,160-161
+  s_5f3fe09459314c::t_e5d7bb363777ec 4,138,170,192
+src/telemetry/README.md
+  s_5f3fe09459314c::t_cc5d71de329c0a 50,71
+  s_252b3b826609e8::t_724721779210ef 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cde493d94126c80e6e952eeb40a81d4db1c3e16e",
+  "prompts": {},
+  "sessions": {
+    "s_252b3b826609e8": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-e8112f4e-e587-4ea5-b92c-6f3a62f0c3ac",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_5f3fe09459314c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-9782d65f-6650-42db-8306-48df4c66ff8d",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_c7107392ddbe3c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-b5828ed4-dc84-4720-a724-4db9650fa2e5",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
