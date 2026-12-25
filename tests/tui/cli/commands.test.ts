@@ -55,6 +55,8 @@ const each = [
   "       lander start --pr <PR>",
   "       lander end <issue> [--yes]",
   "         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.",
+  "       lander end <issue>|<PR>, with the closing report on stdin",
+  "         An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch.",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),

@@ -77,7 +77,8 @@ test("a Project review starts one agent in a new tab, in a worktree at the HEAD 
   expect(db.query("SELECT project_id, repo_id, agent_id, made_at, ended_at FROM project_review").all()).toEqual([{ project_id: 1, repo_id: 1, agent_id: id, made_at: 1_000, ended_at: null }]);
   expect(db.query("SELECT pull_request_id FROM project_review_pull_request ORDER BY pull_request_id").all()).toEqual([{ pull_request_id: 5 }, { pull_request_id: 6 }, { pull_request_id: 7 }]);
   expect(readProjectReviews(db, control.config.repos).map((review) => review.agent?.id)).toEqual([id]);
-  expect(readAgents(db, control.config).map(({ id, label }) => ({ id, label }))).toEqual([{ id, label: "Review of the Project Billing" }]);
+  // The agent 1 of the Issues runs until it ends, also after each of its Issues merged.
+  expect(readAgents(db, control.config).map(({ id, label }) => ({ id, label }))).toEqual([{ id: 1, label: "#21 Invoice table" }, { id, label: "Review of the Project Billing" }]);
 });
 
 test("two starts of one Project review at the same time give one agent, and a start after it gives the agent that runs", async () => {
@@ -110,9 +111,11 @@ test("a start whose harness gives no session removes its rows, so the review is 
 });
 
 test("telemetry watches the agent of a Project review that runs, and notifies with its label", async () => {
-  const { fake, control, offer } = await merged();
+  const { fake, db, control, offer } = await merged();
+  // The agent of the Issues ended at done, and telemetry cleaned it up, so only the review agent runs.
+  db.run("INSERT INTO agent_end (agent_id, ended_at, reason, report, cleaned_at) VALUES (1, 8, 'done', 'Done', 9)");
   const notifications: Notification[] = [];
-  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined);
+  const telemetry = superviseAgents(control, () => undefined, async (notification) => void notifications.push(notification), true, () => undefined, async () => undefined);
   const { id, agent } = await settled(reviewLaunched(startProjectReview(control, offer())));
   telemetry.reconcile();
   await Bun.sleep(20);

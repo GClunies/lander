@@ -675,3 +675,43 @@ CREATE TABLE takeover_claim (
 ) STRICT;
 
 PRAGMA user_version = 25;
+
+CREATE TABLE agent_end_new (
+  id INTEGER PRIMARY KEY,
+  agent_id INTEGER UNIQUE REFERENCES agent (id),
+  issue_id INTEGER REFERENCES issue (id),
+  repo_id INTEGER REFERENCES repo (id),
+  harness TEXT,
+  started_at INTEGER,
+  ended_at INTEGER NOT NULL CHECK (started_at IS NULL OR ended_at >= started_at),
+  reason TEXT NOT NULL CHECK (reason IN ('closed', 'deleted', 'by_hand', 'done', 'upgrade')),
+  report TEXT CHECK ((report IS NOT NULL) = (reason = 'done')),
+  cleaned_at INTEGER CHECK (cleaned_at IS NULL OR agent_id IS NOT NULL),
+  CHECK ((agent_id IS NOT NULL) = (reason IN ('done', 'upgrade'))),
+  CHECK ((agent_id IS NULL) = (issue_id IS NOT NULL)),
+  CHECK ((issue_id IS NULL) = (repo_id IS NULL) AND (repo_id IS NULL) = (harness IS NULL)),
+  CHECK (agent_id IS NULL OR started_at IS NULL)
+) STRICT;
+
+INSERT INTO agent_end_new (id, issue_id, repo_id, harness, started_at, ended_at, reason)
+  SELECT id, issue_id, repo_id, harness, started_at, ended_at, reason FROM agent_end;
+
+DROP TABLE agent_end;
+
+ALTER TABLE agent_end_new RENAME TO agent_end;
+
+INSERT INTO agent_end (agent_id, ended_at, reason)
+  SELECT agent.id, unixepoch() * 1000, 'upgrade' FROM agent
+  WHERE EXISTS (SELECT 1 FROM work WHERE work.agent_id = agent.id)
+    AND NOT EXISTS (
+      SELECT 1 FROM work WHERE work.agent_id = agent.id AND NOT EXISTS (
+        SELECT 1 FROM pull_request AS newest
+        WHERE newest.id = (SELECT id FROM pull_request WHERE work_id = work.id ORDER BY opened_at DESC, id DESC LIMIT 1)
+          AND newest.state = 'merged'
+          AND NOT EXISTS (
+            SELECT 1 FROM rung WHERE rung.repo_id = agent.repo_id
+              AND (NOT EXISTS (SELECT 1 FROM deployment WHERE deployment.rung_id = rung.id AND deployment.commit_sha = newest.merge_sha)
+                OR NOT EXISTS (SELECT 1 FROM qa_run WHERE qa_run.work_id = work.id AND qa_run.rung_id = rung.id AND qa_run.commit_sha = newest.merge_sha AND qa_run.result = 'pass')))))
+  ORDER BY agent.id;
+
+PRAGMA user_version = 26;

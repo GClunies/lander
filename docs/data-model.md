@@ -51,7 +51,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - An `issue_claim` row holds one Issue for the start of an agent of that Issue, or of a Project that has it, while that start runs, as a `review_claim` row holds a PR. A Project start writes one row for each Issue that it prepared, or none. When the start writes the `agent` row, the `work` row of the Issue holds it.
 - A `takeover_claim` row holds one PR for the start of an agent that takes over that PR, while that start runs, as a `review_claim` row holds a PR. When the start writes the `agent` row, the `pull_request` row of the PR holds it.
 - Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
-- An `agent_end` row is the end of an agent for one of its Issues, so an agent of a Project writes one row for each Issue. It names no agent, because the end removes the agent with each row that names it. The reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user.
+- An `agent_end` row is the end of an agent. An end that removes the agent writes one row for each of its Issues, so an agent of a Project writes one row for each Issue, and the row names the Issue, the Repo, and the harness, and no agent, because the end removes the agent with each row that names it. Its reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user. An end that keeps the agent writes one row that names the agent: `done` with the closing report, from `lander end` at done, or `upgrade`, from migration 26. Its `cleaned_at` is null until telemetry closed the tab, removed the worktree, and deleted the branch of the agent. An agent with such a row has ended: telemetry delivers no signal to it, and resumes it never.
+- Migration 26 rebuilds `agent_end` with its rows, and writes one `upgrade` row for each agent of Issues or requests whose newest change PR or fix PR of each of its rows of `work` merged and passed QA on each rung of its Repo, as `stage` reads the same rows, so an agent whose work was done before the upgrade gets no done fact and ends with the cleanup of a done end.
 - Migration 23 drops `agent.start`. Each agent and each row that names it stays. An agent with a tab and no session is then the same as an agent whose start process stopped before its harness gave the session: telemetry delivers no signal to it and does not resume it.
 - Migration 25 adds the `issue_claim` and `takeover_claim` tables with no rows.
 
@@ -364,17 +365,6 @@ erDiagram
   issue |o--o{ draft : "issue_id"
   project |o--o{ draft : "project_id"
   write |o--o| draft : "write_id"
-  agent_end {
-    INTEGER id PK
-    INTEGER issue_id FK "an Issue of the agent that ended"
-    INTEGER repo_id FK "the Repo of the agent"
-    TEXT harness "the name of the adapter that ran the agent"
-    INTEGER started_at "the start of the agent, null for an agent from before migration 4"
-    INTEGER ended_at "the time of the end"
-    TEXT reason "closed or deleted for an end of telemetry, by_hand for an end of the user"
-  }
-  issue ||--o{ agent_end : "issue_id"
-  repo ||--o{ agent_end : "repo_id"
   issue_claim {
     INTEGER issue_id PK, FK "an Issue of a start that runs"
     INTEGER pid "the process whose start of an agent of the Issue runs"
@@ -385,6 +375,21 @@ erDiagram
     INTEGER number PK
     INTEGER pid "the process whose takeover of the PR runs"
   }
+  agent_end {
+    INTEGER id PK
+    INTEGER agent_id FK, UK "the agent of an end that keeps it, null for an end that removed it"
+    INTEGER issue_id FK "an Issue of the agent that an end removed"
+    INTEGER repo_id FK "the Repo of the agent that an end removed"
+    TEXT harness "the name of the adapter that ran the agent that an end removed"
+    INTEGER started_at "the start of the agent that an end removed, null for an agent from before migration 4"
+    INTEGER ended_at "the time of the end"
+    TEXT reason "closed or deleted for an end of telemetry, by_hand for an end of the user, done for lander end at done, upgrade for migration 26"
+    TEXT report "the closing report of a done end"
+    INTEGER cleaned_at "when telemetry cleaned up the tab, the worktree, and the branch of the agent that the end keeps"
+  }
+  agent |o--o| agent_end : "agent_id"
+  issue |o--o{ agent_end : "issue_id"
+  repo |o--o{ agent_end : "repo_id"
 ```
 
 ## Stages

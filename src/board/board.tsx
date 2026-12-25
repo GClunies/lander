@@ -5,7 +5,7 @@ import { followConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
 import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
 import { watchDatabase } from "../core/database.ts";
-import type { AgentRow } from "../core/agent.ts";
+import { type AgentRow, readAgentEnd } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
@@ -141,7 +141,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const { work, now } = data();
     const { id } = shown.target;
     if (shown.target.kind === "project") return projectLines(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size().width);
-    if (shown.target.kind === "texts") return textsLines(id, readAgentTexts(db, id), now, size().width);
+    if (shown.target.kind === "texts") return textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, size().width);
     const issue = work.issues.find((i) => i.id === id);
     if (issue === undefined) return [];
     return issueLines(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), agentStateOf(issue.agent_id, issue, inputs()), now, size().width);

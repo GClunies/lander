@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { claimIssues, claimTakeover, releaseIssues, releaseTakeover } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { prepareAgent, type Target } from "../../../src/telemetry/agent.ts";
@@ -144,4 +145,28 @@ test("a start holds its claim until its tab fails to start, and then writes no r
   const { id } = await startAgent(control, { kind: "issue", reference: "#14" });
   expect(db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
   expect({ tabs: openTabs().length, made: await madeIn(repo) }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/14"] } });
+});
+
+const issue14: Target = { kind: "issue", reference: "#14" };
+
+test("two starts of one Issue through two connections give one agent in one tab, and the second says that a start is in progress and makes nothing", async () => {
+  const { home, repo, db, starts, openTabs, control } = await scene();
+  const file = join(home, "lander.db");
+  db.run(`VACUUM INTO '${file}'`);
+  const holding = held(control);
+  const first = { ...holding.control, db: openDatabase(file) };
+  const second = { ...holding.control, db: openDatabase(file) };
+  const [one, two] = await Promise.all([prepareAgent(first, issue14), prepareAgent(second, issue14)]);
+
+  const started = one.start();
+  await until(() => holding.checks() === 1);
+  expect(await refusal(two.start())).toBe("A start of #14 is in progress. Try again when it ends.");
+  expect({ checks: holding.checks(), starts: starts.length, made: await madeIn(repo) }).toEqual({ checks: 1, starts: 0, made: { worktrees: 0, branches: [] } });
+
+  holding.release();
+  const { id } = await settled(started);
+  expect({ tabs: openTabs().length, made: await madeIn(repo) }).toEqual({ tabs: 1, made: { worktrees: 1, branches: ["lander/14"] } });
+  expect(second.db.query("SELECT id FROM agent").all()).toEqual([{ id }]);
+  expect(second.db.query("SELECT agent_id, issue_id FROM work").all()).toEqual([{ agent_id: id, issue_id: 1 }]);
+  expect(second.db.query("SELECT * FROM issue_claim").all()).toEqual([]);
 });

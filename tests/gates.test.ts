@@ -4,13 +4,13 @@ import { gateOf, gatesOf } from "../src/core/config/gates.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
 import { userFile } from "../src/core/config/user-file.ts";
 
-const gateNames = ["merge", "promote_prod", "start_project", "post_review"] as const;
+const gateNames = ["merge", "promote_prod", "start_project", "post_review", "end_agent"] as const;
 type Gate = (typeof gateNames)[number];
 type Mode = "ask" | "auto";
 type SomeGates = { [G in Gate]?: Mode };
 
 /** The defaults of the Brief, for a gate that no table sets. */
-const defaults = { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask" } as const;
+const defaults = { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" } as const;
 
 const configAt = { file: "config.toml", key: "" };
 
@@ -27,9 +27,9 @@ function gates(table: Record<string, unknown>, repo: string, lander: Record<stri
 }
 
 const mode = fc.constantFrom<Mode>("ask", "auto");
-const someGates: fc.Arbitrary<SomeGates> = fc.record({ merge: mode, promote_prod: mode, start_project: mode, post_review: mode }, { requiredKeys: [] });
+const someGates: fc.Arbitrary<SomeGates> = fc.record({ merge: mode, promote_prod: mode, start_project: mode, post_review: mode, end_agent: mode }, { requiredKeys: [] });
 const ask = fc.constant("ask");
-const asks = fc.record({ merge: ask, promote_prod: ask, start_project: ask, post_review: ask }, { requiredKeys: [] });
+const asks = fc.record({ merge: ask, promote_prod: ask, start_project: ask, post_review: ask, end_agent: ask }, { requiredKeys: [] });
 
 const owners = ["crexi", "GClunies", "octocat"];
 const names = ["data", "lander"];
@@ -64,7 +64,7 @@ test("with no table, each gate is ask", () => {
 
 test('with [gates."crexi/*"] merge = "ask" and no table for crexi/data, crexi/data gets merge = "ask" and each other gate from [gates]', () => {
   const { gates: user } = userFile.parse(Bun.TOML.parse('[gates]\npost_review = "auto"\n[gates."crexi/*"]\nmerge = "ask"\n'), configAt);
-  expect(gatesOf(user, "crexi/data", noAsks)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto" });
+  expect(gatesOf(user, "crexi/data", noAsks)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "auto", end_agent: "ask" });
 });
 
 test("a gate of a Repo with two GitHub repositories is ask when the tables of one of them give ask, and a Repo with no GitHub repository gets [gates] and its .lander.toml", () => {

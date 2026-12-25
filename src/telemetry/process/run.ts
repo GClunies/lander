@@ -62,7 +62,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
-  const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed);
+  const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed, closeTab);
   let stopping = false;
   exitOnStop(() => {
     stopping = true;

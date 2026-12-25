@@ -10,7 +10,7 @@ import { isFinal, stage } from "./stage.ts";
 export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; agent_id: number | null };
 
 /**
- * An agent that runs: it has an Issue or request that is not in a final stage, it is the review agent of the PR that the review queue
+ * An agent that runs: it has Issues or requests and has not ended, it is the review agent of the PR that the review queue
  * shows, it is a review by hand that runs, or it is a Project review that the user has not ended. The repo is the name of its Repo. The
  * block and the folder are the `Tab` of the harness contract, and the session is null until the harness gives it. The label is the key
  * and the title of the Issue of its first Issue, its request, the PR of a review, or the Project of a Project review. The tab name is the
@@ -70,17 +70,24 @@ export function findIssue(db: Database, reference: string, repos: ConfigRepos): 
   return issue;
 }
 
-/** The agents with an Issue or request that is not in a final stage. An agent from before migration 4 has no tab. */
-export function agentsWithWork(db: Database): AgentRow[] {
-  const work = db.query<{ id: number }, [number]>("SELECT id FROM work WHERE agent_id = ?");
+/** The SQL of the condition that the row `agent` ended: an end record names it, from `lander end` at done or from the upgrade of migration 26. */
+const ended = "EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)";
+
+/** The SQL of the columns of an `AgentRow` of the row `agent`, joined to its `repo`. */
+const agentColumns = `agent.id, repo.name AS repo, agent.harness, agent.session, agent.block, agent.folder, agent.tab_name,
+  (SELECT coalesce(issue.key || ' ' || issue.title, work.request) FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id ORDER BY work.id LIMIT 1) AS label`;
+
+/**
+ * The agents of Issues and requests that run: each agent with a row of `work` that has not ended, also when its work is in a final stage, so
+ * that the last fact and the done fact reach it. An agent from before migration 4 has no tab.
+ */
+export function workAgents(db: Database): AgentRow[] {
   return db
     .query<AgentRow, []>(
-      `SELECT agent.id, repo.name AS repo, harness, session, block, folder, tab_name,
-          (SELECT coalesce(issue.key || ' ' || issue.title, work.request) FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id ORDER BY work.id LIMIT 1) AS label
-      FROM agent JOIN repo ON repo.id = agent.repo_id WHERE block IS NOT NULL ORDER BY agent.id`,
+      `SELECT ${agentColumns} FROM agent JOIN repo ON repo.id = agent.repo_id
+      WHERE block IS NOT NULL AND EXISTS (SELECT 1 FROM work WHERE work.agent_id = agent.id) AND NOT ${ended} ORDER BY agent.id`,
     )
-    .all()
-    .filter((agent) => work.all(agent.id).some(({ id }) => !isFinal(stage(readWorkRows(db, id)))));
+    .all();
 }
 
 /**
@@ -98,13 +105,13 @@ export function projectReviewAgents(db: Database, repos: ConfigRepos): AgentRow[
 }
 
 /**
- * The agents that run, oldest first: each agent with an Issue or request that is not in a final stage, the review agent of the PR that
+ * The agents that run, oldest first: each agent of Issues and requests that has not ended, the review agent of the PR that
  * the review queue shows, each review by hand that runs, and each Project review that runs. A review of the queue closes the tab of the
  * review of the queue before it, so only one review of the queue runs.
  */
 export function readAgents(db: Database, config: Pick<Config, "review_queue" | "repos">): AgentRow[] {
   const { agent, byHand } = readReviewQueue(db, config.review_queue, config.repos);
-  return [...agentsWithWork(db), ...(agent === undefined ? [] : [agent]), ...byHand.map((review) => review.agent), ...projectReviewAgents(db, config.repos)].toSorted(
+  return [...workAgents(db), ...(agent === undefined ? [] : [agent]), ...byHand.map((review) => review.agent), ...projectReviewAgents(db, config.repos)].toSorted(
     (a, b) => a.id - b.id,
   );
 }
@@ -118,14 +125,14 @@ export type SignalRow = { id: number; fact: string; url: string; interrupted: bo
 /**
  * The signals of the Issues and the request of the agent that telemetry saw after the start and whose delivery did not finish, oldest first: each
  * signal with no `delivery` row, and each signal whose `delivery` row is not finished. A signal of an Issue or request belongs to the Issue, to one
- * of its PRs, or to a promotion PR that carries it.
+ * of its PRs, or to a promotion PR that carries it. An agent that ended gets no signal.
  */
 export function undeliveredSignals(db: Database, agentId: number): SignalRow[] {
   return db
     .query<Omit<SignalRow, "interrupted"> & { interrupted: 0 | 1 }, [number]>(
       `SELECT signal.id, signal.fact, signal.url, delivery.signal_id IS NOT NULL AS interrupted FROM signal JOIN agent ON agent.id = ?1
       LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.agent_id = ?1
-      WHERE signal.observed_at >= agent.started_at
+      WHERE signal.observed_at >= agent.started_at AND NOT ${ended}
         AND (signal.issue_id IN (SELECT issue_id FROM work WHERE agent_id = ?1)
           OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = ?1)
           OR signal.pull_request_id IN (SELECT promotion_work.pull_request_id FROM promotion_work JOIN work ON work.id = promotion_work.work_id WHERE work.agent_id = ?1))
@@ -160,11 +167,14 @@ export async function deliverSignals(db: Database, agentId: number, signals: rea
   write("UPDATE delivery SET finished = 1 WHERE signal_id = ? AND agent_id = ?", signals);
 }
 
-/** Moves the agent from the tab `from` to the new tab of a resume. It changes nothing and gives false when the agent is in another tab already. */
+/**
+ * Moves the agent from the tab `from` to the new tab of a resume. It changes nothing and gives false when the agent is in another tab
+ * already, or when it ended during the resume, so that its cleanup does not miss the new tab.
+ */
 export function moveAgent(db: Database, id: number, from: string, to: { session: string; block: string }): boolean {
   return (
     db
-      .query<never, { id: number; from: string; session: string; block: string }>("UPDATE agent SET session = $session, block = $block WHERE id = $id AND block = $from")
+      .query<never, { id: number; from: string; session: string; block: string }>(`UPDATE agent SET session = $session, block = $block WHERE id = $id AND block = $from AND NOT ${ended}`)
       .run({ id, from, ...to }).changes === 1
   );
 }
@@ -320,11 +330,11 @@ export type EndingAgent = {
   issues: { id: number; key: string; gone: "closed" | "deleted" | null }[];
 };
 
-/** The agent of Issues with the ID, or undefined when no agent has the ID or the agent has a request. */
+/** The agent of Issues with the ID, or undefined when no agent has the ID, the agent has a request, or the agent ended. */
 export function readEndingAgent(db: Database, id: number): EndingAgent | undefined {
   const agent = db
     .query<Omit<EndingAgent, "issues"> & { requests: number }, [number]>(
-      "SELECT id, block, folder, branch, (SELECT count(*) FROM work WHERE work.agent_id = agent.id AND work.issue_id IS NULL) AS requests FROM agent WHERE id = ?",
+      `SELECT id, block, folder, branch, (SELECT count(*) FROM work WHERE work.agent_id = agent.id AND work.issue_id IS NULL) AS requests FROM agent WHERE id = ? AND NOT ${ended}`,
     )
     .get(id);
   if (agent === null || agent.requests > 0) return undefined;
@@ -386,4 +396,75 @@ export function endAgent(db: Database, id: number, block: string | null, byHand:
       return "ended";
     })
     .immediate();
+}
+
+/**
+ * The end of an agent whose rows stay: `done`, from `lander end` with the closing report, or `upgrade`, from migration 26 for an agent whose
+ * work was in a final stage already. `cleaned_at` is the time when telemetry closed its tab, removed its worktree, and deleted its branch, or
+ * null before.
+ */
+export type AgentEnd = { reason: "done" | "upgrade"; report: string | null; ended_at: number; cleaned_at: number | null };
+
+/** The end of the agent with the ID, or undefined while it runs or when no end keeps its rows. */
+export function readAgentEnd(db: Database, agentId: number): AgentEnd | undefined {
+  return db.query<AgentEnd, [number]>("SELECT reason, report, ended_at, cleaned_at FROM agent_end WHERE agent_id = ?").get(agentId) ?? undefined;
+}
+
+/** The agent of the work of a PR that Lander follows, a change PR or a fix PR, or undefined when Lander follows no such PR. */
+export function pullRequestAgent(db: Database, githubRepo: string, number: number): number | undefined {
+  return (
+    db
+      .query<{ agent_id: number }, [string, number]>(
+        "SELECT work.agent_id FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE lower(pull_request.github_repo) = lower(?) AND pull_request.number = ?",
+      )
+      .get(githubRepo, number)?.agent_id ?? undefined
+  );
+}
+
+/**
+ * Ends the agent of Issues or requests at done, in one transaction: it writes the end record with the reason `done` and the closing report,
+ * and it keeps each row of the agent, so its Issues, PRs, checks, QA results, and deliveries stay. Telemetry then delivers no signal to the
+ * agent, and it closes the tab, removes the worktree, and deletes the branch when the turn of the agent ends. It throws the reason when no
+ * agent of Issues or requests has the ID, when the agent ended already, and when an Issue or request of the agent is not in a final stage,
+ * with the reason of each such stage.
+ */
+export function endAsDone(db: Database, agentId: number, report: string, now: number): void {
+  db.transaction(() => {
+    const work = db
+      .query<{ id: number; name: string }, [number]>(
+        "SELECT work.id, coalesce(issue.key, 'the request ' || work.request) AS name FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = ? ORDER BY work.id",
+      )
+      .all(agentId);
+    if (work.length === 0) throw new Error(`Agent ${agentId} works on no Issue and no request.`);
+    if (readAgentEnd(db, agentId) !== undefined) throw new Error(`Agent ${agentId} ended already.`);
+    const open = work.flatMap(({ id, name }) => {
+      const result = stage(readWorkRows(db, id));
+      return isFinal(result) ? [] : [`${name} is not done yet: ${result.reason}`];
+    });
+    if (open.length > 0) throw new Error(`Agent ${agentId} cannot end, because its work is not done. ${open.join(". ")}. End after the done fact of each Issue or request.`);
+    db.query<never, [number, number, string]>("INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (?, ?, 'done', ?)").run(agentId, now, report);
+  }).immediate();
+}
+
+/** The agents that ended and keep their rows, whose tab, worktree, and branch telemetry has not cleaned up yet, oldest first. An agent with no tab has nothing to clean up. */
+export function endingAgents(db: Database): AgentRow[] {
+  return db
+    .query<AgentRow, []>(
+      `SELECT ${agentColumns} FROM agent JOIN repo ON repo.id = agent.repo_id JOIN agent_end ON agent_end.agent_id = agent.id
+      WHERE agent.block IS NOT NULL AND agent_end.cleaned_at IS NULL ORDER BY agent.id`,
+    )
+    .all();
+}
+
+/**
+ * The other agent that runs in the same worktree, if one does. Two Issues with the same key in two GitHub repositories of one Repo get the
+ * same worktree, so the cleanup of one must not remove the worktree of the other.
+ */
+export function sharerOf(db: Database, id: number, folder: string): number | undefined {
+  return db.query<{ id: number }, [number, string]>(`SELECT id FROM agent WHERE id != ? AND folder = ? AND NOT ${ended} ORDER BY id LIMIT 1`).get(id, folder)?.id;
+}
+
+/** Writes the time when telemetry finished the cleanup of the agent that ended, so the cleanup does not run again. */
+export function recordCleanup(db: Database, agentId: number, now: number): void {
+  db.query<never, [number, number]>("UPDATE agent_end SET cleaned_at = ? WHERE agent_id = ? AND cleaned_at IS NULL").run(now, agentId);
 }

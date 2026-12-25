@@ -20,7 +20,7 @@ import schema from "../../src/core/schema.sql" with { type: "text" };
 import { scratchFolder } from "../scratch.ts";
 
 const repos = [{ name: "data" }];
-const config = { repos: [{ name: "data", path: "/tmp/data" as AbsolutePath, github: ["acme/data"], linear: [], rungs: [], merge: undefined, post_review: undefined, promote_prod: undefined, start_project: undefined }], review_queue: { enabled: false, rules: [], only_matching: false } };
+const config = { repos: [{ name: "data", path: "/tmp/data" as AbsolutePath, github: ["acme/data"], linear: [], rungs: [], merge: undefined, post_review: undefined, promote_prod: undefined, start_project: undefined, end_agent: undefined }], review_queue: { enabled: false, rules: [], only_matching: false } };
 
 /**
  * The Repo data with the Projects Billing and Ledger, and the Repo web, which is not in the config. #21 and #22 are in Billing, and #22 is
@@ -201,7 +201,7 @@ test("migration 20 marks each set of merges from before it as skipped, so an upg
   pullRequest(old, 31, 7, "open");
   old.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 25 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 26 });
   expect(db.query("SELECT project_id, repo_id, agent_id, made_at = ended_at AS skipped FROM project_review ORDER BY id").all()).toEqual([
     { project_id: 1, repo_id: 1, agent_id: null, skipped: 1 },
     { project_id: 2, repo_id: 1, agent_id: null, skipped: 1 },

@@ -44,6 +44,8 @@ test.each<{ name: string; facts: Partial<AgentFacts>; subject: Subject; state: A
   { name: "idle with each fact and QA failed", facts: {}, subject: work(stages.qaFailed), state: needsYou("stuck") },
   { name: "idle with each fact and mergeable with merge = ask", facts: {}, subject: work(stages.mergeable, "ask"), state: needsYou("stuck") },
   { name: "an idle review agent", facts: {}, subject: { kind: "review" }, state: needsYou("stuck") },
+  { name: "an idle agent whose work is each done, with each done fact", facts: {}, subject: { kind: "done" }, state: needsYou("stuck") },
+  { name: "an idle agent whose work is each done, before it got its done fact", facts: { undelivered: true }, subject: { kind: "done" }, state: working },
   { name: "a question of the harness", facts: { contact: { kind: "needs_user", reason: "question" } }, subject: work(stages.ci), state: needsYou("question") },
   { name: "a permission prompt of the harness", facts: { contact: { kind: "needs_user", reason: "permission" } }, subject: work(stages.ci), state: needsYou("permission") },
   { name: "a sign-in of the harness", facts: { contact: { kind: "needs_user", reason: "auth" } }, subject: { kind: "review" }, state: needsYou("auth") },

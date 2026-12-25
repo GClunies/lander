@@ -53,7 +53,7 @@ const forms = {
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
   upgrade: ["lander upgrade"],
   start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
-  end: ["lander end <issue> [--yes]", yesLine("The end")],
+  end: ["lander end <issue> [--yes]", yesLine("The end"), "lander end <issue>|<PR>, with the closing report on stdin", "  An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch."],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   review: ["lander review <PR>"],
   issue: [

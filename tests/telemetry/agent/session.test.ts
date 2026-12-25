@@ -22,7 +22,7 @@ async function asking() {
   const world = await scene();
   world.fake.distrust(join(dataFolder(world.home), "worktrees", "data", "14") as AbsolutePath);
   const warnings: string[] = [];
-  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, true, () => undefined);
+  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, true, () => undefined, async () => undefined);
   const rows = () => world.db.query("SELECT id, session, block FROM agent").all();
   const work = () => world.db.query("SELECT issue_id FROM work").all();
   return { ...world, warnings, telemetry, rows, work };

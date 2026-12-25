@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { endAsDone } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { addCreate, deriveWrite } from "../../src/core/sync/write.ts";
@@ -113,10 +114,11 @@ test("the work has each request, with its stage and its agent, and each agent th
       agent_id: 3,
     },
   ]);
-  // Agent 1 has no tab, as an agent from before migration 4, and the request of agent 3 is in a final stage.
-  expect<unknown>(work.agents).toEqual([
-    { id: 2, repo: "lander", harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README", tab_name: null },
-  ]);
+  // Agent 1 has no tab, as an agent from before migration 4. Agent 3 runs while its request is in a final stage, until it ends.
+  const second = { id: 2, repo: "lander", harness: "flywheel", session: "s2", block: "block:2", folder: "/tmp/lander/2", label: "Fix the typo in the README", tab_name: null };
+  expect<unknown>(work.agents).toEqual([second, { ...second, id: 3, session: "s3", block: "block:3", folder: "/tmp/lander/3", label: "Bump the version" }]);
+  endAsDone(db, 3, "Done", 500);
+  expect<unknown>(readWork(db, await configOf()).agents).toEqual([second]);
 });
 
 test("an Issue whose newest PR closed with no merge while an older PR is open is started, and an older PR is open", async () => {
@@ -248,5 +250,6 @@ test("the detail of an Issue has its PRs and its signals, newest first, no signa
     ],
     status: [{ project: { id: "p1", name: "Board" }, option: null }],
     approach: null,
+    end: undefined,
   });
 });

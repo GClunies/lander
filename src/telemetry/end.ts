@@ -1,4 +1,6 @@
-import { abandonedAgents, endAgent, type EndingAgent, type EndResult, readEndingAgent } from "../core/agent.ts";
+import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { abandonedAgents, type AgentRow, endAgent, type EndingAgent, type EndResult, readAgentEnd, readEndingAgent, recordCleanup, sharerOf } from "../core/agent.ts";
 import type { AbsolutePath } from "../core/config/user-file.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Control, Tabs } from "./agent.ts";
@@ -74,6 +76,7 @@ async function end(control: Control, id: number, byHand: boolean, close: Tabs["c
  * throws when no agent of Issues has the ID.
  */
 export async function prepareEnd(control: Control, agentId: number, close: Tabs["close"]): Promise<PreparedEnd> {
+  if (readAgentEnd(control.db, agentId) !== undefined) throw new Error(`Agent ${agentId} ended already.`);
   const agent = readEndingAgent(control.db, agentId);
   if (agent === undefined) throw new Error(`Agent ${agentId} runs on no Issue, so Lander cannot end it.`);
   const asked = keptText(agent, await commitsOf(agent));
@@ -119,4 +122,41 @@ export async function endAbandonedAgents(
       warn(`Lander could not end agent ${agent.id}, and the next poll tries again. ${String(error)}`);
     }
   }
+}
+
+/** Runs git with the arguments, and gives its output with no newline at the end. A git that fails throws its error. */
+async function git(args: readonly string[]): Promise<string> {
+  const run = await Bun.$`git ${args}`.nothrow().quiet();
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.toString().trim()}`);
+  return run.stdout.toString().trim();
+}
+
+/**
+ * Cleans up an agent that ended and keeps its rows, after its turn ended: it closes its Rex tab, runs `git worktree remove --force` on its
+ * worktree, which removes untracked, modified, and ignored files too, and runs `git branch -D` on the branch that the worktree had checked out,
+ * whatever its name and also when git counts it as unmerged, for example after a squash merge. A worktree at a detached HEAD deletes no branch.
+ * A tab or a worktree that is gone is no error. Then it writes the time of the cleanup, so the cleanup runs one time, and gives the line for
+ * the log. Lander deletes no remote branch, because GitHub deletes the head branch of a merged PR.
+ */
+export async function cleanUp(db: Database, row: AgentRow, close: Tabs["close"], now: () => number): Promise<string> {
+  await close(row.block as RexBlockId);
+  const done = ["closed its Rex tab"];
+  const sharer = sharerOf(db, row.id, row.folder);
+  if (sharer !== undefined) done.push(`kept its worktree ${row.folder} and its branch, because agent ${sharer} runs in them`);
+  else if (existsSync(row.folder)) {
+    // The full ref names the branch also when a tag has its name, where --short gives heads/<name>. symbolic-ref exits with 1 and no
+    // error at a detached HEAD, which has no branch.
+    const head = await Bun.$`git -C ${row.folder} symbolic-ref -q HEAD`.nothrow().quiet();
+    const branch = head.exitCode === 0 ? head.stdout.toString().trim().replace(/^refs\/heads\//, "") : undefined;
+    if (branch === undefined && head.exitCode !== 1) throw new Error(`git could not read the HEAD of ${row.folder}: ${head.stderr.toString().trim()}`);
+    const common = await git(["-C", row.folder, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    await git(["-C", row.folder, "worktree", "remove", "--force", row.folder]);
+    done.push(`removed its worktree ${row.folder}`);
+    if (branch !== undefined) {
+      await git([`--git-dir=${common}`, "branch", "-D", "--", branch]);
+      done.push(`deleted its branch ${branch}`);
+    }
+  }
+  recordCleanup(db, row.id, now());
+  return `Lander cleaned up agent ${row.id}, which ended: it ${new Intl.ListFormat("en").format(done)}.`;
 }

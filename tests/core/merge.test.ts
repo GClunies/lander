@@ -21,7 +21,7 @@ async function merging(toml = "") {
   );
   world.db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed')");
   const warnings: string[] = [];
-  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, true, () => undefined);
+  const telemetry = superviseAgents(world.control, (message) => warnings.push(message), undefined, true, () => undefined, async () => undefined);
   const facts = () => world.fake.prompts(agent.session).slice(1);
   const stageOf = () => readWork(world.db, world.control.config).issues[0]?.stage;
   /** Reads the rows again, as after a poll or a commit of the board, and gives the agent time to get a fact. */
