@@ -375,7 +375,7 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
 });
 
 test.each([
-  // The answers of GitHub as it gave them on 2026-12-22, and a 502 and a rate limit by hand.
+  // The answers of GitHub as it gave them on 2026-12-22, and a 502, a rate limit, and the server error of GitHub by hand.
   { name: "a 401", answer: () => Response.json({ message: "Bad credentials", documentation_url: "https://docs.github.com/rest", status: "401" }, { status: 401 }), repair: () => "gh auth refresh --hostname github.com --scopes project" },
   {
     name: "an error of the type NOT_FOUND",
@@ -388,6 +388,12 @@ test.each([
   },
   { name: "a 502", answer: () => new Response("Bad Gateway", { status: 502 }), repair: () => "open https://www.githubstatus.com" },
   { name: "a rate limit", answer: () => new Response(null, { status: 403, headers: { "retry-after": "60" } }), repair: () => "open https://www.githubstatus.com" },
+  {
+    name: "the server error of GitHub",
+    answer: () =>
+      Response.json({ data: null, errors: [{ message: "Something went wrong while executing your query on 2026-12-21T18:22:44Z. Please include `C0DE:1234:5678:9ABC:DEF0` when reporting this issue." }] }),
+    repair: () => "open https://www.githubstatus.com",
+  },
   {
     name: "an error of a field that does not exist",
     answer: () =>

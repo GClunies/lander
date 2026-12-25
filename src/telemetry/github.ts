@@ -21,7 +21,9 @@ export class GitHubError extends Error {
 /**
  * GitHub answered the request with GraphQL errors, for example a value that a mutation does not accept, or a missing permission.
  * Another send gets the same answer. The kind is `signIn` when an error has the type INSUFFICIENT_SCOPES, a scope that the token
- * lacks, `notFound` when an error has the type FORBIDDEN, an object that the sign-in has no access to, and `refused` otherwise.
+ * lacks, `notFound` when an error has the type FORBIDDEN, an object that the sign-in has no access to, `unavailable` when each
+ * error has no type, no locations, and no extensions, the server error of GitHub `Something went wrong while executing your query`,
+ * and `refused` otherwise.
  */
 export class Refused extends GitHubError {}
 
@@ -64,7 +66,13 @@ type Fetch = (url: string, init: Init) => Promise<Response>;
 const api = "https://api.github.com";
 const minute = 60_000;
 // GitHub leaves out `data` when an error stops the whole request, for example a query that does not parse.
-const graphqlBody = z.object({ data: z.unknown().optional(), errors: z.array(z.object({ type: z.string().optional(), message: z.string() })).default([]) });
+const graphqlError = z.object({
+  type: z.string().optional(),
+  locations: z.array(z.object({ line: z.number(), column: z.number() })).optional(),
+  extensions: z.record(z.string(), z.unknown()).optional(),
+  message: z.string(),
+});
+const graphqlBody = z.object({ data: z.unknown().optional(), errors: z.array(graphqlError).default([]) });
 
 /** Whether the gh that the PATH finds is signed in to github.com. `--no-refresh` keeps gh from writing a new token. */
 export async function ghSignedIn(PATH: string): Promise<boolean> {
@@ -191,9 +199,10 @@ function statusKind(status: number): FailureKind {
   return "refused";
 }
 
-function refusalKind(errors: z.output<typeof graphqlBody>["errors"]): FailureKind {
+function refusalKind(errors: z.output<typeof graphqlError>[]): FailureKind {
   if (errors.some((error) => error.type === "INSUFFICIENT_SCOPES")) return "signIn";
   if (errors.some((error) => error.type === "FORBIDDEN")) return "notFound";
+  if (errors.every((error) => error.type === undefined && error.locations === undefined && error.extensions === undefined)) return "unavailable";
   return "refused";
 }
 

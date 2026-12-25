@@ -111,9 +111,9 @@ describe("typed errors", () => {
   });
 
   test("the errors of a GraphQL response give a GitHubError", async () => {
-    const github = connectGitHub(token, answers(Response.json({ data: null, errors: [{ message: "Could not resolve to a Repository." }] })).fetch, () => 0);
+    const github = connectGitHub(token, answers(Response.json({ data: null, errors: [{ type: "UNPROCESSABLE", message: "A value that the mutation does not accept." }] })).fetch, () => 0);
     const error = await github.graphql("query { viewer { login } }", { owner: "o" }, shape).catch((caught: unknown) => caught);
-    expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "Could not resolve to a Repository.", "refused"));
+    expect(error).toEqual(new GitHubError('POST /graphql {"owner":"o"}', "A value that the mutation does not accept.", "refused"));
   });
 
   test("a GraphQL response with errors and no data gives the message of its errors", async () => {
@@ -182,6 +182,7 @@ describe("the kind of a failure", () => {
       },
     ],
   };
+  const serverError = "Something went wrong while executing your query on 2026-12-21T18:22:44Z. Please include `C0DE:1234:5678:9ABC:DEF0` when reporting this issue.";
   const graphqlError = (type: string) => Response.json({ data: null, errors: [{ type, message: `An error of the type ${type}.` }] });
 
   test.each<{ name: string; answer: () => Promise<Response>; call: (github: GitHub) => Promise<unknown>; kind: FailureKind; class: typeof GitHubError }>([
@@ -195,6 +196,8 @@ describe("the kind of a failure", () => {
     { name: "a 502 (by hand)", answer: async () => new Response("<html>Bad Gateway</html>", { status: 502 }), call: get, kind: "unavailable", class: GitHubError },
     { name: "a fetch that rejects (by hand)", answer: () => Promise.reject(new TypeError("fetch failed")), call: get, kind: "unavailable", class: GitHubError },
     { name: "a body that is not JSON (by hand)", answer: async () => new Response("<html>Unicorn</html>"), call: get, kind: "unavailable", class: GitHubError },
+    // The server error of GitHub, whose message telemetry.log holds 3 times. Its body is not recorded, so this body has only the message.
+    { name: "a GraphQL error with only a message (by hand)", answer: async () => Response.json({ data: null, errors: [{ message: serverError }] }), call: graphql, kind: "unavailable", class: Refused },
     { name: "a recorded GraphQL error of an unknown field", answer: async () => Response.json(unknownField), call: graphql, kind: "refused", class: Refused },
     { name: "a 422 (by hand)", answer: async () => new Response(null, { status: 422 }), call: get, kind: "refused", class: GitHubError },
     { name: "a response that does not fit its shape", answer: async () => Response.json({ number: "7" }), call: get, kind: "refused", class: GitHubError },
