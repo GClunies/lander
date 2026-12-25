@@ -14,6 +14,7 @@ import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
+import { landedCommand } from "./landed.ts";
 import { mergeCommand } from "./merge.ts";
 import { projectCommand } from "./project.ts";
 import { qaReport } from "./qa.ts";
@@ -31,6 +32,7 @@ const telemetry = watchTelemetry(userDatabaseFile(home), [process.execPath, "tel
 /** The commands that need the config and the database, by name. With no name, `lander` opens the board. */
 const commands: Record<string, (control: Control) => Promise<number>> = {
   status: (control) => printStatus(control, args),
+  landed: async (control) => landedCommand(control.db, control.config.repos, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
   start: (control) => startCommand(control, args),
   end: (control) => endCommand(control, args),

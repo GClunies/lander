@@ -175,6 +175,7 @@ Your agent can run in any place where it can run the `lander` CLI. One layout is
 | `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
 | `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
 | `lander status` | Prints the board now: each line of the review queue, Project review, owner, Repo, Project, Issue, and request, with its stage, the whole reason of the stage, the state of its agent with the reason in words, for example `agent ■ needs you · stuck`, and the ID of the Rex tab of its agent. It needs no board that runs. |
+| `lander landed --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--json]` | Prints each done Issue and request in the range, in UTC and newest first: its PR, its merge commit, the CI of that commit, and each rung with its QA report, the commands of its evidence, and the run of its QA check. `--json` prints one JSON array. It reads only the database. |
 
 Each agent that Lander starts runs in its own Rex tab. Your agent uses the Rex skill for Rex, for example to read the screen of the tab of an agent by the ID that `lander status` gives. It can use the `lander` CLI in any way that it needs.
 

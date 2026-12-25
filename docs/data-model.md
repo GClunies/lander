@@ -11,7 +11,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
 - The `delivery` row of a signal and an agent gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so the next delivery sends the fact again with the mark of a repeat. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
-- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
+- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. Telemetry also writes a `check_run` row for each check of the head commit and of the merge commit of each PR, with the commit that the check ran on. Only the rows of the head commit decide CI before the merge, and no row of the merge commit changes a stage. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_work` row links it to each Issue or request whose merge commit is in the commits of the PR.
 - A change PR and a fix PR belong to an Issue or request. Telemetry writes a PR as a fix PR when its Issue or request has a merged PR already, for example after a QA failure.
@@ -122,7 +122,7 @@ erDiagram
   check_run {
     INTEGER id PK
     INTEGER pull_request_id FK
-    TEXT commit_sha "unique with pull_request_id and name"
+    TEXT commit_sha "the head commit or the merge commit of the PR, unique with pull_request_id and name"
     TEXT name
     TEXT state "queued, running, passed, or failed"
   }
