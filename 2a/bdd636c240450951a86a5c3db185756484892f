@@ -1,0 +1,176 @@
+tests/core/project-review.test.ts
+  s_657c98a20650df::t_dd45d175fac690 23
+tests/telemetry/agent/done.test.ts
+  s_7c66e382d40e59::t_ac815e2417f493 123-132,134-143,171-173,177,181-198,203
+  s_657c98a20650df::t_69182a3fec1375 1-24,26-41,43-53,57-58,60-62,64-79,82-86,90-96,98-122,144-147,149-153,155-160,165-167,180,217-218
+  s_7c66e382d40e59::t_b3e9bdc4fcfc96 80-81
+  s_657c98a20650df::t_87e466784599f9 25
+  s_657c98a20650df::t_1e2be65576a26f 42
+  s_657c98a20650df::t_697b81a02c20b7 54-56
+  s_657c98a20650df::t_398e0f1a2132a6 59
+  s_657c98a20650df::t_2b8d386af33a24 63
+  s_657c98a20650df::t_dbf86fb8a24805 87-89
+  s_657c98a20650df::t_89c0b122a97091 97
+  s_657c98a20650df::t_e0200225e07f49 148
+  s_657c98a20650df::t_83eb5afa8f7c43 154
+  s_657c98a20650df::t_b4c4fbd3394f6e 161-164
+  s_7c66e382d40e59::t_51fb34736fccf2 174-176
+  s_7c66e382d40e59::t_f5a36cb6e4c7d1 199-202
+  s_657c98a20650df::t_db65892008071e 219-221
+tests/telemetry/supervise.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 31,205,296
+tests/telemetry/review/agent.test.ts
+  s_657c98a20650df::t_a577a97a1e06fd 145
+docs/product-intent/board.md
+  s_657c98a20650df::t_1268050d278055 20
+tests/integration/agent.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 44
+src/board/tree.ts
+  s_657c98a20650df::t_ff1eec7b5e69c7 118-120,126-127
+tests/telemetry/rungs.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 145
+tests/core/promote.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 46
+tests/core/migration.test.ts
+  s_657c98a20650df::t_029024882002ca 3,6,370,389,393,395-398,422-454,456-470
+  s_657c98a20650df::t_f5723798effc15 471-472
+src/cli/telemetry.ts
+  s_657c98a20650df::t_2a706618a1d17e 22-23
+src/core/sync/delete.ts
+  s_657c98a20650df::t_32d8afdf7f0d83 2,76
+docs/product-intent/agent.md
+  s_7c66e382d40e59::t_5c5249d077ef27 37-38
+  s_657c98a20650df::t_1268050d278055 5,15,35-36,39
+  s_657c98a20650df::t_4f1973e566c395 31-33
+GLOSSARY.md
+  s_657c98a20650df::t_1268050d278055 15,17-18
+skills/lander-setup/SKILL.md
+  s_657c98a20650df::t_d2e327a9f5fe14 50
+src/telemetry/supervise.ts
+  s_657c98a20650df::t_473fbb04e6f7c3 2,5,7-8,18-21,31,36,40-43,46-47,92-97,102-109,118-121,134,136-138,140
+  s_657c98a20650df::t_434dc5c616af66 98-101
+src/core/config/gates.ts
+  s_657c98a20650df::t_76e2e80b1362f8 12
+docs/architecture-intent/data-model.md
+  s_657c98a20650df::t_a784284cf6d09b 33-34
+docs/product-intent/hands-off.md
+  s_657c98a20650df::t_1268050d278055 5-6
+tests/telemetry/qa.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 149
+src/board/panes.ts
+  s_657c98a20650df::t_ff1eec7b5e69c7 4,55-56,58-60,89-90,116,127-128,133-138
+  s_657c98a20650df::t_7084401693d5ef 57
+src/telemetry/README.md
+  s_657c98a20650df::t_d2e327a9f5fe14 71
+src/core/agent.ts
+  s_7c66e382d40e59::t_97b8be71f989c2 170-173,177,457-464
+  s_657c98a20650df::t_6f5ee870239635 74-76,78-84,87-88,90,108,114,128,135
+  s_657c98a20650df::t_72420c1fa55fa1 333,337,400-401,403-453,455-456,465-470
+  s_657c98a20650df::t_a9fdd692ea75c8 77
+  s_657c98a20650df::t_204bcd6f058fb2 454
+src/core/done.ts
+  s_657c98a20650df::t_10cd070ee380fb 1-39
+src/core/work.ts
+  s_657c98a20650df::t_ff1eec7b5e69c7 3,54-56,63,133-136,138,158
+src/core/schema.sql
+  s_657c98a20650df::t_d0140cc3c2fd0e 664,679-716
+src/telemetry/process/run.ts
+  s_657c98a20650df::t_76e2e80b1362f8 65
+tests/board/lines.test.ts
+  s_657c98a20650df::t_a577a97a1e06fd 316
+  s_657c98a20650df::t_d69e91eec9f10c 293,302,329
+  s_657c98a20650df::t_78440ff19e8a41 330-332
+tests/core/merge.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 24
+tests/core/work.test.ts
+  s_657c98a20650df::t_a577a97a1e06fd 220
+  s_657c98a20650df::t_983a92b71c92ab 99-103
+  s_657c98a20650df::t_bf4c81646c5d31 3
+src/telemetry/agent.ts
+  s_7c66e382d40e59::t_97b8be71f989c2 371
+README.md
+  s_657c98a20650df::t_d2e327a9f5fe14 222-223
+src/telemetry/process/socket.ts
+  s_657c98a20650df::t_87faea0ee51984 17,21
+docs/data-model.md
+  s_657c98a20650df::t_a784284cf6d09b 370-374,377-378,380-382
+tests/gates.test.ts
+  s_657c98a20650df::t_ece9e68fc47ff6 7,13,30,32,67
+docs/configuration.md
+  s_657c98a20650df::t_1d0e32cf352717 157,165,175,185,192,198-202,239
+src/telemetry/prompt.ts
+  s_657c98a20650df::t_a660dddd2b10c0 176-213,217-220,229,239,243
+  s_657c98a20650df::t_b0e5acc0c2bdac 244
+src/cli/usage.ts
+  s_657c98a20650df::t_2d3b034c1e9728 56
+src/board/board.tsx
+  s_657c98a20650df::t_ff1eec7b5e69c7 142
+  s_657c98a20650df::t_7084401693d5ef 8
+tests/telemetry/review/project.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 116
+tests/config.test.ts
+  s_657c98a20650df::t_1d0e32cf352717 164
+  s_657c98a20650df::t_43b4dbc2b88d1b 40-41,165-166,324,391-394
+docs/product-intent/cli.md
+  s_657c98a20650df::t_d2e327a9f5fe14 26
+tests/tui/cli/commands.test.ts
+  s_657c98a20650df::t_2d3b034c1e9728 58-59
+src/cli/end.ts
+  s_657c98a20650df::t_920cb52fa09231 23-25,29,72
+  s_7c66e382d40e59::t_3e06e1f301d897 68-71,73
+  s_657c98a20650df::t_d1f5afdef89cd9 5-6
+  s_657c98a20650df::t_722ab89f383ca2 46-54,57
+  s_657c98a20650df::t_9d6499258403e9 1,12-13,22,45,55-56,58-67,74-76,78
+  s_657c98a20650df::t_800e1838c8698c 77
+src/cli/README.md
+  s_657c98a20650df::t_d2e327a9f5fe14 13
+src/telemetry/end.ts
+  s_657c98a20650df::t_434dc5c616af66 1-2,79,126-142,151-155,157-160,162
+  s_7c66e382d40e59::t_b49052d4f47205 3
+  s_7c66e382d40e59::t_97b8be71f989c2 144-146
+  s_7c66e382d40e59::t_ddbc2c1a73a307 161
+  s_7c66e382d40e59::t_b2b349fd911a88 147-150,156
+tests/telemetry/agent/session.test.ts
+  s_657c98a20650df::t_d69e91eec9f10c 25
+docs/brief.md
+  s_657c98a20650df::t_d2e327a9f5fe14 113-119,161
+tests/telemetry/agent/start.test.ts
+  s_657c98a20650df::t_60c4e77114fd29 15-33,40-41,44-47,83,110,140-151
+  s_657c98a20650df::t_5aef42bd4d85d8 265,290
+  s_657c98a20650df::t_d69e91eec9f10c 371
+  s_657c98a20650df::t_f4d81ee72ddc1e 298,302-303,324-328,343,399-400
+  s_657c98a20650df::t_003d6d4fdfa504 152-154
+tests/tui/cli/agents.test.ts
+  s_7c66e382d40e59::t_fe0a978b99dd07 259-260,273
+  s_657c98a20650df::t_70fa9debd95a3a 255-258,261-266,268-272,274-282,286,288-294
+  s_657c98a20650df::t_2d3b034c1e9728 246
+  s_657c98a20650df::t_07bcc8ac92c289 267
+  s_657c98a20650df::t_6c840146069ef1 283-285
+  s_657c98a20650df::t_1625f29f95949b 287
+tests/settings.test.ts
+  s_657c98a20650df::t_f26507c863ca4a 57,75,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2abdd636c240450951a86a5c3db185756484892f",
+  "prompts": {},
+  "sessions": {
+    "s_657c98a20650df": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-7805579b-7a3e-448a-84be-9a2e83a95272",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_7c66e382d40e59": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "165c34b31ff0",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
