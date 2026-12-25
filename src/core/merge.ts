@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import { type GateSetting, type GateSource, gateSettingOf } from "./config/gates.ts";
 import type { Config } from "./config/load.ts";
 import type { PullRequestName } from "./review-queue.ts";
-import { followedId, readWorkRows } from "./rows.ts";
-import { recordSignal } from "./signal.ts";
+import { followedId, type MergeVerdict, readWorkRows } from "./rows.ts";
+import { baseSignal, mergeableSignal, recordSignal } from "./signal.ts";
 import { type Stage, stage } from "./stage.ts";
 
 /** The parts of the config that decide the merge action of a PR: the Repos with their `.lander.toml`, and the gates of `config.toml`. */
@@ -85,13 +85,62 @@ type MergeRow = { id: number; github_repo: string; number: number; head_sha: str
 export function recordMergeableFact(db: Database, config: MergeConfig, row: MergeRow, now: () => number): void {
   const url = `https://github.com/${row.github_repo}/pull/${row.number}`;
   recordSignal(db, {
-    source_id: `mergeable:${row.github_repo}#${row.number}:${row.head_sha}`,
+    source_id: `${mergeableSignal}${row.github_repo}#${row.number}:${row.head_sha}`,
     observed_at: now(),
     pull_request_id: row.id,
     issue_id: null,
     fact: `PR ${row.number} is mergeable: CI passed, and each review thread has an answer. ${todo(mergeActionOf(db, config, row.id), url)}`,
     url,
   });
+}
+
+/** What the fact of a PR that cannot merge with its base branch tells its agent, for the verdict of GitHub. */
+const baseFacts = {
+  conflict: (number: number, base: string) => `PR ${number} has merge conflicts with ${base}. Update the branch from origin/${base}, resolve the conflicts, run the checks, and push`,
+  behind: (number: number, base: string) => `PR ${number} is behind ${base}, and the Repo requires an up-to-date branch. Update the branch from origin/${base} and push`,
+} as const;
+
+/** The base branch of a PR as GitHub gives it, with the verdict of GitHub on the merge of the PR with it, or null while GitHub computes it. */
+export type BaseVerdict = { readonly base: string; readonly verdict: MergeVerdict | null };
+
+/**
+ * Writes the fact that the PR with the ID cannot merge with its base branch, with what its agent does now, when the PR is the newest PR of
+ * its Issue or request, its stage is conflict or behind, and the verdict is for its head commit. A push that GitHub has not judged yet keeps
+ * the verdict of the head before it, so it gets no fact. A promotion PR has no Issue or request of its own, so it gets no fact. The head
+ * commit and the verdict are part of the source ID, so a new head that still conflicts gives a new fact, and a repeat of a poll gives none.
+ */
+function recordBaseFact(db: Database, pullRequestId: number, now: () => number): void {
+  const row = db
+    .query<MergeRow & { work_id: number | null; merge_verdict_sha: string | null }, [number]>(
+      "SELECT id, github_repo, number, head_sha, work_id, merge_verdict_sha FROM pull_request WHERE id = ?",
+    )
+    .get(pullRequestId);
+  if (row === null || row.work_id === null || row.merge_verdict_sha !== row.head_sha) return;
+  const result = stage(readWorkRows(db, row.work_id));
+  if ((result.kind !== "conflict" && result.kind !== "behind") || result.pull_request_id !== row.id) return;
+  recordSignal(db, {
+    source_id: `${baseSignal}${row.github_repo}#${row.number}:${result.kind}:${row.head_sha}`,
+    observed_at: now(),
+    pull_request_id: row.id,
+    issue_id: null,
+    fact: baseFacts[result.kind](row.number, result.base),
+    url: `https://github.com/${row.github_repo}/pull/${row.number}`,
+  });
+}
+
+/**
+ * Writes the base branch of the PR with the ID, and the verdict of GitHub with the head commit of the row, which it is for. While GitHub
+ * computes the verdict, the row keeps its last verdict, so the stage does not change for one poll. A change of the verdict is no signal of its
+ * own, and the fact of a conflict or of a base branch that the PR is behind comes in the same write, so an agent never waits on a verdict that
+ * it was not told. Call it in the transaction of the write of the PR, after the write of its head commit. A PR with no row gets nothing.
+ */
+export function recordMergeVerdict(db: Database, pullRequestId: number, { base, verdict }: BaseVerdict, now: () => number): void {
+  db.query<never, { id: number; base: string; verdict: MergeVerdict | null }>(
+    `UPDATE pull_request SET base_branch = $base, merge_verdict = coalesce($verdict, merge_verdict),
+      merge_verdict_sha = CASE WHEN $verdict IS NULL THEN merge_verdict_sha ELSE head_sha END
+    WHERE id = $id AND (base_branch IS NOT $base OR ($verdict IS NOT NULL AND (merge_verdict, merge_verdict_sha) IS NOT ($verdict, head_sha)))`,
+  ).run({ id: pullRequestId, base, verdict });
+  recordBaseFact(db, pullRequestId, now);
 }
 
 /**

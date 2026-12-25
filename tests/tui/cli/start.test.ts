@@ -77,7 +77,7 @@ test("lander start --repo gives a new tab with no name of Lander, because Rex sh
 function pullGitHub() {
   const head = "a".repeat(40);
   const answers: Record<string, unknown> = {
-    "get /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", title: "Fix the migration race", body: null, state: "open", base: { ref: "main" }, head: { sha: head, ref: "fix", repo: { full_name: "bob/data" } }, merged: false },
+    "get /repos/acme/data/pulls/7": { html_url: "https://github.com/acme/data/pull/7", created_at: "2026-12-10T10:00:00Z", title: "Fix the migration race", body: null, state: "open", base: { ref: "main" }, head: { sha: head, ref: "fix", repo: { full_name: "bob/data" } }, mergeable: true, mergeable_state: "clean", merged: false },
     [`get /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
     [`get /repos/acme/data/commits/${head}/check-runs?per_page=100`]: { check_runs: [] },
     "get /repos/acme/data/pulls/7/reviews?per_page=100": [],

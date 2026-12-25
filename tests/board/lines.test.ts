@@ -315,14 +315,41 @@ test("the header counts the Issues of each stage in the order of the climb", () 
     { kind: "in-review", reason: "waiting for an answer to alice" },
     { kind: "ci", failed: true, reason: "check `test` failed" },
     { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
+    { kind: "behind", pull_request_id: 2, base: "main", reason: "behind main, and the Repo requires an up-to-date branch" },
+    { kind: "conflict", pull_request_id: 3, base: "main", reason: "conflicts with main" },
     noPr,
     ready,
     blocked("#1"),
   ];
   const climbing: Work = { ...work, issues: stages.map((stage, at) => issue(at + 1, "Step", stage)) };
   expect(text(headerLines(climbing, { kind: "runs", failing: [], rexFound: true, resumed: [], release: null }, "/home", { at: now, now }, { width: 240, height: 24 }))[1]).toBe(
-    " 14 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ◑ 1 CI  ◑ 1 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ◆ 1 QA check  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
+    " 16 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ✕ 1 conflict  ◑ 1 behind  ◑ 1 CI  ◑ 1 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ◆ 1 QA check  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
   );
+});
+
+test("a PR that conflicts with its base branch reads conflict in its row in the color bad, a PR behind it reads behind, and the preview and the status text give the reason with the base branch", () => {
+  const base: Work = {
+    ...work,
+    issues: [
+      issue(1, "Add invoice export", { kind: "conflict", pull_request_id: 1, base: "develop", reason: "conflicts with develop" }),
+      issue(2, "Backfill invoice totals", { kind: "behind", pull_request_id: 2, base: "develop", reason: "behind develop, and the Repo requires an up-to-date branch" }),
+    ],
+  };
+  const lines = itemsOf(base, { closed: new Set(), filter: "", done: true });
+  const columns = columnsOf(lines, new Map(), new Map(), 100);
+  const shown = lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 100, false));
+  expect(text(shown).slice(3)).toEqual([
+    "       #1  Add invoice export                                                       ✕ conflict  now",
+    "       #2  Backfill invoice totals                                                  ◑ behind    now",
+  ]);
+  expect(shown[3]?.parts.filter((part) => part.text.includes("✕") || part.text.includes("conflict")).map((part) => part.color)).toEqual(["bad", "bad"]);
+  const [, , , first, second] = lines;
+  if (first === undefined || second === undefined) throw new Error("The list has no Issue lines.");
+  expect(text(previewLines(first, base, new Map(), 100))[1]).toBe("   data · No Project · ✕ conflict · conflicts with develop");
+  expect(lines.slice(3).map((item) => itemText(item, undefined))).toEqual([
+    "    #1 Add invoice export · conflict · conflicts with develop",
+    "    #2 Backfill invoice totals · behind · behind develop, and the Repo requires an up-to-date branch",
+  ]);
 });
 
 test("failed CI reads CI failed in its row, apart from CI that waits, and the header counts the two apart", () => {

@@ -101,6 +101,7 @@ test("lander guide prints what Lander is, the glossary with no word to avoid, th
   expect({ exitCode, stderr, data }).toEqual({ exitCode: 0, stderr: "", data: false });
   expect(stdout).toStartWith("# Lander\n");
   expect(stdout).toContain("`lander status`");
+  expect(stdout).toContain("- When GitHub says that an open PR conflicts with its base branch, the stage of its Issue or request is `conflict`. When the Repo requires an up-to-date branch and the PR is behind its base branch, the stage is `behind`. Lander tells the agent of the PR to update the branch, so do not update it yourself. The line shows `■ needs you` only when that agent stops.");
   const [words = "", avoid = ""] = glossary.split("\n## Words to avoid\n");
   expect(stdout).toContain(words.trimEnd());
   const avoided = [...avoid.matchAll(/^\| ([a-z]+) \|/gm)].map(([, word]) => word);

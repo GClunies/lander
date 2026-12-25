@@ -58,7 +58,7 @@ function acmeData() {
       const pull = world.pulls.get(Number(n));
       if (pull === undefined) return undefined;
       const fields = { html_url: `https://github.com/acme/data/pull/${n}`, created_at: pull.created_at, title: `PR ${n}`, body: null, base: { ref: "main" }, head: { sha: pull.head, ref: `branch-${n}`, repo: { full_name: "acme/data" } } };
-      return pull.merged === undefined ? { ...fields, state: "open", merged: false } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged };
+      return pull.merged === undefined ? { ...fields, state: "open", merged: false, mergeable: true, mergeable_state: "clean" } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged, mergeable: null, mergeable_state: "unknown" };
     }],
     [/^GET \/repos\/acme\/data\/git\/commits\/(\w+)$/, () => ({ committer: { date: "2026-12-10T09:00:00Z" } })],
     [/^GET \/repos\/acme\/data\/commits\/(\w+)\/check-runs\?per_page=100$/, (commit) => ({
@@ -470,7 +470,7 @@ test("a merge commit whose work row the cleanup of a failed start removes while 
 
 test("a merged PR whose work row the cleanup of a failed start removes while telemetry reads a promotion PR joins no promotion PR, and the poll goes on", async () => {
   const { db, control, id, merge } = await mergedWork(crexiRungs);
-  const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", title: "Promote to prod", body: null, state: "open", base: { ref: "prod" }, head: { sha: merge, ref: "main", repo: { full_name: "acme/data" } }, merged: false };
+  const promotion = { html_url: "https://github.com/acme/data/pull/20", created_at: "2026-12-10T10:00:00Z", title: "Promote to prod", body: null, state: "open", base: { ref: "prod" }, head: { sha: merge, ref: "main", repo: { full_name: "acme/data" } }, mergeable: true, mergeable_state: "clean", merged: false };
   const { github, warnings, failed } = fakeGitHub((request) => {
     if (request === `GET ${repo}/pulls/20/commits?per_page=100&page=1`) {
       // The start of the agent failed, and its cleanup removes the agent with its work row and its PR while telemetry reads GitHub.

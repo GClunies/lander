@@ -1192,6 +1192,8 @@
         "full_name": "langfuse/langfuse"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a"
   },

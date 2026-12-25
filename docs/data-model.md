@@ -56,6 +56,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Migration 26 rebuilds `agent_end` with its rows, and writes one `upgrade` row for each agent of Issues or requests whose newest change PR or fix PR of each of its rows of `work` merged and passed QA on each rung of its Repo, as `stage` reads the same rows, so an agent whose work was done before the upgrade gets no done fact and ends with the cleanup of a done end.
 - Migration 23 drops `agent.start`. Each agent and each row that names it stays. An agent with a tab and no session is then the same as an agent whose start process stopped before its harness gave the session: telemetry delivers no signal to it and does not resume it.
 - Migration 25 adds the `issue_claim` and `takeover_claim` tables with no rows.
+- `pull_request.base_branch` is the base branch of the PR, and `pull_request.merge_verdict` is the last verdict of GitHub on the merge of the PR with it: `conflict` for the `mergeable_state` `dirty`, `behind` for `behind`, which GitHub gives when the base branch requires an up-to-date branch, and `clear` for each other state. `merge_verdict_sha` is the head commit that the verdict is for. Each read of the PR writes them, and a read while GitHub computes the verdict, with `mergeable` null or the `mergeable_state` `unknown`, keeps the last verdict and its head commit. Migration 29 adds the three columns, null on each row until its next read.
 
 ## Tables
 
@@ -106,6 +107,9 @@ erDiagram
     INTEGER head_committed_at "the commit time of head_sha"
     TEXT state "open, closed, or merged, from GitHub"
     TEXT merge_sha "set only when merged"
+    TEXT base_branch "the base branch from GitHub"
+    TEXT merge_verdict "conflict, behind, or clear, from GitHub"
+    TEXT merge_verdict_sha "the head commit of merge_verdict"
   }
   work |o--o{ pull_request : "work_id"
   rung |o--o{ pull_request : "rung_id"
@@ -418,6 +422,8 @@ erDiagram
 
 The newest change PR or fix PR of the Issue or request decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the Issue or request goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
 
+An open PR whose `merge_verdict` is `conflict` or `behind` cannot merge with its base branch, so its stage comes before CI, and GitHub runs no workflow on a PR with a conflict. A push keeps the verdict of the head before it until GitHub judges the new head.
+
 CI passed when each check that counts passed on the head commit. The `required_check` rows of the PR count, also a check with no run on the head commit. A PR whose base branch requires no check has no `required_check` row, and it counts each `check_run` and each `workflow_run` of its head commit, because `gh pr merge --auto` merges such a PR at once.
 
 A review thread has an answer when it is resolved, or when the agent answered the last comment of another author: `head_committed_at` is after that comment, or a comment of the agent is after it, or both. Only the `pull_request.state` that GitHub gives moves an Issue or request to merged. A `promote_yes` row, a `merge_answer` row, and a `merge_repo_yes` row change no stage.
@@ -427,9 +433,11 @@ A review thread has an answer when it is resolved, or when the agent answered th
 | blocked | `blocked` | blocked by #12 | The Issue has no `work` row, or its `work` row has no `pull_request`. A `blocked_by` row names a blocker Issue that is open and has no merged `pull_request`. The `blockers` of the stage give each such blocker, oldest first. |
 | ready | `ready` | no agent yet | The Issue has no `work` row, and no blocker holds it. |
 | started | `started` | the agent has opened no PR | The `work` row has no `pull_request`, and no blocker holds it. Or its newest `pull_request` is closed with no merge, with the reason `PR 12 closed with no merge`. |
-| CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open. A check that counts is queued, running, or failed, or a `required_check` has no `check_run` of the head commit. |
-| in review | `in-review` | waiting for an answer to greptile-apps[bot] | The newest `pull_request` is open, and CI passed. An open `thread` waits for an answer. The author of its last comment from another author gives the reason. |
-| mergeable | `mergeable` | approved by alice | The newest `pull_request` is open, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
+| conflict | `conflict` | conflicts with develop | The newest `pull_request` is open, and its `merge_verdict` is `conflict`. Its `base_branch` gives the reason. |
+| behind | `behind` | behind develop, and the Repo requires an up-to-date branch | The newest `pull_request` is open, and its `merge_verdict` is `behind`. Its `base_branch` gives the reason. |
+| CI | `ci` | waiting for CI: check `test` is running | The newest `pull_request` is open, and its `merge_verdict` is `clear` or null. A check that counts is queued, running, or failed, or a `required_check` has no `check_run` of the head commit. |
+| in review | `in-review` | waiting for an answer to greptile-apps[bot] | The newest `pull_request` is open, its `merge_verdict` is `clear` or null, and CI passed. An open `thread` waits for an answer. The author of its last comment from another author gives the reason. |
+| mergeable | `mergeable` | approved by alice | The newest `pull_request` is open, by its `merge_verdict` GitHub does not find that it conflicts with its base branch or is behind it, CI passed, and each `thread` has an answer. The last `review` of each author gives the reason, because GitHub can wait for an approval. |
 | merged | `merged` | waiting for dev | The newest `pull_request` is merged. The first rung has no `deployment` of its merge commit. |
 | QA on a rung | `qa` | live on dev, waiting for the QA report | A `deployment` puts the merge commit on the rung, and no `qa_run` of the `work` row has that rung and commit. QA passed on each rung before it. |
 | QA check | `qa-check` | QA passed on dev, waiting for the QA check | A `qa_run` of the merge commit passed on the rung and names a `qa_check`, and it has no `qa_check_run`. QA passed on each rung before it. |

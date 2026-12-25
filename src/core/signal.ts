@@ -19,6 +19,19 @@ export function recordSignal(db: Database, signal: Signal, waitRungId: number | 
   ).run({ ...signal, wait_rung_id: waitRungId });
 }
 
+/**
+ * The start of the source ID of each fact that a PR is mergeable, which ends in `:<head commit>`. A mergeable fact whose delivery did not
+ * finish waits while its PR conflicts with its base branch or is behind it, because the agent updates the branch first, and never comes once
+ * the PR has another head commit.
+ */
+export const mergeableSignal = "mergeable:";
+
+/**
+ * The start of the source ID of each fact that a PR conflicts with its base branch or is behind it, which ends in `:<verdict>:<head commit>`.
+ * A base fact whose delivery did not finish never comes once the PR has another head commit or GitHub gives another verdict for it.
+ */
+export const baseSignal = "base:";
+
 /** The source ID of the signal that an Issue was deleted in its Tracker. A deleted Issue never comes back, so it has one such signal at most. */
 export function deletedIssueSignal(tracker: string, sourceId: string): string {
   return `issue:${tracker}:${sourceId}:deleted`;

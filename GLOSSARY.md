@@ -30,7 +30,7 @@ Code and docs use each word with the one meaning below.
 
 ## Words to avoid
 
-Code and docs outside this file do not use the words in the left column. `bun run lint` fails on each word, and on its plural. The words of another program are exempt: a command-line flag such as `--task`, and text in a code span or a code block of a Markdown file. The check skips docs/audits, docs/proof.md, the tests of old migrations in tests/core/migration.test.ts, and each line marked `terminology: keep`, which names an old config key or a field of a Rex or Flywheel event.
+Code and docs outside this file do not use the words in the left column. `bun run lint` fails on each word, and on its plural. The words of another program are exempt: a command-line flag such as `--task`, and text in a code span or a code block of a Markdown file. The check skips docs/audits, docs/proof.md, the tests of old migrations in tests/core/database/old-migration.test.ts, and each line marked `terminology: keep`, which names an old config key or a field of a Rex or Flywheel event.
 
 | Avoid | Write |
 |---|---|

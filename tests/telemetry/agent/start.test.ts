@@ -11,6 +11,9 @@ import { billing, scene, startAgent, withSubagents } from "../scene.ts";
 /** The merge rule of each first prompt: the mergeable fact tells the agent what to do, and the agent records an answer of the user with lander merge answer. */
 const mergeRule =
   "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The fact also tells you what to do: turn on auto-merge with `gh pr merge --auto`, leave the merge to the user and ask nothing, or ask the user whether to turn on auto-merge. To ask, offer only the answers that the fact names, from this PR only, every PR of this Repo, and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Then record the answer with `lander merge answer <the URL of the PR> pr|repo|no`: pr for this PR only, repo for every PR of this Repo, and no for no. Lander keeps the answer, so no agent asks again about that PR, and after repo, no agent of this Repo asks again. After pr or repo, run `gh pr merge --auto`, so that GitHub decides the merge. After no, leave the merge to the user. Do not merge a PR before Lander tells you that it is mergeable.";
+/** The rule of each first prompt for a PR that cannot merge with its base branch: the agent updates the branch as the Repo says. */
+const baseRule =
+  "When Lander tells you that a PR conflicts with its base branch or is behind it, update the branch from the base branch as the agent instructions of this Repo say (rebase if they say nothing), resolve the conflicts, run the checks, and push.";
 /**
  * What the agent does until done and at done, for the work `each` that gets a done fact, with the command that ends it, under the gate
  * end_agent "ask", which each Repo has by default, or "auto".
@@ -35,6 +38,8 @@ const rules = (each: string, command: string) => [
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
   "",
   mergeRule,
+  "",
+  baseRule,
   "",
   ...endRules(each, command),
   "",
@@ -230,7 +235,7 @@ const merge = "b".repeat(40);
 function mergedGitHub(numbers = [31]) {
   const pulls = numbers.map((number) => [
     `GET /repos/acme/data/pulls/${number}`,
-    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, state: "closed", base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, merged: true, merge_commit_sha: merge },
+    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, state: "closed", base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, mergeable: null, mergeable_state: "unknown", merged: true, merge_commit_sha: merge },
   ]);
   const responses = Object.fromEntries([...pulls, [`GET /repos/acme/data/git/commits/${head}`, { committer: { date: "2026-12-10T10:00:00Z" } }]]);
   return fakeGitHub((request) => responses[request]).github;

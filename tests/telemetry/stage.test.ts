@@ -99,7 +99,7 @@ const classic = (...checks: string[]) => ({ data: { repository: { ref: { refUpda
 function rulesGitHub(world: { merged?: boolean; rules?: unknown; protection?: unknown; checks?: unknown[] }) {
   return fakeGitHub((request) => {
     const number = /^(?:GET \/repos\/acme\/data\/pulls\/|POST \/graphql \{"owner":"acme","name":"data","number":)(\d+)/.exec(request)?.[1];
-    const pull = { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } } };
+    const pull = { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, mergeable: true, mergeable_state: "clean" };
     const text = { id: `pr${number}`, body: "", createdAt: "2026-12-10T10:00:00Z", viewerDidAuthor: false, author: { login: "bob", __typename: "User" } };
     const answers: Record<string, unknown> = {
       [`GET /repos/acme/data/pulls/${number}`]: world.merged === true ? { ...pull, state: "closed", merged: true, merge_commit_sha: "d".repeat(40) } : { ...pull, state: "open", merged: false },
@@ -174,4 +174,69 @@ test("a check that the rules of the base branch stop requiring stops being a req
   await github.poll(db);
   expect(github.requests.slice(before).filter(({ request }) => request === rules || request === protection)).toEqual([]);
   expect(required(db)).toEqual([{ pull_request_id: 1, name: "checks" }]);
+});
+
+test("the stage of a polled PR follows the last verdict of GitHub on the merge of the PR with its base branch for its head commit, keeps it while GitHub computes it, and the poll that writes a conflict or a base branch that the PR is behind writes its fact, one time for each head commit and verdict", async () => {
+  const [h1, h2] = ["1".repeat(40), "2".repeat(40)];
+  let pull = { head: h1, mergeable: false as boolean | null, mergeable_state: "dirty" };
+  const github = fakeGitHub((request) => {
+    const answers: Record<string, unknown> = {
+      "GET /repos/acme/data/pulls/7": {
+        html_url: "https://github.com/acme/data/pull/7",
+        created_at: "2026-12-10T10:00:00Z",
+        title: "Fix the race",
+        body: null,
+        state: "open",
+        head: { sha: pull.head, ref: "fix-the-race", repo: { full_name: "acme/data" } },
+        base: { ref: "develop" },
+        mergeable: pull.mergeable,
+        mergeable_state: pull.mergeable_state,
+        merged: false,
+      },
+      [`GET /repos/acme/data/git/commits/${pull.head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
+      [`GET /repos/acme/data/commits/${pull.head}/check-runs?per_page=100`]: { check_runs: [] },
+      "GET /repos/acme/data/pulls/7/reviews?per_page=100": [],
+      'POST /graphql {"owner":"acme","name":"data","number":7}': {
+        data: { repository: { pullRequest: { id: "pr7", body: "", createdAt: "2026-12-10T10:00:00Z", viewerDidAuthor: false, author: null, comments: { nodes: [] }, reviewThreads: { nodes: [] }, commits: { nodes: [] } } } },
+      },
+      [`GET /repos/acme/data/actions/runs?head_sha=${pull.head}&per_page=100`]: { workflow_runs: [] },
+      [`GET /repos/acme/data/deployments?sha=${pull.head}&per_page=100`]: [],
+    };
+    return answers[request];
+  });
+  const db = seed("acme/data", 7);
+  const signals = () => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
+  const totalChanges = () => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
+  const verdict = () => db.query("SELECT base_branch, merge_verdict, merge_verdict_sha FROM pull_request").get();
+  const at = async (next: Partial<typeof pull>) => {
+    pull = { ...pull, ...next };
+    await github.poll(db);
+    return { verdict: verdict(), stage: stage(readWorkRows(db, 1)).kind };
+  };
+
+  const conflict = (head: string) => ({ verdict: { base_branch: "develop", merge_verdict: "conflict", merge_verdict_sha: head }, stage: "conflict" as const });
+  const conflictFact = "PR 7 has merge conflicts with develop. Update the branch from origin/develop, resolve the conflicts, run the checks, and push";
+  expect(await at({})).toEqual(conflict(h1));
+  expect(signals()).toEqual([conflictFact, "PR 7 is open, with the head commit 1111111"]);
+  const changes = totalChanges();
+  await github.poll(db);
+  expect(totalChanges()).toBe(changes);
+  // A push, and GitHub computes the verdict of the new head: the PR keeps the verdict of h1, and h2 gets no fact from it.
+  expect(await at({ head: h2, mergeable: null, mergeable_state: "unknown" })).toEqual(conflict(h1));
+  expect(await at({ mergeable: true, mergeable_state: "unknown" })).toEqual(conflict(h1));
+  const signalsOfPush = [conflictFact, "PR 7 is open, with the head commit 1111111", "PR 7 is open, with the head commit 2222222"];
+  expect(signals()).toEqual(signalsOfPush);
+  expect(await at({ mergeable: false, mergeable_state: "dirty" })).toEqual(conflict(h2));
+  expect(await at({ mergeable: true, mergeable_state: "behind" })).toEqual({ verdict: { base_branch: "develop", merge_verdict: "behind", merge_verdict_sha: h2 }, stage: "behind" });
+  // Each other known state clears a stored conflict of the same head commit.
+  for (const state of ["clean", "blocked", "unstable", "has_hooks"]) {
+    expect(await at({ mergeable: false, mergeable_state: "dirty" })).toEqual(conflict(h2));
+    expect(await at({ mergeable: true, mergeable_state: state })).toEqual({ verdict: { base_branch: "develop", merge_verdict: "clear", merge_verdict_sha: h2 }, stage: "mergeable" });
+  }
+  expect(await at({ mergeable: null, mergeable_state: "unknown" })).toEqual({ verdict: { base_branch: "develop", merge_verdict: "clear", merge_verdict_sha: h2 }, stage: "mergeable" });
+  // The verdict is no signal of its own: each head commit and verdict that GitHub judged gives one fact, and the push gives its state.
+  expect(signals()).toEqual(
+    [...signalsOfPush, conflictFact, "PR 7 is behind develop, and the Repo requires an up-to-date branch. Update the branch from origin/develop and push"].toSorted(),
+  );
+  expect(github.warnings).toEqual([]);
 });

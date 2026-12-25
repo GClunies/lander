@@ -7,7 +7,7 @@ const flag = /--[a-z][a-z-]*/gi;
 const codeSpan = /`[^`]*`/g;
 const patterns = ["*.md", "{src,scripts,tests,docs}/**/*.{ts,tsx,md}", "skills/**/*.md"];
 // Historical records, and the tests of old migrations, which write rows with the SQL of old versions.
-const skipped = [new Bun.Glob("docs/audits/**"), new Bun.Glob("docs/proof.md"), new Bun.Glob("tests/core/migration.test.ts")];
+const skipped = [new Bun.Glob("docs/audits/**"), new Bun.Glob("docs/proof.md"), new Bun.Glob("tests/core/database/old-migration.test.ts")];
 // A line that names a word of another program, or an old config key that an error names, holds this marker with its reason.
 const keep = "terminology: keep";
 

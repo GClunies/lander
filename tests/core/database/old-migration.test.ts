@@ -1,0 +1,168 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { connectDatabase, openDatabase } from "../../../src/core/database.ts";
+import schema from "../../../src/core/schema.sql" with { type: "text" };
+import { scratchFolder } from "../../scratch.ts";
+
+test("a database of version 1 gets the new tables and keeps its rows", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 1;\n") + "PRAGMA user_version = 1;\n".length));
+  first.run("INSERT INTO repo (name) VALUES ('lander')");
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'workflow_run'").all()).toEqual([{ name: "workflow_run" }]);
+  db.close();
+});
+
+test("a database of version 2 keeps its rows, and its Issues have no labels", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 2;\n") + "PRAGMA user_version = 2;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'lander');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#33', 'Configuration 2', '', 'https://github.com/GClunies/lander/issues/33', 'open');
+    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'fake');
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("SELECT id, harness FROM agent").all()).toEqual([{ id: 1, harness: "fake" }]);
+  expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
+  db.close();
+});
+
+test("a database of version 8 keeps its agents and the rows that name them, and the foreign keys hold after the rebuild of the table of agents", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 8;\n") + "PRAGMA user_version = 8;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'lander');
+    INSERT INTO mission (id, repo_id, harness, start, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 'auto', 's1', 'block:1', '/tmp/lander-14', 5);
+    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo');
+    INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
+    INSERT INTO delivery (signal_id, mission_id) VALUES (1, 1);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("SELECT id, harness, session, block, folder, started_at, branch FROM agent").all()).toEqual([
+    { id: 1, harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
+  ]);
+  expect(db.query("SELECT agent.id FROM work JOIN agent ON agent.id = work.agent_id").all()).toEqual([{ id: 1 }]);
+  expect(db.query("SELECT agent_id FROM delivery").all()).toEqual([{ agent_id: 1 }]);
+  expect(() => db.run("INSERT INTO work (agent_id, request) VALUES (99, 'Fix the README')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
+  db.close();
+});
+
+test("a database of version 10 keeps its skips, its reviews are reviews of the queue, and its review_candidate table is new and empty until the next poll", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 10;\n") + "PRAGMA user_version = 10;\n".length));
+  first.exec(`
+    INSERT INTO review_candidate (github_repo, number, title, author, url, opened_at, requested, reviewed, teams, paths) VALUES ('acme/data', 12, 't', 'mona', 'u', 0, 1, 0, '[]', '[]');
+    INSERT INTO review_skip (github_repo, number, skipped_at) VALUES ('acme/data', 12, 5);
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/review', 4);
+    INSERT INTO review_mission (mission_id, github_repo, number) VALUES (1, 'acme/data', 12);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("SELECT count(*) AS count FROM review_candidate").get()).toEqual({ count: 0 });
+  expect(db.query("SELECT name FROM pragma_table_info('review_candidate') WHERE name IN ('mine', 'reviewed', 'reviewed_at') ORDER BY name").all()).toEqual([{ name: "mine" }, { name: "reviewed_at" }]);
+  expect(db.query("SELECT github_repo, number, skipped_at FROM review_skip").all()).toEqual([{ github_repo: "acme/data", number: 12, skipped_at: 5 }]);
+  expect(db.query("SELECT agent_id, by_hand FROM review_agent").all()).toEqual([{ agent_id: 1, by_hand: 0 }]);
+  db.close();
+});
+
+test("a database of version 11 keeps its deliveries, and each one is finished, because telemetry wrote each row after the harness had the fact", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 11;\n") + "PRAGMA user_version = 11;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/lander-14', 5);
+    INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
+    INSERT INTO delivery (signal_id, mission_id) VALUES (1, 1);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
+  expect(() => db.run("UPDATE delivery SET finished = 2")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
+  db.close();
+});
+
+test("a database of version 12 keeps its QA reports and their evidence, and each report from before the migration has the time of the migration", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 12;\n") + "PRAGMA user_version = 12;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev');
+    INSERT INTO mission (id, repo_id, harness) VALUES (1, 1, 'flywheel');
+    INSERT INTO payload (id, mission_id, request) VALUES (1, 1, 'Fix the typo');
+    INSERT INTO qa_run (id, payload_id, rung_id, commit_sha, result) VALUES (1, 1, 1, 'm1', 'pass');
+    INSERT INTO evidence (qa_run_id, command, output) VALUES (1, 'make qa', 'ok');
+  `);
+  first.close();
+  const before = Date.now();
+  const db = openDatabase(path);
+  const [report] = db.query<{ id: number; result: string; reported_at: number }, []>("SELECT id, result, reported_at FROM qa_run").all();
+  expect(report).toMatchObject({ id: 1, result: "pass" });
+  expect(Math.abs((report?.reported_at ?? 0) - before)).toBeLessThan(2_000);
+  expect(db.query("SELECT qa_run.commit_sha, evidence.command FROM evidence JOIN qa_run ON qa_run.id = evidence.qa_run_id").all()).toEqual([{ commit_sha: "m1", command: "make qa" }]);
+  expect(() => db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result) VALUES (1, 1, 'm2', 'pass')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_NOTNULL" }));
+  expect(() => db.run("INSERT INTO evidence (qa_run_id, command, output) VALUES (99, 'make qa', 'ok')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
+  db.close();
+});
+
+test("a database of version 13 keeps each row of its renamed tables and columns, its foreign keys hold, and its schema names agents and work", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 13;\n") + "PRAGMA user_version = 13;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev');
+    INSERT INTO issue (id, repo_id, tracker, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'i1', '#14', 't', '', 'u', 'open');
+    INSERT INTO mission (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/lander-14', 5), (2, 1, 'flywheel', NULL, NULL, NULL, NULL), (3, 1, 'claude', NULL, NULL, NULL, NULL);
+    INSERT INTO payload (id, mission_id, issue_id, request) VALUES (1, 1, 1, NULL), (2, 1, NULL, 'Fix the typo');
+    INSERT INTO pull_request (id, github_repo, number, role, payload_id, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+      (1, 'acme/data', 7, 'change', 1, NULL, 1, 'h1', 1, 'merged', 'm1'), (2, 'acme/data', 8, 'promotion', NULL, 1, 2, 'h2', 2, 'open', NULL);
+    INSERT INTO promotion_payload (pull_request_id, payload_id) VALUES (2, 1);
+    INSERT INTO qa_run (id, payload_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 1, 'm1', 'pass', 9);
+    INSERT INTO comment (id, source_id, pull_request_id, mission_id, author, author_kind, body, posted_at) VALUES (1, 'c1', 1, 1, 'lander', 'person', 'Done.', 6);
+    INSERT INTO signal (id, source_id, observed_at, fact, url) VALUES (1, 'comment:1', 6, 'alice commented', 'u');
+    INSERT INTO delivery (signal_id, mission_id, finished) VALUES (1, 1, 1);
+    INSERT INTO review_mission (mission_id, github_repo, number, by_hand) VALUES (3, 'acme/data', 12, 1);
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("SELECT id, harness, session FROM agent ORDER BY id").all()).toEqual([
+    { id: 1, harness: "flywheel", session: "s1" },
+    { id: 2, harness: "flywheel", session: null },
+    { id: 3, harness: "claude", session: null },
+  ]);
+  expect(db.query("SELECT id, agent_id, issue_id, request FROM work ORDER BY id").all()).toEqual([
+    { id: 1, agent_id: 1, issue_id: 1, request: null },
+    { id: 2, agent_id: 1, issue_id: null, request: "Fix the typo" },
+  ]);
+  expect(db.query("SELECT id, work_id FROM pull_request ORDER BY id").all()).toEqual([
+    { id: 1, work_id: 1 },
+    { id: 2, work_id: null },
+  ]);
+  expect(db.query("SELECT pull_request_id, work_id FROM promotion_work").all()).toEqual([{ pull_request_id: 2, work_id: 1 }]);
+  expect(db.query("SELECT id, work_id, result FROM qa_run").all()).toEqual([{ id: 1, work_id: 1, result: "pass" }]);
+  expect(db.query("SELECT id, agent_id FROM comment").all()).toEqual([{ id: 1, agent_id: 1 }]);
+  expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
+  expect(db.query("SELECT agent_id, number, by_hand FROM review_agent").all()).toEqual([{ agent_id: 3, number: 12, by_hand: 1 }]);
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  expect(db.query("SELECT name FROM sqlite_master WHERE name LIKE '%mission%' OR name LIKE '%payload%' OR sql LIKE '%mission%' OR sql LIKE '%payload%'").all()).toEqual([]);
+  expect(() => db.run("INSERT INTO work (agent_id, request) VALUES (99, 'Fix the README')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
+  db.close();
+});

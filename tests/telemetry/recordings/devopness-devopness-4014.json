@@ -1117,6 +1117,8 @@
         "full_name": "therealrinku/devopness"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22"
   },
