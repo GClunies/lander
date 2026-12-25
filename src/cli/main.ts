@@ -4,7 +4,7 @@ import { loadConfig, userConfigFile } from "../core/config/load.ts";
 import { lacksMigration, NewerDatabase, openUserDatabase, userDatabaseFile } from "../core/database.ts";
 import { adapterFor } from "../harness/adapters.ts";
 import { closeTab, focusTab, isRunning } from "../harness/rex.ts";
-import { agentFaults, runDoctor } from "../telemetry/doctor.ts";
+import { agentFaults, runDoctor } from "../telemetry/doctor/doctor.ts";
 import { connectGitHub, ghToken } from "../telemetry/github.ts";
 import { type Control, goToAgent, agentOf } from "../telemetry/agent.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
@@ -14,6 +14,7 @@ import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./issue.ts";
+import { mergeCommand } from "./merge.ts";
 import { projectCommand } from "./project.ts";
 import { qaReport } from "./qa.ts";
 import { startCommand } from "./start.ts";
@@ -34,6 +35,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   start: (control) => startCommand(control, args),
   end: (control) => endCommand(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
+  merge: async (control) => mergeCommand(control.db, control.config, args, control.now()),
   review: (control) => review(control, args),
   issue: (control) => issueCommand(control, telemetry, args),
   project: (control) => projectCommand(control, telemetry, args),

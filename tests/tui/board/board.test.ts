@@ -261,7 +261,7 @@ test(
       "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
       "   d       show or hide the done Issues",
       "   R       read the database again",
-      "   ,       open the config menu, to change the settings of config.toml",
+      "   ,       open the config menu, to change config.toml or clear a merge answer",
       "   ?       show all keys",
       "   q       quit",
     ]);

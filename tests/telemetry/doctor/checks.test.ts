@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import type { RepoEntry } from "../../../src/core/config/user-file.ts";
-import { openDatabase } from "../../../src/core/database.ts";
-import { doctorFindings, agentFaults } from "../../../src/telemetry/doctor.ts";
+import { connectDatabase, openDatabase } from "../../../src/core/database.ts";
+import { doctorFindings, agentFaults } from "../../../src/telemetry/doctor/doctor.ts";
 import { connectGitHub } from "../../../src/telemetry/github.ts";
 import { claim, type FailingRead } from "../../../src/telemetry/process/socket.ts";
 import { connectStatusReads } from "../../../src/telemetry/tracker/statuses.ts";
@@ -206,6 +206,57 @@ test("telemetry of an older build, whose reads that keep failing have no kind, g
   const read = { tracker: "linear", source: "ENG", read: "Issues", problem: "Not signed in.", since: 1_000 };
   mac.telemetry([{ pid: process.pid, build: "older" }, { failing: [read] }, { failing: [read], rexFound: false }]);
   expect(await doctorFindings(mac.env)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
+});
+
+test("lander doctor gives a note for each yes for every PR of a Repo that the database keeps, with the file that makes Lander ignore it, also with a bad config file, and reads the database read-only", async () => {
+  using mac = fakeMac();
+  mac.telemetry();
+  const notes = async () => (await doctorFindings(mac.env)).notes.filter((note) => note.check !== mac.noWorktreeNote.check);
+  expect(await notes()).toEqual([]);
+  expect(existsSync(mac.database)).toBe(false);
+
+  mkdirSync(dirname(mac.database), { recursive: true });
+  const db = openDatabase(mac.database);
+  db.run("INSERT INTO repo (id, name) VALUES (1, 'repo')");
+  db.run(`INSERT INTO merge_repo_yes (repo_id, said_at) VALUES (1, ${Date.UTC(2026, 11, 20, 12)})`);
+  const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+  db.close();
+  const check = "lander guide config";
+  const repair = "press , on the board, then choose clear on the row merge answer of repo";
+  const said = "Lander keeps a yes for every PR of the Repo repo, said in an agent tab at 2026-12-20T12:00:00.000Z";
+  expect(await notes()).toEqual([{ note: `${said}, so its agents turn on auto-merge and ask nothing.`, check, repair }]);
+
+  mac.write(join(mac.repo, ".lander.toml"), 'rungs = []\nmerge = "ask"\n');
+  const before = snapshot(mac.root, mac.database);
+  expect(await notes()).toEqual([{ note: `${said}, and ignores it, because .lander.toml sets the merge gate of the Repo to ask.`, check, repair }]);
+  expect(snapshot(mac.root, mac.database)).toEqual(before);
+
+  const unread = (file: string) => [{ note: `${said}, and cannot tell whether a file sets the merge gate of the Repo in place of it, because ${file} does not load.`, check, repair }];
+  mac.write(join(mac.repo, ".lander.toml"), 'rungs = "none"\n');
+  expect(await notes()).toEqual(unread("the .lander.toml of repo"));
+  mac.write(join(mac.repo, ".lander.toml"), "rungs = []\n");
+  const configFile = userConfigFile(mac.home);
+  const config = await Bun.file(configFile).text();
+  mac.write(configFile, `${config}[gates]\nmerge = "auto"\n`);
+  expect(await notes()).toEqual([{ note: `${said}, and ignores it, because config.toml sets the merge gate of the Repo to auto.`, check, repair }]);
+  mac.write(configFile, `${config}[gates]\nmerge = "never"\n`);
+  expect(await notes()).toEqual(unread("config.toml"));
+  mac.write(configFile, config);
+
+  // A database that lacks a migration of this build, or has one of a newer build, gives no note, so no SQL of this build runs on it.
+  for (const other of [version - 1, version + 1]) {
+    const raw = connectDatabase(mac.database);
+    raw.exec(`PRAGMA user_version = ${other}`);
+    raw.close();
+    expect(await notes()).toEqual([]);
+  }
+
+  // A file that SQLite cannot read gives one note with the error of SQLite, and the doctor still gives its other findings.
+  mac.write(mac.database, "not a database\n");
+  expect(await doctorFindings(mac.env)).toEqual({
+    faults: [],
+    notes: [mac.noWorktreeNote, { note: `Lander could not read the merge answers in the database ${mac.database}. file is not a database`, check: `sqlite3 '${mac.database}' 'PRAGMA quick_check'`, repair: "gh issue create --repo GClunies/lander" }],
+  });
 });
 
 test("the .lander.toml of the Repo must exist and load", async () => {

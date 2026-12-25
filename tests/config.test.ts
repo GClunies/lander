@@ -37,8 +37,9 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: "lander-writing" };
-const defaultGates = { each: { merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" }, tables: new Map() } as const;
 const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined };
+/** A `[gates]` table that sets no gate, so each gate has its default. */
+const noGates = { each: noRepoGates, tables: new Map() };
 const defaultHarnesses = {
   flywheel: { command: "flywheel", ...noSkills },
   claude: { command: "claude", ...noSkills },
@@ -62,7 +63,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
       openai: defaultHarnesses.openai,
     },
     notifications: { channel: "macos", quiet_time: { from: 22 * 60, to: 7 * 60 } },
-    gates: defaultGates,
+    gates: noGates,
     review_queue: {
       enabled: true,
       only_matching: true,
@@ -85,7 +86,7 @@ test("starts with the defaults when config.toml does not exist", async () => {
     agent: { harness: "flywheel", auto_resume: true },
     harness: defaultHarnesses,
     notifications: { channel: "macos", quiet_time: undefined },
-    gates: defaultGates,
+    gates: noGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
     theme: "lander",

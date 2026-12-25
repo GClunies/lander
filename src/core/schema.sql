@@ -715,3 +715,16 @@ INSERT INTO agent_end (agent_id, ended_at, reason)
   ORDER BY agent.id;
 
 PRAGMA user_version = 26;
+
+CREATE TABLE merge_answer (
+  pull_request_id INTEGER PRIMARY KEY REFERENCES pull_request (id),
+  answer TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE merge_repo_yes (
+  repo_id INTEGER PRIMARY KEY REFERENCES repo (id),
+  said_at INTEGER NOT NULL
+) STRICT;
+
+PRAGMA user_version = 27;

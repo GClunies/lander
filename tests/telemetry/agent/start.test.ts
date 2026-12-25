@@ -8,9 +8,9 @@ import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "../fake-github.ts";
 import { billing, scene, startAgent, withSubagents } from "../scene.ts";
 
-/** The merge rule with the merge gate "ask", which each Repo has by default. */
-const askMergeRule =
-  'Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The merge gate of this Repo is "ask". So when Lander tells you that a PR is mergeable, ask the user in this tab whether to turn on auto-merge, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Run `gh pr merge --auto` only after a yes, so that GitHub decides the merge. After a no, leave the merge to the user. Do not merge a PR before Lander tells you that it is mergeable.';
+/** The merge rule of each first prompt: the mergeable fact tells the agent what to do, and the agent records an answer of the user with lander merge answer. */
+const mergeRule =
+  "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The fact also tells you what to do: turn on auto-merge with `gh pr merge --auto`, leave the merge to the user and ask nothing, or ask the user whether to turn on auto-merge. To ask, offer only the answers that the fact names, from this PR only, every PR of this Repo, and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. Then record the answer with `lander merge answer <the URL of the PR> pr|repo|no`: pr for this PR only, repo for every PR of this Repo, and no for no. Lander keeps the answer, so no agent asks again about that PR, and after repo, no agent of this Repo asks again. After pr or repo, run `gh pr merge --auto`, so that GitHub decides the merge. After no, leave the merge to the user. Do not merge a PR before Lander tells you that it is mergeable.";
 /**
  * What the agent does until done and at done, for the work `each` that gets a done fact, with the command that ends it, under the gate
  * end_agent "ask", which each Repo has by default, or "auto".
@@ -34,7 +34,7 @@ const rules = (each: string, command: string) => [
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
   "",
-  askMergeRule,
+  mergeRule,
   "",
   ...endRules(each, command),
   "",
@@ -123,16 +123,17 @@ test("a start for a request with no Issue gives the request in the first prompt,
   expect(db.query("SELECT agent_id, issue_id, request FROM work").all()).toEqual([{ agent_id: id, issue_id: null, request: "Fix the typo in the README" }]);
 });
 
-test('the first prompt names the merge gate of the Repo: with merge = "auto" the agent turns on auto-merge when Lander tells it, and an "ask" in .lander.toml over it makes the agent ask the user', async () => {
-  const autoMerge =
-    'Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer. The merge gate of this Repo is "auto". So when Lander tells you that a PR is mergeable, turn on auto-merge with `gh pr merge --auto`, so that GitHub decides the merge. Do not merge a PR before Lander tells you that it is mergeable.';
-  for (const [landerToml, rule] of [
-    ["rungs = []\n", autoMerge],
-    ['rungs = []\nmerge = "ask"\n', askMergeRule],
+test('the first prompt names no merge gate, so with no [gates] table, with merge = "auto", and with an "ask" in .lander.toml over it, the agent follows the mergeable fact and records the answer of the user', async () => {
+  for (const [toml, landerToml] of [
+    ["", "rungs = []\n"],
+    ['[gates]\nmerge = "auto"\n', "rungs = []\n"],
+    ['[gates]\nmerge = "auto"\n', 'rungs = []\nmerge = "ask"\n'],
   ] as const) {
-    const { starts, control } = await scene('[gates]\nmerge = "auto"\n', landerToml);
+    const { starts, control } = await scene(toml, landerToml);
     await startAgent(control, { kind: "issue", reference: "#14" });
-    expect(starts[0]?.prompt.split("\n")).toContain(rule);
+    const lines = starts[0]?.prompt.split("\n") ?? [];
+    expect(lines).toContain(mergeRule);
+    expect(lines.filter((line) => line.includes("merge gate"))).toEqual([]);
   }
 });
 

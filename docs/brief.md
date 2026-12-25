@@ -105,9 +105,10 @@ Lander does these things:
 
 ### Merge
 
-- GitHub decides each merge. When CI passes and each review thread has an answer, Lander tells the agent that the PR is mergeable, and the agent runs `gh pr merge --auto` when the merge gate permits it. Branch protection, auto-merge, and the merge queue of the repository decide the rest.
+- GitHub decides each merge. When CI passes and each review thread has an answer, Lander tells the agent that the PR is mergeable and what to do: ask the user, turn on auto-merge with `gh pr merge --auto`, or leave the merge to the user. Branch protection, auto-merge, and the merge queue of the repository decide the rest.
 - A thread has an answer when the agent pushed a change, replied, or both. This applies to threads from people and from bots.
-- The merge gate is `ask` by default. When a change PR or a fix PR is mergeable, the agent asks the user in its tab whether it auto-merges: yes or no. It runs `gh pr merge --auto` only after a yes. No leaves the merge to the user on GitHub. The board asks nothing. To stop the questions for a Repo, the user sets `merge = "auto"` for it in `config.toml`.
+- The merge gate is `ask` by default. When a change PR or a fix PR is mergeable, the agent asks the user in its tab whether it auto-merges, with three answers: this PR only, every PR of this Repo, or no. The agent records the answer with `lander merge answer`, and Lander keeps it in its database. No agent asks again about that PR. After the answer every PR of this Repo, no agent of that Repo asks again, also an agent that already runs. A yes runs `gh pr merge --auto`. A no leaves the merge to the user on GitHub. The board asks nothing.
+- A `merge = "ask"` that the user sets in `config.toml`, or that the team sets in `.lander.toml`, wins over a stored yes for every PR of the Repo. Then the question offers only the answers "this PR only" and "no". To stop the questions for a Repo, the user answers every PR of this Repo, or sets `merge = "auto"` for it in `config.toml`. The config menu shows and clears a stored yes for every PR of a Repo.
 - Thread replies on the PR of an agent post with no approval from the user.
 
 ### The end of an agent

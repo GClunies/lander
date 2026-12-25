@@ -3,24 +3,25 @@ import { statfs } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { ConfigError } from "../core/config/field.ts";
-import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
-import { folderName, installCommand, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
-import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../core/config/user-file.ts";
-import { dataFolder, userDatabaseFile } from "../core/database.ts";
-import { placeOf } from "../core/sync/write.ts";
-import { setupFor } from "../harness/adapters.ts";
-import { quote } from "../harness/command.ts";
-import { rexServerRuns } from "../harness/rex.ts";
-import { reachOf } from "../harness/setup.ts";
-import type { FailureKind } from "./failure-kind.ts";
-import { connectGitHub, type GitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "./github.ts";
-import { version } from "./process/build.ts";
-import { isNewer, latestReleasePage, releaseText } from "./process/release.ts";
-import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "./process/socket.ts";
-import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
-import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
-import { landerBranchCount, worktreeCount, worktreesFolder } from "./launch/worktree.ts";
+import { ConfigError } from "../../core/config/field.ts";
+import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../../core/config/load.ts";
+import { folderName, installCommand, type SharedSkill, sharedSkills } from "../../core/config/skills.ts";
+import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../../core/config/user-file.ts";
+import { dataFolder, userDatabaseFile } from "../../core/database.ts";
+import { placeOf } from "../../core/sync/write.ts";
+import { setupFor } from "../../harness/adapters.ts";
+import { quote } from "../../harness/command.ts";
+import { rexServerRuns } from "../../harness/rex.ts";
+import { reachOf } from "../../harness/setup.ts";
+import type { FailureKind } from "../failure-kind.ts";
+import { connectGitHub, type GitHub, GitHubError, ghSignedIn, ghToken, RateLimited } from "../github.ts";
+import { version } from "../process/build.ts";
+import { isNewer, latestReleasePage, releaseText } from "../process/release.ts";
+import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "../process/socket.ts";
+import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "../tracker/linear.ts";
+import { connectStatusReads, type StatusReads } from "../tracker/statuses.ts";
+import { landerBranchCount, worktreeCount, worktreesFolder } from "../launch/worktree.ts";
+import { repoYesNotes } from "./merge-answers.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
 export type Fault = { readonly fault: string; readonly repair: string };
@@ -416,9 +417,9 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 /**
  * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
  * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, each read that keeps failing in
- * telemetry, the release of Lander that telemetry found when it is newer than `current`, the version of this binary, and the free space
- * of the disk, with the note of the worktrees and the branches `lander/*`. A bad `config.toml` is one fault, and the checks that need no
- * config run too. `reads` reads the statuses of the Trackers, and
+ * telemetry, the release of Lander that telemetry found when it is newer than `current`, the version of this binary, the free space
+ * of the disk, with the note of the worktrees and the branches `lander/*`, and each yes for every PR of a Repo that the database keeps.
+ * A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
  * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
  * a client of its own, and its rate limit gives a note and stops no read of the statuses. The checks only read.
  */
@@ -432,19 +433,20 @@ export async function doctorFindings(
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, told, worktrees] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current), worktreeNote([], env)]);
-    return { faults: [await configFault(error), ...faults, ...told.faults], notes: [...told.notes, worktrees] };
+    const [faults, told, worktrees, repoYeses] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current), worktreeNote([], env), repoYesNotes(undefined, env.home)]);
+    return { faults: [await configFault(error), ...faults, ...told.faults], notes: [...told.notes, worktrees, ...repoYeses] };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, told, statuses, skills, pullRequests, worktrees] = await Promise.all([
+  const [faults, told, statuses, skills, pullRequests, worktrees, repoYeses] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
     toldFindings(env, config.repos, current),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
     signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
     worktreeNote(config.repos, env),
+    repoYesNotes(config, env.home),
   ]);
-  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, worktrees] };
+  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, worktrees, ...repoYeses] };
 }
 
 /**

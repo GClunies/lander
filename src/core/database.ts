@@ -7,11 +7,12 @@ import schema from "./schema.sql" with { type: "text" };
 const migrations = schema.split(/(?<=^PRAGMA user_version = \d+;\n)/m);
 
 /**
- * Opens a connection to the database file, and runs no migration. Each connection of Lander opens here, so each one has the busy timeout:
- * the board reads the file while telemetry writes it, and a read, a write, and a commit wait for the lock of another connection to end.
+ * Opens a connection to the database file, read-only when `readonly` is true, and runs no migration. Each connection of Lander opens
+ * here, so each one has the busy timeout: the board reads the file while telemetry writes it, and a read, a write, and a commit wait for
+ * the lock of another connection to end.
  */
-export function connectDatabase(path: string): Database {
-  const db = new Database(path, { strict: true });
+export function connectDatabase(path: string, readonly = false): Database {
+  const db = new Database(path, { strict: true, readonly });
   db.exec("PRAGMA busy_timeout = 5000");
   return db;
 }
@@ -52,6 +53,19 @@ export function lacksMigration(path: string): boolean {
   } finally {
     db.close();
   }
+}
+
+/**
+ * Opens the database file read-only, and runs no migration, when the file exists and has the schema version of this build, so each query
+ * of this build runs on the schema that it knows. Gives undefined for a missing file, for a file that lacks a migration of this build, and
+ * for a file of a newer build. The caller closes the connection.
+ */
+export function openReadOnlyDatabase(path: string): Database | undefined {
+  if (!existsSync(path)) return undefined;
+  const db = connectDatabase(path, true);
+  if (db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version === migrations.length) return db;
+  db.close();
+  return undefined;
 }
 
 /**

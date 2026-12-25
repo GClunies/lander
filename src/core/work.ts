@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
 import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
+import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
@@ -23,6 +24,8 @@ export type IssueWork = {
   stage: Stage;
   /** Whether a change PR or fix PR of the Issue other than its newest one is open. */
   older_open: boolean;
+  /** The kind of the merge action of the PR of a mergeable stage, or null for each other stage. */
+  merge: MergeAction["kind"] | null;
   /** The time of the newest signal of the Issue or of its PRs, or null when it has no signal. */
   changed_at: number | null;
   /** The agent of the Issue, or null when no agent has the Issue. */
@@ -31,8 +34,8 @@ export type IssueWork = {
   write_pending: boolean;
 };
 
-/** One request: its text, its stage, whether an older PR of it is open, the time of the newest signal of its PRs, and its agent. */
-export type RequestWork = Pick<IssueWork, "id" | "repo_id" | "stage" | "older_open" | "changed_at"> & { request: string; agent_id: number };
+/** One request: its text, its stage, whether an older PR of it is open, its merge action, the time of the newest signal of its PRs, and its agent. */
+export type RequestWork = Pick<IssueWork, "id" | "repo_id" | "stage" | "older_open" | "merge" | "changed_at"> & { request: string; agent_id: number };
 
 /**
  * The work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
@@ -81,17 +84,17 @@ export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
 export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
-/** The work. A promotion to prod that waits for the yes of the user shows that reason. */
+/** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {
   const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
   /** Where the Issue or request is, from its rows. */
-  const progress = (rows: WorkRows | UnstartedRows) => ({
-    stage: withPromoteGate(db, config, stage(rows)),
-    older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests),
-  });
+  const progress = (rows: WorkRows | UnstartedRows) => {
+    const now = withPromoteGate(db, config, stage(rows));
+    return { stage: now, older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests), merge: mergeKindOf(db, config, now) };
+  };
   const issues = db
-    .query<Omit<IssueWork, "stage" | "older_open" | "write_pending"> & { write_pending: number }, [string]>(
+    .query<Omit<IssueWork, "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string]>(
       `SELECT id, repo_id, ${shownProject} AS project_id, key, title, body, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
@@ -106,7 +109,7 @@ export function readWork(db: Database, config: Config): Work {
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, ...progress(readIssueRows(db, issue.id)) })),
     requests: db
-      .query<Omit<RequestWork, "stage" | "older_open">, [string]>(
+      .query<Omit<RequestWork, "stage" | "older_open" | "merge">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,
           (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND signal.pull_request_id IN (SELECT id FROM pull_request WHERE pull_request.work_id = work.id)) AS changed_at
         FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL AND agent.repo_id IN (SELECT value FROM json_each(?)) ORDER BY work.id`,

@@ -94,7 +94,7 @@ type PromotionRow = { id: number; github_repo: string; number: number; head_sha:
 /**
  * Writes the fact that a merge commit can go to its rung, for each Issue or request whose rung has a promotion, when the gate permits it: with
  * no yes, or after the yes of the user on the board. Then it writes the mergeable fact of each open promotion PR when each Issue or request that the
- * PR carries can go to the rung of the PR, and, when the gate asks, when the PR has an approval.
+ * PR carries can go to the rung of the PR, and, when the gate asks, when the PR has an approval. That fact tells the agent to turn on auto-merge.
  */
 export function recordPromoteFacts(db: Database, config: Config, now: () => number): void {
   const climbs = readClimbs(db, config);
@@ -121,6 +121,6 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
     const [first] = climbing;
     if (first === undefined || climbing.includes(undefined)) continue;
     if (yesOf(config, first, first.next) === "approval" && !isApproved(rows.reviews, rows.pullRequest)) continue;
-    recordMergeableFact(db, promotion, now);
+    recordMergeableFact(db, config, promotion, now);
   }
 }

@@ -8,7 +8,7 @@ const issue: Item = {
   kind: "issue",
   id: "issue:1",
   repo: "data",
-  issue: { id: 1, repo_id: 1, project_id: null, key: "#1", title: "Add invoice export", body: "", url: "https://github.com/acme/data/issues/1", stage: { kind: "ready", reason: "no agent yet" }, older_open: false, changed_at: null, agent_id: null, write_pending: false },
+  issue: { id: 1, repo_id: 1, project_id: null, key: "#1", title: "Add invoice export", body: "", url: "https://github.com/acme/data/issues/1", stage: { kind: "ready", reason: "no agent yet" }, older_open: false, merge: null, changed_at: null, agent_id: null, write_pending: false },
 };
 const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: issue } as const;
 /** The rule `size` wide with `keys` set into it at the right. */

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { gateOf, gatesOf } from "../src/core/config/gates.ts";
+import { gateOf, gateSettingOf, gatesOf } from "../src/core/config/gates.ts";
 import { repoFile } from "../src/core/config/repo-file.ts";
 import { userFile } from "../src/core/config/user-file.ts";
 
@@ -73,6 +73,17 @@ test("a gate of a Repo with two GitHub repositories is ask when the tables of on
   expect(gateOf(user, { github: ["octocat/data"], ...none }, "start_project")).toBe("auto");
   expect(gateOf(user, { github: [], ...none }, "start_project")).toBe("auto");
   expect(gateOf(user, { github: [], ...parse({}, { start_project: "ask" }).repo }, "start_project")).toBe("ask");
+});
+
+test("a gate names the file that sets it: none for the default, config.toml, or .lander.toml, and a Repo with two GitHub repositories gets the ask of a file over a default ask", () => {
+  const { user, repo: none } = parse({ "crexi/*": { merge: "ask" }, "octocat/*": { merge: "auto" } }, {});
+  const merge = (github: string[], lander: Record<string, unknown> = {}) => gateSettingOf(user, { github, ...parse({}, lander).repo }, "merge");
+  expect(merge(["acme/data"])).toEqual({ mode: "ask", source: "default" });
+  expect(merge(["octocat/data"])).toEqual({ mode: "auto", source: "config.toml" });
+  expect(merge(["acme/data", "crexi/data"])).toEqual({ mode: "ask", source: "config.toml" });
+  expect(merge(["octocat/data", "acme/data"])).toEqual({ mode: "ask", source: "default" });
+  expect(merge(["octocat/data"], { merge: "ask" })).toEqual({ mode: "ask", source: ".lander.toml" });
+  expect(gateSettingOf(user, { github: [] }, "merge")).toEqual(gateSettingOf(user, { github: [], ...none }, "merge"));
 });
 
 test("the same input gives the same result", () => {

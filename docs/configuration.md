@@ -158,7 +158,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step
 
 | Gate | Default | With `"ask"`, Lander or the agent waits for the yes of the user before it |
 |---|---|---|
-| `merge` | `"ask"` | turns on auto-merge for a PR. When Lander tells the agent that its PR is mergeable, the agent asks you in its tab. After a yes, it runs `gh pr merge --auto`. After a no, you merge the PR on GitHub. A promotion PR asks no merge question: `promote_prod` gives the yes of a promotion to prod, and a promotion to another rung needs no yes. With `"auto"`, the agent turns on auto-merge as soon as Lander tells it that the PR is mergeable, and GitHub decides the merge. To stop the questions for a Repo, set `merge = "auto"` in its table, for example `[gates."crexi/data"]`. |
+| `merge` | `"ask"` | turns on auto-merge for a PR. When Lander tells the agent that its PR is mergeable, the fact also tells it what to do. With `"ask"`, the agent asks you in its tab, and you answer this PR only, every PR of this Repo, or no. See [Merge answers](#merge-answers). After a yes, the agent runs `gh pr merge --auto`. After a no, you merge the PR on GitHub. A promotion PR asks no merge question: `promote_prod` gives the yes of a promotion to prod, and a promotion to another rung needs no yes. With `"auto"`, the agent turns on auto-merge as soon as Lander tells it that the PR is mergeable, and GitHub decides the merge. |
 | `promote_prod` | `"ask"` | promotes a commit to prod. For the `pull_request` kind, an approval of the promotion PR on GitHub is the yes. For the `workflow` and `command` kinds, press `y` on the board. |
 | `start_project` | `"ask"` | starts an agent for a Project. Press `y` at the question of the board or of `lander start`. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. The review agent shows its draft in its tab and asks you there. Ask it for changes, or say yes, and it posts the review one time. With `"auto"`, it posts the review when the draft is done. A review keeps the gate that it had at its start. |
@@ -203,6 +203,27 @@ merge = "auto"
 
 The `.lander.toml` of a Repo can also set a gate to `"ask"`. That `"ask"` wins over each table of `config.toml`. See the next section.
 
+### Merge answers
+
+With the merge gate `"ask"`, the agent asks you one merge question for each PR, with three answers:
+
+- **This PR only**: the agent turns on auto-merge for this PR with `gh pr merge --auto`.
+- **Every PR of this Repo**: the agent turns on auto-merge for this PR, and no agent of this Repo asks again, also an agent that already runs.
+- **No**: you merge the PR on GitHub. The agent asks nothing more about this PR. Your merge still moves the Issue to merged.
+
+The agent records your answer with `lander merge answer <PR URL> pr|repo|no`. Lander keeps each answer in its database, so it stays after a restart of the board and of telemetry. After a new commit on the PR, no agent asks again. Lander does not write the answer to `config.toml`.
+
+Lander decides what the mergeable fact of a PR tells the agent, in this order:
+
+1. A promotion PR: turn on auto-merge.
+2. An answer for this PR: turn on auto-merge after a yes, and leave the merge to you after a no. This answer wins also over `merge = "auto"`.
+3. `merge = "auto"`: turn on auto-merge.
+4. `merge = "ask"` in a table of `config.toml` or in `.lander.toml`: ask with two answers, this PR only and no. Lander ignores a stored yes for every PR of this Repo, because your setting wins over an answer in a tab.
+5. The default `"ask"`, with a stored yes for every PR of this Repo: turn on auto-merge.
+6. Else: ask with the three answers.
+
+The config menu (`,` on the board) shows each stored yes for every PR of a Repo as the row `merge answer of <Repo>`, and `clear` on it makes the agents of the Repo ask again. When `config.toml` or `.lander.toml` sets the merge gate of the Repo, the row shows that Lander ignores the yes, and that setting decides. `lander doctor` lists each one.
+
 ## .lander.toml
 
 This example is the Crexi data repo:
@@ -236,7 +257,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.promote` | `promote = { kind = "none" }` | None. The key is necessary. | One `promote` strategy. |
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
 | `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. When a person changed the status in the Tracker after the last read of Lander, Lander skips the write and keeps the status of the person. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
-| `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. |
+| `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. With `merge = "ask"`, the merge question offers only the answers "this PR only" and "no", and Lander ignores a stored yes for every PR of this Repo. |
 
 ### Strategies
 

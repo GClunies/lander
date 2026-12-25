@@ -73,6 +73,28 @@ test("with the merge gate ask, the line of a mergeable PR asks nothing and has n
   setup.renderer.destroy();
 }, 30_000);
 
+test("a stored yes for every PR of the Repo makes the idle agent of a mergeable PR work, and a clear of the yes in the config menu shows it stuck at once", async () => {
+  const { db, setup, waitFor } = await mergeBoard();
+  db.run("INSERT INTO merge_repo_yes (repo_id, said_at) VALUES (1, 1700)");
+  setup.mockInput.pressKey("R");
+  expect((await waitFor((lines) => lines[5]?.includes("working") === true))[5]).toEndWith("● mergeable  ● working");
+
+  setup.mockInput.pressKey(",");
+  await waitFor((lines) => lines.some((line) => line.includes("╰")));
+  for (let at = 0; at < 40; at++) setup.mockInput.pressKey("j");
+  await waitFor((lines) => lines.some((line) => line.includes("› merge answer of data")));
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("Config › merge answer of data")));
+  setup.mockInput.pressKey("j");
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("╰")) && !lines.some((line) => line.includes("merge answer of data")));
+  expect(db.query("SELECT repo_id FROM merge_repo_yes").all()).toEqual([]);
+  // The board does not see a commit of its own connection, so the clear itself reads the rows again, with no R.
+  setup.mockInput.pressEscape();
+  expect((await waitFor((lines) => lines[5]?.includes("needs you") === true))[5]).toEndWith("● mergeable  ■ needs you");
+  setup.renderer.destroy();
+}, 30_000);
+
 const rungs = `[[rungs]]
 name = "dev"
 live = [{ kind = "branch", branch = "develop" }]
