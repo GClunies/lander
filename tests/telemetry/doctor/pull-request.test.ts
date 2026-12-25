@@ -32,7 +32,7 @@ test.each([
   mac.telemetry();
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["${source}"]\n`);
   const github = fakeGitHub(branchPolicy(source, branch, policy));
-  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [] });
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [mac.noWorktreeNote] });
   expect(github.requests.map(({ request }) => request)).toEqual(policyRequests(source, branch, classic));
 });
 
@@ -47,7 +47,7 @@ test.each([
   openDatabase(mac.database).close();
   const before = snapshot(mac.root, mac.database);
   const github = fakeGitHub(branchPolicy("GClunies/lander", "main", policy));
-  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [noPullRequest("GClunies/lander", "main")] });
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [noPullRequest("GClunies/lander", "main"), mac.noWorktreeNote] });
   // The check only reads, so it changes no setting of GitHub.
   expect(github.requests.map(({ request }) => request)).toEqual(policyRequests("GClunies/lander", "main"));
   expect(snapshot(mac.root, mac.database)).toEqual(before);
@@ -69,7 +69,7 @@ test.each([
   mac.telemetry();
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
   const github = fakeGitHub(answer);
-  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [{ note, check, repair: "open 'https://github.com/GClunies/lander/settings/branches'" }] });
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [{ note, check, repair: "open 'https://github.com/GClunies/lander/settings/branches'" }, mac.noWorktreeNote] });
 });
 
 test("lander doctor reads no branch policy when gh is not signed in, so the sign-in is the one finding", async () => {
@@ -78,7 +78,7 @@ test("lander doctor reads no branch policy when gh is not signed in, so the sign
   mac.program("gh", scripts.fails);
   mac.write(userConfigFile(mac.home), `[[repos]]\npath = "${mac.repo}"\ngithub = ["GClunies/lander"]\n`);
   const github = fakeGitHub(branchPolicy("GClunies/lander", "main", { rules: ["required_status_checks"] }));
-  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [{ fault: "gh is not signed in to github.com.", repair: "gh auth login" }], notes: [] });
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [{ fault: "gh is not signed in to github.com.", repair: "gh auth login" }], notes: [mac.noWorktreeNote] });
   expect(github.requests).toEqual([]);
 });
 
@@ -92,7 +92,7 @@ test("lander doctor checks each GitHub repository of a Repo that also has a Line
   const lander = branchPolicy("GClunies/lander", "main", { rules: ["required_status_checks"] });
   const web = branchPolicy("acme/web", "main", { rules: ["pull_request"] });
   const github = fakeGitHub((request) => lander(request) ?? web(request));
-  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [noPullRequest("GClunies/lander", "main")] });
+  expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [noPullRequest("GClunies/lander", "main"), mac.noWorktreeNote] });
   // The two GitHub repositories are checked at the same time, so their requests interleave.
   expect(github.requests.map(({ request }) => request).toSorted()).toEqual([...policyRequests("GClunies/lander", "main"), ...policyRequests("acme/web", "main", false)].toSorted());
   const config = await loadUserConfig(userConfigFile(mac.home));

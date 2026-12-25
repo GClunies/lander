@@ -1,5 +1,5 @@
 import { prepareAgent, type Control, type Target } from "../telemetry/agent.ts";
-import type { Launched } from "../telemetry/launch.ts";
+import type { Launched } from "../telemetry/launch/launch.ts";
 import { usageOf } from "./usage.ts";
 
 /** The target of `lander start`: an Issue by its key or URL, a request with no Issue in a Repo, a Project by its title or URL, or a PR by its URL or owner/name#number. */

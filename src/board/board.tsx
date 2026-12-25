@@ -15,7 +15,7 @@ import { readWrites } from "../core/sync/write.ts";
 import { readIssueDetail, readAgentTexts, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { prepareEnd } from "../telemetry/end.ts";
-import type { Launched } from "../telemetry/launch.ts";
+import type { Launched } from "../telemetry/launch/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
 import { agentInputsOf, agentStateOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";

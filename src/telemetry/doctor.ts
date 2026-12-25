@@ -1,11 +1,13 @@
+import { existsSync } from "node:fs";
+import { statfs } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { ConfigError } from "../core/config/field.ts";
 import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../core/config/load.ts";
 import { folderName, installCommand, type SharedSkill, sharedSkills } from "../core/config/skills.ts";
 import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../core/config/user-file.ts";
-import { userDatabaseFile } from "../core/database.ts";
+import { dataFolder, userDatabaseFile } from "../core/database.ts";
 import { placeOf } from "../core/sync/write.ts";
 import { setupFor } from "../harness/adapters.ts";
 import { quote } from "../harness/command.ts";
@@ -18,26 +20,33 @@ import { isNewer, latestReleasePage, releaseText } from "./process/release.ts";
 import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "./process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "./tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "./tracker/statuses.ts";
+import { landerBranchCount, worktreeCount, worktreesFolder } from "./launch/worktree.ts";
 
 /** A fault that stops Lander, and the command that repairs it, for example `gh auth login`. */
 export type Fault = { readonly fault: string; readonly repair: string };
 
 /**
- * A note about what Lander cannot see, for example a folder of a harness, or about a gap of a policy that stops no work, for example a
- * default branch that requires no pull request: the note, the command that shows the user what the note names, and the command that
- * repairs it. A note is not a fault.
+ * A note about what Lander cannot see, for example a folder of a harness, about a gap of a policy that stops no work, for example a
+ * default branch that requires no pull request, or about what the agents left, for example their worktrees: the note, the command that
+ * shows the user what the note names, and the command that repairs it, if the note has one. A note is not a fault.
  */
-type Note = { readonly note: string; readonly check: string; readonly repair: string };
+type Note = { readonly note: string; readonly check: string; readonly repair?: string };
 
 /** The faults and the notes of the checks of `lander doctor`. */
 export type Findings = { readonly faults: Fault[]; readonly notes: Note[] };
 
 /**
  * What the checks read from the Mac: the PATH that finds each program, the REX_BIN_DIR that Rex sets in its own terminals, the home
- * folder of `config.toml`, of the database, and of the folder where the Rex app installs rex, and the folder of the Mac apps, which holds
- * `Rex.app`.
+ * folder of `config.toml`, of the data folder, and of the folder where the Rex app installs rex, the folder of the Mac apps, which holds
+ * `Rex.app`, and the free bytes of the disk of a folder that exists.
  */
-type Environment = { readonly PATH: string; readonly REX_BIN_DIR: string | undefined; readonly home: string; readonly applications: string };
+type Environment = {
+  readonly PATH: string;
+  readonly REX_BIN_DIR: string | undefined;
+  readonly home: string;
+  readonly applications: string;
+  readonly freeBytes: (folder: string) => Promise<number>;
+};
 
 /** The command of a harness that Lander runs, with its key in `config.toml`. */
 type HarnessCommand = { readonly key: string; readonly command: Command };
@@ -69,7 +78,16 @@ const signIns: readonly SignIn[] = [
 const rexServer: ProgramCheck = { passes: rexServerRuns, fault: "Rex does not run.", repair: "rex server start" };
 
 function userEnvironment(): Environment {
-  return { PATH: Bun.env.PATH ?? "", REX_BIN_DIR: Bun.env.REX_BIN_DIR, home: homedir(), applications: "/Applications" };
+  return {
+    PATH: Bun.env.PATH ?? "",
+    REX_BIN_DIR: Bun.env.REX_BIN_DIR,
+    home: homedir(),
+    applications: "/Applications",
+    freeBytes: async (folder) => {
+      const { bavail, bsize } = await statfs(folder);
+      return bavail * bsize;
+    },
+  };
 }
 
 /** The command that opens a config file in the editor of the user. */
@@ -98,6 +116,33 @@ async function telemetryFault(env: Environment): Promise<Fault | undefined> {
   return { fault: "Telemetry does not run.", repair: "lander" };
 }
 
+const gibibyte = 1024 ** 3;
+
+/** The free space that the disk of the data folder needs, because each worktree of an agent and its builds go there. */
+const leastFreeBytes = 5 * gibibyte;
+
+/** The GiB of a count of bytes, rounded down to one decimal, so a disk just below the least free space never shows it. */
+function gibibytes(bytes: number): number {
+  return Math.floor((bytes / gibibyte) * 10) / 10;
+}
+
+/** The folder, or its nearest parent folder that exists: the data folder does not exist before the first run of Lander. */
+function nearestFolder(folder: string): string {
+  return existsSync(folder) ? folder : nearestFolder(dirname(folder));
+}
+
+/** The command that shows the size of each worktree of the agents. */
+function worktreeSizes(home: string): string {
+  return `du -sh ${quote(worktreesFolder(home))}/*/*`;
+}
+
+async function diskFault(env: Environment): Promise<Fault | undefined> {
+  const folder = dataFolder(env.home);
+  const free = await env.freeBytes(nearestFolder(folder));
+  if (free >= leastFreeBytes) return undefined;
+  return { fault: `The disk of ${folder} has ${gibibytes(free)} GiB free, less than ${gibibytes(leastFreeBytes)} GiB.`, repair: worktreeSizes(env.home) };
+}
+
 /** The fault of a config file that does not load. */
 async function configFault(error: unknown): Promise<Fault> {
   if (!(error instanceof ConfigError)) throw error;
@@ -112,8 +157,8 @@ async function signInFaults(repos: readonly RepoEntry[], env: Environment): Prom
 }
 
 /**
- * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, and telemetry. A caller that also
- * reads the faults of the sign-ins gives them.
+ * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, telemetry, and the free space of
+ * the disk. A caller that also reads the faults of the sign-ins gives them.
  */
 async function faultsOf(commands: readonly HarnessCommand[], repos: readonly RepoEntry[], env: Environment, signedOut = signInFaults(repos, env)): Promise<Fault[]> {
   const found = await Promise.all([
@@ -121,6 +166,7 @@ async function faultsOf(commands: readonly HarnessCommand[], repos: readonly Rep
     signedOut.then((faults) => [...faults.values()]),
     programFault(rexServer, env),
     telemetryFault(env),
+    diskFault(env),
     ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
   ]);
   return found.flat().filter((fault) => fault !== undefined);
@@ -338,6 +384,23 @@ async function pullRequestNotes(repos: readonly RepoEntry[], github: GitHub, sig
   return notes.filter((note) => note !== undefined);
 }
 
+function counted(count: number, one: string, more: string): string {
+  return `${count} ${count === 1 ? one : more}`;
+}
+
+/** The note of the count of the worktrees of the agents, and of the branches `lander/*` of each Repo that git reads. */
+async function worktreeNote(repos: readonly RepoEntry[], env: Environment): Promise<Note> {
+  const [worktrees, branches] = await Promise.all([
+    worktreeCount(env.home),
+    Promise.all(repos.map(async ({ name, path }) => ({ name, count: await landerBranchCount(path, env.PATH) }))),
+  ]);
+  const parts = [
+    `The folder ${worktreesFolder(env.home)} holds ${counted(worktrees, "worktree", "worktrees")}`,
+    ...branches.flatMap(({ name, count }) => (count === undefined ? [] : [`the Repo ${name} has ${counted(count, "lander/* branch", "lander/* branches")}`])),
+  ];
+  return { note: `${new Intl.ListFormat("en").format(parts)}.`, check: worktreeSizes(env.home) };
+}
+
 /** The keys of the config that give the harness of an agent and its command. */
 type AgentHarness = Pick<UserConfig, "agent" | "harness">;
 
@@ -353,7 +416,9 @@ export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnv
 /**
  * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
  * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, each read that keeps failing in
- * telemetry, and the release of Lander that telemetry found when it is newer than `current`, the version of this binary. A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
+ * telemetry, the release of Lander that telemetry found when it is newer than `current`, the version of this binary, and the free space
+ * of the disk, with the note of the worktrees and the branches `lander/*`. A bad `config.toml` is one fault, and the checks that need no
+ * config run too. `reads` reads the statuses of the Trackers, and
  * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
  * a client of its own, and its rate limit gives a note and stops no read of the statuses. The checks only read.
  */
@@ -367,18 +432,19 @@ export async function doctorFindings(
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, told] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current)]);
-    return { faults: [await configFault(error), ...faults, ...told.faults], notes: told.notes };
+    const [faults, told, worktrees] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current), worktreeNote([], env)]);
+    return { faults: [await configFault(error), ...faults, ...told.faults], notes: [...told.notes, worktrees] };
   }
   const signedOut = signInFaults(config.repos, env);
-  const [faults, told, statuses, skills, pullRequests] = await Promise.all([
+  const [faults, told, statuses, skills, pullRequests, worktrees] = await Promise.all([
     faultsOf([agentCommand(config)], config.repos, env, signedOut),
     toldFindings(env, config.repos, current),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
     signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
+    worktreeNote(config.repos, env),
   ]);
-  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests] };
+  return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, worktrees] };
 }
 
 /**
@@ -389,7 +455,7 @@ export async function runDoctor(): Promise<number> {
   const { faults, notes } = await doctorFindings();
   const lines = [
     ...(faults.length === 0 ? ["Lander finds no fault."] : faults.map(({ fault, repair }) => `${fault} Repair: ${repair}`)),
-    ...notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check} Repair: ${repair}`),
+    ...notes.map(({ note, check, repair }) => `Note: ${note} Check: ${check}${repair === undefined ? "" : ` Repair: ${repair}`}`),
   ];
   console.log(lines.join("\n"));
   return faults.length === 0 ? 0 : 1;
