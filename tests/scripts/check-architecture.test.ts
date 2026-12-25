@@ -4,7 +4,7 @@ import { scratchFolder } from "../scratch.ts";
 
 const script = `${import.meta.dir}/../../scripts/check-architecture.ts`;
 
-type Entry = { rule: string; key: string; reason?: string };
+type Entry = { rule: string; key: string; size?: Record<string, number>; reason?: string };
 
 async function check(files: Record<string, string>, allowlist: Entry[] = []) {
   const root = scratchFolder("lander-architecture-");
@@ -64,24 +64,82 @@ test.each([
   expect(result.errors).toContain(finding);
 });
 
-test("passes when the allowlist holds the finding with a reason", async () => {
-  const result = await check({ "src/core/long.ts": lines(501) }, [
-    { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", reason: "The table of rows is one list." },
-  ]);
+const shallowImport = (count: number) => `import { ${names("shown", count).join(", ")} } from "../core/shallow.ts";`;
+
+test.each([
+  ["a long file with its size", { "src/core/long.ts": lines(501) }, { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 501 } }],
+  [
+    "a shallow folder with the fields of its size in another order",
+    { "src/core/shallow.ts": shallow, "src/board/board.ts": shallowImport(8) },
+    { rule: "ARCH-STRUCTURE-002", key: "src/core", size: { hidden: 8, shown: 8 } },
+  ],
+])("passes when the allowlist holds %s and a reason", async (_, files, entry) => {
+  const result = await check(files, [{ ...entry, reason: "The table of rows is one list." }]);
   expect(result).toMatchObject({ exitCode: 0, errors: "" });
   expect(result.output).toContain("1 known findings");
 });
 
+test.each([
+  [
+    "a long file",
+    { "src/core/long.ts": lines(502) },
+    { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 501 } },
+    'ARCH-STRUCTURE-003 src/core/long.ts: the finding got worse. The file has 502 lines. Its entry of scripts/architecture-allowlist.json has size {"lines":501}.',
+  ],
+  [
+    "a shallow folder",
+    { "src/core/shallow.ts": functions(names("shown", 9), names("hidden", 8)), "src/board/board.ts": shallowImport(9) },
+    { rule: "ARCH-STRUCTURE-002", key: "src/core", size: { shown: 8, hidden: 8 } },
+    'ARCH-STRUCTURE-002 src/core: the finding got worse. The folder shows 9 functions to code outside it, and hides 8. Its entry of scripts/architecture-allowlist.json has size {"shown":8,"hidden":8}.',
+  ],
+  [
+    "a wide folder",
+    folder("src/wide", 17),
+    { rule: "ARCH-STRUCTURE-004", key: "src/wide", size: { entries: 16 } },
+    'ARCH-STRUCTURE-004 src/wide: the finding got worse. The folder holds 17 source files and folders. Its entry of scripts/architecture-allowlist.json has size {"entries":16}.',
+  ],
+])("fails when %s gets worse than the size of its entry", async (_, files, entry, problem) => {
+  const result = await check(files, [{ ...entry, reason: "It is one list." }]);
+  expect(result.exitCode).toBe(1);
+  expect(result.errors).toContain(problem);
+});
+
+test.each([
+  [
+    "a long file that gets shorter",
+    { "src/core/long.ts": lines(501) },
+    { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 502 } },
+    'ARCH-STRUCTURE-003 src/core/long.ts: the finding changed to size {"lines":501}. Write this size in its entry of scripts/architecture-allowlist.json.',
+  ],
+  [
+    "a shallow folder with the same grade",
+    { "src/core/shallow.ts": shallow, "src/board/board.ts": shallowImport(8) },
+    { rule: "ARCH-STRUCTURE-002", key: "src/core", size: { shown: 9, hidden: 9 } },
+    'ARCH-STRUCTURE-002 src/core: the finding changed to size {"shown":8,"hidden":8}. Write this size in its entry of scripts/architecture-allowlist.json.',
+  ],
+])("fails and gives the new size for %s", async (_, files, entry, problem) => {
+  const result = await check(files, [{ ...entry, reason: "It is one list." }]);
+  expect(result.exitCode).toBe(1);
+  expect(result.errors).toContain(problem);
+});
+
 test("fails on an allowlist entry that matches no finding", async () => {
-  const result = await check({ "src/core/short.ts": lines(1) }, [{ rule: "ARCH-STRUCTURE-003", key: "src/core/short.ts", reason: "It was long." }]);
+  const result = await check({ "src/core/short.ts": lines(1) }, [
+    { rule: "ARCH-STRUCTURE-003", key: "src/core/short.ts", size: { lines: 501 }, reason: "It was long." },
+  ]);
   expect(result.exitCode).toBe(1);
   expect(result.errors).toContain("ARCH-STRUCTURE-003 src/core/short.ts: no finding matches this entry");
 });
 
 test.each([
-  ["no reason", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts" }],
-  ["an empty reason", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", reason: " " }],
-  ["an unknown rule", { rule: "ARCH-STRUCTURE-999", key: "src/core/long.ts", reason: "It is long." }],
+  ["no reason", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 501 } }],
+  ["an empty reason", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 501 }, reason: " " }],
+  ["an unknown rule", { rule: "ARCH-STRUCTURE-999", key: "src/core/long.ts", size: { lines: 501 }, reason: "It is long." }],
+  ["no size for a rule with a size", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", reason: "It is long." }],
+  ["a wrong size field", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { entries: 501 }, reason: "It is long." }],
+  ["an extra size field", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 501, words: 3 }, reason: "It is long." }],
+  ["a size that is not a whole number", { rule: "ARCH-STRUCTURE-003", key: "src/core/long.ts", size: { lines: 500.5 }, reason: "It is long." }],
+  ["a size for a circle", { rule: "ARCH-STRUCTURE-001", key: "src/core/a.ts, src/core/b.ts", size: {}, reason: "It is old." }],
 ])("fails on an allowlist entry with %s", async (_, entry) => {
   const result = await check({ "src/core/long.ts": lines(501) }, [entry]);
   expect(result.exitCode).toBe(1);
