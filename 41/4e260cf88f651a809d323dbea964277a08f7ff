@@ -37,6 +37,7 @@ tests/telemetry/agent/base.test.ts
   s_7ac11d79ad055f::t_f6541ab77b304d 6-8
 docs/product-intent/agent.md
   s_7ac11d79ad055f::t_9c7e27ddd4a547 4
+  s_7ac11d79ad055f::t_f348a58847ae6e 45-47
 src/telemetry/review/agent.ts
   s_7ac11d79ad055f::t_66160a092b9abb 47
 src/telemetry/review/project.ts
