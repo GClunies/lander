@@ -1,0 +1,89 @@
+scripts/architecture-allowlist.json
+  s_65903bb76be7ec::t_9e627f84fd9c2b 11-15
+src/telemetry/pull-request.ts
+  s_8ef5882e3eea4a::t_63c0bccfc03200 238-239,256
+  s_65903bb76be7ec::t_6fe6e2f216b5f3 6,96,236-237,240,242-246,251-255,257
+src/cli/usage.ts
+  s_65903bb76be7ec::t_0b4c2b28dd098c 51-54
+tests/core/stage.test.ts
+  s_65903bb76be7ec::t_65d302172b0577 199-206
+  s_65903bb76be7ec::t_3d7d95fdc16f21 198
+tests/tui/cli/commands.test.ts
+  s_65903bb76be7ec::t_2e228cbd7e364a 45-46
+tests/tui/cli/landed.test.ts
+  s_65903bb76be7ec::t_0254a02444c5ed 1-46,48,50-71,83-139
+  s_8ef5882e3eea4a::t_49e31e83aa7013 47
+  s_8ef5882e3eea4a::t_2bb2d8b23614f5 49,72-82
+src/telemetry/README.md
+  s_8ef5882e3eea4a::t_1f900051b4d2a0 50
+docs/data-model.md
+  s_65903bb76be7ec::t_7d0ac88202d668 14,120
+tests/telemetry/pull-request.test.ts
+  s_65903bb76be7ec::t_3ec70f66373a7f 246
+  s_8ef5882e3eea4a::t_6cb43b50fd2bc4 33-37,50,52,64,67,71-80
+  s_65903bb76be7ec::t_a5b3599a33c115 15-16,26,28
+  s_8ef5882e3eea4a::t_8d12b39aca7e76 7,10
+  s_8ef5882e3eea4a::t_f0563747fb092e 32
+  s_8ef5882e3eea4a::t_1d9b40cff3557e 81-82
+README.md
+  s_65903bb76be7ec::t_7d0ac88202d668 178
+src/board/lines.ts
+  s_65903bb76be7ec::t_0b4c2b28dd098c 447
+tests/telemetry/agent/takeover.test.ts
+  s_8ef5882e3eea4a::t_a4afd57e8bcf38 1-193
+src/cli/README.md
+  s_65903bb76be7ec::t_7d0ac88202d668 9
+src/core/done.ts
+  s_65903bb76be7ec::t_78658cb919525e 80
+  s_65903bb76be7ec::t_2b12dbab3a46e3 61-62,64,67,74-76,81,120,147,155
+  s_65903bb76be7ec::t_c10465999b0f53 2-6,11-24,39-41,49,53-60,63,65-66,68-73,77-79,82,85,89-93,114-115,119,121-122,124-131,133-137,141-145,148-150,153,156
+  s_8ef5882e3eea4a::t_1791452be91531 83-84,86-88,94-113,116-118,123,132,138-140,146,151-152,154
+src/core/stage.ts
+  s_65903bb76be7ec::t_e31990a90e4b64 36
+  s_65903bb76be7ec::t_e457203a11ff5a 35,37,39-40
+docs/product-intent/cli.md
+  s_8ef5882e3eea4a::t_1f900051b4d2a0 30
+  s_65903bb76be7ec::t_7d0ac88202d668 7,33-35
+  s_65903bb76be7ec::t_70a49a30f6636b 31-32
+src/telemetry/rungs.ts
+  s_65903bb76be7ec::t_24727e4e40ab1c 9,13
+src/cli/landed.ts
+  s_65903bb76be7ec::t_1fbe6c6ad36a0d 4,16-17,19,28-31,40-44,49-50,59,64,75-76,80-82
+  s_65903bb76be7ec::t_0b4c2b28dd098c 2,47
+  s_65903bb76be7ec::t_87e0c44c25e223 1,3,5-15,18,20-27,32-39,45-46,48,51-58,60-63,65-74,77-79,83-84
+tests/core/done.test.ts
+  s_65903bb76be7ec::t_046046762eeb3d 1-2,4,6-55,57-87,89-112,121-126
+  s_65903bb76be7ec::t_a5b3599a33c115 3,5,56,88
+  s_8ef5882e3eea4a::t_8340e38548f6af 113-120
+src/core/README.md
+  s_65903bb76be7ec::t_7d0ac88202d668 10
+  s_8ef5882e3eea4a::t_1f900051b4d2a0 9
+src/core/signal.ts
+  s_65903bb76be7ec::t_8b630a8495ea73 22-26
+src/cli/main.ts
+  s_65903bb76be7ec::t_0b4c2b28dd098c 17,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c3d947ff1e68f7b9ee1157a9511b6ad1226f6c69",
+  "prompts": {},
+  "sessions": {
+    "s_65903bb76be7ec": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-f349cd58-5839-4809-a477-16f73f8ad38d",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_8ef5882e3eea4a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-ed709c01-105a-42a4-956b-b1c86d672a68",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
