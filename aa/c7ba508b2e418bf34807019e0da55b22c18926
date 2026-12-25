@@ -1,0 +1,42 @@
+docs/product-intent/board.md
+  h_54e5c83907823d 14-16
+package.json
+  h_54e5c83907823d 12
+src/board/README.md
+  h_54e5c83907823d 3
+src/board/board.tsx
+  h_54e5c83907823d 1,9,14,20,23-24,27-28,137-143,247,274,276-277,280-281,404,406,433,435,461-464
+src/board/editor/editor.tsx
+  h_54e5c83907823d 1,6,48
+src/board/keys.ts
+  h_54e5c83907823d 12,43-67
+src/board/pane/detail.tsx
+  h_54e5c83907823d 1-66
+src/board/pane/panes.ts
+  h_54e5c83907823d 1-11,83-95,101,103,114,135,153-155,157,162-163,177-190
+src/board/theme/theme.ts
+  h_54e5c83907823d 1,25-48
+tests/board/keys.test.ts
+  h_54e5c83907823d 25
+tests/board/lines.test.ts
+  h_54e5c83907823d 4,14-15,172,180-181,373,382,399,409-421,431,434
+tests/tui/board/detail.test.tsx
+  h_54e5c83907823d 1-75
+tests/tui/board/draft.test.tsx
+  h_54e5c83907823d 75-77
+tests/tui/board/markdown.test.ts
+  h_54e5c83907823d 1-57
+tests/tui/opentui-data.ts
+  h_54e5c83907823d 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aac7ba508b2e418bf34807019e0da55b22c18926",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
