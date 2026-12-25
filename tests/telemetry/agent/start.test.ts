@@ -46,6 +46,9 @@ const issueRules = rules("the Issue", "lander end https://github.com/acme/data/i
 const projectRules = rules("each of your Issues", "lander end https://github.com/acme/data/issues/21");
 /** The link that telemetry follows from a PR to its Issue. */
 const closing = "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
+/** The rule that an Issue agent and a Project agent owe each of their Issues, and ask the user instead of dropping one. */
+const owe =
+  "You owe each Issue that this prompt gives you. Do not drop an Issue, or meet only part of its acceptance criteria, because it looks hard or too large. If you think you cannot finish an Issue, ask the user in this tab how to go on, with your question tool, and wait for the answer.";
 /** The account of the approach that an Issue agent and a Project agent post on each Issue before they verify it. */
 const approach =
   "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
@@ -76,6 +79,7 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     "",
     "The Issue is done when the change meets each of its acceptance criteria.",
     closing,
+    owe,
     "",
     approach,
     "",
@@ -257,6 +261,7 @@ test("a Project start writes one agent row and one work row for each open Issue 
       "",
       "Each Issue is done when its change meets each of its acceptance criteria. Open one PR for each Issue.",
       closing,
+      owe,
       "",
       approach,
       "",
