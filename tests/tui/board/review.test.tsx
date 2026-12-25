@@ -107,14 +107,14 @@ test("the board shows the count of the review queue and its PR, reviews it on sh
 
 test("with enabled = false, the board shows no review queue", async () => {
   const { setup, waitFor } = await board("[review_queue]\nenabled = false\n");
-  const lines = await waitFor((shown) => shown[5]?.includes("#14") === true);
+  const lines = await waitFor((shown) => shown[5]?.includes("No Project") === true);
   expect(lines.slice(0, 6)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 1 Issue  ○ 1 ready",
     "",
-    " › data  1 Issue  ─────────────────────────────────────────────────────────────────────────────────",
+    ` › acme  1 Repo · 1 Issue  ${"─".repeat(72)}`,
+    "   data  1 Issue",
     "     No Project  ━━━━━━━━━━  0/1 done",
-    "       #14  One agent for one Issue                                                    ○ ready",
   ]);
   setup.renderer.destroy();
 });

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "./config/load.ts";
+import { ownerOf } from "./config/user-file.ts";
 import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
@@ -8,7 +9,8 @@ import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
 import { type IssueValues, readIssueValues } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
-type Repo = { id: number; name: string };
+/** A Repo with the owner of `ownerOf`, which `config.toml` gives. */
+type Repo = { id: number; name: string; owner: string | null };
 type Project = { id: number; title: string; url: string };
 
 /** One Issue, with its stage and the time of its last change. */
@@ -86,7 +88,8 @@ export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_p
 
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {
-  const repos = db.query<Repo, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
+  const named = db.query<Omit<Repo, "owner">, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
+  const repos = config.repos.flatMap((entry): Repo[] => named.filter(({ name }) => name === entry.name).map((row) => ({ ...row, owner: ownerOf(entry) })));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
   /** Where the Issue or request is, from its rows. */
   const progress = (rows: WorkRows | UnstartedRows) => {

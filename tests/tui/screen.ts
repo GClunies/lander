@@ -14,12 +14,13 @@ export const ends: End[] = ["q", "SIGTERM", "SIGHUP"];
 
 /**
  * Writes the `config.toml` of the home folder with one Repo for each name of `repos`, in the folder `repos/<name>` of the home folder with
- * the text of its `.lander.toml`, so the board shows the rows of these Repos.
+ * the text of its `.lander.toml`, so the board shows the rows of these Repos. `keys` gives more keys of the entry of a Repo in `config.toml`,
+ * for example `linear = ["DATA"]`.
  */
-export async function configureRepos(home: string, repos: Readonly<Record<string, string>>): Promise<void> {
-  const folders = Object.entries(repos).map(([name, landerToml]) => ({ folder: join(home, "repos", name), landerToml }));
+export async function configureRepos(home: string, repos: Readonly<Record<string, string>>, keys: Readonly<Record<string, string>> = {}): Promise<void> {
+  const folders = Object.entries(repos).map(([name, landerToml]) => ({ folder: join(home, "repos", name), landerToml, more: keys[name] ?? "" }));
   for (const { folder, landerToml } of folders) await Bun.write(join(folder, ".lander.toml"), landerToml);
-  await Bun.write(userConfigFile(home), folders.map(({ folder }) => `[[repos]]\npath = "${folder}"\n`).join("\n"));
+  await Bun.write(userConfigFile(home), folders.map(({ folder, more }) => `[[repos]]\npath = "${folder}"\n${more}`).join("\n"));
 }
 
 /** Runs `lander telemetry status` or `lander telemetry stop` of the binary in the home folder. */

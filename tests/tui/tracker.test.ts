@@ -24,14 +24,15 @@ test(
     const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), Date.now);
     await poll();
 
-    // 40 lines give each of the 17 Issues a line above the preview and the rule.
-    await using screen = await openScreen(home, { cols: 100, rows: 40 });
-    const frame = await screen.waitFor((lines) => rowOf(lines, "#24") !== undefined && lines[39]?.includes("q quit") === true);
-    expect(frame.slice(0, 5).map((line) => line.trimEnd())).toEqual([
+    // 41 lines give each of the 17 Issues a line above the preview and the rule.
+    await using screen = await openScreen(home, { cols: 100, rows: 41 });
+    const frame = await screen.waitFor((lines) => rowOf(lines, "#24") !== undefined && lines[40]?.includes("q quit") === true);
+    expect(frame.slice(0, 6).map((line) => line.trimEnd())).toEqual([
       ` ◆ Lander${" ".repeat(64)}● telemetry live  read now`,
       " 17 Issues  ○ 12 blocked  ○ 5 ready",
       "",
-      ` › lander  17 Issues  ${"─".repeat(77)}`,
+      ` › No owner  1 Repo · 17 Issues  ${"─".repeat(66)}`,
+      "   lander  17 Issues",
       "     Lander  ━━━━━━━━━━  0/17 done",
     ]);
     expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and dependencies in GitHub and …  ○ blocked #7      now");

@@ -101,8 +101,8 @@ type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly sh
 const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 
 /**
- * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. On a
- * Repo line `enter` names the close or the open of the Repo, and the keys of the detail pane and of the help name the wheel.
+ * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. On an
+ * owner line or a Repo line `enter` names the close or the open of the line, and the keys of the detail pane and of the help name the wheel.
  */
 export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
@@ -131,7 +131,9 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
       if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected?.kind === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected?.kind === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
-      return keys(hintParts([["enter", selected?.kind === "repo" ? `${selected.open ? "close" : "open"} Repo` : "open"], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
+      const group = selected?.kind === "owner" || selected?.kind === "repo" ? selected : undefined;
+      const enter = group === undefined ? "open" : `${group.open ? "close" : "open"} ${group.kind === "owner" ? "owner" : "Repo"}`;
+      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
   }
 }
 

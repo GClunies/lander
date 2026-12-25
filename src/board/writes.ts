@@ -143,7 +143,7 @@ export function boardWrites(context: Context) {
   const create = () => {
     const item = context.selected();
     const under = context.mode();
-    const repo = context.repos().find(({ name }) => name === item?.repo);
+    const repo = item === undefined || item.kind === "owner" ? undefined : context.repos().find(({ name }) => name === item.repo);
     if (item === undefined || !["repo", "create", "project", "issue", "request"].includes(item.kind) || repo === undefined || "under" in under) return;
     const sources = [...repo.github.map((source) => ({ tracker: "github" as const, source })), ...repo.linear.map((source) => ({ tracker: "linear" as const, source }))];
     if (sources.length === 0) return context.notify({ text: `The Repo ${repo.name} has no GitHub repository and no Linear team in config.toml.`, color: "bad" });

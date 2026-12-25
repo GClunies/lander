@@ -41,9 +41,9 @@ function seeded() {
   return db;
 }
 
-test("the work has each Repo, Project, and Issue, the stage of each Issue, and the time of its newest signal", async () => {
-  expect(readWork(seeded(), await configOf())).toEqual({
-    repos: [{ id: 1, name: "lander" }],
+test("the work has each Repo with the owner of its first GitHub repository, each Project, and each Issue, the stage of each Issue, and the time of its newest signal", async () => {
+  expect(readWork(seeded(), await configOf('github = ["GClunies/lander", "acme/lander"]\n'))).toEqual({
+    repos: [{ id: 1, name: "lander", owner: "GClunies" }],
     projects: [{ id: 1, title: "Board", url: "https://github.com/users/GClunies/projects/2" }],
     issues: [
       {
@@ -196,7 +196,7 @@ test("a Repo that left the config leaves the work with its Issues, requests, and
     INSERT INTO work (id, agent_id, issue_id, request) VALUES (2, 2, 4, NULL), (3, 2, NULL, 'Bump the version'), (4, 4, 2, NULL);
   `);
   const work = readWork(db, await configOf());
-  expect(work.repos).toEqual([{ id: 1, name: "lander" }]);
+  expect(work.repos).toEqual([{ id: 1, name: "lander", owner: null }]);
   expect(work.issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
   expect(work.requests).toEqual([]);
   // Agent 4 of the Repo web has #15 of the Repo lander, which shows, so the board watches it.

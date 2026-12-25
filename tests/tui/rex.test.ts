@@ -47,7 +47,7 @@ test.skipIf(rexAppHere)("telemetry that finds no rex shows that on the board, wr
     expect(telemetryOf(world.folder, "status").exitCode).toBe(1);
 
     await using screen = await openScreen(world.folder, { telemetry: "board", wrapper: withOnly({ ...world.variables, PATH: `${join(world.folder, "bin")}:${join(flywheel, "bin")}:${system}` }) });
-    const frame = await screen.waitFor((lines) => lines[0]?.trimEnd() === headerOf("● telemetry live") && lines[3]?.includes("data") === true);
+    const frame = await screen.waitFor((lines) => lines[0]?.trimEnd() === headerOf("● telemetry live") && lines[4]?.includes("data") === true);
     expect(frame[2]?.trimEnd()).toBe("");
     await until(() => (world.prompts().length === 1 ? true : undefined), "the agent that telemetry finds gets its signal");
   } finally {
@@ -61,7 +61,7 @@ test("telemetry of a shell with no rex on the PATH and no REX_BIN_DIR finds the 
   const calls = join(world.folder, "rex-calls");
   fakeRex(appRex(world.folder), calls);
   await using screen = await openScreen(world.folder, { telemetry: "board", wrapper: withOnly({ ...world.variables, PATH: `${join(flywheel, "bin")}:${system}` }) });
-  const frame = await screen.waitFor((lines) => lines[0]?.trimEnd() === headerOf("● telemetry live") && lines[3]?.includes("data") === true);
+  const frame = await screen.waitFor((lines) => lines[0]?.trimEnd() === headerOf("● telemetry live") && lines[4]?.includes("data") === true);
   expect(frame[2]?.trimEnd()).toBe("");
   // The status of the agent comes from the fake rex, and only an idle status lets the signal reach the agent.
   await until(() => (Bun.deepEquals(world.deliveries(), delivered) ? true : undefined), "the delivery finishes");
