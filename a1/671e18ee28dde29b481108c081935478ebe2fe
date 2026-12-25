@@ -1,0 +1,48 @@
+src/board/keys.ts
+  h_54e5c83907823d 12,43-67
+tests/tui/board/detail.test.tsx
+  h_54e5c83907823d 1-50,69-93
+  h_54e5c83907823d 51-68
+tests/board/keys.test.ts
+  h_54e5c83907823d 25
+tests/board/lines.test.ts
+  h_54e5c83907823d 4,14-15,172,180-181,373,382,399,409-421,431,434
+src/board/pane/detail.tsx
+  h_54e5c83907823d 1-10,12-66
+  h_54e5c83907823d 11
+tests/tui/opentui-data.ts
+  h_54e5c83907823d 1-12
+package.json
+  h_54e5c83907823d 12
+src/board/pane/panes.ts
+  h_54e5c83907823d 1-11,83-95,101,103,114,135,153-155,157,162-163,177-190
+src/board/board.tsx
+  h_54e5c83907823d 1,9,14,20,23-24,27-28,137-139,141-143,247,274,276-277,280-281,404,406,433,435,461-464
+  h_54e5c83907823d 140
+docs/product-intent/board.md
+  h_54e5c83907823d 14-16
+src/board/editor/editor.tsx
+  h_54e5c83907823d 1,6,48
+tests/tui/board/draft.test.tsx
+  h_54e5c83907823d 75-77
+tests/tui/board/markdown.test.ts
+  h_54e5c83907823d 1-2,4-10,13-41,51-58,62-69,76,81-105
+  h_54e5c83907823d 3,11-12,42-50,59-61,70-75,77-80
+src/board/README.md
+  h_54e5c83907823d 3
+src/board/theme/theme.ts
+  h_54e5c83907823d 1,25-48
+tests/tui/screen.ts
+  h_54e5c83907823d 163-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a1671e18ee28dde29b481108c081935478ebe2fe",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
