@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { openDatabase } from "../../src/core/database.ts";
-import { recordQaReport } from "../../src/core/qa.ts";
+import { recordQaReport } from "../../src/core/rungs/qa.ts";
 import { readWorkRows, type RungName, rungNames } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import { workRows, seed } from "./fixtures.ts";

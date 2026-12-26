@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { sayPromoteYes } from "../../src/core/promote.ts";
-import { recordRungs } from "../../src/core/rungs.ts";
+import { recordRungs } from "../../src/core/rungs/rungs.ts";
 import { readWork } from "../../src/core/work.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { scene, startAgent } from "../telemetry/scene.ts";

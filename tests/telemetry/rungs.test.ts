@@ -58,7 +58,7 @@ function acmeData() {
       const pull = world.pulls.get(Number(n));
       if (pull === undefined) return undefined;
       const fields = { html_url: `https://github.com/acme/data/pull/${n}`, created_at: pull.created_at, title: `PR ${n}`, body: null, base: { ref: "main" }, head: { sha: pull.head, ref: `branch-${n}`, repo: { full_name: "acme/data" } } };
-      return pull.merged === undefined ? { ...fields, state: "open", merged: false, mergeable: true, mergeable_state: "clean" } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged, mergeable: null, mergeable_state: "unknown" };
+      return pull.merged === undefined ? { ...fields, state: "open", merged: false, mergeable: true, mergeable_state: "clean" } : { ...fields, state: "closed", merged: true, merge_commit_sha: pull.merged, merged_at: "2026-12-10T11:00:00Z", mergeable: null, mergeable_state: "unknown" };
     }],
     [/^GET \/repos\/acme\/data\/git\/commits\/(\w+)$/, () => ({ committer: { date: "2026-12-10T09:00:00Z" } })],
     [/^GET \/repos\/acme\/data\/commits\/(\w+)\/check-runs\?per_page=100$/, (commit) => ({

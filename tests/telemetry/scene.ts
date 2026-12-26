@@ -1,5 +1,8 @@
+import type { Database } from "bun:sqlite";
+import { spyOn } from "bun:test";
 import { join } from "node:path";
-import { checkConfig } from "../../src/core/config/load.ts";
+import { metricsCommand } from "../../src/cli/metrics.ts";
+import { checkConfig, type Config } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import type { HarnessAdapter, Launch, Agent, RexBlockId } from "../../src/harness/contract.ts";
 import type { AgentRow } from "../../src/core/agent.ts";
@@ -195,4 +198,26 @@ export function withSubagents(control: Control): Control {
       return { ...adapter, subagents: () => ({ subagents: true, worktrees: "per_subagent" }) };
     },
   };
+}
+
+/** The local days around the start of the epoch, where the clock of a test of telemetry runs, as the range of `lander metrics`. */
+export const epochDays = ["--from", "1969-12-31", "--to", "1970-01-01"];
+
+/** What `lander metrics` prints for the arguments at the time, and its exit code. */
+export function metricsOf(world: { readonly db: Database; readonly control: { readonly config: Pick<Config, "repos" | "review_queue"> } }, args: string[], now: number) {
+  const log = spyOn(console, "log").mockImplementation(() => undefined);
+  const error = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    const code = metricsCommand(() => world.db, world.control.config, args, now);
+    return { code, out: log.mock.calls.map((call) => String(call[0])).join("\n"), err: error.mock.calls.map((call) => String(call[0])).join("\n") };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+  }
+}
+
+/** The row of the section whose title starts with the text, for the harness and the Repo, with its cells split on runs of spaces. */
+export function row(out: string, section: string, harness: string, repo: string): string[] {
+  const lines = out.split("\n\n").find((block) => block.startsWith(section))?.split("\n") ?? [];
+  return (lines.find((line) => line.startsWith(`${harness} `) && line.split(/ {2,}/)[1] === repo) ?? "").split(/ {2,}/);
 }

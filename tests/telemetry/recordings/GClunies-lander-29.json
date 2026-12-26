@@ -89,7 +89,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498"
+    "merge_commit_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498",
+    "merged_at": "2026-12-10T16:26:29Z"
   },
   "GET /repos/GClunies/lander/pulls/29/reviews?per_page=100": [],
   "POST /graphql {\"owner\":\"GClunies\",\"name\":\"lander\",\"number\":29}": {

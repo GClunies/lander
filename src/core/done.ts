@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type ConfigRepos, repoNames } from "./agent.ts";
-import type { Evidence } from "./qa.ts";
+import { type ConfigRepos, repoNames } from "./config/load.ts";
+import type { Evidence } from "./rungs/qa.ts";
 import { type CiState, type CommandEnd, type PullRequestRow, readWorkRows, rungNames, type RungName } from "./rows.ts";
 import { pullSourceId, recordSignal } from "./signal.ts";
 import { type FinalStage, isFinal, newestPullRequest, stage } from "./stage.ts";
@@ -101,8 +101,8 @@ function checkRunOf({ qa_check, exit_code, failure, ran_at }: QaReportRow): QaCh
   return exit_code !== null ? { command: qa_check, exit_code, failure: null, ran_at } : failure !== null ? { command: qa_check, exit_code: null, failure, ran_at } : null;
 }
 
-/** A done Issue or request of a Repo, with the QA reports of its merge commit in the order of the climb, and the time that the report shows. */
-type Dated = { work: WorkOfRepo; done: Done; reports: QaReport[]; time: DoneRecord["time"] };
+/** A done Issue or request, with the QA reports of its merge commit in the order of the climb, and the time that the record shows. */
+type Dated = { done: Done; reports: QaReport[]; time: DoneRecord["time"] };
 
 /** The time that telemetry saw the merge of the PR. Telemetry writes the signal of the merge with the row of the merge, so a merged PR has it. */
 function mergeObservedAt(db: Database, { github_repo, number, merge_sha }: Done["merged"]): number {
@@ -115,8 +115,8 @@ function mergeObservedAt(db: Database, { github_repo, number, merge_sha }: Done[
  * The row of `work` with its time, or undefined while it is not done. A done climb has a QA report of its merge commit for this Issue or request
  * on each rung of the Repo, and the report on the last rung gives the time. A Repo with no QA rungs has no report, and the merge gives the time.
  */
-function datedOf(db: Database, work: WorkOfRepo): Dated | undefined {
-  const done = doneOf(db, work.id);
+function datedOf(db: Database, workId: number): Dated | undefined {
+  const done = doneOf(db, workId);
   if (done === undefined) return undefined;
   const reports = db
     .query<QaReportRow, [number, string]>(
@@ -124,16 +124,25 @@ function datedOf(db: Database, work: WorkOfRepo): Dated | undefined {
         EXISTS (SELECT 1 FROM deployment WHERE deployment.rung_id = rung.id AND deployment.commit_sha = qa_run.commit_sha) AS live
       FROM qa_run JOIN rung ON rung.id = qa_run.rung_id LEFT JOIN qa_check_run ON qa_check_run.qa_run_id = qa_run.id WHERE qa_run.work_id = ? AND qa_run.commit_sha = ?`,
     )
-    .all(work.id, done.merged.merge_sha)
+    .all(workId, done.merged.merge_sha)
     .map((row) => ({ id: row.id, name: row.name, live: row.live, result: row.result, reported_at: row.reported_at, check: checkRunOf(row) }))
     .toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name));
   const last = reports.at(-1);
   const time: Dated["time"] = last === undefined ? { kind: "merge-observed", at: mergeObservedAt(db, done.merged) } : { kind: "qa-report", rung: last.name, at: last.reported_at };
-  return { work, done, reports, time };
+  return { done, reports, time };
+}
+
+/**
+ * The time when the Issue or request of the row of `work` was done, the one time of a done Issue or request that `lander landed` and
+ * `lander metrics` show: its QA report on the last rung, or the time that telemetry saw the merge in a Repo with no QA rungs. Undefined
+ * while it is not done.
+ */
+export function doneAt(db: Database, workId: number): number | undefined {
+  return datedOf(db, workId)?.time.at;
 }
 
 /** The record of a done Issue or request, with the evidence of its QA reports and the CI of its merge commit. */
-function recordOf(db: Database, { work, done: { stage: final, merged }, reports, time }: Dated): DoneRecord {
+function recordOf(db: Database, { work, done: { stage: final, merged }, reports, time }: Dated & { work: WorkOfRepo }): DoneRecord {
   const evidenceOf = db.query<Evidence, [number]>("SELECT command, output FROM evidence WHERE qa_run_id = ? ORDER BY id");
   return {
     ...(work.key === null ? { issue: null, request: work.request } : { issue: { key: work.key, title: work.title, url: work.url }, request: null }),
@@ -167,8 +176,8 @@ export function readDone(db: Database, repos: ConfigRepos, { from, to }: TimeRan
     )
     .all(repoNames(repos))
     .flatMap((work) => {
-      const dated = datedOf(db, work);
-      return dated !== undefined && from <= dated.time.at && dated.time.at < to ? [dated] : [];
+      const dated = datedOf(db, work.id);
+      return dated !== undefined && from <= dated.time.at && dated.time.at < to ? [{ ...dated, work }] : [];
     })
     .map((dated) => recordOf(db, dated))
     .toSorted((a, b) => b.time.at - a.time.at);

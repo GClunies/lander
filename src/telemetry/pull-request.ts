@@ -104,10 +104,10 @@ function commitsOf(pr: PullCommits): string[] {
   return [...new Set([pr.head_sha, ...(pr.merge_sha === null ? [] : [pr.merge_sha])])];
 }
 
-function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; fact: string } {
-  if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}` };
-  if (pull.state === "closed") return { state: "closed", merge_sha: null, fact: `PR ${number} closed with no merge` };
-  return { state: "open", merge_sha: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
+function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; merged_at: number | null; fact: string } {
+  if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, merged_at: Date.parse(pull.merged_at), fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}` };
+  if (pull.state === "closed") return { state: "closed", merge_sha: null, merged_at: null, fact: `PR ${number} closed with no merge` };
+  return { state: "open", merge_sha: null, merged_at: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
 }
 
 /**
@@ -122,15 +122,15 @@ function verdictOf({ mergeable, mergeable_state }: z.output<typeof shapes.pull>)
 }
 
 /**
- * A PR as GitHub gives it now: its GitHub repository, its number, the time it opened, its row with the commit time of its head, the
- * change that its state is, its title and body, its base branch with the verdict of GitHub on the merge with it, and its head branch with
- * the GitHub repository of that branch.
+ * A PR as GitHub gives it now: its GitHub repository, its number, the time it opened, its row with the commit time of its head and the
+ * time of its merge, the change that its state is, its title and body, its base branch with the verdict of GitHub on the merge with it,
+ * and its head branch with the GitHub repository of that branch.
  */
 export type PullRead = {
   readonly github_repo: string;
   readonly number: number;
   readonly opened_at: number;
-  readonly row: { readonly state: "open" | "closed" | "merged"; readonly head_sha: string; readonly head_committed_at: number; readonly merge_sha: string | null };
+  readonly row: { readonly state: "open" | "closed" | "merged"; readonly head_sha: string; readonly head_committed_at: number; readonly merge_sha: string | null; readonly merged_at: number | null };
   readonly change: Change;
   readonly title: string;
   readonly body: string;
@@ -143,12 +143,12 @@ export type PullRead = {
 export async function readPull(github: GitHub, githubRepo: string, number: number): Promise<PullRead> {
   const pull = await github.get(`/repos/${githubRepo}/pulls/${number}`, shapes.pull);
   const commit = await github.get(`/repos/${githubRepo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
-  const { state, merge_sha, fact } = pullState(number, pull);
+  const { state, merge_sha, merged_at, fact } = pullState(number, pull);
   return {
     github_repo: githubRepo,
     number,
     opened_at: Date.parse(pull.created_at),
-    row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha },
+    row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha, merged_at },
     change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url },
     title: pull.title,
     body: pull.body ?? "",
@@ -158,6 +158,10 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
   };
 }
 
+/**
+ * Writes the state of the PR as GitHub gives it now, with the signal of a change of the state. The time of the merge has its own write,
+ * which gives no signal, so a merged PR from before Lander kept the time gets it in the first poll whose read of the PR succeeds.
+ */
 async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest & PullFacts> {
   const pull = await readPull(poll.github, pr.github_repo, pr.number);
   const { row, change, base } = pull;
@@ -167,6 +171,8 @@ async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Prom
         "UPDATE pull_request SET state = $state, head_sha = $head_sha, head_committed_at = $head_committed_at, merge_sha = $merge_sha WHERE id = $id AND (state, head_sha, head_committed_at, merge_sha) IS NOT ($state, $head_sha, $head_committed_at, $merge_sha)",
       )
       .run({ ...row, id: pr.id });
+    // After the write of the state, because only a merged PR has a merge time.
+    poll.db.query<never, [number | null, number]>("UPDATE pull_request SET merged_at = ?1 WHERE id = ?2 AND merged_at IS NOT ?1").run(row.merged_at, pr.id);
     signal({ db: poll.db, now: poll.now, id: pr.id }, changes, change);
     if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
     recordMergeVerdict(poll.db, pr.id, pull, poll.now);
@@ -184,9 +190,9 @@ function recordPullRequest(db: Database, workId: number, pr: PullRead, now: () =
   const values = { ...pr.row, github_repo: pr.github_repo, number: pr.number, opened_at: pr.opened_at, work_id: workId };
   const { lastInsertRowid } = db
     .query<never, typeof values>(
-      `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number,
+      `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES ($github_repo, $number,
         CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE work_id = $work_id AND state = 'merged') THEN 'fix' ELSE 'change' END,
-        $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)`,
+        $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha, $merged_at)`,
     )
     .run(values);
   const id = Number(lastInsertRowid);

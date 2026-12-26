@@ -116,7 +116,7 @@ describe("the PR that a start for a PR names", () => {
       { fact: "PR 7 is mergeable: CI passed, and each review thread has an answer. Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with `lander merge answer https://github.com/Acme/Data/pull/7 pr|repo|no`" },
     ]);
 
-    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });
+    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" });
     await pollPullRequests(db, github.github, () => undefined, () => 3_000);
     expect(db.query("SELECT fact FROM signal WHERE observed_at = 3000").all()).toEqual([{ fact: "PR 7 merged as bbbbbbb" }]);
     expect(readWork(db, control.config).requests.map(({ stage }) => stage.kind)).toEqual(["no-qa-rungs"]);
@@ -133,7 +133,7 @@ describe("the PR that a start for a PR names", () => {
     expect(await failure("acme/web#7")).toBe("No Repo of config.toml has the GitHub repository acme/web. An agent works in the folder of a Repo.");
     world.pull = pull7({ state: "closed" });
     expect(await failure("acme/data#7")).toBe("acme/data#7 is closed. An agent takes over only an open PR.");
-    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge });
+    world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" });
     expect(await failure("acme/data#7")).toBe("acme/data#7 is merged. An agent takes over only an open PR.");
     world.pull = pull7({ head: { sha: head, ref: "fix-migration-race", repo: null } });
     expect(await failure("acme/data#7")).toBe("GitHub gives no head repository for acme/data#7, for example after its fork was deleted, so an agent cannot push to its head branch.");

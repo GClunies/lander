@@ -210,7 +210,7 @@ async function endHome(state: "open" | "closed") {
   const rows = () => ({
     agents: db.query("SELECT id FROM agent").all(),
     work: db.query("SELECT id FROM work").all(),
-    ends: db.query("SELECT issue_id, repo_id, harness, started_at, reason FROM agent_end").all(),
+    ends: db.query("SELECT agent_id, issue_id, reason FROM agent_end").all(),
     broken: db.query("PRAGMA foreign_key_check").all(),
   });
   const run = (...args: string[]) => {
@@ -227,7 +227,7 @@ test("lander end with --yes ends the agent of an open Issue: it prints the quest
     const ended = world.run("end", "#14", "--yes");
     expect(ended).toEqual({ exitCode: 0, stdout: `${world.question}\nEnded agent 1 of #14. ${world.question.split("session. ")[1]}\n`, stderr: "" });
     expect(readFileSync(join(world.bin, "closed"), "utf8")).toBe("block-14\n");
-    expect(world.rows()).toEqual({ agents: [], work: [], ends: [{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }], broken: [] });
+    expect(world.rows()).toEqual({ agents: [{ id: 1 }], work: [], ends: [{ agent_id: 1, issue_id: 1, reason: "by_hand" }], broken: [] });
     expect(world.run("status").stdout).toContain("#14 One agent for one Issue · ready · no agent yet");
     expect(world.run("end", "https://github.com/acme/data/issues/14", "--yes")).toEqual({ exitCode: 1, stdout: "", stderr: "#14 has no agent.\n" });
   } finally {
@@ -244,7 +244,7 @@ test("lander end of a closed Issue removes it from lander status, and off a term
     expect(world.run("status").stdout).toContain("#14");
     expect(world.run("end", "#14", "--now")).toEqual({ exitCode: 1, stdout: "", stderr: "Usage: lander end <issue> [--yes]\n         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.\n       lander end <issue>|<PR>, with the closing report on stdin\n         An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch.\n" });
     expect(world.run("end", "#14", "--yes").exitCode).toBe(0);
-    expect(world.rows().ends).toEqual([{ issue_id: 1, repo_id: 1, harness: "flywheel", started_at: 1000, reason: "by_hand" }]);
+    expect(world.rows().ends).toEqual([{ agent_id: 1, issue_id: 1, reason: "by_hand" }]);
     expect(world.run("status").stdout).not.toContain("#14");
   } finally {
     world.db.close();

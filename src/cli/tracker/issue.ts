@@ -1,13 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { type ConfigRepos, findIssue, findIssues } from "../core/agent.ts";
-import type { Config } from "../core/config/load.ts";
-import type { TrackerName } from "../core/config/user-file.ts";
-import { type IssueRef, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../core/sync/values.ts";
-import { addCreate, addEdit, repoIdOf, type Change, type CreateTarget, kindWords, type NewIssue, placeOf, priorities, trackerWords } from "../core/sync/write.ts";
-import type { Control } from "../telemetry/agent.ts";
-import type { TelemetryWatch } from "../telemetry/process/background.ts";
+import { findIssue, findIssues } from "../../core/agent.ts";
+import type { Config, ConfigRepos } from "../../core/config/load.ts";
+import type { TrackerName } from "../../core/config/user-file.ts";
+import { type IssueRef, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../../core/sync/values.ts";
+import { addCreate, addEdit, repoIdOf, type Change, type CreateTarget, kindWords, type NewIssue, placeOf, priorities, trackerWords } from "../../core/sync/write.ts";
+import type { Control } from "../../telemetry/agent.ts";
+import type { TelemetryWatch } from "../../telemetry/process/background.ts";
 import { deleteIssue } from "./delete.ts";
-import { changeFlags, type ChangeFlagName, trackersOf, usageOf } from "./usage.ts";
+import { changeFlags, type ChangeFlagName, trackersOf, usageOf } from "../usage.ts";
 import { refusing, settle, type Stopped, until, withTelemetry } from "./writes.ts";
 
 /** A change flag of the command line with its value. */

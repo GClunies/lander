@@ -61,6 +61,8 @@ const each = [
   "         An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch.",
   "       lander qa report <issue> <rung> pass|fail, with the evidence on stdin",
   "       lander merge answer <PR> pr|repo|no",
+  "       lander metrics [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <repo>] [--harness <harness>]",
+  "         The dates are local days, and --to is part of the range. With no date, the range is the 7 days through today.",
   "       lander review <PR>",
   issueUsage.replace("Usage: ", "       "),
 ].join("\n") + projectUsage.replace("Usage: ", "       ");

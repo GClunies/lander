@@ -33,3 +33,4 @@
 - `PROD-CLI-031` `lander landed --json` prints one JSON array, `[]` for no record, with the same facts, each time in ISO 8601 UTC, the command and the output of each item of the evidence, and the run of the QA check of each rung, or null for a rung with no QA check.
 - `PROD-CLI-032` `lander landed` takes `--from` and `--to` one time each and `--json` at most one time, in any order, and a missing or repeated flag, another argument, a date that is not a real `YYYY-MM-DD` date, and a `--from` after `--to` print the usage on stderr and exit with 1.
 - `PROD-CLI-033` `lander landed` reads only the rows of the database, so it gives the same records while telemetry is stopped, it starts no telemetry, and it reads nothing from GitHub.
+- `PROD-CLI-034` `lander --help` lists `lander metrics [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <repo>] [--harness <harness>]` with the other commands.

@@ -4,10 +4,10 @@ import { forgetAgent } from "../../src/core/agent.ts";
 import { readWorkRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import type { GitHub } from "../../src/telemetry/github.ts";
-import { linkBranchPullRequests, pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request.ts";
 import type { FailedRead } from "../../src/telemetry/process/background.ts";
 import { failureOf, fakeGitHub, recording, seed } from "./fake-github.ts";
-import { scene, startAgent } from "./scene.ts";
+import { metricsOf, row, scene, startAgent } from "./scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -20,12 +20,13 @@ describe("a poll of GClunies/lander PR 29", async () => {
   const github = fakeGitHub((request) => responses[request]);
   await github.poll(db);
 
-  test("writes the merge with its commit, and the time of the head commit", () => {
-    expect(db.query("SELECT state, head_sha, head_committed_at, merge_sha FROM pull_request").get()).toEqual({
+  test("writes the merge with its commit and its time, and the time of the head commit", () => {
+    expect(db.query("SELECT state, head_sha, head_committed_at, merge_sha, merged_at FROM pull_request").get()).toEqual({
       state: "merged",
       head_sha: head,
       head_committed_at: Date.parse("2026-12-10T16:25:27Z"),
       merge_sha: merge,
+      merged_at: Date.parse("2026-12-10T16:26:29Z"),
     });
   });
 
@@ -166,6 +167,42 @@ describe("reviews, threads, and comments", () => {
     expect(replay.warnings).toEqual([]);
     expect(texts(second)).toEqual(texts(first));
   });
+});
+
+test("a merged PR that Lander links has its merge time, and a merged PR with none, as from before Lander kept it, gets it from the first poll whose read of the PR succeeds, with no new signal, and lander metrics counts it only with its merge time", async () => {
+  const responses = await recording("GClunies-lander-29");
+  const pull = "GET /repos/GClunies/lander/pulls/29";
+  const db = seed("GClunies/lander", 29);
+  db.run("DELETE FROM pull_request");
+  db.run("UPDATE agent SET harness = 'claude', started_at = ?", [Date.parse("2026-12-10T15:00:00Z")]);
+  /** The merged PRs of the agent in `lander metrics` on the days of the PR, with the spread of their time from open to merge, and the note of the merged PRs with no merge time. */
+  const metrics = () => {
+    const { out } = metricsOf({ db, control: { config: { repos: [], review_queue: { enabled: false, rules: [], only_matching: false } } } }, ["--from", "2026-12-09", "--to", "2026-12-11"], Date.parse("2026-12-12T12:00:00Z"));
+    return [row(out, "PRs", "claude", "test").slice(2), out.split("\n").find((line) => line.startsWith("- Merged PRs"))];
+  };
+  const counted = [["1", "1h 22m", "1h 22m", "1h 22m"], "- Merged PRs with no merge time, which PRs does not count: 0"];
+  const github = fakeGitHub((request) => responses[request]);
+  await linkPullRequest(db, github.github, () => 1, () => 1, { github_repo: "GClunies/lander", number: 29 });
+  const mergedAt = () => db.query<{ merged_at: number | null }, []>("SELECT merged_at FROM pull_request").get()?.merged_at;
+  expect(mergedAt()).toBe(Date.parse("2026-12-10T16:26:29Z"));
+  expect(metrics()).toEqual(counted);
+
+  await github.poll(db);
+  db.run("UPDATE pull_request SET merged_at = NULL");
+  expect(metrics()).toEqual([["0", "-", "-", "-"], "- Merged PRs with no merge time, which PRs does not count: 1"]);
+  const before = signals(db);
+  const failing = fakeGitHub((request) => (request === pull ? undefined : responses[request]));
+  await failing.poll(db);
+  expect(failing.failures.map(({ read, message }) => ({ read, message }))).toEqual([{ read: "PRs", message: `${pull}: GitHub answered 404.` }]);
+  expect(mergedAt()).toBeNull();
+
+  await github.poll(db);
+  expect(mergedAt()).toBe(Date.parse("2026-12-10T16:26:29Z"));
+  expect(metrics()).toEqual(counted);
+  expect(signals(db)).toEqual(before);
+  const changes = totalChanges(db);
+  await github.poll(db);
+  expect(totalChanges(db)).toBe(changes);
 });
 
 test("a text that the account of the gh CLI wrote after the start of the agent is a text of the agent", async () => {

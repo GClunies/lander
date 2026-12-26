@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/solid";
 import { Board } from "../../../src/board/board.tsx";
-import { recordRungs } from "../../../src/core/rungs.ts";
+import { recordRungs } from "../../../src/core/rungs/rungs.ts";
 import { scene, startAgent, noTelemetry } from "../../telemetry/scene.ts";
 
 /** The board of an agent for #14 with its mergeable PR 12 of acme/data, with no [gates] table, so the merge gate of the Repo asks. */

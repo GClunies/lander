@@ -201,7 +201,7 @@ test("migration 20 marks each set of merges from before it as skipped, so an upg
   pullRequest(old, 31, 7, "open");
   old.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 30 });
   expect(db.query("SELECT project_id, repo_id, agent_id, made_at = ended_at AS skipped FROM project_review ORDER BY id").all()).toEqual([
     { project_id: 1, repo_id: 1, agent_id: null, skipped: 1 },
     { project_id: 2, repo_id: 1, agent_id: null, skipped: 1 },

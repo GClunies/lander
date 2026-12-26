@@ -5,7 +5,7 @@ import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { startReview } from "../../../src/telemetry/review/agent.ts";
 import { pollReviewQueue } from "../../../src/telemetry/review/poll.ts";
 import { fakeGitHub, type Recording, recording, signedIn } from "../fake-github.ts";
-import { reviewLaunched, scene } from "../scene.ts";
+import { epochDays, metricsOf, reviewLaunched, row, scene } from "../scene.ts";
 
 const temporal = await recording("reviews-tc39-proposal-temporal");
 const merged = 'POST /graphql {"owner":"tc39","name":"proposal-temporal","number":3333}';
@@ -91,8 +91,9 @@ test("no filter of the queue applies to a review by hand: a PR that the user ope
   ]);
 });
 
-test("for a PR whose review agent runs, goToAgent focuses the tab of that agent, and resumes the agent in a new tab first when it is lost", async () => {
-  const { control, fake, resumes } = await world();
+test("for a PR whose review agent runs, goToAgent focuses the tab of that agent, and resumes the agent in a new tab first when it is lost, with a resume row of the user, which lander metrics counts with the review as an agent that runs", async () => {
+  const scenery = await world();
+  const { control, fake, resumes } = scenery;
   await reviewByHand(control, "tc39/proposal-temporal#2894");
   const running = await reviewByHand(control, "tc39/proposal-temporal#2894");
   if (running.kind !== "running") throw new Error("The review by hand does not run.");
@@ -107,6 +108,11 @@ test("for a PR whose review agent runs, goToAgent focuses the tab of that agent,
   const resumed: string = arrival.block;
   expect(resumed).not.toBe(running.row.block);
   expect(focused).toEqual([running.row.block, resumed]);
+  expect(control.db.query("SELECT agent_id, started_by FROM agent_resume").all()).toEqual([{ agent_id: running.row.id, started_by: "user" }]);
+  const { out } = metricsOf(scenery, epochDays, 2_000);
+  expect(row(out, "Stepped in", "flywheel", "total").slice(7, 9)).toEqual(["1", "0"]);
+  expect(row(out, "Agents", "flywheel", "total").slice(2, 4)).toEqual(["0", "1"]);
+  expect(out).toContain("- Review agents of PRs in the range that do not run, whose end Agents does not count and whose time after their last state Time does not count, because Lander keeps no end of a review: 0");
   expect(resumes.map(({ rexSession }) => rexSession)).toEqual(["tc39/proposal-temporal"]);
   expect(readReviewQueue(control.db, control.config.review_queue, control.config.repos).byHand.map(({ agent }) => agent.block)).toEqual([resumed]);
 });

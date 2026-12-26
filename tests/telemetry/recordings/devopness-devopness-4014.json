@@ -1201,7 +1201,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22"
+    "merge_commit_sha": "2826a8fc7fe36888ed867d0743de049d128f6a22",
+    "merged_at": "2026-12-10T16:26:05Z"
   },
   "GET /repos/devopness/devopness/pulls/4014/reviews?per_page=100": [
     {

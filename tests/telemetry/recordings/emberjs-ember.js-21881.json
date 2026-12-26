@@ -1070,7 +1070,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49"
+    "merge_commit_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49",
+    "merged_at": "2026-12-10T16:36:31Z"
   },
   "GET /repos/emberjs/ember.js/pulls/21881/reviews?per_page=100": [
     {

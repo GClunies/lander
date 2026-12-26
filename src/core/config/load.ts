@@ -12,6 +12,14 @@ export type UserConfig = Parsed<typeof userFile>;
 /** The configuration of Lander: the keys of `config.toml`, and the `.lander.toml` of each Repo. */
 export type Config = Omit<UserConfig, "repos"> & { repos: Repo[] };
 
+/** The Repos of the config, by name. A reader of open work reads only the rows of these Repos, and the rows of each other Repo stay. */
+export type ConfigRepos = readonly Pick<Config["repos"][number], "name">[];
+
+/** The names of the Repos as one JSON array, for `json_each` in a query. */
+export function repoNames(repos: ConfigRepos): string {
+  return JSON.stringify(repos.map(({ name }) => name));
+}
+
 /** The `config.toml` of the user, in the home folder. */
 export function userConfigFile(home: string): string {
   return join(home, ".config", "lander", "config.toml");

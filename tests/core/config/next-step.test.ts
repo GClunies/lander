@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { loadConfig } from "../../src/core/config/load.ts";
-import { nextStep } from "../../src/core/config/next-step.ts";
-import { scratchFolder } from "../scratch.ts";
+import { loadConfig } from "../../../src/core/config/load.ts";
+import { nextStep } from "../../../src/core/config/next-step.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 const devRung = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\n';
 

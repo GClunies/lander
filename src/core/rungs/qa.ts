@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { findIssue } from "./agent.ts";
-import type { Config } from "./config/load.ts";
-import { checkPhrase, type CommandEnd, readWorkRows, type RungName } from "./rows.ts";
-import { recordSignal } from "./signal.ts";
-import { type Climb, stage } from "./stage.ts";
+import { findIssue } from "../agent.ts";
+import type { Config } from "../config/load.ts";
+import { checkPhrase, type CommandEnd, readWorkRows, type RungName } from "../rows.ts";
+import { recordSignal } from "../signal.ts";
+import { type Climb, stage } from "../stage.ts";
 
 /** One command that the QA ran, and its output. */
 export type Evidence = { command: string; output: string };

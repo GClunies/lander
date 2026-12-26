@@ -44,7 +44,7 @@ const stageMarks: Record<Stage["kind"], Mark> = {
 type NeedsReason = Extract<AgentState, { kind: "needs_you" }>["reason"];
 
 /** The glyph of each reason that an agent needs the user, so that the reason costs no width, and the reason in words. */
-const needsMarks: Record<NeedsReason, { glyph: string; words: string }> = {
+export const needsMarks: Record<NeedsReason, { glyph: string; words: string }> = {
   question: { glyph: "?", words: "question" },
   permission: { glyph: "!", words: "permission" },
   auth: { glyph: "!", words: "auth" },

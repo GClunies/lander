@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { Config } from "./config/load.ts";
+import { type Config, repoNames } from "./config/load.ts";
 import { ownerOf } from "./config/user-file.ts";
-import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, repoNames, undeliveredSignals } from "./agent.ts";
+import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, undeliveredSignals } from "./agent.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";

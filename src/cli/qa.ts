@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Config } from "../core/config/load.ts";
-import { type Evidence, type QaReport, recordQaReport } from "../core/qa.ts";
+import { type Evidence, type QaReport, recordQaReport } from "../core/rungs/qa.ts";
 import { rungNames } from "../core/rows.ts";
 import { usageOf } from "./usage.ts";
 

@@ -748,3 +748,78 @@ ALTER TABLE pull_request ADD COLUMN merge_verdict TEXT CHECK (merge_verdict IS N
 ALTER TABLE pull_request ADD COLUMN merge_verdict_sha TEXT CHECK ((merge_verdict IS NULL) = (merge_verdict_sha IS NULL));
 
 PRAGMA user_version = 29;
+
+CREATE TABLE agent_new (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  harness TEXT NOT NULL,
+  session TEXT,
+  block TEXT,
+  folder TEXT,
+  started_at INTEGER,
+  branch TEXT,
+  tab_name TEXT,
+  CHECK ((block IS NULL) = (folder IS NULL) AND (block IS NULL OR started_at IS NOT NULL) AND (session IS NULL OR block IS NOT NULL))
+) STRICT;
+
+INSERT INTO agent_new (id, repo_id, harness, session, block, folder, started_at, branch, tab_name)
+  SELECT id, repo_id, harness, session, block, folder, started_at, branch, tab_name FROM agent;
+
+DROP TABLE agent;
+
+ALTER TABLE agent_new RENAME TO agent;
+
+CREATE TEMP TABLE legacy_end AS
+  SELECT id, (SELECT coalesce(max(id), 0) FROM agent) + dense_rank() OVER (ORDER BY ended_at, repo_id, harness, started_at) AS agent_id, repo_id, harness, started_at
+  FROM agent_end WHERE agent_id IS NULL;
+
+INSERT INTO agent (id, repo_id, harness, started_at) SELECT DISTINCT agent_id, repo_id, harness, started_at FROM legacy_end ORDER BY agent_id;
+
+CREATE TABLE agent_end_new (
+  id INTEGER PRIMARY KEY,
+  agent_id INTEGER NOT NULL REFERENCES agent (id),
+  issue_id INTEGER REFERENCES issue (id),
+  ended_at INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('closed', 'deleted', 'by_hand', 'done', 'upgrade')),
+  report TEXT CHECK ((report IS NOT NULL) = (reason = 'done')),
+  cleaned_at INTEGER CHECK (cleaned_at IS NULL OR issue_id IS NULL),
+  done_at INTEGER CHECK (done_at IS NULL OR reason = 'by_hand'),
+  CHECK ((issue_id IS NULL) = (reason IN ('done', 'upgrade'))),
+  UNIQUE (agent_id, issue_id)
+) STRICT;
+
+INSERT INTO agent_end_new (id, agent_id, issue_id, ended_at, reason, report, cleaned_at)
+  SELECT agent_end.id, coalesce(agent_end.agent_id, legacy_end.agent_id), agent_end.issue_id, agent_end.ended_at, agent_end.reason, agent_end.report, agent_end.cleaned_at
+  FROM agent_end LEFT JOIN legacy_end ON legacy_end.id = agent_end.id;
+
+DROP TABLE legacy_end;
+
+DROP TABLE agent_end;
+
+ALTER TABLE agent_end_new RENAME TO agent_end;
+
+CREATE UNIQUE INDEX agent_end_whole ON agent_end (agent_id) WHERE issue_id IS NULL;
+
+CREATE TABLE agent_state (
+  id INTEGER PRIMARY KEY,
+  agent_id INTEGER NOT NULL REFERENCES agent (id),
+  at INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('turn', 'waiting', 'needs_you', 'unobserved')),
+  reason TEXT CHECK (reason IN ('question', 'permission', 'auth', 'stuck', 'lost')),
+  stage TEXT,
+  CHECK ((reason IS NOT NULL) = (kind = 'needs_you')),
+  CHECK (kind <> 'unobserved' OR stage IS NULL)
+) STRICT;
+
+CREATE INDEX agent_state_at ON agent_state (agent_id, at);
+
+CREATE TABLE agent_resume (
+  id INTEGER PRIMARY KEY,
+  agent_id INTEGER NOT NULL REFERENCES agent (id),
+  at INTEGER NOT NULL,
+  started_by TEXT NOT NULL CHECK (started_by IN ('user', 'telemetry'))
+) STRICT;
+
+ALTER TABLE pull_request ADD COLUMN merged_at INTEGER CHECK (merged_at IS NULL OR state = 'merged');
+
+PRAGMA user_version = 30;

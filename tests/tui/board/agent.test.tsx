@@ -329,8 +329,8 @@ test("E on an Issue with an agent asks a question that names its branch and comm
   expect(ready.join(" ").replace(/[─\s]+/g, " ")).toContain("Ended agent 1 of #14.");
   expect<unknown>(closed).toEqual([block]);
   expect(focused).toEqual([]);
-  expect(db.query("SELECT issue_id, reason FROM agent_end").all()).toEqual([{ issue_id: 1, reason: "by_hand" }]);
-  expect(db.query("SELECT count(*) AS count FROM agent").get()).toEqual({ count: 0 });
+  expect(db.query("SELECT agent_id, issue_id, reason FROM agent_end").all()).toEqual([{ agent_id: 1, issue_id: 1, reason: "by_hand" }]);
+  expect([db.query("SELECT id FROM agent").all(), db.query("SELECT count(*) AS count FROM work").get()]).toEqual([[{ id: 1 }], { count: 0 }]);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   setup.renderer.destroy();
 }, 20_000);

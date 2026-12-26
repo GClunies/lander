@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { repoNames } from "../../core/agent.ts";
-import type { Config } from "../../core/config/load.ts";
+import { type Config, repoNames } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { type Change, type CreateWrite, type IssueLinks, type NewIssue, type ProjectLinks, readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
 import { type Named, type ProjectValues, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";

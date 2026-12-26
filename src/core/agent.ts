@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
-import type { Config } from "./config/load.ts";
+import { type Config, type ConfigRepos, repoNames } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
+import { doneAt } from "./done.ts";
+import type { ResumeStarter } from "./metrics/history.ts";
 import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
 import { followedId, readWorkRows } from "./rows.ts";
 import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal } from "./signal.ts";
@@ -43,14 +45,6 @@ export type Subject =
   | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean }
   | { readonly kind: "project_review"; readonly project_id: number; readonly pull_request_ids: readonly number[] };
 
-/** The Repos of the config, by name. A reader of open work reads only the rows of these Repos, and the rows of each other Repo stay. */
-export type ConfigRepos = readonly Pick<Config["repos"][number], "name">[];
-
-/** The names of the Repos as one JSON array, for `json_each` in a query. */
-export function repoNames(repos: ConfigRepos): string {
-  return JSON.stringify(repos.map(({ name }) => name));
-}
-
 /** The Issues of the Repos whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
 export function findIssues(db: Database, reference: string, repos: ConfigRepos): IssueRow[] {
   return db
@@ -70,7 +64,7 @@ export function findIssue(db: Database, reference: string, repos: ConfigRepos): 
   return issue;
 }
 
-/** The SQL of the condition that the row `agent` ended: an end record names it, from `lander end` at done or from the upgrade of migration 26. */
+/** The SQL of the condition that the row `agent` ended: an end record names it, from an end at done, by hand, or by telemetry, or from migration 26. */
 const ended = "EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)";
 
 /** The SQL of the columns of an `AgentRow` of the row `agent`, joined to its `repo`. */
@@ -174,15 +168,19 @@ export async function deliverSignals(db: Database, agentId: number, signals: rea
 }
 
 /**
- * Moves the agent from the tab `from` to the new tab of a resume. It changes nothing and gives false when the agent is in another tab
- * already, or when it ended during the resume, so that its cleanup does not miss the new tab.
+ * Moves the agent from the tab `from` to the new tab of a resume, and writes the `agent_resume` row of the resume at the time `at`, with who
+ * started it, in one transaction. It changes nothing and gives false when the agent is in another tab already, or when it ended during the
+ * resume, so that its cleanup does not miss the new tab.
  */
-export function moveAgent(db: Database, id: number, from: string, to: { session: string; block: string }): boolean {
-  return (
-    db
-      .query<never, { id: number; from: string; session: string; block: string }>(`UPDATE agent SET session = $session, block = $block WHERE id = $id AND block = $from AND NOT ${ended}`)
-      .run({ id, from, ...to }).changes === 1
-  );
+export function moveAgent(db: Database, id: number, from: string, to: { session: string; block: string }, startedBy: ResumeStarter, at: number): boolean {
+  return db.transaction(() => {
+    const moved =
+      db
+        .query<never, { id: number; from: string; session: string; block: string }>(`UPDATE agent SET session = $session, block = $block WHERE id = $id AND block = $from AND NOT ${ended}`)
+        .run({ id, from, ...to }).changes === 1;
+    if (moved) db.query<never, [number, number, ResumeStarter]>("INSERT INTO agent_resume (agent_id, at, started_by) VALUES (?, ?, ?)").run(id, at, startedBy);
+    return moved;
+  }).immediate();
 }
 
 /** What a claim of the Issues of a start gives: the claim of each Issue, or the first Issue that an agent has or that the start of a process that runs claims. */
@@ -292,24 +290,29 @@ export function recordSession(db: Database, id: number, session: string): void {
 }
 
 /**
- * Removes the rows of the table with the rowids, and first each row that names one of them through a foreign key of the schema, at any
- * depth. So the removal never fails on a foreign key, and a second removal changes nothing.
+ * Removes each row that names one of the rows of the table with the rowids through a foreign key of the schema, at any depth, except the
+ * rows of the tables `keep` that name them. So a removal of the rows after it never fails on a foreign key, and a second removal changes nothing.
  */
-function removeWithDependents(db: Database, table: string, rowids: readonly number[]): void {
+function removeDependents(db: Database, table: string, rowids: readonly number[], keep: readonly string[] = []): void {
   if (rowids.length === 0) return;
-  const ids = JSON.stringify(rowids);
   const references = db
     .query<{ name: string; from: string; to: string }, [string]>(
       "SELECT schema.name, key.\"from\", key.\"to\" FROM sqlite_schema AS schema, pragma_foreign_key_list(schema.name) AS key WHERE schema.type = 'table' AND key.\"table\" = ?",
     )
     .all(table);
-  for (const { name, from, to } of references) {
+  for (const { name, from, to } of references.filter(({ name }) => !keep.includes(name))) {
     const dependents = db
       .query<{ dependent: number }, [string]>(`SELECT rowid AS dependent FROM ${name} WHERE ${from} IN (SELECT ${to} FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?)))`)
-      .all(ids);
+      .all(JSON.stringify(rowids));
     removeWithDependents(db, name, dependents.map(({ dependent }) => dependent));
   }
-  db.query<never, [string]>(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`).run(ids);
+}
+
+/** Removes the rows of the table with the rowids, and first each row that names one of them, as `removeDependents` does. */
+function removeWithDependents(db: Database, table: string, rowids: readonly number[]): void {
+  if (rowids.length === 0) return;
+  removeDependents(db, table, rowids);
+  db.query<never, [string]>(`DELETE FROM ${table} WHERE rowid IN (SELECT value FROM json_each(?))`).run(JSON.stringify(rowids));
 }
 
 /**
@@ -321,19 +324,22 @@ export function forgetAgent(db: Database, id: number): void {
   db.transaction(() => removeWithDependents(db, "agent", [id])).immediate();
 }
 
+/** The tables of the history of an agent, which an end that is not at done keeps with the row of the agent, so `lander metrics` counts the agent. */
+const history = ["agent_end", "agent_state", "agent_resume"];
+
 /** Why an agent ended: its Issue closed or was deleted in its Tracker, or the user ended it by hand. */
 type EndReason = "closed" | "deleted" | "by_hand";
 
 /**
  * An agent of Issues that can end: its tab, which is null for an agent from before migration 4, its worktree and its branch, and each of its
- * Issues with the way that it left its Tracker, or null while it is open.
+ * Issues with its row of `work` and the way that it left its Tracker, or null while it is open.
  */
 export type EndingAgent = {
   id: number;
   block: string | null;
   folder: AbsolutePath | null;
   branch: string | null;
-  issues: { id: number; key: string; gone: "closed" | "deleted" | null }[];
+  issues: { id: number; work_id: number; key: string; gone: "closed" | "deleted" | null }[];
 };
 
 /** The agent of Issues with the ID, or undefined when no agent has the ID, the agent has a request, or the agent ended. */
@@ -345,12 +351,13 @@ export function readEndingAgent(db: Database, id: number): EndingAgent | undefin
     .get(id);
   if (agent === null || agent.requests > 0) return undefined;
   const issues = db
-    .query<{ id: number; key: string; state: "open" | "closed"; tracker: string; source_id: string }, [number]>(
-      "SELECT issue.id, issue.key, issue.state, issue.tracker, issue.source_id FROM work JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = ? ORDER BY work.id",
+    .query<{ id: number; work_id: number; key: string; state: "open" | "closed"; tracker: string; source_id: string }, [number]>(
+      "SELECT issue.id, work.id AS work_id, issue.key, issue.state, issue.tracker, issue.source_id FROM work JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = ? ORDER BY work.id",
     )
     .all(id)
-    .map(({ id: issueId, key, state, tracker, source_id }) => ({
+    .map(({ id: issueId, work_id, key, state, tracker, source_id }) => ({
       id: issueId,
+      work_id,
       key,
       gone: state === "open" ? null : hasSignal(db, deletedIssueSignal(tracker, source_id)) ? ("deleted" as const) : ("closed" as const),
     }));
@@ -368,7 +375,7 @@ export function abandonedAgents(db: Database, repos: ConfigRepos): EndingAgent[]
     .query<{ id: number }, [string]>(
       `SELECT agent.id FROM agent JOIN repo ON repo.id = agent.repo_id WHERE repo.name IN (SELECT value FROM json_each(?))
         AND NOT EXISTS (SELECT 1 FROM work LEFT JOIN issue ON issue.id = work.issue_id WHERE work.agent_id = agent.id AND issue.state IS NOT 'closed')
-        AND NOT EXISTS (SELECT 1 FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = agent.id)
+        AND NOT EXISTS (SELECT 1 FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = agent.id) AND NOT ${ended}
       ORDER BY agent.id`,
     )
     .all(repoNames(repos))
@@ -383,8 +390,9 @@ export type EndResult = "ended" | "gone" | "moved";
 
 /**
  * Ends the agent of Issues in one transaction, after the close of its tab `block`: it writes one `agent_end` row for each of its Issues with
- * the reason, by hand or the way that the Issue left its Tracker, and it removes the agent with each row that names it, so an open Issue is
- * ready or blocked again. The `agent_end` rows name no agent, so they stay. Writes nothing unless the result is `ended`.
+ * the reason, by hand or the way that the Issue left its Tracker, and the time when the Issue was done for an Issue in a final stage, and it
+ * removes each row that names the agent, apart from its history, so an open Issue is ready or blocked again. The row of the agent stays
+ * with its history, and its end rows make it an agent that ended. Writes nothing unless the result is `ended`.
  */
 export function endAgent(db: Database, id: number, block: string | null, byHand: boolean, now: number): EndResult {
   return db
@@ -392,13 +400,15 @@ export function endAgent(db: Database, id: number, block: string | null, byHand:
       const agent = readEndingAgent(db, id);
       if (agent === undefined) return "gone";
       if (agent.block !== block) return "moved";
-      const write = db.query<never, { $issue: number; $agent: number; $now: number; $reason: EndReason }>(
-        "INSERT INTO agent_end (issue_id, repo_id, harness, started_at, ended_at, reason) SELECT $issue, repo_id, harness, started_at, $now, $reason FROM agent WHERE id = $agent",
+      const write = db.query<never, { $issue: number; $agent: number; $now: number; $reason: EndReason; $done: number | null }>(
+        "INSERT INTO agent_end (agent_id, issue_id, ended_at, reason, done_at) VALUES ($agent, $issue, $now, $reason, $done)",
       );
-      // Telemetry ends only an agent whose Issues each left their Tracker, and only its poll of the Issues, which runs before the end, changes
-      // the state of an Issue, so only an end by hand finds an open Issue.
-      for (const issue of agent.issues) write.run({ $issue: issue.id, $agent: id, $now: now, $reason: byHand ? "by_hand" : (issue.gone ?? "by_hand") });
-      removeWithDependents(db, "agent", [id]);
+      // Telemetry ends only an agent whose Issues each left their Tracker with no PR, and only its poll of the Issues, which runs before the end,
+      // changes the state of an Issue, so only an end by hand finds an open Issue or an Issue that is done.
+      for (const issue of agent.issues) {
+        write.run({ $issue: issue.id, $agent: id, $now: now, $reason: byHand ? "by_hand" : (issue.gone ?? "by_hand"), $done: doneAt(db, issue.work_id) ?? null });
+      }
+      removeDependents(db, "agent", [id], history);
       return "ended";
     })
     .immediate();
@@ -411,9 +421,9 @@ export function endAgent(db: Database, id: number, block: string | null, byHand:
  */
 export type AgentEnd = { reason: "done" | "upgrade"; report: string | null; ended_at: number; cleaned_at: number | null };
 
-/** The end of the agent with the ID, or undefined while it runs or when no end keeps its rows. */
+/** The end of the agent with the ID, or undefined while it runs or when its end did not keep its rows. */
 export function readAgentEnd(db: Database, agentId: number): AgentEnd | undefined {
-  return db.query<AgentEnd, [number]>("SELECT reason, report, ended_at, cleaned_at FROM agent_end WHERE agent_id = ?").get(agentId) ?? undefined;
+  return db.query<AgentEnd, [number]>("SELECT reason, report, ended_at, cleaned_at FROM agent_end WHERE agent_id = ? AND issue_id IS NULL").get(agentId) ?? undefined;
 }
 
 /** The agent of the work of a PR that Lander follows, a change PR or a fix PR, or undefined when Lander follows no such PR. */
@@ -452,12 +462,12 @@ export function endAsDone(db: Database, agentId: number, report: string, now: nu
   }).immediate();
 }
 
-/** The agents that ended and keep their rows, whose tab, worktree, and branch telemetry has not cleaned up yet, oldest first. An agent with no tab has nothing to clean up. */
+/** The agents that ended at done or at the upgrade, whose tab, worktree, and branch telemetry has not cleaned up yet, oldest first. An agent with no tab has nothing to clean up. */
 export function endingAgents(db: Database): AgentRow[] {
   return db
     .query<AgentRow, []>(
       `SELECT ${agentColumns} FROM agent JOIN repo ON repo.id = agent.repo_id JOIN agent_end ON agent_end.agent_id = agent.id
-      WHERE agent.block IS NOT NULL AND agent_end.cleaned_at IS NULL ORDER BY agent.id`,
+      WHERE agent.block IS NOT NULL AND agent_end.issue_id IS NULL AND agent_end.cleaned_at IS NULL ORDER BY agent.id`,
     )
     .all();
 }
@@ -472,5 +482,5 @@ export function sharerOf(db: Database, id: number, folder: string): number | und
 
 /** Writes the time when telemetry finished the cleanup of the agent that ended, so the cleanup does not run again. */
 export function recordCleanup(db: Database, agentId: number, now: number): void {
-  db.query<never, [number, number]>("UPDATE agent_end SET cleaned_at = ? WHERE agent_id = ? AND cleaned_at IS NULL").run(now, agentId);
+  db.query<never, [number, number]>("UPDATE agent_end SET cleaned_at = ? WHERE agent_id = ? AND issue_id IS NULL AND cleaned_at IS NULL").run(now, agentId);
 }
