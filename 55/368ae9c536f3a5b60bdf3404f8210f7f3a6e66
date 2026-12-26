@@ -1,0 +1,23 @@
+tests/board/lines.test.ts
+  s_95091bb32bc56f::t_50e949afb4bf20 62,472
+docs/product-intent/board.md
+  s_95091bb32bc56f::t_a9f06311d62843 5
+src/board/list.ts
+  s_95091bb32bc56f::t_97b93a2a5f9e5c 224-226,230-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "55368ae9c536f3a5b60bdf3404f8210f7f3a6e66",
+  "prompts": {},
+  "sessions": {
+    "s_95091bb32bc56f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "c1a6633a123f",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
