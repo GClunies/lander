@@ -104,7 +104,7 @@ test("a row whose newest write is pending shows the mark in a column of its own 
   expect(wide).toBe("       #2  Backfill invoice totals  draft                          ○ ready  now");
 });
 
-test("the list hides each Issue and request in a final stage whose agent does not run until d, and the Repo and the Project count both final stages as done", () => {
+test("the list hides each Issue and request in a final stage whose agent does not run until d, the owner and the Repo count the shown Issues, and the Project counts both final stages as done", () => {
   const finished: Work = {
     ...work,
     projects: [{ id: 3, title: "Billing", url: "https://github.com/orgs/acme/projects/3" }],
@@ -116,7 +116,7 @@ test("the list hides each Issue and request in a final stage whose agent does no
     requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }, older_open: false, merge: null, changed_at: now, agent_id: 1 }],
   };
   const shown = (done: boolean) => itemsOf(finished, { closed: new Set(), filter: "", done }).map((item) => itemText(item, undefined));
-  expect(shown(false)).toEqual(["acme · 1 Repo · 3 Issues", "data · 3 Issues", "  Billing · 2/3 done", "    #3 Show the currency · started · the agent has opened no PR"]);
+  expect(shown(false)).toEqual(["acme · 1 Repo · 1 Issue", "data · 1 Issue", "  Billing · 2/3 done", "    #3 Show the currency · started · the agent has opened no PR"]);
   expect(shown(true)).toEqual([
     "acme · 1 Repo · 3 Issues",
     "data · 3 Issues",
@@ -130,12 +130,21 @@ test("the list hides each Issue and request in a final stage whose agent does no
   // A line in a final stage whose agent runs, for example while it asks the user to end, stays until the agent ends.
   const asking: Work = { ...finished, agents: [{ id: 1, repo: "data", harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/data-r" as AbsolutePath, label: "Bump the lockfile", tab_name: null }] };
   expect(itemsOf(asking, { closed: new Set(), filter: "", done: false }).map((item) => itemText(item, undefined))).toEqual([
-    "acme · 1 Repo · 3 Issues",
-    "data · 3 Issues",
+    "acme · 1 Repo · 1 Issue",
+    "data · 1 Issue",
     "  Billing · 2/3 done",
     "    #3 Show the currency · started · the agent has opened no PR",
     "  No Project · 0/0 done",
     "    Bump the lockfile · no QA rungs · merged, and the Repo has no QA rungs",
+  ]);
+  // The owner and the Repo count a done Issue while it shows because its agent runs.
+  const ending: Work = { ...asking, issues: finished.issues.map((row) => (row.id === 1 ? { ...row, agent_id: 1 } : row)), requests: [] };
+  expect(itemsOf(ending, { closed: new Set(), filter: "", done: false }).map((item) => itemText(item, undefined))).toEqual([
+    "acme · 1 Repo · 2 Issues",
+    "data · 2 Issues",
+    "  Billing · 2/3 done",
+    "    #1 Add invoice export · landed · QA passed on prod",
+    "    #3 Show the currency · started · the agent has opened no PR",
   ]);
 });
 

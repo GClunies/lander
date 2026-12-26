@@ -18,13 +18,13 @@ test(
 
     screen.press("j");
     const repo = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
-    expect(repo.slice(3, 5)).toEqual([ownerLine("2 Repos · 8 Issues"), " › data  5 Issues"]);
+    expect(repo.slice(3, 5)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues"]);
     expect(repo.slice(rows - 4, rows - 1)).toEqual(["   data", "   5 Issues · 1 done", ""]);
     expect(repo[rows - 1]).toBe(listBottom("close Repo"));
 
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[5]?.startsWith(" ›") === true));
-    expect(moved.slice(4, 6)).toEqual(["   data  5 Issues", " ›   Billing     ━━━━━━━━━━  1/4 done"]);
+    expect(moved.slice(4, 6)).toEqual(["   data  4 Issues", " ›   Billing     ━━━━━━━━━━  1/4 done"]);
     expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 done", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
@@ -37,7 +37,7 @@ test(
     await using screen = await openScreen(home, { cols, rows });
     const frame = trimmed(await screen.waitFor((l) => l[10]?.includes("DATA-9") === true));
     expect(frame[1]).toBe(" 5 Issues  ○ 1 blocked  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
-    expect(frame.slice(3, 11)).toEqual([ownerLine("1 Repo · 5 Issues", { chosen: true }), ...list.slice(4, 11)]);
+    expect(frame.slice(3, 11)).toEqual([ownerLine("1 Repo · 4 Issues", { chosen: true }), ...list.slice(4, 11)]);
     // The rules of the owner line have the color line, and `No owner` has the color muted.
     const owner = frame[3] ?? "";
     expect([screen.colorsAt(3, 3).fg, screen.colorsAt(owner.indexOf("No owner"), 3).fg, screen.colorsAt(owner.lastIndexOf("─"), 3).fg]).toEqual([landerTheme.line, landerTheme.muted, landerTheme.line]);
@@ -106,8 +106,8 @@ test(
     const closed = trimmed(await screen.waitFor((l) => l[5]?.trimEnd().endsWith("…") === true));
     // With the rows of Billing closed, the columns fit the rows that stay.
     expect(closed.slice(3, 8)).toEqual([
-      ownerLine("2 Repos · 8 Issues"),
-      "   data  5 Issues",
+      ownerLine("2 Repos · 6 Issues"),
+      "   data  4 Issues",
       " ›   Billing     ━━━━━━━━━━  1/4 done …",
       "     No Project  ━━━━━━━━━━  0/1 done",
       "       DATA-9  Fix the typo in the footer                                          ● mergeable   3h",
@@ -117,8 +117,8 @@ test(
 
     // enter on a Repo line closes the Repo and opens it again, and the closed Billing stays closed. A closed Repo stacks on the next Repo.
     screen.press("hk\r");
-    const closedRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("5 Issues …") === true));
-    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 8 Issues"), " › data  5 Issues …", "   lander  3 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
+    const closedRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("4 Issues …") === true));
+    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues …", "   lander  2 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
     expect(closedRepo.some((line) => line.includes("Billing") || line.includes("DATA-"))).toBe(false);
     expect(closedRepo[rows - 1]).toBe(listBottom("open Repo"));
     screen.press("\r");
@@ -128,20 +128,20 @@ test(
 
     // enter, h, and l on the owner line close it and open it, n creates nothing on it, and the closed Repo data stays closed.
     screen.press("\rk\r");
-    const closedOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("8 Issues …") === true));
-    expect(closedOwner.slice(3, 5)).toEqual([ownerLine("2 Repos · 8 Issues …", { chosen: true }), ""]);
+    const closedOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("6 Issues …") === true));
+    expect(closedOwner.slice(3, 5)).toEqual([ownerLine("2 Repos · 6 Issues …", { chosen: true }), ""]);
     expect(closedOwner[rows - 1]).toBe(listBottom("open owner"));
     // A create sent to a Repo of the owner would open the form of a new Issue in data, which keeps the next keys, so the owner would not open.
     screen.press("n");
     screen.press("\r");
-    const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("8 Issues ─") === true));
+    const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("6 Issues ─") === true));
     expect(openOwner.some((line) => line.includes("New Issue"))).toBe(false);
-    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 8 Issues", { chosen: true }), "   data  5 Issues …", "   lander  3 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
+    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues", { chosen: true }), "   data  4 Issues …", "   lander  2 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
     expect(openOwner[rows - 1]).toBe(listBottom("close owner"));
     screen.press("h");
-    await screen.waitFor((l) => l[3]?.includes("8 Issues …") === true && l[4]?.trim() === "");
+    await screen.waitFor((l) => l[3]?.includes("6 Issues …") === true && l[4]?.trim() === "");
     screen.press("l");
-    await screen.waitFor((l) => l[4]?.includes("5 Issues …") === true);
+    await screen.waitFor((l) => l[4]?.includes("4 Issues …") === true);
     screen.press("j\rjl");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[6]?.includes("DATA-2") === true);
 
@@ -172,8 +172,8 @@ test(
     screen.press("/invoice");
     const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[8]?.trim() === ""));
     expect(filtered.slice(3, 8)).toEqual([
-      ownerLine("2 Repos · 8 Issues"),
-      "   data  5 Issues",
+      ownerLine("2 Repos · 2 Issues"),
+      "   data  2 Issues",
       " ›   Billing  ━━━━━━━━━━  1/4 done",
       "       DATA-3  Show the invoice total                                         ◑ CI failed        5m",
       "       DATA-4  Email the invoice                                              ○ blocked DATA-3",
@@ -322,7 +322,7 @@ test(
 
     const frame = trimmed(await screen.waitFor((l) => l[16]?.includes("#15") === true && l[7]?.includes("mergeable") === true));
     expect(frame[1]).toBe(" 9 Issues  ○ 2 blocked  ○ 1 ready  ◐ 1 started  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
-    expect(frame[3]).toBe(ownerLine("2 Repos · 9 Issues", { chosen: true }));
+    expect(frame[3]).toBe(ownerLine("2 Repos · 7 Issues", { chosen: true }));
     expect(frame[7]).toBe("       DATA-3  Show the invoice total                                         ● mergeable        5m");
     expect(frame[16]).toBe("          #15  Board chat input                                               ○ blocked #9");
   },
