@@ -221,15 +221,19 @@ function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns,
 }
 
 /**
- * The line of an owner: its name, or `No owner` in the color muted, its counts, and a rule to the edge of the screen. The name gives up
- * its width first, so a narrow board keeps the counts, the mark of a closed owner, and at least "──" of the rule.
+ * The line of an owner: its name in the color accent, or `No owner` in the color muted, its counts, and the mark of a closed owner, in the
+ * center of the space after the marker between two rules, the right rule with the extra cell. The name gives up its width first, so a
+ * narrow board keeps the counts, the mark, and at least "──" of each rule.
  */
 function ownerLine(item: Extract<Item, { kind: "owner" }>, size: number, selected: boolean): Line {
   const name = plain(ownerName(item.owner));
-  const tail: Part[] = [{ text: `  ${ownerCounts(item)}`, color: "muted" }, ...closedMark(item.open), { text: "  " }];
-  const room = Math.max(1, Math.min(Bun.stringWidth(name), size - 1 - widthOf(marker(selected)) - widthOf(tail) - 2));
-  const head: Part[] = [...marker(selected), { text: fit(name, room), bold: true, ...(item.owner === null ? { color: "muted" as const } : {}) }, ...tail];
-  return line([...head, { text: "─".repeat(Math.max(0, size - 1 - widthOf(head))), color: "line" }], size, selected);
+  const tail: Part[] = [{ text: `  ${ownerCounts(item)}`, color: "muted" }, ...closedMark(item.open)];
+  const space = size - 1 - widthOf(marker(selected));
+  const room = Math.max(1, Math.min(Bun.stringWidth(name), space - 6 - widthOf(tail)));
+  const text: Part[] = [{ text: fit(name, room), bold: true, color: item.owner === null ? "muted" : "accent" }, ...tail];
+  const rules = Math.max(4, space - 2 - widthOf(text));
+  const left = Math.floor(rules / 2);
+  return line([...marker(selected), { text: "─".repeat(left), color: "line" }, { text: " " }, ...text, { text: " " }, { text: "─".repeat(rules - left), color: "line" }], size, selected);
 }
 
 function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected: boolean): Line {

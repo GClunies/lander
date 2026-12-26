@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { landerTheme } from "../../../../src/board/theme/theme.ts";
 import { openUserDatabase } from "../../../../src/core/database.ts";
 import { openScreen } from "../../screen.ts";
 import { bothRepos, bottom, cols, list, listBottom, minute, ownerLine, rows, seededHome, shownList, trimmed, wheel } from "./seed.ts";
@@ -36,7 +37,10 @@ test(
     await using screen = await openScreen(home, { cols, rows });
     const frame = trimmed(await screen.waitFor((l) => l[10]?.includes("DATA-9") === true));
     expect(frame[1]).toBe(" 5 Issues  ○ 1 blocked  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
-    expect(frame.slice(3, 11)).toEqual([ownerLine("1 Repo · 5 Issues", true), ...list.slice(4, 11)]);
+    expect(frame.slice(3, 11)).toEqual([ownerLine("1 Repo · 5 Issues", { chosen: true }), ...list.slice(4, 11)]);
+    // The rules of the owner line have the color line, and `No owner` has the color muted.
+    const owner = frame[3] ?? "";
+    expect([screen.colorsAt(3, 3).fg, screen.colorsAt(owner.indexOf("No owner"), 3).fg, screen.colorsAt(owner.lastIndexOf("─"), 3).fg]).toEqual([landerTheme.line, landerTheme.muted, landerTheme.line]);
     // The rows of the Repo lander stay in the database, and the board shows none of them: no Repo line, no group Lander, no #9 or #11.
     expect(frame.slice(1).filter((line) => /lander|#9 |#11 /i.test(line))).toEqual([]);
   },
@@ -125,14 +129,14 @@ test(
     // enter, h, and l on the owner line close it and open it, n creates nothing on it, and the closed Repo data stays closed.
     screen.press("\rk\r");
     const closedOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("8 Issues …") === true));
-    expect(closedOwner.slice(3, 5)).toEqual([ownerLine("2 Repos · 8 Issues …", true), ""]);
+    expect(closedOwner.slice(3, 5)).toEqual([ownerLine("2 Repos · 8 Issues …", { chosen: true }), ""]);
     expect(closedOwner[rows - 1]).toBe(listBottom("open owner"));
     // A create sent to a Repo of the owner would open the form of a new Issue in data, which keeps the next keys, so the owner would not open.
     screen.press("n");
     screen.press("\r");
-    const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("8 Issues  ") === true));
+    const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("8 Issues ─") === true));
     expect(openOwner.some((line) => line.includes("New Issue"))).toBe(false);
-    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 8 Issues", true), "   data  5 Issues …", "   lander  3 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
+    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 8 Issues", { chosen: true }), "   data  5 Issues …", "   lander  3 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
     expect(openOwner[rows - 1]).toBe(listBottom("close owner"));
     screen.press("h");
     await screen.waitFor((l) => l[3]?.includes("8 Issues …") === true && l[4]?.trim() === "");
@@ -318,7 +322,7 @@ test(
 
     const frame = trimmed(await screen.waitFor((l) => l[16]?.includes("#15") === true && l[7]?.includes("mergeable") === true));
     expect(frame[1]).toBe(" 9 Issues  ○ 2 blocked  ○ 1 ready  ◐ 1 started  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
-    expect(frame[3]).toBe(ownerLine("2 Repos · 9 Issues", true));
+    expect(frame[3]).toBe(ownerLine("2 Repos · 9 Issues", { chosen: true }));
     expect(frame[7]).toBe("       DATA-3  Show the invoice total                                         ● mergeable        5m");
     expect(frame[16]).toBe("          #15  Board chat input                                               ○ blocked #9");
   },

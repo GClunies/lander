@@ -70,16 +70,22 @@ export const rows = 30;
 export const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 /**
- * The line of the owner of the Repos, which have no GitHub repository in `config.toml`, so their owner is `No owner`: its counts, with
- * ` …` when it is closed, and the marker when it is selected.
+ * The line of an owner on a board `width` columns wide: its name and its counts, with ` …` in the counts when it is closed, in the center
+ * between two rules, the right rule with the extra cell, and the marker when it is selected. The owner of the seeded Repos, which have no
+ * GitHub repository in `config.toml`, is `No owner`. The board leaves the last column blank.
  */
-export const ownerLine = (counts: string, chosen = false) => `${chosen ? " › " : "   "}No owner  ${counts}  ${"─".repeat(cols - 16 - counts.length)}`;
+export function ownerLine(counts: string, { chosen = false, name = "No owner", width = cols } = {}): string {
+  const text = `${name}  ${counts}`;
+  const rules = width - 6 - text.length;
+  const left = Math.floor(rules / 2);
+  return `${chosen ? " › " : "   "}${"─".repeat(left)} ${text} ${"─".repeat(rules - left)}`;
+}
 
 export const list = [
   " ◆ Lander                                                                ● telemetry live  read now",
   " 8 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed",
   "",
-  ownerLine("2 Repos · 8 Issues", true),
+  ownerLine("2 Repos · 8 Issues", { chosen: true }),
   "   data  5 Issues",
   "     Billing     ━━━━━━━━━━  1/4 done",
   "       DATA-2  Retry the export job                                           ◆ QA",

@@ -6,6 +6,7 @@ import schema from "../../src/core/schema.sql" with { type: "text" };
 import { connectTelemetry } from "../../src/telemetry/process/socket.ts";
 import { buildBinary, buildOf, copyOfSources, openScreen, telemetryOf } from "./screen.ts";
 import { agentHome, dataOf, delivered, headerOf, home, logOf, markedLine, sending, signalLine, until } from "./telemetry-home.ts";
+import { ownerLine } from "./board/list/seed.ts";
 
 const lander = join(import.meta.dir, "..", "..", "dist", "lander");
 
@@ -266,7 +267,7 @@ test("a board beside telemetry of another build stops it cleanly, ends with tele
     expect(status).toBe(`Telemetry runs with the process ID ${pidOf(world.folder)} and the build ${ours}. Its log is ${logOf(world.folder)}.\n`);
     // Between the restart and the run, the header can show that telemetry starts, so the wait is for the status of the run.
     const after = await screen.waitFor((lines) => lines[2]?.startsWith(" Telemetry") === false && lines[0]?.trimEnd() === headerOf("● telemetry live"));
-    expect(after.slice(3, 5).map((line) => line.trimEnd())).toEqual([` › No owner  1 Repo · 1 Issue  ${"─".repeat(48)}`, "   data  1 Issue"]);
+    expect(after.slice(3, 5).map((line) => line.trimEnd())).toEqual([ownerLine("1 Repo · 1 Issue", { chosen: true, width: 80 }), "   data  1 Issue"]);
     // The new telemetry reads the delivery row, so it gives the fact no second time.
     await Bun.sleep(1000);
     expect(world.deliveries()).toEqual(delivered);

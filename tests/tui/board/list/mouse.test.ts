@@ -28,7 +28,7 @@ test(
     expect(last[12]).toBe("   #11  Telemetry for Issues");
 
     screen.press(wheel("up", 5).repeat(20));
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › No owner") === true)).slice(3, 11)).toEqual(list.slice(3, 11));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === list[3])).slice(3, 11)).toEqual(list.slice(3, 11));
 
     screen.press(wheel("down", 5).repeat(4));
     const wheeled = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" ›     DATA-3") === true));
@@ -55,7 +55,7 @@ test(
     screen.press(wheel("down", 5).repeat(20));
     expect(trimmed(await screen.waitFor((l) => l[15]?.startsWith(" ›") === true)).slice(3, 16)).toEqual(shownList(12, 0, 13));
     screen.press(wheel("up", 5).repeat(20));
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › No owner") === true)).slice(3, 16)).toEqual(list.slice(3));
+    expect(trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === list[3])).slice(3, 16)).toEqual(list.slice(3));
   },
   { timeout: 20_000 },
 );

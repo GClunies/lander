@@ -10,6 +10,7 @@ import { type Control, agentOf } from "../../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../../telemetry/fake-github.ts";
 import { scene, startAgent, withSession, noTelemetry } from "../../telemetry/scene.ts";
+import { ownerLine } from "./list/seed.ts";
 
 const width = 100;
 
@@ -59,7 +60,7 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 1 Issue  ◐ 1 started",
     "",
-    `   No owner  1 Repo · 1 Issue  ${"─".repeat(width - 32)}`,
+    ownerLine("1 Repo · 1 Issue", { width }),
     "   data  1 Issue",
     "     No Project  ━━━━━━━━━━  0/1 done",
     " ›     #14  One agent for one Issue                                     ◐ started  ■ needs you",
@@ -157,7 +158,7 @@ test("a request shows last in No Project with its text as the title, and t goes 
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 1 Issue  ○ 1 ready",
     "",
-    ` › No owner  1 Repo · 1 Issue  ${"─".repeat(width - 32)}`,
+    ownerLine("1 Repo · 1 Issue", { chosen: true, width }),
     "   data  1 Issue",
     "     No Project  ━━━━━━━━━━  0/1 done",
     "       #14  One agent for one Issue                                     ○ ready",

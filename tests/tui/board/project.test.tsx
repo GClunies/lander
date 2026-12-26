@@ -3,6 +3,7 @@ import { testRender } from "@opentui/solid";
 import { Board } from "../../../src/board/board.tsx";
 import { readAgents } from "../../../src/core/agent.ts";
 import { billing, noTelemetry } from "../../telemetry/scene.ts";
+import { ownerLine } from "./list/seed.ts";
 
 const width = 100;
 const height = 18;
@@ -48,7 +49,7 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 4 Issues  ○ 1 blocked  ○ 1 ready  ◐ 2 started",
     "",
-    `   No owner  1 Repo · 4 Issues  ${"─".repeat(width - 33)}`,
+    ownerLine("1 Repo · 4 Issues", { width }),
     "   data  4 Issues",
     " ›   Billing     ━━━━━━━━━━  0/3 done",
     "       #21  Invoice table                                           ◐ started      ■ needs you",
