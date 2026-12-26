@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { failureKinds } from "../failure-kind.ts";
 import { build } from "./build.ts";
+import { answers, claimSocket } from "./claim.ts";
 import { newerRelease, type Release } from "./release.ts";
 
 /** The line that a telemetry process writes on each connection to its socket: its process ID, and the build of its binary. */
@@ -109,21 +109,6 @@ const identityWait = 2000;
 /** The socket of telemetry, next to the database file. */
 function socketOf(databaseFile: string): string {
   return join(dirname(databaseFile), "telemetry.sock");
-}
-
-function isAddressInUse(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EADDRINUSE";
-}
-
-/** Whether a process listens on the socket. */
-async function answers(socket: string): Promise<boolean> {
-  try {
-    (await Bun.connect({ unix: socket, socket: { data() {} } })).end();
-    return true;
-  } catch {
-    // No process listens: the socket file does not exist, or a process that stopped left it.
-    return false;
-  }
 }
 
 /** Whether the telemetry of the database file runs, that is, whether a process listens on its socket. */
@@ -236,12 +221,9 @@ export async function telemetryLine(databaseFile: string, wait: number): Promise
  * release, with `rexFound`, whether the process found rex at its start, and after `stops` the line of its stop. A connection that opens
  * later gets the last line of each kind, and `failing`, `resumed`, `release`, and `stops` also write their line on each open connection
  * when it changes. A socket takes only the bytes that fit in its buffer, so each connection keeps the rest and sends it, in order, when the socket
- * drains. Gives undefined when another process listens there. A process that stopped can leave its socket file, so the claim removes a
- * file where no process answers. The claim holds the write lock of the database, so two processes that start at the same time take turns,
- * and the second one finds the first.
+ * drains. Gives undefined when another process listens there, as `claimSocket` decides.
  */
 export async function claim(db: Database, rexFound: boolean): Promise<Claim | undefined> {
-  const socket = socketOf(db.filename);
   const lineOf = (value: Identity | z.input<typeof laterLine>) => `${JSON.stringify(value)}\n`;
   let state: TelemetryLine = { failing: [], rexFound, resumed: [], release: null };
   /** The last line of each kind, in the order that a new connection gets them. */
@@ -268,38 +250,21 @@ export async function claim(db: Database, rexFound: boolean): Promise<Claim | un
     state = { ...state, ...change };
     say("state", lineOf(state));
   };
-  const listen = (): Claim => {
-    Bun.listen({
-      unix: socket,
-      socket: {
-        open(client) {
-          send(client, [...said.values()].join(""));
-        },
-        drain: flush,
-        close(client) {
-          unsent.delete(client);
-        },
-        data() {},
-      },
-    });
-    return {
-      stops: (waits) => say("stop", lineOf({ waits: [...waits] })),
-      failing: (failing) => tell({ failing: [...failing] }),
-      resumed: (resumes) => tell({ resumed: [...resumes] }),
-      release: (release) => tell({ release }),
-    };
+  const listener = await claimSocket(db, socketOf(db.filename), {
+    open(client) {
+      send(client, [...said.values()].join(""));
+    },
+    drain: flush,
+    close(client) {
+      unsent.delete(client);
+    },
+    data() {},
+  });
+  if (listener === undefined) return undefined;
+  return {
+    stops: (waits) => say("stop", lineOf({ waits: [...waits] })),
+    failing: (failing) => tell({ failing: [...failing] }),
+    resumed: (resumes) => tell({ resumed: [...resumes] }),
+    release: (release) => tell({ release }),
   };
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    try {
-      return listen();
-    } catch (error) {
-      if (!isAddressInUse(error)) throw error;
-    }
-    if (await answers(socket)) return undefined;
-    rmSync(socket);
-    return listen();
-  } finally {
-    db.exec("COMMIT");
-  }
 }

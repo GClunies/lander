@@ -6,12 +6,6 @@
     "reason": "On main at 486130e, src/core shows 95 functions and hides 96, one from the limit. The change of #172 removes the board merge question: 3 shown functions (answerMerge, mergeQuestion, withoutHeldFacts) and 4 hidden ones (withMergeGate, mergeRow, mergeOf, gated). That leaves 92 shown and 92 hidden. Later changes on main left 117 shown and 95 hidden, and the owner level of the board adds one hidden function, which leaves 96 hidden. The QA check of #205 shows recordQaCheck to telemetry and hides checkPhrase, which gives 118 shown and 97 hidden. The change of #218 hides one more function (recordBaseFact) and moves recordMergeVerdict from src/telemetry/pull-request.ts into src/core/merge.ts, so the write of a verdict writes its fact at the source, which leaves 119 shown and 98 hidden. The read of done Issues and requests for lander landed (#204) adds readDone and moves pullSourceId from telemetry to src/core/signal.ts, which leaves 122 shown and 102 hidden. A hidden helper added only to pass the ratio makes the design worse. A split of src/core into folders has no proven gain that pays for its churn across the core, the board, telemetry, and the tests. So this entry holds src/core at this size."
   },
   {
-    "rule": "ARCH-STRUCTURE-002",
-    "key": "src/telemetry/process",
-    "size": { "shown": 13, "hidden": 13 },
-    "reason": "The change of #210 adds telemetryLine, which reads the state line of telemetry within a wait for lander doctor and lander status, so the folder shows 8 functions and hides 8. Later changes on main left 13 shown and 13 hidden. The alternatives make the design worse: a copy of the wait in both callers, a hidden helper added only to pass the ratio, or a merge of telemetryRuns into telemetryLine that changes the order of the faults of lander doctor. The fix is a narrower interface of the socket, for example one read of the identity and the state line that replaces telemetryRuns, connectTelemetry, and telemetryLine, which is a refactor of lander doctor, lander telemetry stop, and the board of its own."
-  },
-  {
     "rule": "ARCH-STRUCTURE-004",
     "key": "tests/core",
     "size": { "entries": 16 },

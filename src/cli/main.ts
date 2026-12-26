@@ -10,6 +10,7 @@ import { type Control, goToAgent, agentOf } from "../telemetry/agent.ts";
 import { reviewByHand } from "../telemetry/review/by-hand.ts";
 import { watchTelemetry } from "../telemetry/process/background.ts";
 import { version } from "../telemetry/process/build.ts";
+import { claimBoard } from "../telemetry/process/claim.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
@@ -114,6 +115,12 @@ const control: Control = { db, config, home, adapterFor, faultsOf: agentFaults, 
 const run = command === undefined ? undefined : commands[command];
 if (run !== undefined) process.exitCode = await run(control);
 else {
+  // One board runs for each database file. The refused board starts no telemetry, because the watch starts it only when the board opens.
+  const running = await claimBoard(db);
+  if (running !== undefined) {
+    console.error(`The board runs already (pid ${running}). Use that Rex tab.`);
+    process.exit(1);
+  }
   // Only the board loads OpenTUI, so a command that draws no board writes no copy of the OpenTUI library to the temp folder.
   const { openBoard } = await import("../board/board.tsx");
   await openBoard({ configFile, control, focus: focusTab, close: closeTab, telemetry });

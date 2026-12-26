@@ -22,7 +22,7 @@ bun run test:tui
 
 Then do these steps:
 
-1. If the user can see the change on the board, drive the built binary in Rex. Put the pane output in the PR.
+1. If the user can see the change on the board, drive the built binary in Rex with a `HOME` of its own, because one board runs for each database file. Put the pane output in the PR.
 2. Give the PR and each commit a title of the form `<type>(<scope>): <subject>`. For a breaking change, put a `!` before the colon, for example `feat(cli)!: <subject>`, which makes the next release a major release. CI checks the PR title.
 
 ## The checks

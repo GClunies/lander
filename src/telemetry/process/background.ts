@@ -172,7 +172,7 @@ async function reasonOf(child: Subprocess): Promise<string> {
  * Watches the telemetry of the database file for the board. When no process answers on the socket, the board starts `command`, the
  * telemetry of its own binary. The board keeps one connection to the socket, and the connection closes when telemetry stops. Then the
  * board asks the socket again, and it starts telemetry again one time when no process answers. The socket claim of telemetry decides
- * which process runs, so two boards that start at the same time give one process. When telemetry of another build answers, the board
+ * which process runs, so two starts at the same time, for example of the board and of `lander issue`, give one process. When telemetry of another build answers, the board
  * sends SIGTERM to it one time, so that it stops cleanly, and then the board starts telemetry of its own build. Telemetry of this build
  * runs from its first line of its state, and each change of that line gives a new state.
  */
