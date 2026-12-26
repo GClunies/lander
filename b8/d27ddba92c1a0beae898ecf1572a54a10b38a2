@@ -1,0 +1,41 @@
+tests/tui/board/list/mouse.test.ts
+  s_b404726e2b9b2d::t_077531023a5701 81-82,84
+tests/tui/board/list/board.test.ts
+  s_b404726e2b9b2d::t_077531023a5701 21,27,109-110,120-121,131,142,144,175-176
+src/board/tree.ts
+  s_b404726e2b9b2d::t_5aced91ab85c8d 13,16,22,129-131,141,149,184
+src/board/lines.ts
+  s_b404726e2b9b2d::t_d67df4ea57a470 106-108,483
+tests/tui/board/list/seed.ts
+  s_b404726e2b9b2d::t_077531023a5701 89,97
+tests/board/lines.test.ts
+  s_b404726e2b9b2d::t_7807094cc0c81a 142,146-147
+  s_b404726e2b9b2d::t_15f3f1ebe354a1 107,119,133-134,140-141,143-145
+  s_b404726e2b9b2d::t_9181641c16cd22 148
+docs/product-intent/board.md
+  s_b404726e2b9b2d::t_9114935d95506e 22
+  s_b404726e2b9b2d::t_7c593a636a225f 4
+src/board/list.ts
+  s_b404726e2b9b2d::t_d67df4ea57a470 308,311
+tests/board/owners.test.ts
+  s_b404726e2b9b2d::t_15f3f1ebe354a1 134,136,143-153
+  s_b404726e2b9b2d::t_40b1f677538b74 155-161
+  s_b404726e2b9b2d::t_7807094cc0c81a 142
+  s_b404726e2b9b2d::t_97be48d7ecb6e3 154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b8d27ddba92c1a0beae898ecf1572a54a10b38a2",
+  "prompts": {},
+  "sessions": {
+    "s_b404726e2b9b2d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "66f592057798",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
