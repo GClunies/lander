@@ -62,7 +62,7 @@ test("lander telemetry runs one process in the foreground, and a second start sa
 }, { timeout: 20_000 });
 
 test(
-  "lander starts telemetry in the background with no terminal, and telemetry keeps running after q and after SIGHUP to the board",
+  "lander starts telemetry in the background with no terminal, a second board with the same home folder is refused, and telemetry keeps running and a new board opens after q, SIGHUP, and SIGKILL to the board",
   async () => {
     const folder = home();
     const log = logOf(folder);
@@ -82,6 +82,15 @@ test(
     await until(() => (statSync(log).size <= 1_000_000 ? true : undefined), "the log is under its limit");
     expect(readFileSync(log, "utf8")).toEndWith(`An older line.\n${started}\n`);
 
+    // A second board with the same home folder names the board that runs, starts no telemetry, and leaves the first board running.
+    const refused = Bun.spawnSync([lander], { env: { ...process.env, HOME: folder }, timeout: 10_000 });
+    expect({ exitCode: refused.exitCode, stderr: refused.stderr.toString() }).toEqual({ exitCode: 1, stderr: `The board runs already (pid ${first.board.pid}). Use that Rex tab.\n` });
+    expect(ours()).toEqual([pid]);
+    first.press("/");
+    await first.waitFor((lines) => lines.some((line) => line.includes("enter keep")));
+    first.press("\x1b");
+    await first.waitFor((lines) => lines[23]?.includes("q quit") === true);
+
     first.press("q");
     expect(await first.board.exited).toBe(0);
     expect(ours()).toEqual([pid]);
@@ -91,6 +100,17 @@ test(
     await second.waitFor(emptyBoard);
     second.board.kill("SIGHUP");
     expect(await second.board.exited).toBe(0);
+
+    // A board that gets SIGKILL leaves its socket file, and the next board opens.
+    await using third = await openScreen(folder, { telemetry: "board" });
+    await third.waitFor(emptyBoard);
+    third.board.kill("SIGKILL");
+    await third.board.exited;
+    expect(existsSync(join(dataOf(folder), "board.sock"))).toBe(true);
+    await using fourth = await openScreen(folder, { telemetry: "board" });
+    await fourth.waitFor(emptyBoard);
+    fourth.press("q");
+    expect(await fourth.board.exited).toBe(0);
     expect(ours()).toEqual([pid]);
     expect(pidOf(folder)).toBe(pid);
 
@@ -102,7 +122,7 @@ test(
   { timeout: 30_000 },
 );
 
-test("two boards that start at the same time give one telemetry process, also when a stopped telemetry left its socket", async () => {
+test("two boards that start at the same time give one board, one refusal, and one telemetry process, also when a stopped telemetry left its socket", async () => {
   const folder = home();
   const before = telemetryProcesses();
   const ours = () => telemetryProcesses().filter((pid) => !before.includes(pid));
@@ -113,13 +133,18 @@ test("two boards that start at the same time give one telemetry process, also wh
 
   await using left = await openScreen(folder, { telemetry: "board" });
   await using right = await openScreen(folder, { telemetry: "board" });
-  await Promise.all([left.waitFor(emptyBoard), right.waitFor(emptyBoard)]);
+  const refused = await Promise.race([left.board.exited.then(() => left), right.board.exited.then(() => right)]);
+  const board = refused === left ? right : left;
+  await board.waitFor(emptyBoard);
+  expect(refused.board.exitCode).toBe(1);
+  await refused.waitFor((lines) => lines.includes(`The board runs already (pid ${board.board.pid}). Use that Rex tab.`));
+  expect(board.board.exitCode).toBeNull();
   const pid = await until(() => pidOf(folder), "telemetry runs");
-  // The start that loses the claim prints "Telemetry runs already." and exits.
+  // Only the board that has the claim starts telemetry, and the claim of telemetry removes the socket file of the stopped process.
   await until(() => (ours().length === 1 ? true : undefined), "one telemetry process");
   expect(ours()).toEqual([pid]);
-  // The dispose of a screen stops telemetry, and a board that still runs would start it again.
-  await Promise.all([left.end(), right.end()]);
+  // The dispose of a screen stops telemetry, and the board that still runs would start it again.
+  await board.end();
 }, { timeout: 30_000 });
 
 test("when telemetry cannot start, the board shows the reason and the log, and it still opens", async () => {
