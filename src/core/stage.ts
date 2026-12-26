@@ -40,9 +40,12 @@ export type Stage =
   | { kind: "qa-check"; rung: RungName; climb: Climb; check: { qa_run_id: number; command: string }; reason: string }
   | { kind: "qa-failed"; rung: RungName; reason: string };
 
+/** A final stage: landed, or merged in a Repo with no QA rungs. */
+export type FinalStage = { kind: "landed" | "no-qa-rungs"; reason: string };
+
 /** An Issue or request in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
-export function isFinal({ kind }: Stage): boolean {
-  return kind === "landed" || kind === "no-qa-rungs";
+export function isFinal(stage: Stage): stage is FinalStage {
+  return stage.kind === "landed" || stage.kind === "no-qa-rungs";
 }
 
 /** The newest of the change PRs and fix PRs of one Issue or request, which decides where it is, or undefined when it has no PR. */

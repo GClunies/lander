@@ -267,6 +267,15 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     { kind: "landed", reason: "QA passed on prod" },
   ],
   [
+    "a QA pass on each rung, and a failed check of the merge commit",
+    {
+      ...liveOnProd,
+      qaRuns: [...liveOnProd.qaRuns, report(2, "pass")],
+      checkRuns: [{ pull_request_id: 1, commit_sha: "m1", name: "test", state: "failed" }],
+    },
+    { kind: "landed", reason: "QA passed on prod" },
+  ],
+  [
     "a QA pass on prod only",
     {
       ...climbing,

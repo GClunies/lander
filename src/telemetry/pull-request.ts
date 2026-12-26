@@ -4,7 +4,7 @@ import type { Config } from "../core/config/load.ts";
 import { recordMergeVerdict } from "../core/merge.ts";
 import { readyAfterMerge } from "../core/project.ts";
 import { ciPhrases, type CiState, followedId, type MergeVerdict, readWorkRows } from "../core/rows.ts";
-import { recordSignal } from "../core/signal.ts";
+import { pullSourceId, recordSignal } from "../core/signal.ts";
 import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
 import type { FailedRead } from "./process/background.ts";
@@ -99,7 +99,7 @@ async function inTurn<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<
   return results;
 }
 
-/** The commits of a PR whose workflow runs and deployments telemetry reads: the head commit, and the merge commit. */
+/** The commits of a PR whose check runs, workflow runs, and deployments telemetry reads: the head commit, and the merge commit. */
 function commitsOf(pr: PullCommits): string[] {
   return [...new Set([pr.head_sha, ...(pr.merge_sha === null ? [] : [pr.merge_sha])])];
 }
@@ -108,11 +108,6 @@ function pullState(number: number, pull: z.output<typeof shapes.pull>): { state:
   if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}` };
   if (pull.state === "closed") return { state: "closed", merge_sha: null, fact: `PR ${number} closed with no merge` };
   return { state: "open", merge_sha: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
-}
-
-/** The source ID of the signal of a state of a PR: with the merge commit for a merged PR, and with the head commit for another PR. */
-export function pullSourceId(githubRepo: string, number: number, state: "open" | "closed" | "merged", commit: string): string {
-  return `pull_request:${githubRepo}#${number}:${state}:${commit}`;
 }
 
 /**
@@ -269,18 +264,28 @@ type RuleReads = Map<string, Promise<ReadonlySet<string>>>;
 /** A source of facts of a PR: it reads GitHub, and gives the write of what it read. */
 type Source = (github: GitHub, pr: PullFacts, rules: RuleReads) => Promise<FactsWrite>;
 
+/**
+ * Writes the check runs of the head commit and of the merge commit, each with the commit that it ran on. Only the runs of the head commit
+ * decide CI before the merge. A run of a merge commit that is not the head commit names that commit in its fact. The merge commit of one PR
+ * can be the head commit of another, for example of a promotion PR, so the source ID of a signal names its PR, and each PR gets its signals.
+ */
 const checkRuns: Source = async (github, pr) => {
-  const { check_runs } = await github.get(`/repos/${pr.github_repo}/commits/${pr.head_sha}/check-runs?per_page=100`, shapes.checkRuns);
-  // GitHub can give two runs with one name, for example from two workflows. The newest run gives the state of the name.
-  const newest = new Map(check_runs.toSorted((a, b) => a.id - b.id).map((run) => [run.name, run]));
+  const commits = await inTurn(commitsOf(pr), async (sha) => {
+    const { check_runs } = await github.get(`/repos/${pr.github_repo}/commits/${sha}/check-runs?per_page=100`, shapes.checkRuns);
+    // GitHub can give two runs with one name, for example from two workflows. The newest run gives the state of the name.
+    return { sha, newest: new Map(check_runs.toSorted((a, b) => a.id - b.id).map((run) => [run.name, run])) };
+  });
   return (row) => {
     const upsert = row.db.query<never, { pull_request_id: number; commit_sha: string; name: string; state: CiState }>(
       "INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES ($pull_request_id, $commit_sha, $name, $state) ON CONFLICT (pull_request_id, commit_sha, name) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
     );
-    for (const run of newest.values()) {
-      const state = ciState(run);
-      const { changes } = upsert.run({ pull_request_id: row.id, commit_sha: pr.head_sha, name: run.name, state });
-      signal(row, changes, { source_id: `check_run:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on PR ${pr.number}`, url: run.html_url });
+    for (const { sha, newest } of commits) {
+      const place = sha === pr.head_sha ? `PR ${pr.number}` : `the merge commit ${short(sha)} of PR ${pr.number}`;
+      for (const run of newest.values()) {
+        const state = ciState(run);
+        const { changes } = upsert.run({ pull_request_id: row.id, commit_sha: sha, name: run.name, state });
+        signal(row, changes, { source_id: `check_run:${pr.github_repo}#${pr.number}:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on ${place}`, url: run.html_url });
+      }
     }
   };
 };

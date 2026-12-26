@@ -9,11 +9,11 @@ import { yesAt } from "../core/promote.ts";
 import { recordQaCheck } from "../core/qa.ts";
 import { followedId, readWorkRows } from "../core/rows.ts";
 import { type Climb, stage } from "../core/stage.ts";
-import { recordSignal } from "../core/signal.ts";
+import { pullSourceId, recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import type { FailedRead } from "./process/background.ts";
-import { pullSourceId, readPull, writeIfFollowed } from "./pull-request.ts";
+import { readPull, writeIfFollowed } from "./pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 /** One poll of the rungs. The abort of `stop` ends each command of a rung that runs, and the poll writes nothing that such a command decides. */

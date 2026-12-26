@@ -619,6 +619,87 @@
       }
     ]
   },
+  "GET /repos/devopness/devopness/commits/2826a8fc7fe36888ed867d0743de049d128f6a22/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149953632806,
+        "name": "triage",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48776504601/job/149953632806"
+      },
+      {
+        "id": 149842368782,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48743821644/job/149842368782"
+      },
+      {
+        "id": 149839164802,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48742872834/job/149839164802"
+      },
+      {
+        "id": 149837815817,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48742471053/job/149837815817"
+      },
+      {
+        "id": 149804642008,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48732401098/job/149804642008"
+      },
+      {
+        "id": 149354166926,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48602977558/job/149354166926"
+      },
+      {
+        "id": 149351145535,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48602102722/job/149351145535"
+      },
+      {
+        "id": 149350906597,
+        "name": "Check CLA signatures",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48602025397/job/149350906597"
+      },
+      {
+        "id": 149316665030,
+        "name": "Analyze (javascript-typescript)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592681327/job/149316665030"
+      },
+      {
+        "id": 149316664963,
+        "name": "Analyze (actions)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592681327/job/149316664963"
+      },
+      {
+        "id": 149316664318,
+        "name": "Analyze (python)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/devopness/devopness/actions/runs/48592681327/job/149316664318"
+      }
+    ]
+  },
   "GET /repos/devopness/devopness/commits/51aee48f7083a1f0c05b183d7f19be3a9be525cf/check-runs?per_page=100": {
     "check_runs": [
       {

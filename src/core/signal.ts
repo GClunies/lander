@@ -32,6 +32,11 @@ export const mergeableSignal = "mergeable:";
  */
 export const baseSignal = "base:";
 
+/** The source ID of the signal of a state of a PR: with the merge commit for a merged PR, and with the head commit for another PR. */
+export function pullSourceId(githubRepo: string, number: number, state: "open" | "closed" | "merged", commit: string): string {
+  return `pull_request:${githubRepo}#${number}:${state}:${commit}`;
+}
+
 /** The source ID of the signal that an Issue was deleted in its Tracker. A deleted Issue never comes back, so it has one such signal at most. */
 export function deletedIssueSignal(tracker: string, sourceId: string): string {
   return `issue:${tracker}:${sourceId}:deleted`;

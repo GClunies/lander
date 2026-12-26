@@ -27,6 +27,24 @@
       }
     ]
   },
+  "GET /repos/GClunies/lander/commits/0787d90c5bd8f4b1316f5a9a9e03a83ce1188498/check-runs?per_page=100": {
+    "check_runs": [
+      {
+        "id": 149316954300,
+        "name": "title",
+        "status": "completed",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592765179/job/149316954300"
+      },
+      {
+        "id": 149316951512,
+        "name": "checks",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592765179/job/149316951512"
+      }
+    ]
+  },
   "GET /repos/GClunies/lander/commits/da7a11b05b4b023d2af0e92578ff7b4438a3ae0f/check-runs?per_page=100": {
     "check_runs": [
       {

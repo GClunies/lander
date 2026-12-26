@@ -42,6 +42,8 @@ const projectUsage = `Usage: lander project edit <project> [--summary <text>] [-
 const each = [
   "Usage: lander",
   "       lander status",
+  "       lander landed --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--json]",
+  "         Each done Issue and request from the start of --from up to the start of --to, in UTC, newest first, with its merge commit and the CI and QA of that commit. --json prints one JSON array.",
   "       lander guide",
   "       lander guide config",
   "       lander doctor",

@@ -457,7 +457,7 @@ export function projectReviewCounts(review: ProjectReview): string {
 }
 
 /** The stage of a line with its reason, as `lander status` gives it, for example "ready · no agent yet". */
-function stageText(stage: Stage): string {
+export function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
 }
 
