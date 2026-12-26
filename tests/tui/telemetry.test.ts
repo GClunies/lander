@@ -118,6 +118,8 @@ test("two boards that start at the same time give one telemetry process, also wh
   // The start that loses the claim prints "Telemetry runs already." and exits.
   await until(() => (ours().length === 1 ? true : undefined), "one telemetry process");
   expect(ours()).toEqual([pid]);
+  // The dispose of a screen stops telemetry, and a board that still runs would start it again.
+  await Promise.all([left.end(), right.end()]);
 }, { timeout: 30_000 });
 
 test("when telemetry cannot start, the board shows the reason and the log, and it still opens", async () => {
@@ -325,7 +327,8 @@ test("before a command migrates the database, it stops telemetry of another buil
   ].join("\n");
   const startOlder = async () => {
     const child = Bun.spawn([process.execPath, "-e", older], { stdout: "pipe" });
-    await child.stdout.getReader().read();
+    const { value } = await child.stdout.getReader().read();
+    expect(new TextDecoder().decode(value)).toBe("listens\n");
     return child;
   };
   const status = () => {
@@ -345,6 +348,8 @@ test("before a command migrates the database, it stops telemetry of another buil
     await first.exited;
   }
 
+  // A Bun listener leaves its socket file when it exits, and Bun.listen does not replace that file.
+  rmSync(join(dataOf(folder), "telemetry.sock"));
   const second = await startOlder();
   try {
     expect(status()).toEqual({ exitCode: 0, stderr: "" });

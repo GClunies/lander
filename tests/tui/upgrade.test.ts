@@ -49,8 +49,12 @@ test("the header names a newer release that telemetry tells, and u installs it, 
     for (const end = Date.now() + 5000; starts().length === 0 && Date.now() < end; ) await Bun.sleep(100);
     expect(starts()).toEqual(["Telemetry runs. It polls GitHub and Linear every 60 seconds."]);
   } finally {
+    await screen.end();
     telemetryOf(home, "stop", installed);
   }
+  // No board runs to start telemetry again, so none outlives the test.
+  await Bun.sleep(1000);
+  expect(telemetryOf(home, "status", installed).exitCode).toBe(1);
 }, 120_000);
 
 test("u with a checksum that does not match shows one line in the header in place of the offer, leaves the installed binary byte for byte as it was, and the board keeps running", async () => {

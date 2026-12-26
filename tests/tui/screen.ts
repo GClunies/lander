@@ -165,9 +165,18 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   const env = { ...process.env, ...offline, HOME: home, TMPDIR: temp, XDG_DATA_HOME: join(home, ".local", "share") };
   const board = Bun.spawn([...wrapper, binary], { terminal, env });
   const lines = () => frame;
+  const end = async () => {
+    board.kill();
+    await board.exited;
+  };
   return {
     board,
     lines,
+    /**
+     * Kills the board and waits for its exit. A test ends the board before it stops telemetry, because a board that runs starts
+     * telemetry again after a stop.
+     */
+    end,
     press: (keys: string) => terminal.write(keys),
     /** The text color and the background of the cell in column `x` of line `y`, each as `#rrggbb`, or "default" for the color of the terminal. */
     colorsAt(x: number, y: number) {
@@ -196,8 +205,7 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
     /** True when the board gave the terminal back: the screen is the normal buffer again. */
     left: () => screen.buffer.active.type === "normal",
     async [Symbol.asyncDispose]() {
-      board.kill();
-      await board.exited;
+      await end();
       await terminal[Symbol.asyncDispose]();
       if (quiet === undefined) return stopTelemetry(home, binary);
       quiet.kill();
