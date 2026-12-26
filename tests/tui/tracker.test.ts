@@ -7,6 +7,7 @@ import { noLinear } from "../telemetry/tracker/fake-linear.ts";
 import { configureRepos, openScreen } from "./screen.ts";
 import { scratchFolder } from "../scratch.ts";
 import { withProjects } from "../telemetry/tracker/fake-projects.ts";
+import { ownerLine } from "./board/list/seed.ts";
 
 /** The row of the Issue, whose ID is right-aligned in the column that ends at the tenth cell. */
 const rowOf = (lines: string[], key: string) => lines.find((line) => line.startsWith(`${key.padStart(10)} `))?.trimEnd();
@@ -31,7 +32,7 @@ test(
       ` ◆ Lander${" ".repeat(64)}● telemetry live  read now`,
       " 17 Issues  ○ 12 blocked  ○ 5 ready",
       "",
-      ` › No owner  1 Repo · 17 Issues  ${"─".repeat(66)}`,
+      ownerLine("1 Repo · 17 Issues", { chosen: true }),
       "   lander  17 Issues",
       "     Lander  ━━━━━━━━━━  0/17 done",
     ]);

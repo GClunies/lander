@@ -60,32 +60,47 @@ test("each Repo shows under the line of its owner, the owners by name with No ow
   expect(texts({ ...work, repos: [{ id: 2, name: "lander", owner: "GClunies" }] })).toEqual(["GClunies · 1 Repo · 1 Issue", "lander · 1 Issue", "  No Project · 0/1 done", "    #21 Step 21 · ready · no agent yet"]);
 });
 
-test("an owner line shows its counts and a rule, No owner is muted, a Repo line has no rule, and a blank line comes only before an owner and before a Repo under a line of another Repo", () => {
+test("an owner line centers its name and counts between two rules that reach both edges, the right rule a cell longer when the cells are odd, No owner is muted, a Repo line has no rule, and a blank line comes only before an owner and before a Repo under a line of another Repo", () => {
   const closed: View = { ...open, closed: new Set(["owner:crexi"]) };
   const items = itemsOf(work, closed);
+  const rules = (left: number, middle: string, right: number) => `   ${"─".repeat(left)} ${middle} ${"─".repeat(right)}`;
   expect(screen(items, 72)).toEqual([
-    `   crexi  2 Repos · 3 Issues …  ${"─".repeat(39)}`,
+    rules(19, "crexi  2 Repos · 3 Issues …", 20),
     "",
-    `   GClunies  2 Repos · 1 Issue  ${"─".repeat(39)}`,
+    rules(19, "GClunies  2 Repos · 1 Issue", 20),
     "   dotfiles  0 Issues",
     "   lander  1 Issue",
     "     No Project  ━━━━━━━━━━  0/1 done",
     "       #21  Step 21                                        ○ ready  now",
     "",
-    `   No owner  1 Repo · 0 Issues  ${"─".repeat(39)}`,
+    rules(19, "No owner  1 Repo · 0 Issues", 20),
     "   scratch  0 Issues",
   ]);
-  const line = (owner: string | null) => {
+  const line = (owner: string | null, size = 72, selected = false) => {
     const item = items.find((shown) => shown.kind === "owner" && shown.owner === owner);
     if (item === undefined) throw new Error(`The list has no line of the owner ${owner}.`);
-    return itemLine(item, new Map(), new Map(), columnsOf(items, new Map(), new Map(), 72), now, 72, false).parts;
+    return itemLine(item, new Map(), new Map(), columnsOf(items, new Map(), new Map(), size), now, size, selected);
   };
-  expect(line("GClunies").slice(3, 5)).toEqual([{ text: "GClunies", bold: true }, { text: "  2 Repos · 1 Issue", color: "muted" }]);
-  expect(line(null)[3]).toEqual({ text: "No owner", bold: true, color: "muted" });
-  expect(line("crexi").at(-2)).toEqual({ text: "─".repeat(39), color: "line" });
+  expect(line("GClunies").parts.slice(3)).toEqual([
+    { text: "─".repeat(19), color: "line" },
+    { text: " " },
+    { text: "GClunies", bold: true, color: "accent" },
+    { text: "  2 Repos · 1 Issue", color: "muted" },
+    { text: " " },
+    { text: "─".repeat(20), color: "line" },
+    { text: " " },
+  ]);
+  expect(line("crexi").parts.slice(5, 8)).toEqual([{ text: "crexi", bold: true, color: "accent" }, { text: "  2 Repos · 3 Issues", color: "muted" }, { text: " …", color: "faint" }]);
+  expect(line(null).parts[5]).toEqual({ text: "No owner", bold: true, color: "muted" });
+  // With an even count of cells for the rules, the two rules are the same length.
+  expect(text(line("GClunies", 73))).toBe(rules(20, "GClunies  2 Repos · 1 Issue", 20));
+  // The marker of the selected owner line takes the left edge, and the rules and the text stay where they are.
+  const selected = text(line("GClunies", 72, true));
+  expect([...selected][1]).toBe("›");
+  expect(selected.slice(3)).toBe(text(line("GClunies")).slice(3));
   // Under an open owner, a Repo after the Issue line of another Repo gets a blank line.
   expect(screen(itemsOf(work, open), 72).slice(0, 6)).toEqual([
-    `   crexi  2 Repos · 3 Issues  ${"─".repeat(41)}`,
+    rules(20, "crexi  2 Repos · 3 Issues", 21),
     "   data  1 Issue",
     "     No Project  ━━━━━━━━━━  1/1 done",
     "       #41  Step 41                                       ✓ landed  now",
@@ -100,11 +115,11 @@ test("one owner written in two cases is one owner line, spelled as its first Rep
   expect(texts(cased, { ...open, closed: new Set(["owner:gclunies"]) })).toEqual(["gclunies · 2 Repos · 1 Issue"]);
 });
 
-test("on a narrow board an owner line cuts its name first, so it keeps its counts, the mark of a closed owner, and the rule", () => {
+test("on a narrow board an owner line cuts its name first, so it keeps its counts, the mark of a closed owner, and a rule of two cells on each side", () => {
   const long: Work = { ...work, repos: [{ id: 1, name: "web", owner: "a-long-owner-name-of-thirty-chars" }] };
   const items = itemsOf(long, { ...open, closed: new Set(["owner:a-long-owner-name-of-thirty-chars"]) });
   const [owner] = screen(items, 40);
-  expect(owner).toBe("   a-long-own…  1 Repo · 2 Issues …  ──");
+  expect(owner).toBe("   ── a-long-o…  1 Repo · 2 Issues … ──");
 });
 
 test("a closed owner shows only its line, and each of its Repos keeps its own closed or open state when the owner opens again", () => {

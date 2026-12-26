@@ -59,7 +59,7 @@ const rows = (size: number) => listText(items, new Map(), size);
 
 test("a row with no agent reads ready, or blocked with its first open blocker and the count of the others, with no reason column, and the preview and the status text keep each reason", () => {
   expect(rows(120)).toEqual([
-    `   acme  1 Repo · 4 Issues  ${"─".repeat(91)}`,
+    `   ${"─".repeat(45)} acme  1 Repo · 4 Issues ${"─".repeat(46)}`,
     "   data  4 Issues",
     "     No Project  ━━━━━━━━━━  1/4 done",
     "       #1  Add invoice export                                                                   ○ ready             now",
@@ -469,7 +469,7 @@ test("a long Project title is cut so that the bar and the count fit, and a narro
   const at = (size: number) => text(lines.map((item) => itemLine(item, needsYou, new Map(), columnsOf(lines, needsYou, new Map(), size), now, size, false)));
   expect(at(80)[2]).toBe("     Move every invoice of the old billing system to th…  ━━━━━━━━━━  0/1 done");
   expect(at(60)).toEqual([
-    `   acme  1 Repo · 1 Issue  ${"─".repeat(32)}`,
+    `   ${"─".repeat(16)} acme  1 Repo · 1 Issue ${"─".repeat(16)}`,
     "   data  1 Issue",
     "     Move every invoice of the old …  ━━━━━━━━━━  0/1 done",
     "       #1  Add invoice expo…  ◑ CI failed  ! needs you  now",

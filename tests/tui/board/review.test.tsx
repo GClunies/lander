@@ -4,6 +4,7 @@ import { Board } from "../../../src/board/board.tsx";
 import { lastReviewAgent } from "../../../src/core/review-queue.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import { scene, withSession, noTelemetry } from "../../telemetry/scene.ts";
+import { ownerLine } from "./list/seed.ts";
 
 const width = 100;
 
@@ -112,7 +113,7 @@ test("with enabled = false, the board shows no review queue", async () => {
     " ◆ Lander                                                              ◌ telemetry starts  read now",
     " 1 Issue  ○ 1 ready",
     "",
-    ` › acme  1 Repo · 1 Issue  ${"─".repeat(72)}`,
+    ownerLine("1 Repo · 1 Issue", { chosen: true, name: "acme", width }),
     "   data  1 Issue",
     "     No Project  ━━━━━━━━━━  0/1 done",
   ]);
