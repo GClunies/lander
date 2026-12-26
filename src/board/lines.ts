@@ -27,6 +27,8 @@ const stageMarks: Record<Stage["kind"], Mark> = {
   blocked: { glyph: "○", word: "blocked", color: "faint" },
   ready: { glyph: "○", word: "ready", color: "faint" },
   started: { glyph: "◐", word: "started", color: "text" },
+  conflict: { glyph: "✕", word: "conflict", color: "bad" },
+  behind: { glyph: "◑", word: "behind", color: "text" },
   ci: { glyph: "◑", word: "CI", color: "text" },
   "in-review": { glyph: "◑", word: "in review", color: "text" },
   mergeable: { glyph: "●", word: "mergeable", color: "accent" },

@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import type { Config } from "../core/config/load.ts";
+import { recordMergeVerdict } from "../core/merge.ts";
 import { readyAfterMerge } from "../core/project.ts";
-import { ciPhrases, type CiState, followedId, readWorkRows } from "../core/rows.ts";
+import { ciPhrases, type CiState, followedId, type MergeVerdict, readWorkRows } from "../core/rows.ts";
 import { recordSignal } from "../core/signal.ts";
 import { isFinal, stage } from "../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "./github.ts";
@@ -115,8 +116,20 @@ export function pullSourceId(githubRepo: string, number: number, state: "open" |
 }
 
 /**
+ * The verdict of GitHub on the merge of the PR with its base branch, or null while GitHub computes it. `dirty` is a conflict, and `behind`
+ * is a base branch that the PR is behind while the Repo requires an up-to-date branch. Each other known state, for example `clean`, `blocked`,
+ * `unstable`, or `has_hooks`, leaves the merge to CI, the reviews, and GitHub.
+ */
+function verdictOf({ mergeable, mergeable_state }: z.output<typeof shapes.pull>): MergeVerdict | null {
+  if (mergeable === null || mergeable_state === "unknown") return null;
+  if (mergeable_state === "dirty") return "conflict";
+  return mergeable_state === "behind" ? "behind" : "clear";
+}
+
+/**
  * A PR as GitHub gives it now: its GitHub repository, its number, the time it opened, its row with the commit time of its head, the
- * change that its state is, its title and body, its base branch, and its head branch with the GitHub repository of that branch.
+ * change that its state is, its title and body, its base branch with the verdict of GitHub on the merge with it, and its head branch with
+ * the GitHub repository of that branch.
  */
 export type PullRead = {
   readonly github_repo: string;
@@ -127,6 +140,7 @@ export type PullRead = {
   readonly title: string;
   readonly body: string;
   readonly base: string;
+  readonly verdict: MergeVerdict | null;
   readonly head: { readonly branch: string; readonly repo: string | null };
 };
 
@@ -144,12 +158,14 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
     title: pull.title,
     body: pull.body ?? "",
     base: pull.base.ref,
+    verdict: verdictOf(pull),
     head: { branch: pull.head.ref, repo: pull.head.repo?.full_name ?? null },
   };
 }
 
 async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest & PullFacts> {
-  const { row, change, base } = await readPull(poll.github, pr.github_repo, pr.number);
+  const pull = await readPull(poll.github, pr.github_repo, pr.number);
+  const { row, change, base } = pull;
   poll.db.transaction(() => {
     const { changes } = poll.db
       .query<never, typeof row & { id: number }>(
@@ -158,6 +174,7 @@ async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Prom
       .run({ ...row, id: pr.id });
     signal({ db: poll.db, now: poll.now, id: pr.id }, changes, change);
     if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
+    recordMergeVerdict(poll.db, pr.id, pull, poll.now);
   }).immediate();
   return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha, base: row.state === "open" ? base : null };
 }
@@ -179,6 +196,7 @@ function recordPullRequest(db: Database, workId: number, pr: PullRead, now: () =
     .run(values);
   const id = Number(lastInsertRowid);
   signal({ db, now, id }, 1, pr.change);
+  recordMergeVerdict(db, id, pr, now);
   return id;
 }
 

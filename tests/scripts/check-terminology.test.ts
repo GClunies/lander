@@ -36,7 +36,7 @@ test("passes when code and docs use the words of the glossary, outside the histo
     "src/harness/tool/event.ts": "export const event = { crew: 1 }; // terminology: keep, the field of the event of the tool",
     "docs/audits/audit-1.md": "A crew ran.",
     "docs/proof.md": "A crew ran.",
-    "tests/core/migration.test.ts": 'db.run("INSERT INTO crew (id) VALUES (1)");',
+    "tests/core/database/old-migration.test.ts": 'db.run("INSERT INTO crew (id) VALUES (1)");',
   });
   expect(result).toEqual({ exitCode: 0, errors: "" });
 });

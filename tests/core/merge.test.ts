@@ -3,11 +3,12 @@ import { join } from "node:path";
 import { agentInputsOf, agentStateOf } from "../../src/board/lines.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { openDatabase } from "../../src/core/database.ts";
-import { clearRepoYes, type MergeAnswer, mergeActionOf, readRepoYeses, recordMergeAnswer } from "../../src/core/merge.ts";
+import { clearRepoYes, type MergeAnswer, mergeActionOf, readRepoYeses, recordMergeableFacts, recordMergeAnswer, recordMergeVerdict } from "../../src/core/merge.ts";
+import type { MergeVerdict } from "../../src/core/rows.ts";
 import { readWork } from "../../src/core/work.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { scratchFolder } from "../scratch.ts";
-import { scene, startAgent } from "../telemetry/scene.ts";
+import { billing, scene, startAgent } from "../telemetry/scene.ts";
 
 const mergeable = "is mergeable: CI passed, and each review thread has an answer.";
 /** What the mergeable fact of the PR with the URL tells the agent to do, for each merge action. */
@@ -22,6 +23,13 @@ const mergeableFact = (signal: number, action: keyof typeof todo, number = 12) =
   return `[signal ${signal}] PR ${number} ${mergeable} ${todo[action](url)}: ${url}`;
 };
 const pr12 = { github_repo: "acme/data", number: 12 };
+/** The fact of a PR that cannot merge with its base branch develop, as the agent gets it. */
+const baseFact = {
+  conflict: (signal: number, number = 12) =>
+    `[signal ${signal}] PR ${number} has merge conflicts with develop. Update the branch from origin/develop, resolve the conflicts, run the checks, and push: https://github.com/acme/data/pull/${number}`,
+  behind: (signal: number, number = 12) =>
+    `[signal ${signal}] PR ${number} is behind develop, and the Repo requires an up-to-date branch. Update the branch from origin/develop and push: https://github.com/acme/data/pull/${number}`,
+} as const;
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -55,6 +63,8 @@ async function merging(toml = "", landerToml = "rungs = []\n") {
     world.db.run("UPDATE pull_request SET head_sha = ?, head_committed_at = ? WHERE id = 1", [head, at]);
     world.db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, ?, 'test', 'passed')", [head]);
   };
+  /** The verdict of GitHub on the merge of PR 12 with its base branch develop, for its head commit now, as a poll writes it. */
+  const judge = (verdict: MergeVerdict) => recordMergeVerdict(world.db, 1, { base: "develop", verdict }, () => 1_900);
   const answer = (given: MergeAnswer, pr = pr12) => recordMergeAnswer(world.db, world.control.config, pr, given, 1_800);
   /** The state of the agent of #14 on the board while its harness is idle, as it is after each turn of the fake harness. */
   const cell = () => {
@@ -62,7 +72,7 @@ async function merging(toml = "", landerToml = "rungs = []\n") {
     const telemetryState = { kind: "runs", failing: [], rexFound: true, resumed: [], release: null } as const;
     return agentStateOf(id, work.issues[0], agentInputsOf(work, new Map([[id, { kind: "idle" }]]), world.control.config, telemetryState));
   };
-  return { ...world, id, telemetry, warnings, facts, stageOf, reconcile, push, answer, cell };
+  return { ...world, id, telemetry, warnings, facts, stageOf, reconcile, push, judge, answer, cell };
 }
 
 test.each([
@@ -247,4 +257,115 @@ test("the answers survive a close and a new open of the database file, as after 
   expect([1, 2, 3].map((id) => mergeActionOf(db, config, id))).toEqual([{ kind: "leave" }, { kind: "auto" }, { kind: "auto" }]);
   expect(readRepoYeses(db, config)).toEqual([{ repo: "data", said_at: 20, ignoredBy: undefined }]);
   db.close();
+});
+
+test("a PR whose CI passed and that conflicts with its base branch gets no mergeable fact, and its agent gets one fact for each head commit that GitHub judged, and none for a push that GitHub has not judged yet", async () => {
+  const { telemetry, warnings, facts, stageOf, reconcile, push, judge, cell } = await merging();
+  judge("conflict");
+  await reconcile();
+  await until(() => facts().length === 1);
+  expect(stageOf()).toEqual({ kind: "conflict", pull_request_id: 1, base: "develop", reason: "conflicts with develop" });
+  expect(cell()).toEqual({ kind: "needs_you", reason: "stuck" });
+  await reconcile();
+  expect(facts()).toEqual([baseFact.conflict(1)]);
+
+  // The agent pushes h2, and GitHub has not judged it yet, so the PR keeps the verdict of h1, and the agent gets no fact for h2.
+  push("h2", 2200);
+  await reconcile();
+  expect(stageOf()?.kind).toBe("conflict");
+  expect(facts()).toEqual([baseFact.conflict(1)]);
+  judge("conflict");
+  await reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()).toEqual([baseFact.conflict(1), baseFact.conflict(2)]);
+
+  // GitHub can merge h2 with develop, so the climb goes on, and CI of h2 passed.
+  judge("clear");
+  await reconcile();
+  await until(() => facts().length === 3);
+  expect(facts()).toEqual([baseFact.conflict(1), baseFact.conflict(2), mergeableFact(3, "askEvery")]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+});
+
+test("a PR behind its base branch in a Repo that requires an up-to-date branch gets no mergeable fact, its agent gets one fact for it, and a conflict of the same head commit gets its own fact", async () => {
+  const { telemetry, facts, stageOf, reconcile, judge, cell } = await merging();
+  // The write of the verdict writes its fact, and the agent did not get it yet, so it works.
+  judge("behind");
+  expect(cell()).toEqual({ kind: "working" });
+  await reconcile();
+  await until(() => facts().length === 1);
+  expect(stageOf()).toEqual({ kind: "behind", pull_request_id: 1, base: "develop", reason: "behind develop, and the Repo requires an up-to-date branch" });
+  expect(cell()).toEqual({ kind: "needs_you", reason: "stuck" });
+  await reconcile();
+  expect(facts()).toEqual([baseFact.behind(1)]);
+  judge("conflict");
+  await reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()).toEqual([baseFact.behind(1), baseFact.conflict(2)]);
+  telemetry.stop();
+});
+
+test("a Project agent gets the fact of a conflict only for the PR of the Issue that conflicts", async () => {
+  const world = await billing("", false);
+  const { agent } = await startAgent(world.control, { kind: "project", reference: "Billing", repo: undefined });
+  world.db.exec(`
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES
+      (1, 'acme/data', 31, 'change', (SELECT id FROM work WHERE issue_id = 21), 1500, 'h31', 1500, 'open'),
+      (2, 'acme/data', 32, 'change', (SELECT id FROM work WHERE issue_id = 22), 1500, 'h32', 1500, 'open');
+    INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h31', 'test', 'passed'), (2, 'h32', 'test', 'running');
+  `);
+  recordMergeVerdict(world.db, 1, { base: "develop", verdict: "conflict" }, () => 1_600);
+  recordMergeVerdict(world.db, 2, { base: "develop", verdict: "clear" }, () => 1_600);
+  const telemetry = superviseAgents(world.control, () => undefined, undefined, true, () => undefined, async () => undefined);
+  const facts = () => world.fake.prompts(agent.session).slice(1);
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  telemetry.reconcile();
+  await Bun.sleep(30);
+  expect(facts()).toEqual([baseFact.conflict(1, 31)]);
+  expect(readWork(world.db, world.control.config).issues.filter(({ key }) => key !== "#14").map(({ key, stage }) => [key, stage.kind])).toEqual([
+    ["#21", "conflict"],
+    ["#22", "ci"],
+    ["#23", "started"],
+  ]);
+  telemetry.stop();
+});
+
+test("a mergeable fact that the agent did not get yet waits while GitHub finds that the PR conflicts with its base branch, and comes when GitHub can merge the same head commit again", async () => {
+  const { db, control, telemetry, warnings, facts, reconcile, judge } = await merging();
+  // Telemetry wrote the mergeable fact, and the agent did not get it yet, for example while its harness asks the user for a permission.
+  recordMergeableFacts(db, control.config, () => 1_600);
+  judge("conflict");
+  await reconcile();
+  await until(() => facts().length === 1);
+  await reconcile();
+  expect(facts()).toEqual([baseFact.conflict(2)]);
+
+  judge("clear");
+  await reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()).toEqual([baseFact.conflict(2), mergeableFact(1, "askEvery")]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
+});
+
+test("a mergeable fact and a conflict fact that the agent did not get yet never come after a push of a new head commit, whose CI runs, and the new head gets its own mergeable fact", async () => {
+  const { db, control, telemetry, warnings, facts, stageOf, reconcile, judge } = await merging();
+  recordMergeableFacts(db, control.config, () => 1_600);
+  judge("conflict");
+  // The agent pushes h2 before it gets either fact, GitHub can merge h2 with develop, and CI of h2 runs.
+  db.run("UPDATE pull_request SET head_sha = 'h2', head_committed_at = 2200 WHERE id = 1");
+  db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h2', 'test', 'running')");
+  judge("clear");
+  await reconcile();
+  expect(stageOf()?.kind).toBe("ci");
+  expect(facts()).toEqual([]);
+
+  db.run("UPDATE check_run SET state = 'passed' WHERE commit_sha = 'h2'");
+  await reconcile();
+  await until(() => facts().length === 1);
+  expect(facts()).toEqual([mergeableFact(3, "askEvery")]);
+  expect(warnings).toEqual([]);
+  telemetry.stop();
 });

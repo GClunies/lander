@@ -25,12 +25,17 @@ const pullRequestState = fc.oneof(
   fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
   fc.record({ state: fc.constantFrom("merged"), merge_sha: sha }),
 );
+/** The last verdict of GitHub on the merge with the base branch. A row from before migration 29 has no base branch and no verdict. */
+const mergeVerdict = fc.oneof(
+  fc.record({ base_branch: fc.constant("main"), merge_verdict: fc.constantFrom("conflict", "behind", "clear") }),
+  fc.record({ base_branch: fc.constantFrom("main", null), merge_verdict: fc.constant(null) }),
+);
 
 function pullRequests(firstId: number, maxLength: number): fc.Arbitrary<PullRequestRow[]> {
   return fc
-    .array(fc.tuple(time, sha, time, pullRequestState), { maxLength })
+    .array(fc.tuple(time, sha, time, pullRequestState, mergeVerdict), { maxLength })
     .map((list) =>
-      list.map(([opened_at, head_sha, head_committed_at, state], index) => ({ id: firstId + index, number: firstId + index, opened_at, head_sha, head_committed_at, ...state })),
+      list.map(([opened_at, head_sha, head_committed_at, state, verdict], index) => ({ id: firstId + index, number: firstId + index, opened_at, head_sha, head_committed_at, ...state, ...verdict })),
     );
 }
 
@@ -140,7 +145,8 @@ export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] })
   );
   const work = db.query("INSERT INTO work (id, agent_id, issue_id) VALUES ($id, 1, $issue_id)");
   const pullRequest = db.query(
-    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($id, 'GClunies/lander', $number, 'change', $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)",
+    `INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, base_branch, merge_verdict, merge_verdict_sha)
+      VALUES ($id, 'GClunies/lander', $number, 'change', $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha, $base_branch, $merge_verdict, CASE WHEN $merge_verdict IS NULL THEN NULL ELSE $head_sha END)`,
   );
   issue.run({ id: 1, key: "#1", state: "open" });
   work.run({ id: 1, issue_id: 1 });

@@ -740,3 +740,11 @@ CREATE TABLE qa_check_run (
 ) STRICT;
 
 PRAGMA user_version = 28;
+
+ALTER TABLE pull_request ADD COLUMN base_branch TEXT;
+
+ALTER TABLE pull_request ADD COLUMN merge_verdict TEXT CHECK (merge_verdict IS NULL OR (merge_verdict IN ('conflict', 'behind', 'clear') AND base_branch IS NOT NULL));
+
+ALTER TABLE pull_request ADD COLUMN merge_verdict_sha TEXT CHECK ((merge_verdict IS NULL) = (merge_verdict_sha IS NULL));
+
+PRAGMA user_version = 29;

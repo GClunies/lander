@@ -22,6 +22,11 @@ export type Stage =
   | { kind: "ready"; reason: string }
   /** Open Issues block the Issue, and it has no PR. `blockers` holds their keys, oldest first. */
   | { kind: "blocked"; blockers: [string, ...string[]]; reason: string }
+  /**
+   * By the last verdict of GitHub, the newest PR is open and cannot merge with its base branch: it conflicts with it, or it is behind it and
+   * the Repo requires an up-to-date branch. The ID is the ID of that PR, and `base` is its base branch.
+   */
+  | { kind: "conflict" | "behind"; pull_request_id: number; base: string; reason: string }
   /** CI of the newest PR has not passed: a check failed, or a check waits. */
   | { kind: "ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
@@ -153,8 +158,17 @@ function verdicts(reviews: ReviewRow[], pullRequest: PullRequestRow): string {
   return "waiting for a review";
 }
 
-/** An open PR is mergeable when CI passed and each review thread has an answer. Then GitHub decides the merge. */
+/**
+ * An open PR whose last verdict from GitHub is a conflict with its base branch, or a base branch that it is behind, waits for its agent to
+ * update the branch, before CI, because GitHub runs no workflow on a PR with a conflict. Else it is mergeable when CI passed and each review
+ * thread has an answer. Then GitHub decides the merge.
+ */
 export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): Stage {
+  if (pullRequest.merge_verdict === "conflict" || pullRequest.merge_verdict === "behind") {
+    const { merge_verdict: kind, base_branch: base } = pullRequest;
+    const reason = kind === "conflict" ? `conflicts with ${base}` : `behind ${base}, and the Repo requires an up-to-date branch`;
+    return { kind, pull_request_id: pullRequest.id, base, reason };
+  }
   const ci = ciOf(rows, pullRequest);
   const failed = ci.filter((c) => c.state === "failed").map((c) => `${c.label} failed`);
   if (failed.length > 0) return { kind: "ci", failed: true, reason: failed.toSorted().join(", ") };

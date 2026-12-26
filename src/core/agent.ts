@@ -3,7 +3,7 @@ import type { Config } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
 import { followedId, readWorkRows } from "./rows.ts";
-import { deletedIssueSignal, hasSignal } from "./signal.ts";
+import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal } from "./signal.ts";
 import { isFinal, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */
@@ -125,18 +125,24 @@ export type SignalRow = { id: number; fact: string; url: string; interrupted: bo
 /**
  * The signals of the Issues and the request of the agent that telemetry saw after the start and whose delivery did not finish, oldest first: each
  * signal with no `delivery` row, and each signal whose `delivery` row is not finished. A signal of an Issue or request belongs to the Issue, to one
- * of its PRs, or to a promotion PR that carries it. An agent that ended gets no signal.
+ * of its PRs, or to a promotion PR that carries it. An agent that ended gets no signal. A mergeable fact waits while the last verdict of GitHub
+ * on its PR is a conflict or a base branch that the PR is behind, so the agent gets no merge instruction for a PR that it has to update first.
+ * A mergeable fact or a base fact of a head commit that is no longer the head of its PR never comes, and neither does a base fact whose verdict
+ * GitHub changed for the same head, because each is no longer true. Its row stays, as the record of the fact.
  */
 export function undeliveredSignals(db: Database, agentId: number): SignalRow[] {
   return db
     .query<Omit<SignalRow, "interrupted"> & { interrupted: 0 | 1 }, [number]>(
       `SELECT signal.id, signal.fact, signal.url, delivery.signal_id IS NOT NULL AS interrupted FROM signal JOIN agent ON agent.id = ?1
-      LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.agent_id = ?1
+      LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.agent_id = ?1 LEFT JOIN pull_request AS fact_pr ON fact_pr.id = signal.pull_request_id
       WHERE signal.observed_at >= agent.started_at AND NOT ${ended}
         AND (signal.issue_id IN (SELECT issue_id FROM work WHERE agent_id = ?1)
           OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = ?1)
           OR signal.pull_request_id IN (SELECT promotion_work.pull_request_id FROM promotion_work JOIN work ON work.id = promotion_work.work_id WHERE work.agent_id = ?1))
         AND coalesce(delivery.finished, 0) = 0
+        AND (signal.source_id NOT GLOB '${mergeableSignal}*'
+          OR (signal.source_id GLOB ('*:' || fact_pr.head_sha) AND fact_pr.merge_verdict IS NOT 'conflict' AND fact_pr.merge_verdict IS NOT 'behind'))
+        AND (signal.source_id NOT GLOB '${baseSignal}*' OR signal.source_id GLOB ('*:' || fact_pr.merge_verdict || ':' || fact_pr.head_sha))
       ORDER BY signal.observed_at, signal.id`,
     )
     .all(agentId)

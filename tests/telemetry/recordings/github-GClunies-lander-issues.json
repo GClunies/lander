@@ -60,6 +60,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "49c2129fcbe78bdde35a30cc33e045cf57c2671f"
   },
@@ -79,6 +81,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "cd8a325963799d2b71d1779d2dd39899fd0b00fe"
   },
@@ -98,6 +102,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "b2aa8e96e8a328971b0c930318d39af4676c25d0"
   },
@@ -117,6 +123,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "68f6911c638522a950546de19c4bd4fcd9175110"
   },
@@ -136,6 +144,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": false
   },
   "GET /repos/GClunies/lander/pulls/45": {
@@ -154,6 +164,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "7dba2b23137a9cefa1b0a2bd492fd6f85ee756a9"
   },
@@ -173,6 +185,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "0b722c8df8a3349b97db47577796eebf214c2866"
   },
@@ -192,6 +206,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "6159e98d62b21002c301c31876843b70de7d54ee"
   },
@@ -211,6 +227,8 @@
         "full_name": "GClunies/lander"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "327e91a8af027581f7806027a8fc33c18b9a2fb0"
   },

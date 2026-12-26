@@ -245,6 +245,7 @@ describe("the PRs of a request", () => {
       state: "open",
       base: { ref: "main" },
       head: { sha: head, ref: "lander/fix-the-typo-in-the-readme-rs", repo: { full_name: "acme/data" } },
+      mergeable: true, mergeable_state: "clean",
       merged: false,
     },
     [`GET /repos/acme/data/git/commits/${head}`]: { committer: { date: "2026-12-10T10:00:00Z" } },
@@ -313,6 +314,7 @@ describe("the PR that a start for a PR names", () => {
       state: "open",
       base: { ref: "main" },
       head: { sha: head, ref: "fix-migration-race", repo: { full_name: "bob/data" } },
+      mergeable: true, mergeable_state: "clean",
       merged: false,
       ...pull,
     };

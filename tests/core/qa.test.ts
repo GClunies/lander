@@ -68,8 +68,8 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
               { id: 3, name: "prod" },
             ],
             pullRequests: [
-              { id: 1, number: 1, opened_at: 3, head_sha: "a1", head_committed_at: 3, state: "merged", merge_sha: "c3" },
-              { id: 2, number: 2, opened_at: 3, head_sha: "c3", head_committed_at: 0, state: "merged", merge_sha: "b2" },
+              { id: 1, number: 1, opened_at: 3, head_sha: "a1", head_committed_at: 3, state: "merged", merge_sha: "c3", base_branch: "main", merge_verdict: null },
+              { id: 2, number: 2, opened_at: 3, head_sha: "c3", head_committed_at: 0, state: "merged", merge_sha: "b2", base_branch: "main", merge_verdict: null },
             ],
             blockers: [],
             checkRuns: [],

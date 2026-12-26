@@ -1,12 +1,10 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { openDatabase } from "../../src/core/database.ts";
-import { readIssueRows, readWorkRows, type WorkRows, type PullRequestRow, type QaRunRow, type UnstartedRows } from "../../src/core/rows.ts";
+import { type MergeVerdict, type WorkRows, type PullRequestRow, type QaRunRow, type UnstartedRows } from "../../src/core/rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "../../src/core/stage.ts";
-import { workRows, seed } from "./fixtures.ts";
+import { workRows } from "./fixtures.ts";
 
-const stages = ["ready", "blocked", "started", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-check", "qa-failed", "landed", "no-qa-rungs"];
+const stages = ["ready", "blocked", "started", "conflict", "behind", "ci", "in-review", "mergeable", "merged", "qa-passed", "qa", "qa-check", "qa-failed", "landed", "no-qa-rungs"];
 const afterTheMerge = ["merged", "qa-passed", "qa", "qa-check", "qa-failed", "landed", "no-qa-rungs"];
 
 const none: WorkRows = {
@@ -24,7 +22,7 @@ const none: WorkRows = {
 };
 const dev = { id: 1, name: "dev" } as const;
 const prod = { id: 2, name: "prod" } as const;
-const open: PullRequestRow = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null };
+const open = { id: 1, number: 12, opened_at: 1, head_sha: "h1", head_committed_at: 10, state: "open", merge_sha: null, base_branch: "main", merge_verdict: null } satisfies PullRequestRow;
 const mergeable = (reason: string, pull_request_id = 1): Stage => ({ kind: "mergeable", pull_request_id, reason });
 const passed = (name: string) => ({ pull_request_id: 1, commit_sha: "h1", name, state: "passed" as const });
 /** An open thread of Greptile on PR 12, with a comment at the time 20, and the comments of the agent at the given times. */
@@ -181,6 +179,37 @@ const examples: [string, WorkRows | UnstartedRows, Stage][] = [
     },
     mergeable("waiting for a review"),
   ],
+  [
+    "a PR that conflicts with its base branch, also when CI passed and each thread has an answer",
+    { ...none, pullRequests: [{ ...open, base_branch: "develop", merge_verdict: "conflict" }], checkRuns: [passed("test")], ...botThread(21) },
+    { kind: "conflict", pull_request_id: 1, base: "develop", reason: "conflicts with develop" },
+  ],
+  [
+    "a PR behind its base branch in a Repo that requires an up-to-date branch, also when CI passed and each thread has an answer",
+    { ...none, pullRequests: [{ ...open, base_branch: "develop", merge_verdict: "behind" }], checkRuns: [passed("test")], ...botThread(21) },
+    { kind: "behind", pull_request_id: 1, base: "develop", reason: "behind develop, and the Repo requires an up-to-date branch" },
+  ],
+  [
+    "a PR with a conflict and a failed check",
+    { ...none, pullRequests: [{ ...open, merge_verdict: "conflict" }], checkRuns: [{ pull_request_id: 1, commit_sha: "h1", name: "test", state: "failed" }] },
+    { kind: "conflict", pull_request_id: 1, base: "main", reason: "conflicts with main" },
+  ],
+  ["a PR that GitHub can merge with its base branch", { ...none, pullRequests: [{ ...open, merge_verdict: "clear" }], checkRuns: [passed("test")] }, mergeable("waiting for a review")],
+  [
+    "a PR that GitHub can merge with its base branch, with a running check",
+    { ...none, pullRequests: [{ ...open, merge_verdict: "clear" }], checkRuns: [{ pull_request_id: 1, commit_sha: "h1", name: "test", state: "running" }] },
+    { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
+  ],
+  [
+    "an older open PR that conflicts, and a newest PR that is open",
+    { ...none, pullRequests: [{ ...open, merge_verdict: "conflict" }, { ...open, id: 2, number: 13, opened_at: 2 }] },
+    mergeable("waiting for a review", 2),
+  ],
+  [
+    "a merged PR whose last verdict was a conflict",
+    { ...none, pullRequests: [{ ...merged, base_branch: "main", merge_verdict: "conflict" }] },
+    { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
+  ],
   ["a merge that is on no rung", climbing, { kind: "merged", next: toDev, reason: "waiting for dev" }],
   [
     "a deployment of an earlier commit",
@@ -263,14 +292,36 @@ describe("stage", () => {
     expect(stage(rows)).toEqual(expected);
   });
 
-  test("only a merge from GitHub moves an Issue or request to merged: an open newest PR gives CI, in review, or mergeable", () => {
+  test("only a merge from GitHub moves an Issue or request to merged: an open newest PR gives conflict, behind, CI, in review, or mergeable", () => {
     fc.assert(
       fc.property(workRows, (rows) => {
         const newest = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0];
         const result = stage(rows);
         if (afterTheMerge.includes(result.kind)) expect(newest?.state).toBe("merged");
-        if (newest?.state === "open") expect(["ci", "in-review", "mergeable"]).toContain(result.kind);
+        if (newest?.state === "open") expect(["conflict", "behind", "ci", "in-review", "mergeable"]).toContain(result.kind);
       }),
+      { numRuns: 1000 },
+    );
+  });
+
+  test("the last verdict of GitHub on an open newest PR decides conflict and behind before CI and the threads, and the verdict clear gives the stage of a PR with no verdict", () => {
+    fc.assert(
+      fc.property(
+        workRows.filter((rows) => rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0]?.state === "open"),
+        (rows) => {
+          const newest = rows.pullRequests.toSorted((a, b) => b.opened_at - a.opened_at || b.id - a.id)[0];
+          if (newest === undefined) throw new Error("the filter gives only rows with an open newest PR");
+          const withVerdict = (merge_verdict: MergeVerdict | null): WorkRows => ({
+            ...rows,
+            pullRequests: rows.pullRequests.map((p) => (p === newest ? { ...p, base_branch: "develop", merge_verdict } : p)),
+          });
+          expect(stage(withVerdict("conflict"))).toEqual({ kind: "conflict", pull_request_id: newest.id, base: "develop", reason: "conflicts with develop" });
+          expect(stage(withVerdict("behind"))).toEqual({ kind: "behind", pull_request_id: newest.id, base: "develop", reason: "behind develop, and the Repo requires an up-to-date branch" });
+          const today = stage(withVerdict(null));
+          expect(["ci", "in-review", "mergeable"]).toContain(today.kind);
+          expect(stage(withVerdict("clear"))).toEqual(today);
+        },
+      ),
       { numRuns: 1000 },
     );
   });
@@ -379,7 +430,7 @@ describe("stage", () => {
       fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
       fc.record({ state: fc.constantFrom("merged"), merge_sha: fc.constant("f1") }),
     );
-    const beforeTheFirstRung = ["started", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
+    const beforeTheFirstRung = ["started", "conflict", "behind", "ci", "in-review", "mergeable", "merged", "no-qa-rungs"];
     fc.assert(
       fc.property(
         workRows.filter((rows) => rows.pullRequests.length > 0),
@@ -387,7 +438,7 @@ describe("stage", () => {
         (rows, state) => {
           const id = Math.max(...rows.pullRequests.map((p) => p.id)) + 1;
           const openedAt = Math.max(...rows.pullRequests.map((p) => p.opened_at)) + 1;
-          const fixPullRequest: PullRequestRow = { id, number: id, opened_at: openedAt, head_sha: "f0", head_committed_at: 0, ...state };
+          const fixPullRequest: PullRequestRow = { id, number: id, opened_at: openedAt, head_sha: "f0", head_committed_at: 0, base_branch: "main", merge_verdict: null, ...state };
           expect(beforeTheFirstRung).toContain(stage({ ...rows, pullRequests: [...rows.pullRequests, fixPullRequest] }).kind);
         },
       ),
@@ -408,64 +459,5 @@ describe("olderPullRequestOpen", () => {
     ["an older PR merged and the newest PR open", [merged, { ...open, ...newer }], false],
   ])("%s", (_, pullRequests, expected) => {
     expect(olderPullRequestOpen(pullRequests)).toBe(expected);
-  });
-});
-
-/** Runs one property run in a transaction that rolls back, so each run starts from the empty database and the migrations run one time. */
-function inEmptyDatabase(db: Database, run: () => void): void {
-  db.exec("BEGIN");
-  try {
-    run();
-  } finally {
-    db.exec("ROLLBACK");
-  }
-}
-
-describe("readWorkRows", () => {
-  test("the rows that SQLite holds for a work row give the same stage as the rows themselves", () => {
-    const db = openDatabase(":memory:");
-    fc.assert(
-      fc.property(workRows, (rows) =>
-        inEmptyDatabase(db, () => {
-          seed(db, rows);
-          expect(stage(readWorkRows(db, 1))).toEqual(stage(rows));
-        }),
-      ),
-      { numRuns: 300 },
-    );
-  });
-
-  test("a request has a stage", () => {
-    const db = openDatabase(":memory:");
-    db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
-    db.run("INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake')");
-    db.run("INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'Fix the typo in the README')");
-    expect(stage(readWorkRows(db, 1))).toEqual({ kind: "started", reason: "the agent has opened no PR" });
-  });
-});
-
-describe("readIssueRows", () => {
-  test("the rows of an Issue that has an agent give the stage of its work row", () => {
-    const db = openDatabase(":memory:");
-    fc.assert(
-      fc.property(workRows, (rows) =>
-        inEmptyDatabase(db, () => {
-          seed(db, rows);
-          expect(stage(readIssueRows(db, 1))).toEqual(stage(rows));
-        }),
-      ),
-      { numRuns: 300 },
-    );
-  });
-
-  test("an Issue that no agent has is blocked by its open blockers, or ready with none", () => {
-    const db = openDatabase(":memory:");
-    db.run("INSERT INTO repo (id, name) VALUES (1, 'lander')");
-    db.run(
-      "INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', '1', '#1', '', '', '', 'open'), (2, 1, 'github', 'acme/data', '2', '#2', '', '', '', 'open')",
-    );
-    db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
-    expect(stage(readIssueRows(db, 1))).toEqual({ kind: "blocked", blockers: ["#2"], reason: "blocked by #2" });
-    expect(stage(readIssueRows(db, 2))).toEqual({ kind: "ready", reason: "no agent yet" });
   });
 });

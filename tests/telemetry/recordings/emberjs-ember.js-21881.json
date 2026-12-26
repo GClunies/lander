@@ -587,6 +587,8 @@
         "full_name": "emberjs/ember.js"
       }
     },
+    "mergeable": null,
+    "mergeable_state": "unknown",
     "merged": true,
     "merge_commit_sha": "b4e74b144fde6bd83bc3087daae1fa4913277a49"
   },

@@ -3,6 +3,7 @@ import type { Facts } from "../core/config/kind.ts";
 import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath } from "../core/config/user-file.ts";
 import { kindOf } from "../core/config/kind-of.ts";
+import { recordMergeVerdict } from "../core/merge.ts";
 import { type Climbing, type ClimbSettings, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId, settingsOf } from "../core/rungs.ts";
 import { yesAt } from "../core/promote.ts";
 import { recordQaCheck } from "../core/qa.ts";
@@ -91,8 +92,8 @@ export async function promotionRungOf(github: GitHub, repo: Config["repos"][numb
 async function promotionRow(poll: Poll, githubRepo: string, number: number, rungId: number): Promise<number> {
   const known = followedId(poll.db, githubRepo, number);
   if (known !== undefined) return known;
-  const { opened_at, row, change } = await readPull(poll.github, githubRepo, number);
-  const values = { ...row, github_repo: githubRepo, number, opened_at, rung_id: rungId };
+  const pull = await readPull(poll.github, githubRepo, number);
+  const values = { ...pull.row, github_repo: githubRepo, number, opened_at: pull.opened_at, rung_id: rungId };
   return poll.db.transaction(() => {
     const { lastInsertRowid } = poll.db
       .query<never, typeof values>(
@@ -100,7 +101,8 @@ async function promotionRow(poll: Poll, githubRepo: string, number: number, rung
       )
       .run(values);
     const id = Number(lastInsertRowid);
-    recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: id, issue_id: null });
+    recordMergeVerdict(poll.db, id, pull, poll.now);
+    recordSignal(poll.db, { ...pull.change, observed_at: poll.now(), pull_request_id: id, issue_id: null });
     return id;
   }).immediate();
 }

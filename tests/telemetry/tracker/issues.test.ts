@@ -165,7 +165,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
           state: "open",
           base: { ref: "main" },
           head: { sha: "1033000000000000000000000000000000000000", ref: "data-159", repo: { full_name: "acme/data" } },
-          merged: false,
+          merged: false, mergeable: true, mergeable_state: "clean",
         },
         "GET /repos/acme/data/git/commits/1033000000000000000000000000000000000000": { committer: { date: "2026-12-09T18:00:00Z" } },
       })[request],

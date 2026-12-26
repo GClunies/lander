@@ -56,6 +56,10 @@ const mergeRule = [
   "Do not merge a PR before Lander tells you that it is mergeable.",
 ].join(" ");
 
+/** Repos differ about force pushes, so the agent updates its branch as the Repo says. Lander runs no git in the worktree of an agent. */
+const baseRule =
+  "When Lander tells you that a PR conflicts with its base branch or is behind it, update the branch from the base branch as the agent instructions of this Repo say (rebase if they say nothing), resolve the conflicts, run the checks, and push.";
+
 const closeRule =
   "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /**
@@ -219,11 +223,12 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
 
 /**
  * The first prompt: the Issues or the request, what done means, the rule that the agent owes each Issue, the account of the approach on
- * each Issue, the rules of the signals, of the review threads, and of the merge, which the mergeable fact completes, the promotion and the
- * QA that the team prefers for each rung, the QA report that Lander needs, what the agent does until done and at done with the gate
- * `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers. A Project agent also gets its second
- * result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that `subagents()` of the harness gives, is
- * false. The prompt states no stage and no method. The agent keeps the gate `end_agent` of its first prompt for its life.
+ * each Issue, the rules of the signals, of the review threads, of the merge, which the mergeable fact completes, and of a PR that cannot
+ * merge with its base branch, the promotion and the QA that the team prefers for each rung, the QA report that Lander needs, what the agent
+ * does until done and at done with the gate `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers.
+ * A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that
+ * `subagents()` of the harness gives, is false. The prompt states no stage and no method. The agent keeps the gate `end_agent` of its first
+ * prompt for its life.
  */
 export function firstPrompt(
   repo: string,
@@ -243,6 +248,8 @@ export function firstPrompt(
     reviewRule,
     "",
     mergeRule,
+    "",
+    baseRule,
     ...promotionLines(rungs),
     ...qaLines(rungs, skills.qa_skill),
     "",

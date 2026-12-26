@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { connectDatabase, lacksMigration, NewerDatabase, openDatabase, openUserDatabase, userDatabaseFile, watchDatabase } from "../../src/core/database.ts";
-import schema from "../../src/core/schema.sql" with { type: "text" };
-import { recordSignal } from "../../src/core/signal.ts";
-import { scratchFolder } from "../scratch.ts";
-import { holdLock } from "../lock.ts";
+import { connectDatabase, lacksMigration, NewerDatabase, openDatabase, openUserDatabase, userDatabaseFile, watchDatabase } from "../../../src/core/database.ts";
+import schema from "../../../src/core/schema.sql" with { type: "text" };
+import { recordSignal } from "../../../src/core/signal.ts";
+import { scratchFolder } from "../../scratch.ts";
+import { holdLock } from "../../lock.ts";
 
 const brief = [
   "repo",
@@ -64,7 +64,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 28 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
   second.close();
 });
 
@@ -233,7 +233,7 @@ async function pausedOpener(file: string) {
   const open = `
     import { Database } from "bun:sqlite";
     import { readSync } from "node:fs";
-    import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../src/core/database.ts"))};
+    import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../../src/core/database.ts"))};
     const query = Database.prototype.query;
     let paused = false;
     Database.prototype.query = function (sql) {

@@ -94,6 +94,8 @@ function waitsForAgent(subject: Subject): boolean {
   const { stage } = subject;
   switch (stage.kind) {
     case "started":
+    case "conflict":
+    case "behind":
     case "in-review":
     case "qa":
     case "qa-failed":

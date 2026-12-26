@@ -7,10 +7,18 @@ export type RungRow = { id: number; name: RungName };
 
 type IssueRow = { id: number; key: string; state: "open" | "closed" };
 
+/**
+ * The last verdict of GitHub on whether a PR can merge with its base branch: it conflicts, it is behind a base branch that the Repo requires
+ * to be up to date, or neither.
+ */
+export type MergeVerdict = "conflict" | "behind" | "clear";
+
 export type PullRequestRow = { id: number; number: number; opened_at: number; head_sha: string; head_committed_at: number } & (
   | { state: "open" | "closed"; merge_sha: null }
   | { state: "merged"; merge_sha: string }
-);
+) &
+  // A row from before migration 29 has no base branch until its next read, and a verdict comes with the base branch of its read.
+  ({ base_branch: string; merge_verdict: MergeVerdict } | { base_branch: string | null; merge_verdict: null });
 
 /** The words of each state of a check or a workflow run, for the reason of a stage and for the fact of a signal. */
 export const ciPhrases = { queued: "is queued", running: "is running", passed: "passed", failed: "failed" } as const;
@@ -86,7 +94,7 @@ export type ReviewRows = Pick<WorkRows, "checkRuns" | "requiredChecks" | "workfl
 type WorkRow = { id: number; agent_id: number; issue_id: number | null };
 
 const pullRequestColumns =
-  "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.head_committed_at, pull_request.state, pull_request.merge_sha";
+  "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.head_committed_at, pull_request.state, pull_request.merge_sha, pull_request.base_branch, pull_request.merge_verdict";
 
 /** Reads the rows of the Issue or request of the row of `work` with the ID, which must exist. */
 export function readWorkRows(db: Database, workId: number): WorkRows {
