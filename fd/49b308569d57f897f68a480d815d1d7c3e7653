@@ -1,0 +1,23 @@
+tests/tui/screen.ts
+  s_4bc76e638c386d::t_2572befe593a21 168-171,175-179,208
+tests/tui/telemetry.test.ts
+  s_4bc76e638c386d::t_82108cac05776e 121-122,330-331,351-352
+tests/tui/upgrade.test.ts
+  s_4bc76e638c386d::t_f4d3812ffd8daf 52,55-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fd49b308569d57f897f68a480d815d1d7c3e7653",
+  "prompts": {},
+  "sessions": {
+    "s_4bc76e638c386d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "745551281350",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
