@@ -21,6 +21,8 @@ import { userGates } from "./gates.ts";
 
 const harnessName = choice(["flywheel", "claude", "openai"]);
 export type HarnessName = Parsed<typeof harnessName>;
+/** The name of each harness that Lander knows, in the order of the config. */
+export const harnessNames = harnessName.options;
 
 /** The Trackers of an Issue. Each one is also a key of each Repo of the config. */
 export type TrackerName = "github" | "linear";

@@ -172,7 +172,8 @@ test("the cleanup keeps a worktree that another agent runs in, and a resume does
   db.run("INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (9, 1, 'flywheel', 's9', 'block:9', ?, 1)", [folder]);
   merge();
   endAsDone(db, id, "Done", 3_000);
-  expect(moveAgent(db, id, agent.block, { session: "s2", block: "block:2" })).toBe(false);
+  expect(moveAgent(db, id, agent.block, { session: "s2", block: "block:2" }, "telemetry", 3_100)).toBe(false);
+  expect(db.query("SELECT count(*) AS n FROM agent_resume").get()).toEqual({ n: 0 });
   telemetry.reconcile();
   await until(cleaned);
   expect(closed).toEqual([agent.block]);

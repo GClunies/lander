@@ -1,10 +1,10 @@
-import { findIssue } from "../core/agent.ts";
-import { findProject } from "../core/project.ts";
-import { addDelete, deleteEffect, type DeleteSubject, hasLinks, type IssueChoice, linkLines, moveChoices, type ProjectChoice, readDeleteSubject, rewireLines } from "../core/sync/delete.ts";
-import type { Named } from "../core/sync/values.ts";
-import type { Control } from "../telemetry/agent.ts";
-import type { TelemetryWatch } from "../telemetry/process/background.ts";
-import { usageOf } from "./usage.ts";
+import { findIssue } from "../../core/agent.ts";
+import { findProject } from "../../core/project.ts";
+import { addDelete, deleteEffect, type DeleteSubject, hasLinks, type IssueChoice, linkLines, moveChoices, type ProjectChoice, readDeleteSubject, rewireLines } from "../../core/sync/delete.ts";
+import type { Named } from "../../core/sync/values.ts";
+import type { Control } from "../../telemetry/agent.ts";
+import type { TelemetryWatch } from "../../telemetry/process/background.ts";
+import { usageOf } from "../usage.ts";
 import { refusing, settle, until, withTelemetry } from "./writes.ts";
 
 /** A choice flag of a delete with its value, or with "" for a flag that takes no value. */

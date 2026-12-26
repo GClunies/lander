@@ -4,6 +4,7 @@ import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import type { MergeAction } from "../core/merge.ts";
 import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
+import type { NeedsYouReason, ResumeStarter } from "../core/metrics/history.ts";
 import { findProject, projectIssues } from "../core/project.ts";
 import { followedId, readIssueRows } from "../core/rows.ts";
 import { openBlockers, type Stage } from "../core/stage.ts";
@@ -68,7 +69,7 @@ export function permits(contact: Contact | undefined): boolean {
  * What the board, `lander status`, and telemetry show of an agent that runs: it moves forward, or it needs the user, with the reason. The
  * harness asks a question, a permission, or a sign-in; the agent is stuck; or Lander lost contact with it and cannot resume it.
  */
-export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_you"; readonly reason: "question" | "permission" | "auth" | "stuck" | "lost" };
+export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_you"; readonly reason: NeedsYouReason };
 
 /**
  * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact, and neither does an agent whose
@@ -420,7 +421,8 @@ export type Tabs = { readonly focus: (block: RexBlockId) => Promise<void>; reado
 export type Arrival = { readonly kind: "tab"; readonly block: RexBlockId } | { readonly kind: "removed"; readonly text: string };
 
 /**
- * Moves the focus to the tab of the agent, and gives the tab. A lost agent resumes in a new tab first, with the history of its session.
+ * Moves the focus to the tab of the agent for the user, and gives the tab. A lost agent resumes in a new tab first, with the history of its
+ * session, as a resume that the user started.
  * The caller tells if the agent is lost, because a harness can give no status for a long time, for example while the program of the tab
  * has reported none, so a wait for a status can last until the program of the tab exits. A lost agent with no session has nothing to
  * resume: the process of its start stopped before the harness gave the session. So Lander closes its tab and removes its rows, and its
@@ -435,16 +437,17 @@ export async function goToAgent(control: Control, row: AgentRow, lost: boolean, 
     forgetAgent(control.db, row.id);
     return { kind: "removed", text: `Agent ${row.id} had no session, so Lander closed its tab and removed it. Its work can start again.` };
   }
-  const block = lost ? (await resumeAgent(control, row)).block : agent.block;
+  const block = lost ? (await resumeAgent(control, row, "user")).block : agent.block;
   await tabs.focus(block);
   return { kind: "tab", block };
 }
 
 /**
- * Resumes a lost agent in a new Rex tab in the Rex session of its Repo, with the history of its session, and moves the agent to that tab. When another process
- * resumed the agent first, the agent keeps that tab, and the error names the new tab of this resume, so that the user can close it.
+ * Resumes a lost agent in a new Rex tab in the Rex session of its Repo, with the history of its session, and moves the agent to that tab,
+ * with the `agent_resume` row that names who started the resume. When another process resumed the agent first, the agent keeps that tab,
+ * no row is written, and the error names the new tab of this resume, so that the user can close it.
  */
-export async function resumeAgent(control: Control, row: AgentRow): Promise<Agent> {
+export async function resumeAgent(control: Control, row: AgentRow, startedBy: ResumeStarter): Promise<Agent> {
   const agent = agentOf(row);
   if (!("session" in agent)) throw new Error(`Agent ${row.id} has no session to resume, because its harness gave none.`);
   const { session, folder } = agent;
@@ -452,6 +455,6 @@ export async function resumeAgent(control: Control, row: AgentRow): Promise<Agen
   const repo = control.config.repos.find(({ name }) => name === row.repo) ?? { name: row.repo, github: [] };
   const launch = { command: control.config.harness[row.harness].command, folder, rexSession: rexSessionOf(repo), ...(row.tab_name === null ? {} : { tabName: row.tab_name }) };
   const resumed = await control.adapterFor(row.harness).resume(session, launch);
-  if (!moveAgent(control.db, row.id, row.block, resumed)) throw new Error(`Agent ${row.id} has a new tab already, or it ended during the resume. Close the second tab ${resumed.block}.`);
+  if (!moveAgent(control.db, row.id, row.block, resumed, startedBy, control.now())) throw new Error(`Agent ${row.id} has a new tab already, or it ended during the resume. Close the second tab ${resumed.block}.`);
   return resumed;
 }

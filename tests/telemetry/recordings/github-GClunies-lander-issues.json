@@ -63,7 +63,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "49c2129fcbe78bdde35a30cc33e045cf57c2671f"
+    "merge_commit_sha": "49c2129fcbe78bdde35a30cc33e045cf57c2671f",
+    "merged_at": "2026-12-10T15:44:19Z"
   },
   "GET /repos/GClunies/lander/pulls/36": {
     "html_url": "https://github.com/GClunies/lander/pull/36",
@@ -84,7 +85,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "cd8a325963799d2b71d1779d2dd39899fd0b00fe"
+    "merge_commit_sha": "cd8a325963799d2b71d1779d2dd39899fd0b00fe",
+    "merged_at": "2026-12-10T17:02:16Z"
   },
   "GET /repos/GClunies/lander/pulls/38": {
     "html_url": "https://github.com/GClunies/lander/pull/38",
@@ -105,7 +107,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "b2aa8e96e8a328971b0c930318d39af4676c25d0"
+    "merge_commit_sha": "b2aa8e96e8a328971b0c930318d39af4676c25d0",
+    "merged_at": "2026-12-10T17:23:48Z"
   },
   "GET /repos/GClunies/lander/pulls/40": {
     "html_url": "https://github.com/GClunies/lander/pull/40",
@@ -126,7 +129,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "68f6911c638522a950546de19c4bd4fcd9175110"
+    "merge_commit_sha": "68f6911c638522a950546de19c4bd4fcd9175110",
+    "merged_at": "2026-12-10T17:37:18Z"
   },
   "GET /repos/GClunies/lander/pulls/43": {
     "html_url": "https://github.com/GClunies/lander/pull/43",
@@ -167,7 +171,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "7dba2b23137a9cefa1b0a2bd492fd6f85ee756a9"
+    "merge_commit_sha": "7dba2b23137a9cefa1b0a2bd492fd6f85ee756a9",
+    "merged_at": "2026-12-10T18:24:26Z"
   },
   "GET /repos/GClunies/lander/pulls/47": {
     "html_url": "https://github.com/GClunies/lander/pull/47",
@@ -188,7 +193,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "0b722c8df8a3349b97db47577796eebf214c2866"
+    "merge_commit_sha": "0b722c8df8a3349b97db47577796eebf214c2866",
+    "merged_at": "2026-12-10T19:00:29Z"
   },
   "GET /repos/GClunies/lander/pulls/48": {
     "html_url": "https://github.com/GClunies/lander/pull/48",
@@ -209,7 +215,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "6159e98d62b21002c301c31876843b70de7d54ee"
+    "merge_commit_sha": "6159e98d62b21002c301c31876843b70de7d54ee",
+    "merged_at": "2026-12-10T19:21:20Z"
   },
   "GET /repos/GClunies/lander/pulls/50": {
     "html_url": "https://github.com/GClunies/lander/pull/50",
@@ -230,7 +237,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "327e91a8af027581f7806027a8fc33c18b9a2fb0"
+    "merge_commit_sha": "327e91a8af027581f7806027a8fc33c18b9a2fb0",
+    "merged_at": "2026-12-10T19:35:51Z"
   },
   "POST /graphql {\"ids\":[\"I_kwDOWNlZO88AAAABnB8Fuw\",\"I_kwDOWNlZO88AAAABnB8RdQ\",\"I_kwDOWNlZO88AAAABnB8YdA\",\"I_kwDOWNlZO88AAAABnB8fsw\",\"I_kwDOWNlZO88AAAABnB8jhw\",\"I_kwDOWNlZO88AAAABnB8nOA\",\"I_kwDOWNlZO88AAAABnB8rMA\",\"I_kwDOWNlZO88AAAABnJyd1Q\"]}": {
     "data": {

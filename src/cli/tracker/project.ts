@@ -1,11 +1,11 @@
-import { findProject } from "../core/project.ts";
-import { readProjectValues } from "../core/sync/values.ts";
-import { addEdit, type ProjectChange } from "../core/sync/write.ts";
-import type { Control } from "../telemetry/agent.ts";
-import type { TelemetryWatch } from "../telemetry/process/background.ts";
+import { findProject } from "../../core/project.ts";
+import { readProjectValues } from "../../core/sync/values.ts";
+import { addEdit, type ProjectChange } from "../../core/sync/write.ts";
+import type { Control } from "../../telemetry/agent.ts";
+import type { TelemetryWatch } from "../../telemetry/process/background.ts";
 import { deleteProject } from "./delete.ts";
 import { bodyOf } from "./issue.ts";
-import { usageOf } from "./usage.ts";
+import { usageOf } from "../usage.ts";
 import { refusing, settle, withTelemetry } from "./writes.ts";
 
 /** The flags of `lander project edit`, each with the field of the Project that it sets. */

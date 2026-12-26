@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { plain, stageText } from "../board/lines.ts";
-import type { ConfigRepos } from "../core/agent.ts";
+import type { ConfigRepos } from "../core/config/load.ts";
 import { type DoneRecord, readDone, type TimeRange } from "../core/done.ts";
 import { checkPhrase, ciPhrases } from "../core/rows.ts";
 import { usageOf } from "./usage.ts";

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { recordQaReport } from "../../src/core/qa.ts";
+import { endAsDone } from "../../src/core/agent.ts";
+import { recordQaReport } from "../../src/core/rungs/qa.ts";
 import { readWrites } from "../../src/core/sync/write.ts";
 import { readWork } from "../../src/core/work.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
@@ -8,7 +9,7 @@ import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
 import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub, githubComments } from "./fake-github.ts";
-import { noStop, scene, startAgent } from "./scene.ts";
+import { epochDays, metricsOf, noStop, row, scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 import { withProjects } from "./tracker/fake-projects.ts";
 
@@ -158,7 +159,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
   /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
   const facts = () => scenery.fake.prompts(agent.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
-  return { ...scenery, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
+  return { ...scenery, id, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
 }
 
 test("the first prompt states what done means for QA, the QA that the team prefers on each rung, and the QA report that Lander needs", async () => {
@@ -243,8 +244,9 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   telemetry.stop();
 });
 
-test("a QA failure on staging starts a fix PR for the same Issue, and the merge of the fix starts the climb again at the first rung and sets each status again", async () => {
-  const { db, control, world, merge, poll, stageOf, telemetry, writes, warnings } = await climbing();
+test("a QA failure on staging starts a fix PR for the same Issue, the merge of the fix starts the climb again at the first rung and sets each status again, and lander metrics counts one failure that needed a fix PR", async () => {
+  const scenery = await climbing();
+  const { db, control, id, world, merge, poll, stageOf, telemetry, writes, warnings } = scenery;
   // GitHub closed #14 at the merge of PR 12.
   world.issue.state = "CLOSED";
   world.branches.develop?.push(merge);
@@ -290,6 +292,11 @@ test("a QA failure on staging starts a fix PR for the same Issue, and the merge 
   expect(writes).toEqual(["In QA (dev) on i14", "In QA (staging) on i14", "In QA (dev) on i14", "In QA (staging) on i14", "Done on i14"]);
   expect(warnings).toEqual([]);
   telemetry.stop();
+
+  endAsDone(db, id, "Done\n#14 landed.", 4_000);
+  const { out } = metricsOf(scenery, epochDays, 5_000);
+  expect(row(out, "QA", "flywheel", "data")).toEqual(["flywheel", "data", "1", "1", "0"]);
+  expect(row(out, "Outcome", "flywheel", "data")).toEqual(["flywheel", "data", "1", "0", "0"]);
 });
 
 test("Lander refuses a report for a commit that is not live on the rung, for another rung, a second report, and a report for an Issue with no agent", async () => {

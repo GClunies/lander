@@ -7,7 +7,7 @@ import type { Control } from "../../src/telemetry/agent.ts";
 import type { Notification } from "../../src/telemetry/notify.ts";
 import type { Resumed } from "../../src/telemetry/process/socket.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { billing, scene, startAgent, withSession } from "./scene.ts";
+import { billing, epochDays, metricsOf, row, scene, startAgent, withSession } from "./scene.ts";
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -258,8 +258,9 @@ test("after a stop, telemetry delivers no signal and resumes no lost agent, and 
 /** The notification of agent 1 for #14 when Lander lost contact with it and did not resume it. */
 const lostNotification = { title: "Lander: agent 1 needs you", message: "#14 One agent for one Issue. Lander lost contact with it and did not resume it. Press t on the board to resume it." };
 
-test("a lost agent resumes one time by itself in a new tab, gets the signals that it missed, and needs the user when it is lost again", async () => {
-  const { fake, agent, telemetry, notifications, resumedSets, signal, facts, block, current } = await supervised();
+test("a lost agent resumes one time by itself in a new tab with a resume row of telemetry, which lander metrics counts, gets the signals that it missed, and needs the user when it is lost again", async () => {
+  const world = await supervised();
+  const { db, fake, agent, telemetry, notifications, resumedSets, signal, facts, block, current } = world;
   fake.exit(agent);
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   await until(() => block() !== agent.block);
@@ -268,6 +269,8 @@ test("a lost agent resumes one time by itself in a new tab, gets the signals tha
 
   const moved = [{ session: agent.session, from: agent.block, moved: true }];
   expect({ notifications, resumedSets }).toEqual({ notifications: [], resumedSets: [moved] });
+  expect(db.query("SELECT agent_id, started_by FROM agent_resume").all()).toEqual([{ agent_id: 1, started_by: "telemetry" }]);
+  expect(row(metricsOf(world, epochDays, 2_000).out, "Stepped in", "flywheel", "total").slice(7, 9)).toEqual(["0", "1"]);
 
   const resumed = current();
   expect(resumed.session).toBe(agent.session);
@@ -323,18 +326,20 @@ test("with auto_resume = false, a lost agent stays lost, and sends one notificat
   telemetry.stop();
 });
 
-test("a new agent that gets the ID of an agent that ended gets its own resume", async () => {
+test("a new agent after the end of an agent gets its own ID and its own resume", async () => {
   const { db, fake, agent, telemetry, block, current, control, resumes } = await supervised();
   fake.exit(agent);
   await until(() => block() !== agent.block);
   expect(endAgent(db, 1, current().block, true, 3000)).toBe("ended");
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'A second agent', '', 'https://github.com/acme/data/issues/15', 'open')");
   const next = await startAgent(control, { kind: "issue", reference: "#15" });
-  expect(next.id).toBe(1);
+  // The row of the agent that ended stays, so the new agent never gets its ID.
+  expect(next.id).toBe(2);
+  const nextBlock = () => db.query<{ block: string }, [number]>("SELECT block FROM agent WHERE id = ?").get(next.id)?.block;
   telemetry.reconcile();
   await Bun.sleep(20);
   fake.exit(next.agent);
-  await until(() => block() !== next.agent.block);
+  await until(() => nextBlock() !== next.agent.block);
   expect(resumes).toHaveLength(2);
   telemetry.stop();
 });

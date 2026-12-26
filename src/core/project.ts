@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { type AgentRow, type ConfigRepos, type IssueRow, projectReviewAgents, repoNames } from "./agent.ts";
+import { type AgentRow, type IssueRow, projectReviewAgents } from "./agent.ts";
+import { type ConfigRepos, repoNames } from "./config/load.ts";
 import type { Claim } from "./review-queue.ts";
 import { readIssueRows, type PullRequestRow } from "./rows.ts";
 import { newestPullRequest, openBlockers } from "./stage.ts";

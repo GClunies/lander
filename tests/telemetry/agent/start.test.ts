@@ -235,7 +235,7 @@ const merge = "b".repeat(40);
 function mergedGitHub(numbers = [31]) {
   const pulls = numbers.map((number) => [
     `GET /repos/acme/data/pulls/${number}`,
-    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, state: "closed", base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, mergeable: null, mergeable_state: "unknown", merged: true, merge_commit_sha: merge },
+    { html_url: `https://github.com/acme/data/pull/${number}`, created_at: "2026-12-10T10:00:00Z", title: `PR ${number}`, body: null, state: "closed", base: { ref: "main" }, head: { sha: head, ref: `branch-${number}`, repo: { full_name: "acme/data" } }, mergeable: null, mergeable_state: "unknown", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" },
   ]);
   const responses = Object.fromEntries([...pulls, [`GET /repos/acme/data/git/commits/${head}`, { committer: { date: "2026-12-10T10:00:00Z" } }]]);
   return fakeGitHub((request) => responses[request]).github;
@@ -421,7 +421,7 @@ test("the resume of a lost agent of a Linear Issue or of a Project opens its new
   await startAgent(control, project);
   db.run("UPDATE issue SET title = 'Refund audit' WHERE id = 30");
   db.run("UPDATE project SET title = 'Billing v2' WHERE title = 'Billing'");
-  for (const row of readAgents(db, control.config)) await resumeAgent(control, row);
+  for (const row of readAgents(db, control.config)) await resumeAgent(control, row, "user");
   expect({ starts: starts.map(({ tabName }) => tabName), resumes: resumes.map(({ tabName }) => tabName) }).toEqual({
     starts: ["DATA-7 Refunds", "PROJ: Billing"],
     resumes: ["DATA-7 Refunds", "PROJ: Billing"],

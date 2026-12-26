@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { folderName, sharedSkills } from "../../src/core/config/skills.ts";
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
-import { scratchFolder } from "../scratch.ts";
+import { folderName, sharedSkills } from "../../../src/core/config/skills.ts";
+import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
+import { scratchFolder } from "../../scratch.ts";
 
 test("the shared skills are the folders with a SKILL.md in ~/.agents/skills and in .agents/skills of each Repo", async () => {
   const root = scratchFolder("lander-skills-");

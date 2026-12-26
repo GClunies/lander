@@ -6,7 +6,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 
 - A `work` row ties one Issue or one request to its agent, so each Issue or request of an agent has its own PR and its own climb.
 - Each table is `STRICT`. Each column that holds the ID of another row is a foreign key.
-- No column stores a stage. Each `state`, `result`, and `outcome` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it.
+- No column stores a stage. Each `state`, `result`, and `outcome` column holds a fact from GitHub, Linear, or a QA report, and no other row gives it. `agent_state.stage` is history: it holds the name of a stage that was, and no code reads it to decide a stage or a state.
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
@@ -32,7 +32,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `issue.source` is the GitHub repository or the Linear team of the Issue. Migration 15 takes it from the URL of a GitHub Issue and from the key of a Linear Issue. `issue.assignees`, `issue.milestone`, and `issue.workflow_state` hold each value with its ID in the Tracker, as JSON. `issue.workflow_state`, `issue.priority`, and `issue.due_date` are null for a GitHub Issue.
 - An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker.
 - `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names. An edit of the labels of an Issue checks them: it adds only a label that the Issue does not have, and it removes only a label that the Issue has.
-- `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. `agent.started_at` is the time of the start. `block`, `folder`, and `started_at` each have a value, or each has none, and `session` has a value only with a tab. Each agent from before migration 4 has none. Migration 9 rebuilds the `agent` table for these rules, because SQLite cannot change the `CHECK` of a table.
+- `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. `agent.started_at` is the time of the start. `block` and `folder` each have a value, or each has none, an agent with a tab has a start time, and `session` has a value only with a tab. Each agent from before migration 4 has none of them. An agent that migration 30 makes from an end record of an agent that an end removed has no tab and the start time of that record. Migration 9 rebuilds the `agent` table for these rules, and migration 30 rebuilds it for the agent with a start time and no tab, because SQLite cannot change the `CHECK` of a table.
 - `agent.branch` holds the branch `lander/<name>` that a start made for the worktree of the agent. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
 - `agent.tab_name` holds the name of the Rex tab that Lander chose at the start of an agent for an Issue or a Project. A resume gives the new tab this name, because a lost tab can be gone from Rex, and no row of an agent for a Project keeps the Project. A request, a PR, and a review have none, and so does each agent from before migration 16.
 - Migration 19 removes the `plan` table, and the `agent` row of each of its rows with each row that names that agent.
@@ -52,11 +52,15 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - An `issue_claim` row holds one Issue for the start of an agent of that Issue, or of a Project that has it, while that start runs, as a `review_claim` row holds a PR. A Project start writes one row for each Issue that it prepared, or none. When the start writes the `agent` row, the `work` row of the Issue holds it.
 - A `takeover_claim` row holds one PR for the start of an agent that takes over that PR, while that start runs, as a `review_claim` row holds a PR. When the start writes the `agent` row, the `pull_request` row of the PR holds it.
 - Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
-- An `agent_end` row is the end of an agent. An end that removes the agent writes one row for each of its Issues, so an agent of a Project writes one row for each Issue, and the row names the Issue, the Repo, and the harness, and no agent, because the end removes the agent with each row that names it. Its reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user. An end that keeps the agent writes one row that names the agent: `done` with the closing report, from `lander end` at done, or `upgrade`, from migration 26. Its `cleaned_at` is null until telemetry closed the tab, removed the worktree, and deleted the branch of the agent. An agent with such a row has ended: telemetry delivers no signal to it, and resumes it never.
+- An `agent_end` row is the end of an agent, and each row names its agent. The `agent` row stays after each end, so its Repo, its harness, and its start come from that row. An end that is not at done writes one row for each Issue of the agent, so an agent of a Project writes one row for each Issue, and it removes each row that names the agent, apart from its `agent_end`, `agent_state`, and `agent_resume` rows, so an open Issue is ready or blocked again and its PRs and QA runs go. Its reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user. Its `done_at` is the time when the Issue was done, from `doneAt` of `src/core/done.ts`, for an Issue in a final stage at an end by hand, and null for each other row, so `lander metrics` counts that Issue done and not given up after its rows go. An end at done writes one row with no Issue: `done` with the closing report, from `lander end` at done, or `upgrade`, from migration 26, and it keeps each row of the agent. An agent has one row with no Issue at most, and one row for each Issue at most. Its `cleaned_at` is null until telemetry closed the tab, removed the worktree, and deleted the branch of an agent that ended at done or at the upgrade. An end that is not at done keeps the worktree and the branch, so its rows have no `cleaned_at`. An agent with an `agent_end` row has ended: telemetry delivers no signal to it, and resumes it never.
+- An `agent_state` row is one state of an agent as telemetry saw it: `turn` while a harness turn runs, `waiting` while the agent waits for a fact that it expects, `needs_you` with the reason of its state, and `unobserved` from a clean stop of telemetry until telemetry sees the agent again. `stage` is the name of the stage of the line that decided the state, and null when no line has a stage, for example for a review agent, and for `unobserved`. Only telemetry writes the rows, and only when the state differs from the newest row of the agent, so a repeat of the same state writes nothing. No code reads them to decide a stage or a state. An agent from before migration 30 has none.
+- An `agent_resume` row is one resume of an agent in a new tab, in the transaction that moves the agent to that tab, with `started_by`: `user` for `t` on the board and for `lander review`, and `telemetry` for its auto resume. A resume that finds the agent in another tab writes no row.
+- `pull_request.merged_at` is the time of the merge that GitHub gives as `merged_at`, set only for a merged PR, and null until telemetry reads it. Telemetry writes it from the read of the PR in each poll, with no signal, so a merged PR from before migration 30 gets it at the first poll whose read of the PR succeeds.
 - Migration 26 rebuilds `agent_end` with its rows, and writes one `upgrade` row for each agent of Issues or requests whose newest change PR or fix PR of each of its rows of `work` merged and passed QA on each rung of its Repo, as `stage` reads the same rows, so an agent whose work was done before the upgrade gets no done fact and ends with the cleanup of a done end.
 - Migration 23 drops `agent.start`. Each agent and each row that names it stays. An agent with a tab and no session is then the same as an agent whose start process stopped before its harness gave the session: telemetry delivers no signal to it and does not resume it.
 - Migration 25 adds the `issue_claim` and `takeover_claim` tables with no rows.
 - `pull_request.base_branch` is the base branch of the PR, and `pull_request.merge_verdict` is the last verdict of GitHub on the merge of the PR with it: `conflict` for the `mergeable_state` `dirty`, `behind` for `behind`, which GitHub gives when the base branch requires an up-to-date branch, and `clear` for each other state. `merge_verdict_sha` is the head commit that the verdict is for. Each read of the PR writes them, and a read while GitHub computes the verdict, with `mergeable` null or the `mergeable_state` `unknown`, keeps the last verdict and its head commit. Migration 29 adds the three columns, null on each row until its next read.
+- Migration 30 gives each `agent_end` row an agent. Each row with no agent, from an end that removed its agent, gets a new `agent` row with its Repo, its harness, and its start time, and no tab, session, worktree, branch, or tab name. The rows with the same Repo, harness, start time, and end time came from one agent of a Project, so they share one new agent. The new agents get IDs after the newest agent, in the order of their ends. The migration drops the copies of the Repo, the harness, and the start of `agent_end`, adds `agent_end.done_at` with null in each row, adds the empty `agent_state` and `agent_resume` tables, and adds `pull_request.merged_at` with null in each row.
 
 ## Tables
 
@@ -110,6 +114,7 @@ erDiagram
     TEXT base_branch "the base branch from GitHub"
     TEXT merge_verdict "conflict, behind, or clear, from GitHub"
     TEXT merge_verdict_sha "the head commit of merge_verdict"
+    INTEGER merged_at "the time of the merge from GitHub, null until telemetry reads it"
   }
   work |o--o{ pull_request : "work_id"
   rung |o--o{ pull_request : "rung_id"
@@ -233,18 +238,6 @@ erDiagram
     INTEGER said_at "the time of the yes"
   }
   rung ||--o{ promote_yes : "rung_id"
-  agent {
-    INTEGER id PK
-    INTEGER repo_id FK
-    TEXT harness "the name of the adapter that runs the agent"
-    TEXT session "the ID of the session of the harness, null until the harness gives it"
-    TEXT block "the ID of the Rex block of the tab of the agent"
-    TEXT folder "the worktree of the agent"
-    INTEGER started_at "the time of the start"
-    TEXT branch "the branch that Lander made for the worktree of the agent, else null"
-    TEXT tab_name "the name of the Rex tab that Lander chose at the start, else null"
-  }
-  repo ||--o{ agent : "repo_id"
   review_candidate {
     INTEGER id PK
     TEXT github_repo "owner/name, unique with number"
@@ -381,21 +374,6 @@ erDiagram
     INTEGER number PK
     INTEGER pid "the process whose takeover of the PR runs"
   }
-  agent_end {
-    INTEGER id PK
-    INTEGER agent_id FK, UK "the agent of an end that keeps it, null for an end that removed it"
-    INTEGER issue_id FK "an Issue of the agent that an end removed"
-    INTEGER repo_id FK "the Repo of the agent that an end removed"
-    TEXT harness "the name of the adapter that ran the agent that an end removed"
-    INTEGER started_at "the start of the agent that an end removed, null for an agent from before migration 4"
-    INTEGER ended_at "the time of the end"
-    TEXT reason "closed or deleted for an end of telemetry, by_hand for an end of the user, done for lander end at done, upgrade for migration 26"
-    TEXT report "the closing report of a done end"
-    INTEGER cleaned_at "when telemetry cleaned up the tab, the worktree, and the branch of the agent that the end keeps"
-  }
-  agent |o--o| agent_end : "agent_id"
-  issue |o--o{ agent_end : "issue_id"
-  repo |o--o{ agent_end : "repo_id"
   merge_answer {
     INTEGER pull_request_id PK, FK "a change PR or a fix PR"
     TEXT answer "yes or no, from lander merge answer"
@@ -414,6 +392,46 @@ erDiagram
     INTEGER ran_at "the time when telemetry wrote the run"
   }
   qa_run ||--o| qa_check_run : "qa_run_id"
+  agent {
+    INTEGER id PK
+    INTEGER repo_id FK
+    TEXT harness "the name of the adapter that runs the agent"
+    TEXT session "the ID of the session of the harness, null until the harness gives it"
+    TEXT block "the ID of the Rex block of the tab of the agent, or of its last tab after its end"
+    TEXT folder "the worktree of the agent"
+    INTEGER started_at "the time of the start, null for an agent from before migration 4"
+    TEXT branch "the branch that Lander made for the worktree of the agent, else null"
+    TEXT tab_name "the name of the Rex tab that Lander chose at the start, else null"
+  }
+  repo ||--o{ agent : "repo_id"
+  agent_end {
+    INTEGER id PK
+    INTEGER agent_id FK "the agent that ended"
+    INTEGER issue_id FK "an Issue of the agent for an end that is not at done, null for done and upgrade"
+    INTEGER ended_at "the time of the end"
+    TEXT reason "closed or deleted for an end of telemetry, by_hand for an end of the user, done for lander end at done, upgrade for migration 26"
+    TEXT report "the closing report of a done end"
+    INTEGER cleaned_at "when telemetry cleaned up the tab, the worktree, and the branch of an agent that ended at done or at the upgrade"
+    INTEGER done_at "when the Issue was done, for an Issue in a final stage at an end by hand, else null"
+  }
+  agent ||--o{ agent_end : "agent_id"
+  issue |o--o{ agent_end : "issue_id"
+  agent_state {
+    INTEGER id PK
+    INTEGER agent_id FK
+    INTEGER at "the time when telemetry saw the state"
+    TEXT kind "turn, waiting, needs_you, or unobserved"
+    TEXT reason "question, permission, auth, stuck, or lost for needs_you, else null"
+    TEXT stage "the name of the stage of the line that decided the state, else null"
+  }
+  agent ||--o{ agent_state : "agent_id"
+  agent_resume {
+    INTEGER id PK
+    INTEGER agent_id FK
+    INTEGER at "the time of the move to the new tab"
+    TEXT started_by "user or telemetry"
+  }
+  agent ||--o{ agent_resume : "agent_id"
 ```
 
 ## Stages

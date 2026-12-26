@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { Config } from "./config/load.ts";
-import { readWorkRows, type RungName } from "./rows.ts";
-import { type Climb, isFinal, stage } from "./stage.ts";
+import type { Config } from "../config/load.ts";
+import { readWorkRows, type RungName } from "../rows.ts";
+import { type Climb, isFinal, stage } from "../stage.ts";
 
 type Repo = Config["repos"][number];
 /** The settings of one rung in the `.lander.toml` of its Repo. */

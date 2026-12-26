@@ -4,9 +4,9 @@ import type { Config } from "../core/config/load.ts";
 import type { AbsolutePath } from "../core/config/user-file.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import { recordMergeVerdict } from "../core/merge.ts";
-import { type Climbing, type ClimbSettings, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId, settingsOf } from "../core/rungs.ts";
+import { type Climbing, type ClimbSettings, type MergedPullRequest, readClimbs, readMergedPullRequests, recordRungs, rungId, settingsOf } from "../core/rungs/rungs.ts";
 import { yesAt } from "../core/promote.ts";
-import { recordQaCheck } from "../core/qa.ts";
+import { recordQaCheck } from "../core/rungs/qa.ts";
 import { followedId, readWorkRows } from "../core/rows.ts";
 import { type Climb, stage } from "../core/stage.ts";
 import { pullSourceId, recordSignal } from "../core/signal.ts";
@@ -97,7 +97,7 @@ async function promotionRow(poll: Poll, githubRepo: string, number: number, rung
   return poll.db.transaction(() => {
     const { lastInsertRowid } = poll.db
       .query<never, typeof values>(
-        "INSERT INTO pull_request (github_repo, number, role, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ($github_repo, $number, 'promotion', $rung_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha)",
+        "INSERT INTO pull_request (github_repo, number, role, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES ($github_repo, $number, 'promotion', $rung_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha, $merged_at)",
       )
       .run(values);
     const id = Number(lastInsertRowid);

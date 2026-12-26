@@ -11,7 +11,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 30 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'workflow_run'").all()).toEqual([{ name: "workflow_run" }]);
   db.close();
@@ -28,7 +28,7 @@ test("a database of version 2 keeps its rows, and its Issues have no labels", ()
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 30 });
   expect(db.query("SELECT id, harness FROM agent").all()).toEqual([{ id: 1, harness: "fake" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -48,7 +48,7 @@ test("a database of version 8 keeps its agents and the rows that name them, and 
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 30 });
   expect(db.query("SELECT id, harness, session, block, folder, started_at, branch FROM agent").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -142,7 +142,7 @@ test("a database of version 13 keeps each row of its renamed tables and columns,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 29 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 30 });
   expect(db.query("SELECT id, harness, session FROM agent ORDER BY id").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1" },
     { id: 2, harness: "flywheel", session: null },
@@ -162,7 +162,8 @@ test("a database of version 13 keeps each row of its renamed tables and columns,
   expect(db.query("SELECT signal_id, agent_id, finished FROM delivery").all()).toEqual([{ signal_id: 1, agent_id: 1, finished: 1 }]);
   expect(db.query("SELECT agent_id, number, by_hand FROM review_agent").all()).toEqual([{ agent_id: 3, number: 12, by_hand: 1 }]);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
-  expect(db.query("SELECT name FROM sqlite_master WHERE name LIKE '%mission%' OR name LIKE '%payload%' OR sql LIKE '%mission%' OR sql LIKE '%payload%'").all()).toEqual([]);
+  // The reason permission of agent_state holds the letters of the old name, and is no old name.
+  expect(db.query("SELECT name FROM sqlite_master WHERE name LIKE '%mission%' OR name LIKE '%payload%' OR replace(sql, 'permission', '') LIKE '%mission%' OR sql LIKE '%payload%'").all()).toEqual([]);
   expect(() => db.run("INSERT INTO work (agent_id, request) VALUES (99, 'Fix the README')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
   db.close();
 });

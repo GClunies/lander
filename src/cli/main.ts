@@ -14,10 +14,11 @@ import { claimBoard } from "../telemetry/process/claim.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
 import { printGuide } from "./guide.ts";
-import { issueCommand } from "./issue.ts";
+import { issueCommand } from "./tracker/issue.ts";
 import { landedCommand } from "./landed.ts";
 import { mergeCommand } from "./merge.ts";
-import { projectCommand } from "./project.ts";
+import { metricsCommand, metricsDatabase } from "./metrics.ts";
+import { projectCommand } from "./tracker/project.ts";
 import { qaReport } from "./qa.ts";
 import { startCommand } from "./start.ts";
 import { printStatus } from "./status.ts";
@@ -60,7 +61,7 @@ if (command === "--version") {
   process.exit(0);
 }
 if (command === "telemetry" && args.length > 0) process.exit(await telemetryCommand(userDatabaseFile(home), args));
-if (command !== undefined && !Object.hasOwn(commands, command)) {
+if (command !== undefined && command !== "metrics" && !Object.hasOwn(commands, command)) {
   console.error(usageOf());
   process.exit(1);
 }
@@ -70,6 +71,9 @@ const config = await loadConfig(configFile).catch((error: unknown) => {
   console.error(error.message);
   process.exit(1);
 });
+
+// `lander metrics` changes no file, so it needs the config but opens the database read-only, before the open that migrates it.
+if (command === "metrics") process.exit(metricsCommand(() => metricsDatabase(userDatabaseFile(home)), config, args, Date.now()));
 
 /**
  * `lander review <PR>` starts the review of the PR by hand. The shell has no selected line, so a PR is a URL or owner/name#number. For a PR

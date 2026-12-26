@@ -17,6 +17,7 @@ export type CiProgress = { status: z.output<typeof ciStatus>; conclusion: z.outp
  * A PR with its base branch. GitHub gives no head repository after the fork of the head branch was deleted, and no body for a PR with
  * an empty body. `mergeable` and `mergeable_state` are the verdict of GitHub on the merge with the base branch: `mergeable` is null while
  * GitHub computes it, for example after a push. GitHub adds values to `mergeable_state` over time, so the shape takes each string.
+ * A merged PR has its merge commit and the time of its merge.
  */
 const pullFields = {
   html_url: z.string(),
@@ -30,7 +31,7 @@ const pullFields = {
   mergeable_state: z.string(),
 };
 export const pull = z.discriminatedUnion("merged", [
-  z.object({ ...pullFields, merged: z.literal(true), merge_commit_sha: sha }),
+  z.object({ ...pullFields, merged: z.literal(true), merge_commit_sha: sha, merged_at: time }),
   z.object({ ...pullFields, merged: z.literal(false) }),
 ]);
 

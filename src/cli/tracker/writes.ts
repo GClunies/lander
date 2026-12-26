@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { type ConfigRepos, findIssues } from "../core/agent.ts";
-import { readIssueValues, type StoredIssue } from "../core/sync/values.ts";
-import { readWrites, type Write, writeText } from "../core/sync/write.ts";
-import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
+import { findIssues } from "../../core/agent.ts";
+import type { ConfigRepos } from "../../core/config/load.ts";
+import { readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
+import { readWrites, type Write, writeText } from "../../core/sync/write.ts";
+import type { TelemetryState, TelemetryWatch } from "../../telemetry/process/background.ts";
 
 /** What the write changes: its text after the key of its Issue, or before the title of its Project for an edit of the text of a Project, as the board names it. */
 function subjectOf(write: Write, issue: StoredIssue | undefined): string {

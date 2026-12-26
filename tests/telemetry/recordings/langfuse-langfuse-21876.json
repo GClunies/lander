@@ -1899,7 +1899,8 @@
     "mergeable": null,
     "mergeable_state": "unknown",
     "merged": true,
-    "merge_commit_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a"
+    "merge_commit_sha": "5d5a27a28d8331acc33d43871679b0c13b092f7a",
+    "merged_at": "2026-12-10T16:23:20Z"
   },
   "GET /repos/langfuse/langfuse/pulls/21876/reviews?per_page=100": [
     {

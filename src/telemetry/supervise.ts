@@ -3,8 +3,9 @@ import { recordDoneFacts } from "../core/done.ts";
 import { mergeKindOf, recordMergeableFacts } from "../core/merge.ts";
 import { recordPromoteFacts } from "../core/promote.ts";
 import { deliverSignals, type AgentRow, endingAgents, readAgents, undeliveredSignals } from "../core/agent.ts";
+import { type HistoryState, type NeedsYouReason, recordState } from "../core/metrics/history.ts";
 import { readWorkRows } from "../core/rows.ts";
-import { isFinal, olderPullRequestOpen, stage } from "../core/stage.ts";
+import { isFinal, olderPullRequestOpen, type Stage, stage } from "../core/stage.ts";
 import type { Agent } from "../harness/contract.ts";
 import { type AgentState, agentOf, agentState, canResume, type Contact, type Control, permits, resumeAgent, type Tabs, watchAgents } from "./agent.ts";
 import { cleanUp } from "./end.ts";
@@ -12,11 +13,8 @@ import { isQuiet, type Notification } from "./notify.ts";
 import type { Pending, Resumed } from "./process/socket.ts";
 import { factLine } from "./prompt.ts";
 
-/** Why an agent needs the user. */
-type Need = Extract<AgentState, { kind: "needs_you" }>["reason"];
-
 /** What the notification of an agent that needs the user says of the reason, and what `t` on the board does then. */
-function needText(reason: Need, row: AgentRow): string {
+function needText(reason: NeedsYouReason, row: AgentRow): string {
   switch (reason) {
     case "stuck":
       return "It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab.";
@@ -30,6 +28,15 @@ function needText(reason: Need, row: AgentRow): string {
 }
 
 /**
+ * The state of an agent on a line, as its history holds it, with the stage of the line: a harness turn runs while the harness reports a
+ * turn, the agent waits while it works with no turn, for example idle or lost while telemetry can resume it, or it needs the user.
+ */
+function historyOf(state: AgentState, contact: Contact, stage: Stage["kind"] | null): HistoryState {
+  if (state.kind === "needs_you") return { kind: "needs_you", reason: state.reason, stage };
+  return { kind: contact.kind === "working" ? "turn" : "waiting", reason: null, stage };
+}
+
+/**
  * Keeps each agent that runs informed. It watches the status of each agent through the harness contract, and delivers each new
  * signal of its Issues and its request as a line with its ID, the fact, and a link while the status permits it, also to a stuck agent,
  * because a new fact can wake it. It resumes a lost agent one time while it runs, when `canResume` holds and no resume of the agent
@@ -38,11 +45,12 @@ function needText(reason: Need, row: AgentRow): string {
  * show what telemetry can still resume. With `rexFound` false, the process found no rex, so it watches no agent: it delivers no signal,
  * resumes no agent, and writes no warning for an agent. At each status of an agent, at each `reconcile`, and after each resume, it
  * decides the state of each agent with `agentState`, one state for each Issue or request of the agent, and the agent needs the user
- * when one of them does. When an agent starts to need the user, it sends one notification with the reason, and none again until the
- * agent works, unless the channel is "none" or the time is in the quiet time. It keeps that per tab, so an agent that ended leaves nothing
- * for a new agent that gets its ID. It starts no agent: only the user starts one. `reconcile` writes the fact of each PR that is
- * mergeable, of each merge commit that can go to its rung, and of each Issue or request that is done, and reads the agents and the
- * signals again. It also watches each agent that ended and keeps its rows, and when the turn of that agent has ended, idle or lost, it
+ * when one of them does. Each state that differs from the newest `agent_state` row of the agent gets a row of its history, with the stage
+ * of the line that decided it, and `stop` writes that telemetry observes no agent that runs from then. When an agent starts to need the
+ * user, it sends one notification with the reason, and none again until the agent works, unless the channel is "none" or the time is
+ * in the quiet time. It keeps that per tab, so an agent that ended leaves nothing for a new agent that gets its ID. It starts no agent:
+ * only the user starts one. `reconcile` writes the fact of each PR that is mergeable, of each merge commit that can go to its rung, and
+ * of each Issue or request that is done, and reads the agents and the signals again. It also watches each agent that ended and keeps its rows, and when the turn of that agent has ended, idle or lost, it
  * closes its tab with `close`, removes its worktree, and deletes its branch one time. A yes of the user on the board to a promotion
  * commits a row, so the next `reconcile` writes the fact of that promotion. `configure` gives it a new config, for example after the
  * setup wrote `config.toml`, and each later step uses that config. `stop` starts no new step and stops the watches. It gives each step
@@ -116,7 +124,7 @@ export function superviseAgents(
     if (now?.block !== from) return;
     track(
       { kind: "resume", agent: row.id },
-      resumeAgent(current, now)
+      resumeAgent(current, now, "telemetry")
         .then(
           () => true,
           (error: unknown) => {
@@ -152,27 +160,36 @@ export function superviseAgents(
   }
 
   /**
-   * The state of the agent with the contact. An agent with Issues or a request has one state for each of them, from its stage and, in
-   * `mergeable`, the merge action of its PR, and it needs the user when one of them does. When each of them is done, only the end of the agent moves it.
-   * An agent with neither is a review agent or a Project-review agent.
+   * The state of the agent with the contact, with the stage of the line that decided it. An agent with Issues or a request has one state
+   * for each of them that is not done, from its stage and, in `mergeable`, the merge action of its PR, and it needs the user when one of
+   * them does, else the first of them decides. When each of them is done, only the end of the agent moves it, and the first of them gives
+   * the stage. An agent with neither is a review agent or a Project-review agent, with no stage.
    */
-  function stateOf(row: AgentRow, contact: Contact): AgentState {
+  function stateOf(row: AgentRow, contact: Contact): HistoryState {
     const facts = { contact, firstPrompt: row.session !== null, undelivered: undeliveredSignals(db, row.id).length > 0, resumable: resumable(row) };
-    const rows = works.all(row.id).map(({ id }) => readWorkRows(db, id));
-    if (rows.length === 0) return agentState(facts, { kind: "review" });
-    if (rows.every((work) => isFinal(stage(work)))) return agentState(facts, { kind: "done" });
-    const states = rows.map((work) => {
-      const now = stage(work);
-      return agentState(facts, { kind: "work", stage: now, olderOpen: olderPullRequestOpen(work.pullRequests), merge: mergeKindOf(db, current.config, now) });
+    const lines = works.all(row.id).map(({ id }) => {
+      const work = readWorkRows(db, id);
+      return { work, now: stage(work) };
     });
-    return states.find(({ kind }) => kind === "needs_you") ?? { kind: "working" };
+    const [first] = lines;
+    if (first === undefined) return historyOf(agentState(facts, { kind: "review" }), contact, null);
+    const [open, ...more] = lines.filter(({ now }) => !isFinal(now));
+    if (open === undefined) return historyOf(agentState(facts, { kind: "done" }), contact, first.now.kind);
+    const states = [open, ...more].map(({ work, now }) =>
+      historyOf(agentState(facts, { kind: "work", stage: now, olderOpen: olderPullRequestOpen(work.pullRequests), merge: mergeKindOf(db, current.config, now) }), contact, now.kind),
+    );
+    return states.find(({ kind }) => kind === "needs_you") ?? historyOf({ kind: "working" }, contact, open.now.kind);
   }
 
-  /** Decides the state of the agent, and sends one notification when it starts to need the user. A contact that is undefined changes nothing. */
+  /**
+   * Decides the state of the agent, writes it to the history of the agent, and sends one notification when it starts to need the user. A
+   * contact that is undefined changes nothing.
+   */
   function evaluate(row: AgentRow, contact: Contact | undefined): void {
     if (contact === undefined) return;
     const state = stateOf(row, contact);
-    if (state.kind === "working") needingYou.delete(row.block);
+    recordState(db, row, state, current.now());
+    if (state.kind !== "needs_you") needingYou.delete(row.block);
     else if (!needingYou.has(row.block)) {
       needingYou.add(row.block);
       notifyNeed(row, state.reason);
@@ -180,7 +197,7 @@ export function superviseAgents(
   }
 
   /** The notification of an agent that needs the user: the agent, the reason, and what `t` on the board does. */
-  function notifyNeed(row: AgentRow, reason: Need): void {
+  function notifyNeed(row: AgentRow, reason: NeedsYouReason): void {
     if (notify === undefined || isQuiet(current.config.notifications.quiet_time, current.now())) return;
     const message = `${row.label}. ${needText(reason, row)}`;
     notify({ title: `Lander: agent ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of agent ${row.id} failed. ${String(error)}`));
@@ -223,6 +240,8 @@ export function superviseAgents(
     stop() {
       stopped = true;
       const watched = watches.stop();
+      // After the watches stop, no state of an agent is decided, so this row stays the newest until the next telemetry process observes the agent.
+      for (const row of readAgents(db, current.config)) recordState(db, row, { kind: "unobserved", reason: null, stage: null }, current.now());
       return { pending: [...running.keys()], ended: Promise.all([watched, Promise.allSettled(running.values())]).then(() => undefined) };
     },
   };

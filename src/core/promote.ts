@@ -4,7 +4,7 @@ import type { Config } from "./config/load.ts";
 import { recordMergeableFact } from "./merge.ts";
 import { readPromotionRows, type RungName } from "./rows.ts";
 import { kindOf } from "./config/kind-of.ts";
-import { type Climbing, type ClimbSettings, readClimbs, settingsOf } from "./rungs.ts";
+import { type Climbing, type ClimbSettings, readClimbs, settingsOf } from "./rungs/rungs.ts";
 import { recordSignal } from "./signal.ts";
 import { beforeTheMerge, type Climb, isApproved, type Stage } from "./stage.ts";
 

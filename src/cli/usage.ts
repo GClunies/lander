@@ -60,6 +60,7 @@ const forms = {
   end: ["lander end <issue> [--yes]", yesLine("The end"), "lander end <issue>|<PR>, with the closing report on stdin", "  An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch."],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   merge: ["lander merge answer <PR> pr|repo|no"],
+  metrics: ["lander metrics [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--repo <repo>] [--harness <harness>]", "  The dates are local days, and --to is part of the range. With no date, the range is the 7 days through today."],
   review: ["lander review <PR>"],
   issue: [
     "lander issue edit <issue> <change>...",

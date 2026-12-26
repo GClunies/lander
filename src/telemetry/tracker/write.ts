@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { readWorkRows } from "../../core/rows.ts";
-import { settingsOf } from "../../core/rungs.ts";
+import { settingsOf } from "../../core/rungs/rungs.ts";
 import { type Stage, stage } from "../../core/stage.ts";
 import { type Change, deriveWrite } from "../../core/sync/write.ts";
 import type { GitHub } from "../github.ts";
