@@ -103,9 +103,9 @@ export function counted(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-/** The counts of the Repos of an owner and of their Issues, for example "6 Repos · 345 Issues". */
-export function ownerCounts(item: Extract<Item, { kind: "owner" }>): string {
-  return `${counted(item.repos, "Repo")} · ${counted(item.count, "Issue")}`;
+/** The count of the Repos of an owner and a count of their Issues, for example "6 Repos · 345 Issues". */
+export function ownerCounts(repos: number, issues: number): string {
+  return `${counted(repos, "Repo")} · ${counted(issues, "Issue")}`;
 }
 
 /** The text, cut with "…" or filled with spaces to the width. */
@@ -480,7 +480,7 @@ export function itemText(item: Item, now: AgentNow | undefined): string {
   if (item.kind === "project-offer" || item.kind === "project-review") {
     return ["Project review", plain(item.review.project.title), plain(item.repo), projectReviewCounts(item.review), ...agent].join(" · ");
   }
-  if (item.kind === "owner") return `${plain(ownerName(item.owner))} · ${ownerCounts(item)}`;
+  if (item.kind === "owner") return `${plain(ownerName(item.owner))} · ${ownerCounts(item.repos, item.count)}`;
   if (item.kind === "repo") return `${plain(item.repo)} · ${counted(item.count, "Issue")}`;
   if (item.kind === "create") {
     return [`    new ${plain(item.write.value.title)}`, `in ${plain(item.write.source)}`, pendingWords].join(" · ");

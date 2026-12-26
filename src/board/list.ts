@@ -227,7 +227,7 @@ function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns,
  */
 function ownerLine(item: Extract<Item, { kind: "owner" }>, size: number, selected: boolean): Line {
   const name = plain(ownerName(item.owner));
-  const tail: Part[] = [{ text: `  ${ownerCounts(item)}`, color: "muted" }, ...closedMark(item.open)];
+  const tail: Part[] = [{ text: `  ${ownerCounts(item.repos, item.count)}`, color: "muted" }, ...closedMark(item.open)];
   const space = size - 1 - widthOf(marker(selected));
   const room = Math.max(1, Math.min(Bun.stringWidth(name), space - 6 - widthOf(tail)));
   const text: Part[] = [{ text: fit(name, room), bold: true, color: item.owner === null ? "muted" : "accent" }, ...tail];
@@ -305,10 +305,10 @@ export function previewLines(item: Item, work: Work, states: ReadonlyMap<string,
     ];
   }
   if (item.kind === "owner") {
-    return [...shown([{ text: plain(ownerName(item.owner)), bold: true }]), ...shown([{ text: `${ownerCounts(item)} · ${item.done} done`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(ownerName(item.owner)), bold: true }]), ...shown([{ text: `${ownerCounts(item.repos, item.total)} · ${item.done} done`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "repo") {
-    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${counted(item.count, "Issue")} · ${item.done} done`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${counted(item.total, "Issue")} · ${item.done} done`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "create") {
     const { write } = item;

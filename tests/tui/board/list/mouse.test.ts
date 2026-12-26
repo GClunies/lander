@@ -78,10 +78,10 @@ test(
 
     // A click on the blank line before a Repo does nothing, and a click on a Repo line closes the Repo.
     screen.press(click(11) + click(12));
-    const closedRepo = trimmed(await screen.waitFor((l) => l[12]?.includes("3 Issues …") === true));
-    expect(closedRepo.slice(11, 14)).toEqual(["", " › lander  3 Issues …", ""]);
+    const closedRepo = trimmed(await screen.waitFor((l) => l[12]?.includes("2 Issues …") === true));
+    expect(closedRepo.slice(11, 14)).toEqual(["", " › lander  2 Issues …", ""]);
     screen.press(click(12));
-    expect(trimmed(await screen.waitFor((l) => l[13]?.includes("Lander") === true)).slice(12, 16)).toEqual([" › lander  3 Issues", ...list.slice(13, 16)]);
+    expect(trimmed(await screen.waitFor((l) => l[13]?.includes("Lander") === true)).slice(12, 16)).toEqual([" › lander  2 Issues", ...list.slice(13, 16)]);
 
     screen.press("/invoice");
     await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[8]?.trim() === "");

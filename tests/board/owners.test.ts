@@ -131,14 +131,34 @@ test("a closed owner shows only its line, and each of its Repos keeps its own cl
   expect(texts(work, { ...open, closed: new Set(["no-owner"]) }).at(-1)).toBe("No owner · 1 Repo · 0 Issues");
 });
 
-test("the filter hides each owner with no match, and opens each owner with a match", () => {
+test("the filter hides each owner with no match, opens each owner with a match, and the owner and the Repo count only the Issues that match", () => {
   expect(texts(work, { closed: new Set(["owner:crexi", "owner:gclunies"]), filter: "step 1", done: true })).toEqual([
-    "crexi · 2 Repos · 3 Issues",
+    "crexi · 2 Repos · 2 Issues",
     "web · 2 Issues",
     "  No Project · 1/2 done",
     "    #11 Step 11 · ready · no agent yet",
     "    #12 Step 12 · landed · QA passed on prod",
   ]);
+  expect(texts(work, { closed: new Set(), filter: "step 12", done: false })).toEqual(["crexi · 2 Repos · 1 Issue", "web · 1 Issue", "  No Project · 1/2 done", "    #12 Step 12 · landed · QA passed on prod"]);
+});
+
+test("with done hidden, an owner line counts the shown Issues of all its Repos, also while the owner or a Repo is closed", () => {
+  const hidden: View = { ...open, done: false };
+  expect(texts(work, hidden).slice(0, 5)).toEqual(["crexi · 2 Repos · 1 Issue", "data · 0 Issues", "web · 1 Issue", "  No Project · 1/2 done", "    #11 Step 11 · ready · no agent yet"]);
+  expect(texts(work, { ...hidden, closed: new Set(["owner:crexi"]) })[0]).toBe("crexi · 2 Repos · 1 Issue");
+  expect(texts(work, { ...hidden, closed: new Set(["repo:1"]) }).slice(0, 3)).toEqual(["crexi · 2 Repos · 1 Issue", "data · 0 Issues", "web · 1 Issue"]);
+  const owner = itemsOf(work, hidden).find((item) => item.kind === "owner" && item.owner === "crexi");
+  if (owner === undefined) throw new Error("The list has no line of the owner crexi.");
+  expect(previewLines(owner, work, new Map(), 80).map(text)).toEqual(["   crexi", "   2 Repos · 3 Issues · 2 done", ""]);
+});
+
+test("a Repo whose only Issue is done shows 0 Issues with done hidden, and its preview counts all its Issues", () => {
+  const only: Work = { ...work, repos: [{ id: 4, name: "data", owner: "crexi" }], issues: [issue(41, 4, landed)] };
+  const items = itemsOf(only, { ...open, done: false });
+  expect(items.map((item) => itemText(item, undefined))).toEqual(["crexi · 1 Repo · 0 Issues", "data · 0 Issues"]);
+  const repo = items.find((item) => item.kind === "repo");
+  if (repo === undefined) throw new Error("The list has no line of the Repo.");
+  expect(previewLines(repo, only, new Map(), 80).map(text)).toEqual(["   data", "   1 Issue · 1 done", ""]);
 });
 
 test("the preview of an owner line shows the owner, then the counts of its Repos, of their Issues, and of the done Issues", () => {
