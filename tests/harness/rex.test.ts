@@ -45,7 +45,7 @@ function rexWith(sessions: readonly Session[]) {
   return {
     folder,
     run: (call: string): Promise<string> =>
-      runScript(`import { closeTab, focusTab, openTab } from ${rexModule};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`, {
+      runScript(`import { closeEmptySessions, closeTab, focusTab, openTab } from ${rexModule};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`, {
         ...Bun.env,
         PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`,
         LANDER_FAKE_REX: folder,
@@ -142,6 +142,71 @@ test("openTab makes the Rex session of the Repo with the tab as its first window
     ["api", "call", "session.list"],
     ["api", "call", "session.create", JSON.stringify({ label: "acme/data", initial_windows: [{ layout }] })],
   ]);
+});
+
+test.each([
+  ["no session has the label now, so it makes the session", [lander], "block:made", ["api", "call", "session.create", JSON.stringify({ label: "acme/data", initial_windows: [{ layout }] })]],
+  [
+    "another process made the session again, so it opens the tab there",
+    [lander, { session_id: "session:again", label: "acme/data" }],
+    "block:new",
+    ["api", "call", "-s", "session:again", "session.new_window", JSON.stringify({ focus: false, layout })],
+  ],
+])("openTab opens the tab again when the Rex session closed before its new window, and %s", async (_, after, block, opened) => {
+  const rex = rexWith([lander, { session_id: "session:data", label: "acme/data" }]);
+  writeFileSync(join(rex.folder, "sessions-after.json"), JSON.stringify({ sessions: after }));
+  expect(await rex.run(openTab)).toBe(block);
+  expect(rex.calls()).toEqual([
+    ["api", "call", "session.list"],
+    ["api", "call", "-s", "session:data", "session.new_window", JSON.stringify({ focus: false, layout })],
+    ["api", "call", "session.list"],
+    opened,
+  ]);
+});
+
+test("openTab fails with the error of Rex when the new window fails in a Rex session that is still there", async () => {
+  const rex = rexWith([{ session_id: "session:data", label: "acme/data" }]);
+  writeFileSync(join(rex.folder, "sessions-after.json"), JSON.stringify({ sessions: [{ session_id: "session:data", label: "acme/data" }] }));
+  expect(await rex.run(openTab)).toBe("Rex opened no tab in the Rex session acme/data for /tmp/data: Error: session not found (status=404 code=session_not_found)");
+  expect(rex.calls()).toHaveLength(3);
+});
+
+/** A view of a Rex session as `session.view` gives it, with one window or with none, where Rex leaves `windows` out. */
+const viewOf = (session: Session, windows: boolean) => ({ ...session, revision: 1, ...(windows ? { windows: [{ window_id: `window:${session.label}` }] } : {}) });
+
+test("closeEmptySessions closes each empty Rex session that has one of the labels with case ignored, and keeps a session with a tab, the board session, and a session of no Repo", async () => {
+  const empty = { session_id: "session:data", label: "Acme/Data" };
+  const twin = { session_id: "session:twin", label: "acme/data" };
+  const withTab = { session_id: "session:docs", label: "acme/docs" };
+  const other = { session_id: "session:other", label: "scratch" };
+  const rex = rexWith([lander, empty, withTab, other, twin]);
+  const views = [viewOf(lander, false), viewOf(empty, false), viewOf(withTab, true), viewOf(other, false), viewOf(twin, false)];
+  writeFileSync(join(rex.folder, "views.json"), JSON.stringify(Object.fromEntries(views.map((view) => [view.session_id, view]))));
+  expect(await rex.run(`closeEmptySessions(["acme/data", "acme/docs"])`)).toBe("undefined");
+  expect(rex.calls()).toEqual([
+    ["--autostart=false", "api", "call", "session.list"],
+    ["--autostart=false", "api", "call", "-s", "session:data", "session.view"],
+    ["--autostart=false", "session", "kill", "session:data"],
+    ["--autostart=false", "api", "call", "-s", "session:docs", "session.view"],
+    ["--autostart=false", "api", "call", "-s", "session:twin", "session.view"],
+    ["--autostart=false", "session", "kill", "session:twin"],
+  ]);
+});
+
+test("closeEmptySessions keeps a Rex session that the user renamed after session.list, because the view gives its label now", async () => {
+  const rex = rexWith([{ session_id: "session:data", label: "acme/data" }]);
+  writeFileSync(join(rex.folder, "views.json"), JSON.stringify({ "session:data": viewOf({ session_id: "session:data", label: "scratch" }, false) }));
+  expect(await rex.run(`closeEmptySessions(["acme/data"])`)).toBe("undefined");
+  expect(rex.calls().some((call) => call.includes("kill"))).toBe(false);
+});
+
+test("closeEmptySessions checks each Rex session also after one that Rex cannot view, and then fails with the error of Rex", async () => {
+  const gone = { session_id: "session:gone", label: "acme/data" };
+  const empty = { session_id: "session:docs", label: "acme/docs" };
+  const rex = rexWith([gone, empty]);
+  writeFileSync(join(rex.folder, "views.json"), JSON.stringify({ "session:docs": viewOf(empty, false) }));
+  expect(await rex.run(`closeEmptySessions(["acme/data", "acme/docs"])`)).toBe("Rex could not view the Rex session acme/data: Error: session target not found");
+  expect(rex.calls().filter((call) => call.includes("kill"))).toEqual([["--autostart=false", "session", "kill", "session:docs"]]);
 });
 
 /** The Rex call of `openTab` that opens the tab, with the tab name, in a Rex session that has the label of the Repo or in a new one. */
