@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Terminal } from "@xterm/headless";
 import { userConfigFile } from "../../src/core/config/load.ts";
+import type { Notification } from "../../src/telemetry/notify.ts";
 import type { Release } from "../../src/telemetry/process/release.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -86,15 +87,27 @@ export function buildOf(binary: string): Promise<string> {
 /**
  * Listens on the socket of telemetry in the home folder with the build of the binary, as its telemetry does, with the newer release
  * `release` and no read that keeps failing, but polls nothing. So the board starts no telemetry, and no process writes to the database
- * while a test reads the board. It makes the data folder of the home folder first, because the socket is in that folder.
+ * while a test reads the board. It makes the data folder of the home folder first, because the socket is in that folder. Each line of
+ * its input is an alert that it sends to the connection that wrote the board line, when that connection comes.
  */
 export async function quietTelemetry(home: string, binary: string, release: Release | null = null) {
   await mkdir(dirname(socketOf(home)), { recursive: true });
   const build = JSON.stringify(await buildOf(binary));
   const listen = `const line = [{ pid: process.pid, build: ${build} }, { failing: [], rexFound: true, resumed: [], release: ${JSON.stringify(release)} }].map((line) => JSON.stringify(line) + "\\n").join("");
-Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data() {} } });
-console.log("listens");`;
-  const quiet = Bun.spawn([process.execPath, "-e", listen], { stdout: "pipe" });
+let board;
+const alerts = [];
+const send = () => board !== undefined && alerts.length > 0 && board.write(alerts.splice(0).join(""));
+const said = (data) => data.toString().split("\\n").filter((text) => text !== "").map((text) => JSON.parse(text));
+Bun.listen({ unix: ${JSON.stringify(socketOf(home))}, socket: { open: (client) => client.write(line), data(client, data) {
+  if (said(data).some((told) => told.board === true)) board = client;
+  send();
+} } });
+console.log("listens");
+for await (const alert of console) {
+  alerts.push(alert + "\\n");
+  send();
+}`;
+  const quiet = Bun.spawn([process.execPath, "-e", listen], { stdin: "pipe", stdout: "pipe" });
   await quiet.stdout.getReader().read();
   return quiet;
 }
@@ -161,6 +174,12 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
   });
   screen.onData((reply) => terminal.write(reply));
   if (theme !== undefined) answerColors(screen, theme, (reply) => terminal.write(reply));
+  /** The text of each OSC 777 that the board printed, for example `notify;<title>;<body>`. */
+  const notifications: string[] = [];
+  screen.parser.registerOscHandler(777, (data) => {
+    notifications.push(data);
+    return true;
+  });
   // The data folder of OpenTUI, where its tree-sitter client makes its folders, is the default one in the home folder, also when the user sets XDG_DATA_HOME.
   const env = { ...process.env, ...offline, HOME: home, TMPDIR: temp, XDG_DATA_HOME: join(home, ".local", "share") };
   const board = Bun.spawn([...wrapper, binary], { terminal, env });
@@ -178,6 +197,14 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
      */
     end,
     press: (keys: string) => terminal.write(keys),
+    /** Makes the quiet telemetry send the alert to the board. */
+    alert(notification: Notification) {
+      if (quiet === undefined) throw new Error("Only the quiet telemetry of a screen sends an alert.");
+      quiet.stdin.write(`${JSON.stringify({ alert: notification })}\n`);
+      quiet.stdin.flush();
+    },
+    /** The text of each OSC 777 that the board printed so far. */
+    notifications: () => [...notifications],
     /** The text color and the background of the cell in column `x` of line `y`, each as `#rrggbb`, or "default" for the color of the terminal. */
     colorsAt(x: number, y: number) {
       const cell = screen.buffer.active.getLine(y)?.getCell(x);

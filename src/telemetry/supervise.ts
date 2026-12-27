@@ -59,7 +59,7 @@ function historyOf(state: AgentState, contact: Contact, stage: Stage["kind"] | n
 export function superviseAgents(
   control: Control,
   warn: (message: string) => void,
-  notify: ((notification: Notification) => Promise<void>) | undefined,
+  notify: ((notification: Notification) => void) | undefined,
   rexFound: boolean,
   onResumed: (resumed: readonly Resumed[]) => void,
   close: Tabs["close"],
@@ -200,7 +200,7 @@ export function superviseAgents(
   function notifyNeed(row: AgentRow, reason: NeedsYouReason): void {
     if (notify === undefined || isQuiet(current.config.notifications.quiet_time, current.now())) return;
     const message = `${row.label}. ${needText(reason, row)}`;
-    notify({ title: `Lander: agent ${row.id} needs you`, message }).catch((error: unknown) => warn(`The notification of agent ${row.id} failed. ${String(error)}`));
+    notify({ title: `Lander: agent ${row.id} needs you`, message });
   }
 
   /**
