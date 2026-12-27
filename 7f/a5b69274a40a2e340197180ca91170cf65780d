@@ -1,0 +1,47 @@
+tests/tui/rex.test.ts
+  s_711a85b18724f2::t_3878a2a06a7322 148-149
+  s_711a85b18724f2::t_8853885142615f 127,130,134,143,147
+  s_711a85b18724f2::t_83fcc29d1d334b 126,135
+  s_711a85b18724f2::t_38b28f7d74fbd7 2,8,75-87,89-125,128-129,131-133,136-142,144-146,150-152
+  s_711a85b18724f2::t_87881188347317 88
+docs/product-intent/agent.md
+  s_711a85b18724f2::t_56d02fc70614cc 48
+docs/architecture-intent/harness.md
+  s_711a85b18724f2::t_16def972cbc91a 29
+  s_711a85b18724f2::t_56d02fc70614cc 30-32
+tests/harness/bin/rex
+  s_711a85b18724f2::t_0a3070b9af8617 44
+  s_711a85b18724f2::t_c1375d206fc99f 5-9,17-20,23,26-35,39,45
+src/harness/rex.ts
+  s_711a85b18724f2::t_bf130fbcab320e 121,131,139-140
+  s_711a85b18724f2::t_83fcc29d1d334b 56-58,87,89,96
+  s_711a85b18724f2::t_d27586e821357f 53-55,61-64,71-72,76-77,83-85,88,90,98,114-116,122-130,132,134
+  s_711a85b18724f2::t_0750f48169e6a1 65-68,70,78-82,86,91-95,97,99,133,135-138
+  s_711a85b18724f2::t_fa2210f2b65e8e 73-75
+src/telemetry/process/run.ts
+  s_711a85b18724f2::t_3b2e8f53541a95 3-5,39-40,69-76,97,128
+  s_711a85b18724f2::t_8853885142615f 77,124,135
+tests/harness/rex.test.ts
+  s_711a85b18724f2::t_29c9af2653c3c4 48,147-186,193-195,197,200
+  s_711a85b18724f2::t_83fcc29d1d334b 187-192
+  s_711a85b18724f2::t_0750f48169e6a1 196,198-199,201-210
+  s_711a85b18724f2::t_b46bd26a07d209 211
+tests/tui/telemetry-home.ts
+  s_711a85b18724f2::t_83fcc29d1d334b 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7fa5b69274a40a2e340197180ca91170cf65780d",
+  "prompts": {},
+  "sessions": {
+    "s_711a85b18724f2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ba9bf5fb28c4",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
