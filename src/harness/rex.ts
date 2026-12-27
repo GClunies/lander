@@ -50,17 +50,53 @@ export async function rexServerRuns(places: RexPlaces): Promise<boolean> {
   return found !== undefined && (await Bun.spawn([found, "--autostart=false", "server", "status"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited) === 0;
 }
 
-/**
- * The ID of the first Rex session, in the order of `session.list`, whose label is the label with case ignored, as `-s` matches a label.
- * Rex lets two sessions have one label, and `-s` fails for a label that two sessions have, so Lander gives Rex the ID.
- */
-async function sessionLabeled(label: string): Promise<string | undefined> {
-  const { code, output, errors } = await rex("api", "call", "session.list");
+/** A Rex session as `session.list` gives it. */
+type RexSession = { readonly session_id: string; readonly label: string };
+
+/** The Rex sessions, in the order of `session.list`, with the global options of rex before the call. */
+async function sessions(...options: string[]): Promise<RexSession[]> {
+  const { code, output, errors } = await rex(...options, "api", "call", "session.list");
   const listed: unknown = code === 0 ? JSON.parse(output) : undefined;
   if (!isTable(listed) || !Array.isArray(listed.sessions)) throw new Error(`Rex listed no sessions: ${errors.trim() || output.trim()}`);
+  return listed.sessions.filter((each: unknown): each is RexSession => isTable(each) && typeof each.session_id === "string" && typeof each.label === "string");
+}
+
+/**
+ * The ID of the first of the Rex sessions whose label is the label with case ignored, as `-s` matches a label. Rex lets two sessions
+ * have one label, and `-s` fails for a label that two sessions have, so Lander gives Rex the ID.
+ */
+function sessionLabeled(listed: readonly RexSession[], label: string): string | undefined {
   const wanted = label.toLowerCase();
-  const session: unknown = listed.sessions.find((each: unknown) => isTable(each) && typeof each.label === "string" && each.label.toLowerCase() === wanted);
-  return isTable(session) && typeof session.session_id === "string" ? session.session_id : undefined;
+  return listed.find((session) => session.label.toLowerCase() === wanted)?.session_id;
+}
+
+/** The global option of rex that keeps a call from starting a Rex server. */
+const noStart = "--autostart=false";
+
+/**
+ * Closes each Rex session whose label is one of the labels, with case ignored as in `sessionLabeled`, and that has no window, with
+ * `rex session kill` and the session ID. The label and the windows come from `session.view`, so a session that the user renamed after
+ * `session.list` stays. Each call has `--autostart=false`, so a check never starts a Rex server that the user stopped. Rex keeps a
+ * session after its last window closes, and has no call that closes a session only when it is empty, so a tab that opens between the view
+ * and the kill closes with the session. It changes no other session. A session that fails its view or its kill does not stop the check
+ * of the others, and the check then fails with each error.
+ */
+export async function closeEmptySessions(labels: readonly string[]): Promise<void> {
+  const wanted = new Set(labels.map((label) => label.toLowerCase()));
+  const failures: string[] = [];
+  for (const { session_id, label } of await sessions(noStart)) {
+    if (!wanted.has(label.toLowerCase())) continue;
+    const viewed = await rex(noStart, "api", "call", "-s", session_id, "session.view");
+    const view: unknown = viewed.code === 0 ? JSON.parse(viewed.output) : undefined;
+    if (!isTable(view) || typeof view.label !== "string") {
+      failures.push(`Rex could not view the Rex session ${label}: ${viewed.errors.trim()}`);
+      continue;
+    }
+    if (!wanted.has(view.label.toLowerCase()) || (Array.isArray(view.windows) && view.windows.length > 0)) continue;
+    const killed = await rex(noStart, "session", "kill", session_id);
+    if (killed.code !== 0) failures.push(`Rex could not close the empty Rex session ${label}: ${killed.errors.trim()}`);
+  }
+  if (failures.length > 0) throw new Error(failures.join(" "));
 }
 
 /**
@@ -75,23 +111,33 @@ function windowLabel(name: string): string {
 /**
  * Opens a Rex tab in the Rex session of the Repo, the first session with the label `rexSession`, and makes that session when no session
  * has the label. The tab starts the interactive login shell of the user in the folder, and Rex types the command line into it, as a user
- * does, so the prompt hooks of the shell run first. A tab name becomes the window label of the tab.
+ * does, so the prompt hooks of the shell run first. A tab name becomes the window label of the tab. When the new window fails and the
+ * session is gone from `session.list`, because `closeEmptySessions` of another process closed it, it opens the tab one more time in the
+ * session that has the label now, or in a new one.
  */
 export async function openTab({ command, folder, rexSession, tabName }: Launch, args: readonly string[]): Promise<RexBlockId> {
   const layout = { block: { flavor: "com.superlogical.terminal.shell", options: { cwd: folder, initial_input: `${commandLine(command, args)}\n` } } };
   const named = tabName === undefined ? {} : { window_label: windowLabel(tabName) };
-  const session = await sessionLabeled(rexSession);
-  // A new session gets the tab as its first window, so it has no other tab.
-  const call =
-    session === undefined
-      ? ["session.create", JSON.stringify({ label: rexSession, initial_windows: [{ ...named, layout }] })]
-      : ["-s", session, "session.new_window", JSON.stringify({ focus: false, ...named, layout })];
-  const { code, output, errors } = await rex("api", "call", ...call);
-  const result: unknown = code === 0 ? JSON.parse(output) : undefined;
-  const opened: unknown = session === undefined && isTable(result) && Array.isArray(result.initial_windows) ? result.initial_windows[0] : result;
-  const block = isTable(opened) && Array.isArray(opened.block_ids) ? opened.block_ids[0] : undefined;
-  if (typeof block !== "string") throw new Error(`Rex opened no tab in the Rex session ${rexSession} for ${folder}: ${errors.trim() || output.trim()}`);
-  return block as RexBlockId;
+  const open = async (session: string | undefined): Promise<{ block: RexBlockId } | { failure: string }> => {
+    // A new session gets the tab as its first window, so it has no other tab.
+    const call =
+      session === undefined
+        ? ["session.create", JSON.stringify({ label: rexSession, initial_windows: [{ ...named, layout }] })]
+        : ["-s", session, "session.new_window", JSON.stringify({ focus: false, ...named, layout })];
+    const { code, output, errors } = await rex("api", "call", ...call);
+    const result: unknown = code === 0 ? JSON.parse(output) : undefined;
+    const opened: unknown = session === undefined && isTable(result) && Array.isArray(result.initial_windows) ? result.initial_windows[0] : result;
+    const block: unknown = isTable(opened) && Array.isArray(opened.block_ids) ? opened.block_ids[0] : undefined;
+    return typeof block === "string" ? { block: block as RexBlockId } : { failure: errors.trim() || output.trim() };
+  };
+  const session = sessionLabeled(await sessions(), rexSession);
+  let opened = await open(session);
+  if ("failure" in opened && session !== undefined) {
+    const listed = await sessions();
+    if (!listed.some(({ session_id }) => session_id === session)) opened = await open(sessionLabeled(listed, rexSession));
+  }
+  if ("failure" in opened) throw new Error(`Rex opened no tab in the Rex session ${rexSession} for ${folder}: ${opened.failure}`);
+  return opened.block;
 }
 
 /** Types text into the tab, as the user types it. */

@@ -52,6 +52,7 @@ export function fakeRex(file: string, calls?: string) {
     "#!/bin/sh",
     ...(calls === undefined ? [] : [`echo "$*" >> '${calls}'`]),
     'case "$1 $5" in',
+    `  "--autostart=false ") [ "$4" = session.list ] || exit 1; echo '{"sessions":[]}' ;;`,
     `  "api com.superlogical.terminal.process") echo '{"child":{"pid":1}}' ;;`,
     `  "api com.superlogical.terminal.program_status") echo '{"records":[{"state":"idle","updated_at":"2026-12-11T00:00:00Z"}]}' ;;`,
     '  "wait "*) while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done ;;',

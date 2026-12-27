@@ -1,6 +1,8 @@
 import { followConfig, userConfigFile } from "../../core/config/load.ts";
 import { watchDatabase } from "../../core/database.ts";
-import { closeTab, rexFound, rexSearch } from "../../harness/rex.ts";
+import { rexSessionOf } from "../../core/config/user-file.ts";
+import type { RexBlockId } from "../../harness/contract.ts";
+import { closeEmptySessions, closeTab, rexFound, rexSearch } from "../../harness/rex.ts";
 import { connectGitHub, RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
 import { type Notification, notifyMacOS } from "../notify.ts";
@@ -34,6 +36,8 @@ const stopLimit = 30_000;
  * commit of another process, for example an agent start or a write of the user on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
+ * After each poll, after each commit of another process, and after each tab that it closes, it closes each empty Rex session of a Repo of
+ * the config, one check at a time.
  * Each warning of the process, of a poll, of the agents, of the config, or of the check for a release, goes through one `pollWarnings`, so a warning that repeats is
  * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
  * connection the reads that keep failing and the agents whose resume by the process ended. It finds rex one time at its start, and tells
@@ -62,7 +66,15 @@ export async function runTelemetry(start: Control): Promise<void> {
   let config = await configNow();
   const channels = { macos: notifyMacOS, none: async () => undefined };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
-  const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed, closeTab);
+  // One check at a time, so two checks never kill one session twice. A process with no rex has its one warning already.
+  const closeEmpty = oneAtATime(async () => {
+    if (found) await closeEmptySessions(config.repos.map(rexSessionOf)).catch((error: unknown) => warn(`Lander could not close the empty Rex sessions of the Repos. ${String(error)}`));
+  });
+  const close = async (block: RexBlockId) => {
+    await closeTab(block);
+    void closeEmpty();
+  };
+  const agents = superviseAgents({ ...start, config }, warn, notify, found, claimed.resumed, close);
   // The abort of the stop kills each command of a rung that runs, so no command outlives telemetry or its time limit.
   const stop = new AbortController();
   exitOnStop(() => {
@@ -82,6 +94,7 @@ export async function runTelemetry(start: Control): Promise<void> {
     db,
     () => {
       agents.reconcile();
+      void closeEmpty();
       if (!stop.signal.aborted) void sendWrites();
     },
     (error) => {
@@ -108,16 +121,18 @@ export async function runTelemetry(start: Control): Promise<void> {
       await linkBranchPullRequests(db, github, config.repos, failedRead, Date.now);
       await pollPullRequests(db, github, failedRead, Date.now);
       // After the reads of the PRs, so a PR that the agent opened in this poll keeps the agent.
-      await endAbandonedAgents({ ...start, config }, readFailed, closeTab, notify, warn);
+      await endAbandonedAgents({ ...start, config }, readFailed, close, notify, warn);
       await pollReviewQueue(db, github, config.review_queue, config.repos, failed);
       await pollRungs(db, github, config, failed, Date.now, stop.signal);
       await sendWrites();
+      await closeEmpty();
       endPoll();
       agents.reconcile();
       await Bun.sleep(interval);
     } catch (error) {
       if (!(error instanceof RateLimited)) throw error;
       warn(error.message);
+      await closeEmpty();
       retryPoll();
       await Bun.sleep(error.until - Date.now());
     }
