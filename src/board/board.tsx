@@ -36,6 +36,22 @@ type Binding = { keys: string[]; label: string; does: string; list?: () => void;
 /** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
+/**
+ * The most UTF-8 bytes of the title and the body of an alert. OpenTUI 0.9.17 writes no OSC 777 at all for a longer one, because the
+ * sequence must fit in its control packet of 4,096 bytes: a body of 4,050 characters printed, and one of 4,100 did not.
+ */
+const alertBytes = 4000;
+const ellipsis = "…";
+
+/** The body of an alert, cut at a code point and ended with an ellipsis when the title and the body do not fit in `alertBytes`. */
+function fitted(title: string, message: string): string {
+  const encoder = new TextEncoder();
+  const room = alertBytes - encoder.encode(title).length;
+  if (encoder.encode(message).length <= room) return message;
+  const { read } = encoder.encodeInto(message, new Uint8Array(room - encoder.encode(ellipsis).length));
+  return `${message.slice(0, read)}${ellipsis}`;
+}
+
 /** The board on a database whose version this build knows. `onNewer` runs when another build migrates the database to a newer version. */
 function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const renderer = useRenderer();
@@ -62,7 +78,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (open) setData(read());
   };
   onCleanup(watchDatabase(db, reload, props.onNewer));
-  const telemetry = from<TelemetryState>(props.telemetry, { kind: "waiting" });
+  const telemetry = from<TelemetryState>((set) => props.telemetry(set, ({ title, message }) => void renderer.triggerNotification(fitted(title, message), title)), { kind: "waiting" });
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
   // With no config.toml, the empty list names the setup.
@@ -445,8 +461,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   );
 }
 
-/** The config of the renderer of the board. The board quits on ctrl+c itself, so that ctrl+c in the editor does not quit. */
-export const boardRenderer = { exitOnCtrlC: false } as const;
+/**
+ * The config of the renderer of the board. The board quits on ctrl+c itself, so that ctrl+c in the editor does not quit. OpenTUI finds
+ * no support for notifications in Rex, and Rex shows OSC 777 as a notification of macOS with the Rex icon, so the board picks OSC 777.
+ */
+export const boardRenderer = { exitOnCtrlC: false, environment: { OPENTUI_NOTIFICATION_PROTOCOL: "osc777" } } as const;
 
 /**
  * The board, and in its place the frame of `NewerFrame` after another build migrated the database to a version that this build does not

@@ -48,11 +48,15 @@ function rexFolder(): string {
 /**
  * The telemetry process of the home folder, with a fake GitHub and a fake harness. Each call to them prints one line: `github`, `deliver`,
  * `start`, or `resume`. The process prints `SIGTERM` when it gets the signal, before the stop of telemetry. GitHub asks for a retry after
- * one second, so telemetry polls one time each second, and no poll is complete. The harness reports idle, and each delivery runs until
- * the file `release` exists, or fails at once when `delivery` is "fail". With `rex`, the process finds a fake rex in `REX_BIN_DIR`, and
+ * one second, so telemetry polls one time each second, and no poll is complete. The harness reports idle, or that it asks for a
+ * permission when `status` is "permission", and each delivery runs until the file `release` exists, or fails at once when `delivery` is
+ * "fail". With `rex`, the process finds a fake rex in `REX_BIN_DIR`, and
  * without it, no place where telemetry looks has rex. `lines` holds each line of the output so far, with each warning.
  */
-function telemetryOf(home: string, { delivery = "release", rex = true }: { delivery?: "release" | "fail"; rex?: boolean } = {}) {
+function telemetryOf(
+  home: string,
+  { delivery = "release", rex = true, status = "idle" }: { delivery?: "release" | "fail"; rex?: boolean; status?: "idle" | "permission" } = {},
+) {
   const script = `
     import { existsSync } from "node:fs";
     import { loadConfig, userConfigFile } from ${JSON.stringify(join(src, "core", "config", "load.ts"))};
@@ -72,7 +76,7 @@ function telemetryOf(home: string, { delivery = "release", rex = true }: { deliv
       deliver: async () => (console.log("deliver"), ${delivery === "fail" ? 'Promise.reject(new Error("The harness refused the prompt."))' : "released"}),
       status: () =>
         stoppable(async function* (stopped) {
-          yield { kind: "idle" };
+          yield ${status === "permission" ? '{ kind: "needs_user", reason: "permission" }' : '{ kind: "idle" }'};
           await stopped;
         }),
       subagents: () => ({ subagents: false }),
@@ -151,6 +155,22 @@ test.skipIf(rexAppHere)("telemetry that finds no rex writes one line for it in i
       rex: ["warning: Telemetry cannot find rex, so it cannot start or resume agents. It looks on the PATH, in $REX_BIN_DIR, in the folder where the Rex app installs rex, and in Rex.app."],
       agents: [],
     });
+  } finally {
+    child.kill("SIGKILL");
+    await child.exited;
+  }
+}, { timeout: 20_000 });
+
+test("an agent that starts to need the user while no board is open writes one line in the log, and no line again while it still needs the user", async () => {
+  const { home } = await agentHome();
+  const { child, lines } = telemetryOf(home, { status: "permission" });
+  const skipped = () => lines.filter((line) => line.startsWith("No board is open"));
+  try {
+    await until(() => skipped().length > 0);
+    // Each poll reconciles the agents again, and GitHub makes telemetry poll each second.
+    const polls = lines.filter((line) => line === "github").length;
+    await until(() => lines.filter((line) => line === "github").length >= polls + 2);
+    expect(skipped()).toEqual(["No board is open, so Lander sent no notification: Lander: agent 1 needs you."]);
   } finally {
     child.kill("SIGKILL");
     await child.exited;

@@ -104,7 +104,7 @@ export async function endAbandonedAgents(
   control: Control,
   readFailed: boolean,
   close: Tabs["close"],
-  notify: (notification: Notification) => Promise<void>,
+  notify: (notification: Notification) => void,
   warn: (message: string) => void,
 ): Promise<void> {
   if (readFailed) return;
@@ -114,7 +114,7 @@ export async function endAbandonedAgents(
       const message = `${reasonText(agent)}. Lander closed its Rex tab. ${keptText(agent, await commitsOf(agent))}`;
       console.log(`Agent ${agent.id} ended: ${message}`);
       if (!isQuiet(control.config.notifications.quiet_time, control.now())) {
-        notify({ title: `Lander: agent ${agent.id} ended`, message }).catch((error: unknown) => warn(`The notification of agent ${agent.id} failed. ${String(error)}`));
+        notify({ title: `Lander: agent ${agent.id} ended`, message });
       }
     } catch (error) {
       warn(`Lander could not end agent ${agent.id}, and the next poll tries again. ${String(error)}`);

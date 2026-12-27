@@ -44,19 +44,29 @@ export async function claimSocket(db: Database, socket: string, handlers: Bun.So
 /** The line that the board writes on each connection to its socket. A board of a later build can say more, and a refusal needs only the process ID. */
 const pidLine = z.object({ pid: z.number().int().positive() });
 
-/** The process ID in the line of the board that listens on the socket, or undefined when no board answers. */
-async function pidOf(socket: string): Promise<number | undefined> {
-  const line = Promise.withResolvers<string | undefined>();
+/** Gives the function that takes each chunk of a socket, and calls `onLine` with each whole line, with no newline, in order. */
+export function lineReader(onLine: (line: string) => void): (data: Uint8Array) => void {
   // A line can come in more than one chunk, and a chunk can end inside a character, so the decoder keeps the bytes of a cut character.
   const decoder = new TextDecoder();
   let text = "";
+  return (data) => {
+    text += decoder.decode(data, { stream: true });
+    for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n")) {
+      const line = text.slice(0, end);
+      text = text.slice(end + 1);
+      onLine(line);
+    }
+  };
+}
+
+/** The process ID in the line of the board that listens on the socket, or undefined when no board answers. */
+async function pidOf(socket: string): Promise<number | undefined> {
+  const line = Promise.withResolvers<string | undefined>();
+  const read = lineReader(line.resolve);
   const connection = await Bun.connect({
     unix: socket,
     socket: {
-      data(_, data) {
-        text += decoder.decode(data, { stream: true });
-        if (text.includes("\n")) line.resolve(text.slice(0, text.indexOf("\n")));
-      },
+      data: (_, data) => read(data),
       close: () => line.resolve(undefined),
     },
   }).catch(() => undefined);

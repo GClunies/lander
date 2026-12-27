@@ -2,6 +2,7 @@ import type { Subprocess } from "bun";
 import { closeSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { GitHubError } from "../github.ts";
+import type { Notification } from "../notify.ts";
 import { type LinearRequestError, LinearRateLimited } from "../tracker/linear.ts";
 import { build } from "./build.ts";
 import type { Release } from "./release.ts";
@@ -143,8 +144,11 @@ export type TelemetryState =
   /** Telemetry does not run, and the board does not start it again. `reason` is the exit code or the signal of the last start, or the error of a start. */
   | { readonly kind: "failed"; readonly reason: string; readonly log: string };
 
-/** Calls `onState` with each new state of telemetry, and gives the function that ends the watch. */
-export type TelemetryWatch = (onState: (state: TelemetryState) => void) => () => void;
+/**
+ * Calls `onState` with each new state of telemetry, and gives the function that ends the watch. With `onAlert`, the watch is the board:
+ * it calls `onAlert` with each alert that telemetry of this build sends.
+ */
+export type TelemetryWatch = (onState: (state: TelemetryState) => void, onAlert?: (notification: Notification) => void) => () => void;
 
 /**
  * Starts the command of telemetry with no terminal: in a new session, with no input, and with its output and its warnings at the end
@@ -177,7 +181,7 @@ async function reasonOf(child: Subprocess): Promise<string> {
  * runs from its first line of its state, and each change of that line gives a new state.
  */
 export function watchTelemetry(databaseFile: string, command: readonly string[]): TelemetryWatch {
-  return (onState) => {
+  return (onState, onAlert) => {
     let watching = true;
     let connection: Connection | undefined;
     /** Whether the board sent the stop to telemetry of another build. */
@@ -219,8 +223,10 @@ export function watchTelemetry(databaseFile: string, command: readonly string[])
       while (answer !== undefined) {
         connection = answer;
         if (!watching) return answer.end();
-        if (answer.identity?.build === build) answer.watchState((state) => show({ kind: "runs", ...state }));
-        else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
+        if (answer.identity?.build === build) {
+          answer.watchState((state) => show({ kind: "runs", ...state }));
+          if (onAlert !== undefined) answer.watchAlerts(onAlert);
+        } else show(restart(answer) ? { kind: "restarting" } : { kind: "other-build" });
         await answer.closed;
         answer = watching ? await connectTelemetry(databaseFile) : undefined;
       }

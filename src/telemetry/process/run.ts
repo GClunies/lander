@@ -5,7 +5,7 @@ import type { RexBlockId } from "../../harness/contract.ts";
 import { closeEmptySessions, closeTab, rexFound, rexSearch } from "../../harness/rex.ts";
 import { connectGitHub, RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
-import { type Notification, notifyMacOS } from "../notify.ts";
+import type { Notification } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
 import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
@@ -64,7 +64,13 @@ export async function runTelemetry(start: Control): Promise<void> {
   if (!found) warn(`${noRexNotice} ${rexSearch}`);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
-  const channels = { macos: notifyMacOS, none: async () => undefined };
+  // The board prints each alert in its Rex tab, and Rex shows it as a notification of macOS, because telemetry has no terminal.
+  const channels = {
+    macos: (notification: Notification) => {
+      if (!claimed.alert(notification)) console.log(`No board is open, so Lander sent no notification: ${notification.title}.`);
+    },
+    none: () => undefined,
+  };
   const notify = (notification: Notification) => channels[config.notifications.channel](notification);
   // One check at a time, so two checks never kill one session twice. A process with no rex has its one warning already.
   const closeEmpty = oneAtATime(async () => {

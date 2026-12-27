@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { openDatabase } from "../../src/core/database.ts";
-import { isQuiet } from "../../src/telemetry/notify.ts";
+import { isQuiet, type Notification } from "../../src/telemetry/notify.ts";
 import type { FailureKind } from "../../src/telemetry/failure-kind.ts";
 import { GitHubError } from "../../src/telemetry/github.ts";
 import { type FailedRead, pollWarnings, type TelemetryState, watchTelemetry } from "../../src/telemetry/process/background.ts";
@@ -25,30 +24,6 @@ test.each([
   { quiet: { from: 22 * 60, to: 7 * 60 }, hour: 12, minute: 0, expected: false },
 ])("the quiet time $quiet holds $hour:$minute: $expected", ({ quiet, hour, minute, expected }) => {
   expect(isQuiet(quiet, time(hour, minute))).toBe(expected);
-});
-
-test("a macOS notification runs osascript with the title and the message as arguments, so no text runs as AppleScript", async () => {
-  // The notification runs in a process that finds a fake osascript first on its PATH. The fake writes its arguments to a file, so the test sends no notification.
-  const bin = scratchFolder("lander-bin-");
-  const args = join(bin, "args.txt");
-  await Bun.write(join(bin, "osascript"), `#!/bin/sh\nprintf '%s\\n' "$@" > ${args}\n`);
-  await chmod(join(bin, "osascript"), 0o755);
-  const notify = `${import.meta.dir}/../../src/telemetry/notify.ts`;
-  const script = `import { notifyMacOS } from ${JSON.stringify(notify)};
-    await notifyMacOS({ title: "Lander: agent 1 needs you", message: '#14 "quoted" & end tell. The harness reports: permission.' });`;
-  const run = Bun.spawn([process.execPath, "-e", script], { env: { ...Bun.env, PATH: `${bin}:${Bun.env.PATH}` }, stdout: "ignore", stderr: "inherit" });
-  expect(await run.exited).toBe(0);
-  expect((await Bun.file(args).text()).split("\n")).toEqual([
-    "-e",
-    "on run argv",
-    "-e",
-    "display notification (item 2 of argv) with title (item 1 of argv)",
-    "-e",
-    "end run",
-    "Lander: agent 1 needs you",
-    '#14 "quoted" & end tell. The harness reports: permission.',
-    "",
-  ]);
 });
 
 /** Runs one poll for each list of messages, and gives each line that the polls write. */
@@ -187,20 +162,23 @@ async function connect(file: string): Promise<Connection> {
   return connection;
 }
 
-/** Gives each line of the state that the connection gets, one at a time, in order. */
-function stateLinesOf(connection: Connection): () => Promise<TelemetryLine> {
-  const heard: TelemetryLine[] = [];
-  const waiting: ((line: TelemetryLine) => void)[] = [];
-  connection.watchState((line) => {
+/** Gives each value that the watch calls its function with, one at a time, in order. */
+function heardOf<T>(watch: (on: (value: T) => void) => void): () => Promise<T> {
+  const heard: T[] = [];
+  const waiting: ((value: T) => void)[] = [];
+  watch((value) => {
     const waiter = waiting.shift();
-    if (waiter === undefined) heard.push(line);
-    else waiter(line);
+    if (waiter === undefined) heard.push(value);
+    else waiter(value);
   });
   return () => {
-    const line = heard.shift();
-    return line === undefined ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(line);
+    const value = heard.shift();
+    return value === undefined ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(value);
   };
 }
+
+/** Gives each line of the state that the connection gets, one at a time, in order. */
+const stateLinesOf = (connection: Connection): (() => Promise<TelemetryLine>) => heardOf((on) => connection.watchState(on));
 
 test.each([true, false])(
   "a connection gets the reads that keep failing, whether telemetry found rex (%p), and the resumes that ended, after the identity line and at each change, a later connection gets the last line, and the stop line still gives its waits",
@@ -279,14 +257,32 @@ test("a large list of the reads that keep failing, with characters of more than 
   for (const connection of [first, second]) connection.end();
 });
 
-test("the board shows telemetry of this build as running from its first line of the state, with whether it found rex, the resumes that ended, and the newer release, and shows each change", async () => {
+const needsYou: Notification = { title: "Lander: agent 1 needs you", message: "#14 One agent. The harness asks for a permission." };
+const ended: Notification = { title: "Lander: agent 2 ended", message: "#15 closed with no PR of the agent. Lander closed its Rex tab." };
+
+/** Waits until `check` holds, and fails after 2 seconds. */
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (const deadline = Date.now() + 2000; !check(); await Bun.sleep(10)) {
+    if (Date.now() > deadline) throw new Error(`${what} did not happen`);
+  }
+}
+
+/** A connection to the socket that writes nothing, as `lander status` connects, and gives each line that it got so far. */
+async function listen(file: string): Promise<() => Record<string, unknown>[]> {
+  let text = "";
+  await Bun.connect({ unix: join(file, "..", "telemetry.sock"), socket: { data: (_, data) => void (text += data.toString()) } });
+  return () => text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+}
+
+test("the board shows telemetry of this build as running from its first line of the state, with whether it found rex, the resumes that ended, and the newer release, shows each change, and gets each alert", async () => {
   const { file, telemetry } = await claimed(false);
   const states: TelemetryState[] = [];
+  const alerts: Notification[] = [];
   const shown = async (count: number) => {
     while (states.length < count) await Bun.sleep(10);
   };
   // Telemetry answers on the socket, so the board starts no command.
-  const end = watchTelemetry(file, ["false"])((state) => states.push(state));
+  const end = watchTelemetry(file, ["false"])((state) => states.push(state), (alert) => alerts.push(alert));
   await shown(1);
   telemetry.failing([failingOptions]);
   await shown(2);
@@ -294,11 +290,54 @@ test("the board shows telemetry of this build as running from its first line of 
   await shown(3);
   telemetry.release(release);
   await shown(4);
+  await until(() => telemetry.alert(needsYou), "the board line");
+  await until(() => alerts.length === 1, "the alert");
   end();
+  expect(alerts).toEqual([needsYou]);
   expect(states).toEqual([
     { kind: "runs", failing: [], rexFound: false, resumed: [], release: null },
     { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [], release: null },
     { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume], release: null },
     { kind: "runs", failing: [failingOptions], rexFound: false, resumed: [resume], release },
   ]);
+});
+
+test("only the connection that watches the alerts gets each alert, with its title and its message, and a later connection gets no earlier alert", async () => {
+  const { file, telemetry } = await claimed();
+  expect(telemetry.alert(needsYou)).toBe(false);
+  const status = await listen(file);
+  await until(() => status().length === 2, "the first lines");
+  expect(telemetry.alert(needsYou)).toBe(false);
+
+  const board = await connect(file);
+  const next = heardOf<Notification>((on) => board.watchAlerts(on));
+  // The board says that it is the board with a line of its own, so telemetry knows it some time after the connection.
+  await until(() => telemetry.alert(needsYou), "the board line");
+  expect(await next()).toEqual(needsYou);
+  expect(telemetry.alert(ended)).toBe(true);
+  expect(await next()).toEqual(ended);
+
+  const later = await listen(file);
+  await until(() => later().length === 2, "the first lines");
+  telemetry.failing([failingIssues]);
+  await until(() => status().length === 3 && later().length === 3, "the state line");
+  for (const lines of [status(), later()]) expect(lines.filter((line) => "alert" in line)).toEqual([]);
+  board.end();
+});
+
+test("an alert gives false once the board connection closes, and each alert after it too, and the next board gets only the alerts after its board line", async () => {
+  const { file, telemetry } = await claimed();
+  const board = await connect(file);
+  board.watchAlerts(() => undefined);
+  await until(() => telemetry.alert(needsYou), "the board line");
+  board.end();
+  await until(() => !telemetry.alert(needsYou), "the close of the board");
+  expect(telemetry.alert(ended)).toBe(false);
+
+  const reopened = await connect(file);
+  const next = heardOf<Notification>((on) => reopened.watchAlerts(on));
+  const later: Notification = { title: "Lander: agent 3 needs you", message: "#16 One more agent. The harness asks a question." };
+  await until(() => telemetry.alert(later), "the board line of the next board");
+  expect(await next()).toEqual(later);
+  reopened.end();
 });
