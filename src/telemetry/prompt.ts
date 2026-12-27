@@ -133,6 +133,11 @@ export function issueCount(issues: readonly unknown[]): string {
   return `${issues.length} ${issues.length === 1 ? "Issue" : "Issues"}`;
 }
 
+/** The branch of the worktree, so that the agent does not guess it when it publishes a PR (`PROD-AGENT-049`). */
+function branchLine(branch: string): string {
+  return `The branch of your worktree is \`${branch}\`.`;
+}
+
 /** The link that telemetry follows from a PR to a request: the head branch of the PR is the branch of the worktree. */
 function branchRule(branch: string): string {
   return `Lander follows a PR only when its head branch is \`${branch}\`, the branch of your worktree. Open each PR of the request from that branch.`;
@@ -147,7 +152,7 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
-      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule, oweRule, "", approachRule];
+      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule, `${branchLine(branch)} Open the PR from that branch.`, oweRule, "", approachRule];
     }
     case "request":
       return [`Your request in the Repo ${repo}:`, "", assignment.request, "", "The request is done when the change does what it asks.", branchRule(branch)];
@@ -173,6 +178,7 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
         "",
         "Each Issue is done when its change meets each of its acceptance criteria. Open one PR for each Issue.",
         closeRule,
+        branchLine(branch),
         oweRule,
         "",
         approachRule,
