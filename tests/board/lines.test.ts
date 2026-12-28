@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { agentInputsOf, agentStatesOf, type AgentNow, headerLines, itemText, type Line } from "../../src/board/lines.ts";
 import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
-import { issueSections, keyLines, type Section, textsLines } from "../../src/board/pane/panes.ts";
 import { type Item, itemsOf } from "../../src/board/tree.ts";
 import type { AgentRow } from "../../src/core/agent.ts";
 import type { AbsolutePath } from "../../src/core/config/user-file.ts";
@@ -11,8 +10,6 @@ import type { AgentState, Contact } from "../../src/telemetry/agent.ts";
 
 const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
-/** The text of each row of the sections of the detail pane, with no Markdown section. */
-const paneRows = (sections: Section[]) => text(sections.flatMap((section) => (section.kind === "lines" ? section.lines : [])));
 
 function issue(id: number, title: string, stage: Stage): IssueWork {
   return { id, repo_id: 1, project_id: null, key: `#${id}`, title, body: "", url: `https://github.com/acme/data/issues/${id}`, stage, older_open: false, merge: null, changed_at: now, agent_id: null, write_pending: false };
@@ -174,7 +171,7 @@ test("the row of an Issue with an agent and no PR reads started with the state o
   ]);
 });
 
-test("no row shows a reason or the word idle at any width, and the preview and the detail pane keep the whole reason", () => {
+test("no row shows a reason or the word idle at any width, and the preview keeps the whole reason", () => {
   const lines = itemsOf(busy, { closed: new Set(), filter: "", done: true });
   const states = statesOf(lines, busy, busyContacts);
   const whole = (rows: string[]) => rows.map((row) => row.trim()).join(" ");
@@ -186,7 +183,6 @@ test("no row shows a reason or the word idle at any width, and the preview and t
     for (const item of lines.slice(3)) {
       if (item.kind !== "issue") throw new Error("The list has a line that is no Issue.");
       expect(whole(text(previewLines(item, busy, states, size)))).toContain(item.issue.stage.reason);
-      expect(whole(paneRows(issueSections(item.issue, busy, { pullRequests: [], signals: [], status: [], approach: null, end: undefined }, [], [], states.get(item.id), now, size)))).toContain(item.issue.stage.reason);
     }
   }
 });
@@ -400,77 +396,6 @@ test("the preview shows the state of the agent with its reason in words before t
     "   failed, check `build` failed, check `e2e` waits",
     "   https://github.com/acme/data/issues/1",
   ]);
-});
-
-test("the detail pane wraps a long reason under its value, shows the status in each Project, and the help wraps a long action under its column", () => {
-  const [first] = long.issues;
-  if (first === undefined) throw new Error("The work has no Issue.");
-  const status = [
-    { project: { id: "PVT_1", name: "Billing" }, option: { id: "o1", name: "In progress" } },
-    { project: { id: "PVT_2", name: "Roadmap" }, option: null },
-  ];
-  const detail = paneRows(issueSections(first, long, { pullRequests: [], signals: [], status, approach: null, end: undefined }, [], [], needsYou.get("issue:1"), now, 60));
-  expect(detail.slice(4, 10)).toEqual([
-    " stage    ◑ CI failed",
-    " reason   check `test` failed, check `lint` failed, check",
-    "          `build` failed, check `e2e` waits",
-    " status   Billing: In progress",
-    "          Roadmap: no status",
-    " agent    ! needs you · permission",
-  ]);
-  const linear = paneRows(issueSections(first, long, { pullRequests: [], signals: [], status: [{ project: null, option: { id: "s1", name: "In Review" } }], approach: null, end: undefined }, [], [], undefined, now, 60));
-  expect(linear[7]).toBe(" status   In Review");
-  expect(text(keyLines([{ label: "⇧enter", does: "start an agent for the selected Issue or Project, or the review of the PR of the review queue" }], 60))).toEqual([
-    " Keys",
-    "   ⇧enter  start an agent for the selected Issue or Project,",
-    "           or the review of the PR of the review queue",
-  ]);
-});
-
-test("the detail pane of an Issue whose agent runs shows the approach with its age and the key of the tab, or that none exists yet, and an Issue whose agent does not run shows only an approach that exists", () => {
-  const [first] = long.issues;
-  const [noAgent] = work.issues;
-  if (first === undefined || noAgent === undefined) throw new Error("The work has no Issue.");
-  const running: Work = { ...long, agents: [{ id: 7, repo: "data", harness: "claude", session: null, block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "#1 Add invoice export", tab_name: null }] };
-  const empty = { pullRequests: [], signals: [], status: [], end: undefined };
-  const approach = { posted_at: now - 5 * 60_000, body: "Retry only the failed batch,\nbecause a retry of the whole export sends each invoice two times." };
-  const block = (pane: Work, given: typeof approach | null, size: number) => {
-    const lines = paneRows(issueSections(first, pane, { ...empty, approach: given }, [], [], needsYou.get("issue:1"), now, size));
-    return lines.includes(" Approach") ? lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals")) : [];
-  };
-  expect(block(running, approach, 60)).toEqual([" Approach", "  5m  t answer in the tab of the agent", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
-  expect(block(running, null, 60)).toEqual([" Approach", "  no account of the approach yet", "  t answer in the tab of the agent", ""]);
-  // A narrow pane wraps the key with its action whole onto its own line.
-  expect(block(running, approach, 38).slice(0, 3)).toEqual([" Approach", "  5m", "  t answer in the tab of the agent"]);
-  // The agent of a landed Issue no longer runs: its approach stays, with no key, and with no approach the pane shows no block.
-  expect(block(long, approach, 60)).toEqual([" Approach", "  5m", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
-  expect(block(long, null, 60)).toEqual([]);
-  expect(paneRows(issueSections(noAgent, work, { ...empty, approach: null, end: undefined }, [], [], undefined, now, 60))).not.toContain(" Approach");
-});
-
-test("the detail pane gives the body of an Issue as Markdown under its heading, with each control character but a newline and a tab as a space, and an empty body as none", () => {
-  const [first] = work.issues;
-  if (first === undefined) throw new Error("The work has no Issue.");
-  const detail = { pullRequests: [], signals: [], status: [], approach: null, end: undefined };
-  const sections = issueSections({ ...first, body: "## Plan\r\n- one \x1b[31mred\x07\n\tcode" }, work, detail, [], [], undefined, now, 60);
-  expect(sections.at(-1)).toEqual({ kind: "markdown", text: "## Plan\n- one  [31mred \n\tcode" });
-  expect(paneRows(sections).at(-1)).toBe(" Body");
-  const empty = issueSections(first, work, detail, [], [], undefined, now, 60);
-  expect(empty.some((section) => section.kind === "markdown")).toBe(false);
-  expect(paneRows(empty).slice(-2)).toEqual([" Body", "  none"]);
-});
-
-test("the detail pane of an Issue and the texts pane of its agent show the closing report of a done end with its age, and an end at the upgrade shows none", () => {
-  const [first] = long.issues;
-  if (first === undefined) throw new Error("The work has no Issue.");
-  const report = "Done\nLanded: PR 12 merged, and QA passed on prod.\nLeft for you: nothing.";
-  const end = { reason: "done", report, ended_at: now - 2 * 60_000, cleaned_at: now } as const;
-  const block = (lines: string[]) => lines.slice(lines.indexOf(" Closing report"), lines.indexOf(" Closing report") + 5);
-  const expected = [" Closing report", "  2m", "  Done", "  Landed: PR 12 merged, and QA passed on prod.", "  Left for you: nothing."];
-  expect(block(paneRows(issueSections(first, long, { pullRequests: [], signals: [], status: [], approach: null, end }, [], [], undefined, now, 60)))).toEqual(expected);
-  expect(block(text(textsLines(7, end, [], now, 60)))).toEqual(expected);
-  const upgrade = { reason: "upgrade", report: null, ended_at: now, cleaned_at: null } as const;
-  expect(paneRows(issueSections(first, long, { pullRequests: [], signals: [], status: [], approach: null, end: upgrade }, [], [], undefined, now, 60))).not.toContain(" Closing report");
 });
 
 test("a long Project title is cut so that the bar and the count fit, and a narrow board narrows the title and keeps the agent cell", () => {

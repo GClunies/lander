@@ -96,9 +96,10 @@ function textSections(title: string, text: string, size: number): Section[] {
 }
 
 /**
- * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage, its status in each Project, the
- * state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, the closing report of its agent, its
- * signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body as Markdown.
+ * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage unless it is ready, its status in
+ * each Project, the state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, the closing report
+ * of its agent, its signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body as Markdown.
+ * A ready Issue has no reason row, because its one reason, `no agent yet`, repeats its agent row.
  */
 export function issueSections(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Section[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
@@ -117,7 +118,7 @@ export function issueSections(issue: IssueWork, work: Work, detail: IssueDetail,
     textLine(plain(issue.url), size, "faint"),
     blank(size),
     ...field("stage", stageParts(issue.stage), size),
-    ...field("reason", [{ text: plain(issue.stage.reason) }], size),
+    ...(issue.stage.kind === "ready" ? [] : field("reason", [{ text: plain(issue.stage.reason) }], size)),
     ...statuses.flatMap((status, at) => field(at === 0 ? "status" : "", status, size)),
     ...field("agent", state === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : agentParts(state, true), size),
     ...field("PRs", first, size),

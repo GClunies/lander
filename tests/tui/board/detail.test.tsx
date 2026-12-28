@@ -70,7 +70,7 @@ test("the Markdown of the detail pane draws a table cell and fenced code with no
 });
 
 test("the detail pane keeps its scroll under the help and under the editor, which each take its whole place, and a wheel turn over the header scrolls it", async () => {
-  using shown = await board({ height: 18 });
+  using shown = await board({ height: 17 });
   const { setup, waitFor } = shown;
   select(shown, github);
   setup.mockInput.pressEnter();
