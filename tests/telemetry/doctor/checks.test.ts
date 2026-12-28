@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
+import { loadConfig, loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import type { RepoEntry } from "../../../src/core/config/user-file.ts";
 import { connectDatabase, openDatabase } from "../../../src/core/database.ts";
 import { doctorFindings, agentFaults } from "../../../src/telemetry/doctor/doctor.ts";
@@ -17,7 +17,7 @@ type Mac = ReturnType<typeof fakeMac>;
 /** The faults of an agent in the Repo of the fake Mac, with the harness that its config.toml gives, the Linear teams of the Repo, and the environment of the checks. */
 async function faults(mac: Mac, linear: string[] = [], env = mac.env) {
   const repo: RepoEntry = { name: "repo", path: mac.repo, github: [], linear };
-  return agentFaults(await loadUserConfig(userConfigFile(mac.home)), repo, env);
+  return agentFaults(await loadUserConfig(userConfigFile(mac.home)), { ...repo, branch_prefix: undefined }, env);
 }
 
 const editConfig = (mac: Mac) => `$EDITOR '${userConfigFile(mac.home)}'`;
@@ -422,7 +422,7 @@ test("lander doctor names each status of a rung that no open GitHub Project and 
   } finally {
     linear.stop();
   }
-  const config = await loadUserConfig(userConfigFile(mac.home));
+  const config = await loadConfig(userConfigFile(mac.home));
   expect(await Promise.all(config.repos.map((repo) => agentFaults(config, repo, mac.env)))).toEqual([[]]);
 });
 

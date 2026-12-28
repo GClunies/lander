@@ -25,11 +25,14 @@ const devRung = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "m
 /**
  * A scene with an agent for #14 that started at the time 1000, its PR 12 open with a running check, and telemetry at the time 2500 that supervises it, with a
  * close of a tab that records each tab that it closes, and each notification that it sends. The worktree holds a commit that is on no other branch, as after a squash merge,
- * and an untracked, a modified, and an ignored file.
+ * and an untracked, a modified, and an ignored file. With `prefixAfterStart`, telemetry runs with that `agent.branch_prefix`, as after a change of the
+ * config after the start.
  */
-async function supervised(landerToml = "rungs = []\n") {
+async function supervised(landerToml = "rungs = []\n", prefixAfterStart?: string) {
   const world = await scene("", landerToml);
   const { id, agent } = await startAgent(world.control, { kind: "issue", reference: "#14" });
+  const { config } = world.control;
+  const later = prefixAfterStart === undefined ? config : { ...config, agent: { ...config.agent, branch_prefix: prefixAfterStart } };
   const folder = agent.folder;
   await Bun.write(join(folder, ".gitignore"), "dist/\n");
   await Bun.$`git -C ${folder} add .gitignore && git -C ${folder} ${git} commit -q -m ${"Ignore dist"}`;
@@ -45,7 +48,7 @@ async function supervised(landerToml = "rungs = []\n") {
   const warnings: string[] = [];
   const notifications: Notification[] = [];
   const notify = async (notification: Notification) => void notifications.push(notification);
-  const telemetry = superviseAgents({ ...world.control, now: () => 2_500 }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
+  const telemetry = superviseAgents({ ...world.control, config: later, now: () => 2_500 }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
   const signal = (source: string, observed_at: number, fact: string) =>
     recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, fact, url: `https://github.com/acme/data/${source}` });
   /** GitHub merges PR 12 as the commit m1, and a poll of telemetry sees it at the time 2000. */
@@ -61,6 +64,18 @@ async function supervised(landerToml = "rungs = []\n") {
   await Bun.sleep(20);
   return { ...world, id, agent, folder, telemetry, closed, warnings, notifications, signal, merge, facts, cleaned, branches };
 }
+
+test("an agent that started before a change of the branch prefix ends with its done end, and the cleanup deletes the branch that it started on", async () => {
+  const { db, id, folder, telemetry, merge, facts, cleaned, branches } = await supervised("rungs = []\n", "gclunies/");
+  merge();
+  telemetry.reconcile();
+  await until(() => facts().length === 1);
+  endAsDone(db, id, "Done\nLanded: PR 12.\nLeft for you: nothing.", 3_000);
+  telemetry.reconcile();
+  await until(cleaned);
+  expect(existsSync(folder)).toBe(false);
+  expect(await branches()).toEqual(["main"]);
+});
 
 test("in a Repo with no rungs, the agent gets the merge fact and then one done fact, runs and gets signals until its done end, and then its tab closes, its worktree goes with each of its files, its branch is deleted, and its rows stay", async () => {
   const { db, control, id, agent, folder, telemetry, closed, warnings, signal, merge, facts, cleaned, branches } = await supervised();

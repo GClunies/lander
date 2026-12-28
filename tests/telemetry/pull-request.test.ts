@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { forgetAgent } from "../../src/core/agent.ts";
+import { checkConfig } from "../../src/core/config/load.ts";
 import { readWorkRows } from "../../src/core/rows.ts";
 import { stage } from "../../src/core/stage.ts";
 import type { GitHub } from "../../src/telemetry/github.ts";
@@ -313,6 +315,23 @@ describe("the PRs of a request", () => {
     await link();
     expect(db.query("SELECT count(*) AS n FROM pull_request").get()).toEqual({ n: 1 });
     expect(signals(db)).toEqual(["PR 7 is open, with the head commit aaaaaaa"]);
+    expect(github.warnings).toEqual([]);
+  });
+
+  test("telemetry links the PRs of a request by the branch that its agent stored at its start, also after the branch prefix of the Repo changed", async () => {
+    const { db, configFile, repo, control } = await scene('[agent]\nbranch_prefix = "gclunies/"\n', undefined, ["acme/data"]);
+    await startAgent(control, { kind: "request", repo: "data", text: "Fix the typo in the README" });
+    await Bun.write(join(repo, ".lander.toml"), 'rungs = []\nbranch_prefix = "feat-"\n');
+    const { repos: changed } = await checkConfig(configFile, await Bun.file(configFile).text());
+    expect(changed.map(({ branch_prefix }) => branch_prefix)).toEqual(["feat-"]);
+    const branch = "gclunies/fix-the-typo-in-the-readme-rs";
+    const github = fakeGitHub((request) => {
+      if (request === "GET /repos/acme/data/pulls?state=all&head=acme%3Agclunies%2Ffix-the-typo-in-the-readme-rs&per_page=100") return [{ number: 7 }];
+      const read = responses[request];
+      return request === "GET /repos/acme/data/pulls/7" ? { ...(read as object), head: { sha: head, ref: branch, repo: { full_name: "acme/data" } } } : read;
+    });
+    await linkBranchPullRequests(db, github.github, changed, ({ error }) => github.warnings.push(error.message), () => 2_000);
+    expect(db.query("SELECT number, role, work_id FROM pull_request").all()).toEqual([{ number: 7, role: "change", work_id: 1 }]);
     expect(github.warnings).toEqual([]);
   });
 

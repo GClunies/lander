@@ -3,8 +3,9 @@ import { statfs } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { type BranchPrefix, branchPrefixOf } from "../../core/config/branch-prefix.ts";
 import { ConfigError } from "../../core/config/field.ts";
-import { loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../../core/config/load.ts";
+import { type Config, loadRepo, loadUserConfig, type UserConfig, userConfigFile } from "../../core/config/load.ts";
 import { folderName, installCommand, type SharedSkill, sharedSkills } from "../../core/config/skills.ts";
 import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../../core/config/user-file.ts";
 import { dataFolder, userDatabaseFile } from "../../core/database.ts";
@@ -20,7 +21,7 @@ import { isNewer, latestReleasePage, releaseText } from "../process/release.ts";
 import { type FailingRead, noRexNotice, telemetryLine, telemetryRuns } from "../process/socket.ts";
 import { connectLinear, LinearRequestError, linearSignedIn, linearToken } from "../tracker/linear.ts";
 import { connectStatusReads, type StatusReads } from "../tracker/statuses.ts";
-import { landerBranchCount, worktreeCount, worktreesFolder } from "../launch/worktree.ts";
+import { branchCount, takesBranchPrefix, worktreeCount, worktreesFolder } from "../launch/worktree.ts";
 import { behindNotes, originHeadFaults } from "./default-branch.ts";
 import { repoYesNotes } from "./merge-answers.ts";
 
@@ -158,24 +159,41 @@ async function signInFaults(repos: readonly RepoEntry[], env: Environment): Prom
   return new Map(found.flatMap(({ tracker, fault }) => (fault === undefined ? [] : [[tracker, fault] as const])));
 }
 
+/** The fault of a branch prefix that git refuses as the start of a branch name. With no git on the PATH, the check has no fault. */
+async function prefixFault({ prefix, source }: BranchPrefix, repo: RepoEntry, env: Environment): Promise<Fault | undefined> {
+  if ((await takesBranchPrefix(prefix, env.PATH)) !== false) return undefined;
+  const [file, key] = source === "config.toml" ? [userConfigFile(env.home), "agent.branch_prefix"] : [join(repo.path, ".lander.toml"), "branch_prefix"];
+  return { fault: `${file}: ${key} must be a branch prefix that git accepts, and git refuses the branch "${prefix}x".`, repair: editCommand(file) };
+}
+
+/** The settings of a Repo whose `.lander.toml` loads: the file as it is now for `lander doctor`, and the Repo of the start for `agentFaults`. */
+type SettingsOf = (repo: RepoEntry) => Promise<Pick<Config["repos"][number], "branch_prefix">>;
+
+/** The fault of each `.lander.toml` that does not load, and of each branch prefix that git refuses. The Repos that take the prefix of `config.toml` share its fault. */
+async function repoFaults(agent: AgentHarness["agent"], repos: readonly RepoEntry[], env: Environment, settingsOf: SettingsOf): Promise<Fault[]> {
+  const found = await Promise.all(repos.map((repo) => settingsOf(repo).then((settings) => prefixFault(branchPrefixOf(agent, settings), repo, env), configFault)));
+  return [...new Map(found.filter((fault) => fault !== undefined).map((fault) => [fault.fault, fault])).values()];
+}
+
 /**
- * The faults of the harness commands and the Repos, and of what each of them needs: the sign-ins, Rex, telemetry, the free space of the
- * disk, and the `origin/HEAD` of each Repo that git reads. A caller that also reads the faults of the sign-ins gives them.
+ * The faults of the harness command of the config and of its Repos, and of what each of them needs: the sign-ins, Rex, telemetry, the free
+ * space of the disk, the `.lander.toml` and the branch prefix of each Repo from `settingsOf`, and the `origin/HEAD` of each Repo that git reads.
+ * With no config, because `config.toml` does not load, the checks that need no config run. A caller that also reads the faults of the sign-ins gives them.
  */
 async function faultsOf(
-  commands: readonly HarnessCommand[],
-  repos: readonly RepoEntry[],
+  config: (AgentHarness & { readonly repos: readonly RepoEntry[] }) | undefined,
   env: Environment,
-  signedOut = signInFaults(repos, env),
+  settingsOf: SettingsOf = loadRepo,
+  signedOut = signInFaults(config?.repos ?? [], env),
 ): Promise<Fault[]> {
   const found = await Promise.all([
-    ...commands.map((command) => harnessFault(command, env)),
+    config === undefined ? undefined : harnessFault(agentCommand(config), env),
     signedOut.then((faults) => [...faults.values()]),
     programFault(rexServer, env),
     telemetryFault(env),
     diskFault(env),
-    ...repos.map((repo) => loadRepo(repo).then(() => undefined, configFault)),
-    originHeadFaults(repos, env.PATH),
+    config === undefined ? [] : repoFaults(config.agent, config.repos, env, settingsOf),
+    originHeadFaults(config?.repos ?? [], env.PATH),
   ]);
   return found.flat().filter((fault) => fault !== undefined);
 }
@@ -396,36 +414,44 @@ function counted(count: number, one: string, more: string): string {
   return `${count} ${count === 1 ? one : more}`;
 }
 
-/** The note of the count of the worktrees of the agents, and of the branches `lander/*` of each Repo that git reads. */
-async function worktreeNote(repos: readonly RepoEntry[], env: Environment): Promise<Note> {
+/** The part of the worktree note of the branches under the branch prefix of the Repo, or none when git cannot read the Repo or its `.lander.toml`, which has a fault of its own, does not load. */
+async function branchPart(agent: AgentHarness["agent"], repo: RepoEntry, PATH: string): Promise<string[]> {
+  const loaded = await loadRepo(repo).catch((error: unknown) => {
+    if (!(error instanceof ConfigError)) throw error;
+  });
+  if (loaded === undefined) return [];
+  const { prefix } = branchPrefixOf(agent, loaded);
+  const count = await branchCount(repo.path, prefix, PATH);
+  return count === undefined ? [] : [`the Repo ${repo.name} has ${counted(count, `${prefix}* branch`, `${prefix}* branches`)}`];
+}
+
+/** The note of the count of the worktrees of the agents, and of the branches under the branch prefix of each Repo of the config. */
+async function worktreeNote(config: Pick<UserConfig, "agent" | "repos"> | undefined, env: Environment): Promise<Note> {
   const [worktrees, branches] = await Promise.all([
     worktreeCount(env.home),
-    Promise.all(repos.map(async ({ name, path }) => ({ name, count: await landerBranchCount(path, env.PATH) }))),
+    Promise.all(config === undefined ? [] : config.repos.map((repo) => branchPart(config.agent, repo, env.PATH))),
   ]);
-  const parts = [
-    `The folder ${worktreesFolder(env.home)} holds ${counted(worktrees, "worktree", "worktrees")}`,
-    ...branches.flatMap(({ name, count }) => (count === undefined ? [] : [`the Repo ${name} has ${counted(count, "lander/* branch", "lander/* branches")}`])),
-  ];
+  const parts = [`The folder ${worktreesFolder(env.home)} holds ${counted(worktrees, "worktree", "worktrees")}`, ...branches.flat()];
   return { note: `${new Intl.ListFormat("en").format(parts)}.`, check: worktreeSizes(env.home) };
 }
 
-/** The keys of the config that give the harness of an agent and its command. */
+/** The keys of the config that give the harness of an agent, its command, and the branch prefix of its worktree. */
 type AgentHarness = Pick<UserConfig, "agent" | "harness">;
 
 function agentCommand({ agent, harness }: AgentHarness): HarnessCommand {
   return { key: `harness.${agent.harness}.command`, command: harness[agent.harness].command };
 }
 
-/** The faults that stop an agent in the Repo: the checks of `lander doctor` for the harness and the Repo of the agent. An agent starts only with no fault. */
-export function agentFaults(config: AgentHarness, repo: RepoEntry, env = userEnvironment()): Promise<Fault[]> {
-  return faultsOf([agentCommand(config)], [repo], env);
+/** The faults that stop an agent in the Repo: the checks of `lander doctor` for the harness and the Repo of the agent, with the branch prefix that the Repo gives the branch of the start. An agent starts only with no fault. */
+export function agentFaults(config: AgentHarness, repo: RepoEntry & Pick<Config["repos"][number], "branch_prefix">, env = userEnvironment()): Promise<Fault[]> {
+  return faultsOf({ ...config, repos: [repo] }, env, (entry) => loadRepo(entry).then(() => repo));
 }
 
 /**
  * The findings of each harness command, each Repo with the `status` of each of its rungs and the pull request requirement of each of its
  * GitHub repositories, each skill of the agent harness of `config.toml`, whether telemetry found rex, each read that keeps failing in
  * telemetry, the release of Lander that telemetry found when it is newer than `current`, the version of this binary, the free space
- * of the disk, with the note of the worktrees and the branches `lander/*`, the `origin/HEAD` of each Repo that git reads, with a note for
+ * of the disk, with the note of the worktrees and the branches under the branch prefix of each Repo, the `origin/HEAD` of each Repo that git reads, with a note for
  * a local default branch that is behind `origin/<branch>` as the last fetch left it, and each yes for every PR of a Repo that the database keeps.
  * A bad `config.toml` is one fault, and the checks that need no config run too. `reads` reads the statuses of the Trackers, and
  * `github` reads the pull request requirement. GitHub limits REST requests and GraphQL requests apart, so the check of the requirement has
@@ -441,18 +467,18 @@ export async function doctorFindings(
   try {
     config = await loadUserConfig(userConfigFile(env.home));
   } catch (error) {
-    const [faults, told, worktrees, repoYeses] = await Promise.all([faultsOf([], [], env), toldFindings(env, [], current), worktreeNote([], env), repoYesNotes(undefined, env.home)]);
+    const [faults, told, worktrees, repoYeses] = await Promise.all([faultsOf(undefined, env), toldFindings(env, [], current), worktreeNote(undefined, env), repoYesNotes(undefined, env.home)]);
     return { faults: [await configFault(error), ...faults, ...told.faults], notes: [...told.notes, worktrees, ...repoYeses] };
   }
   const signedOut = signInFaults(config.repos, env);
   const [faults, told, statuses, skills, pullRequests, behind, worktrees, repoYeses] = await Promise.all([
-    faultsOf([agentCommand(config)], config.repos, env, signedOut),
+    faultsOf(config, env, loadRepo, signedOut),
     toldFindings(env, config.repos, current),
     Promise.all(config.repos.map(async (repo) => statusFaults(repo, reads, await signedOut, env))),
     skillFindingsOf(config, env),
     signedOut.then((out) => pullRequestNotes(config.repos, github, out)),
     behindNotes(config.repos, env.PATH),
-    worktreeNote(config.repos, env),
+    worktreeNote(config, env),
     repoYesNotes(config, env.home),
   ]);
   return { faults: [...faults, ...told.faults, ...statuses.flat(), ...skills.faults], notes: [...told.notes, ...skills.notes, ...pullRequests, ...behind, worktrees, ...repoYeses] };

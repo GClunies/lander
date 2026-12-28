@@ -50,7 +50,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
   expect<unknown>(await config).toEqual({
-    agent: { harness: "flywheel", auto_resume: true },
+    agent: { harness: "flywheel", auto_resume: true, branch_prefix: "octocat/" },
     harness: {
       flywheel: {
         command: "flywheel",
@@ -83,7 +83,7 @@ test("reads each key of the config.toml example in docs/configuration.md", async
 test("starts with the defaults when config.toml does not exist", async () => {
   const root = scratchFolder("lander-config-");
   expect<unknown>(await loadConfig(join(root, "config.toml"))).toEqual({
-    agent: { harness: "flywheel", auto_resume: true },
+    agent: { harness: "flywheel", auto_resume: true, branch_prefix: "lander/" },
     harness: defaultHarnesses,
     notifications: { channel: "macos", quiet_time: undefined },
     gates: noGates,
@@ -124,6 +124,7 @@ test("the Rex session of a Repo has its first GitHub repository as its label, or
 test("loads the Crexi data repo example in docs/configuration.md", async () => {
   const { config } = await load({ repo: docsExample(".lander.toml") });
   const [repo] = (await config).repos;
+  expect(repo?.branch_prefix).toBe("feature/");
   expect(repo?.rungs).toEqual([
     {
       name: "dev",
@@ -231,12 +232,20 @@ test.each([
   },
   ...["auto_start_label", "max_auto_agents", "max_auto_missions"].map((key) => ({ // terminology: keep, the old key that the error names
     config: `[agent]\n${key} = 2\n`,
-    message: `<root>/config.toml: agent.${key} must be one of the keys "harness", "auto_resume".`,
+    message: `<root>/config.toml: agent.${key} must be one of the keys "harness", "auto_resume", "branch_prefix".`,
   })),
   {
     config: '[agent]\nharness = "codex"\n',
     message: '<root>/config.toml: agent.harness must be one of "flywheel", "claude", "openai".',
   },
+  ...['""', '"  "'].map((blank) => ({
+    config: `[agent]\nbranch_prefix = ${blank}\n`,
+    message: '<root>/config.toml: agent.branch_prefix must be a branch prefix, for example "lander/" or "gclunies-".',
+  })),
+  ...['""', '"  "'].map((blank) => ({
+    repo: `rungs = []\nbranch_prefix = ${blank}\n`,
+    message: '<root>/repo/.lander.toml: branch_prefix must be a branch prefix, for example "lander/" or "gclunies-".',
+  })),
   {
     config: '[harness.flywhel]\nwork_skill = "x"\n',
     message: '<root>/config.toml: harness.flywhel must be one of "flywheel", "claude", "openai".',

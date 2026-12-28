@@ -200,7 +200,7 @@ lander doctor
 
 It prints each fault with the command that repairs it, for example `gh is not signed in to github.com. Repair: gh auth login`. With no fault, it prints `Lander finds no fault.` and exits with 0. It changes nothing.
 
-Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A default branch that requires no pull request also gives a note, with a command that shows its rules and a command that opens its settings on GitHub. One more note counts the worktrees of the agents and the `lander/*` branches of each Repo, with a command that shows the size of each worktree. A note does not change the exit code.
+Some harnesses read `~/.agents/skills` only through a folder of their own, for example `~/.claude/skills` for Claude. Lander does not read that folder, so `lander doctor` prints one note for it, with a command that shows the folder and a command that links it. A default branch that requires no pull request also gives a note, with a command that shows its rules and a command that opens its settings on GitHub. One more note counts the worktrees of the agents and the branches under the branch prefix of each Repo, for example `lander/*`, with a command that shows the size of each worktree. A note does not change the exit code.
 
 ## Start an agent
 

@@ -5,6 +5,7 @@ import type { AbsolutePath } from "../core/config/user-file.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import type { Control, Tabs } from "./agent.ts";
 import { originHead, originHeadRef } from "./launch/default-branch.ts";
+import { checkedOutBranch } from "./launch/worktree.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 
 /** The end by hand of an agent: the question that names what the end does and keeps, and the end, which gives the text of its result. */
@@ -142,11 +143,7 @@ export async function cleanUp(db: Database, row: AgentRow, close: Tabs["close"],
   const sharer = sharerOf(db, row.id, row.folder);
   if (sharer !== undefined) done.push(`kept its worktree ${row.folder} and its branch, because agent ${sharer} runs in them`);
   else if (existsSync(row.folder)) {
-    // The full ref names the branch also when a tag has its name, where --short gives heads/<name>. symbolic-ref exits with 1 and no
-    // error at a detached HEAD, which has no branch.
-    const head = await Bun.$`git -C ${row.folder} symbolic-ref -q HEAD`.nothrow().quiet();
-    const branch = head.exitCode === 0 ? head.stdout.toString().trim().replace(/^refs\/heads\//, "") : undefined;
-    if (branch === undefined && head.exitCode !== 1) throw new Error(`git could not read the HEAD of ${row.folder}: ${head.stderr.toString().trim()}`);
+    const branch = await checkedOutBranch(row.folder);
     const common = await git(["-C", row.folder, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
     await git(["-C", row.folder, "worktree", "remove", "--force", row.folder]);
     done.push(`removed its worktree ${row.folder}`);

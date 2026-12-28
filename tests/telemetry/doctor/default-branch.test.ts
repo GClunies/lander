@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, realpathSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
+import { loadConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor/doctor.ts";
 import { commitOnOrigin, gitAuthor, repoWithOrigin } from "../scene.ts";
 import { fakeMac } from "../fake-mac.ts";
@@ -40,7 +40,7 @@ test("a Repo whose clone has no origin/HEAD is a fault of lander doctor and of a
     fault: "The Repo repo has no origin/HEAD, so Lander cannot tell where the worktree of an agent starts.",
     repair: `git -C '${mac.repo}' remote set-head origin --auto`,
   };
-  const config = await loadUserConfig(userConfigFile(mac.home));
+  const config = await loadConfig(userConfigFile(mac.home));
   expect(await doctorFindings(mac.env)).toEqual({ faults: [noOriginHead], notes: [worktreeNote(mac)] });
   expect(await agentFaults(config, config.repos[0]!, mac.env)).toEqual([noOriginHead]);
 

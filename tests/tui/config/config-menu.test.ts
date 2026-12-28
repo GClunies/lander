@@ -55,6 +55,7 @@ const menu = (values: { harness: string; quiet: string; selected: number; form: 
     ...[
       row("agent.harness", values.harness),
       row("agent.auto_resume", "false"),
+      row("agent.branch_prefix", "lander/ · default"),
       ...harness("flywheel", "flywheel"),
       ...harness("claude", "claude"),
       ...harness("openai", "codex"),
@@ -62,7 +63,6 @@ const menu = (values: { harness: string; quiet: string; selected: number; form: 
       row("notifications.quiet_time", values.quiet),
       row("gates.merge", "ask · default"),
       row("gates.promote_prod", "ask · default"),
-      row("gates.start_project", "ask · default"),
     ].map((line, at) => `  │ ${at === values.selected ? "›" : " "} ${line}`),
     "  │",
     `  │ ${values.form}`,
@@ -71,13 +71,14 @@ const menu = (values: { harness: string; quiet: string; selected: number; form: 
 /** The lines of the popup on the screen, from the line under the header. */
 const popup = { from: 3, to: rows - 1 };
 /** The row of `notifications.quiet_time` in the menu, a key that takes text, and the form of its check. */
-const quietAt = 18;
+const quietAt = 19;
 const quietForm = 'a time range as "HH:MM-HH:MM" on the clock of the Mac, for example "22:00-07:00"';
 
 /** The second page of the menu, with the selection on its first key. */
 const secondPage = [
   top,
   ...[
+    row("gates.start_project", "ask · default"),
     row("gates.post_review", "ask · default"),
     row("gates.end_agent", "ask · default"),
     row("review_queue.enabled", "true · default"),
@@ -138,7 +139,7 @@ test(
     expect(reopened.slice(popup.from, popup.to)).toEqual(menu({ harness: "claude", quiet: "22:00-06:00", selected: 0, form: 'one of "flywheel", "claude", "openai"' }));
 
     screen.press("j".repeat(22));
-    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("gates.post_review") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
+    const second = trimmed(await screen.waitFor((l) => l[popup.from + 1]?.includes("gates.start_project") === true && l[popup.from + secondPage.length - 1]?.includes("╰") === true));
     expect(second.slice(popup.from, popup.from + secondPage.length)).toEqual(secondPage);
     expect(await files.lander()).toBe("rungs = []\n");
   },
@@ -179,8 +180,8 @@ test(
     await using screen = await openScreen(files.home, { cols, rows });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     const yesLine = (value: string) => `  │ › ${row("merge answer of repo", value)}`.padEnd(97) + "│";
-    const yesAt = 30;
-    const mergeAt = 19;
+    const yesAt = 31;
+    const mergeAt = 20;
 
     screen.press(",");
     await screen.waitFor((l) => l[popup.to - 1]?.includes("╰") === true);
