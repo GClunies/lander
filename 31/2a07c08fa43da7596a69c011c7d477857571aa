@@ -1,0 +1,28 @@
+tests/board/panes.test.ts
+  s_ea80e005bfb424::t_982091270fa431 1-116
+tests/tui/board/detail.test.tsx
+  s_ea80e005bfb424::t_7fc236486a2962 73
+src/board/pane/panes.ts
+  s_ea80e005bfb424::t_2c046e0983d83c 121
+  s_ea80e005bfb424::t_b66d0eb63f4783 99-102
+docs/product-intent/board.md
+  s_ea80e005bfb424::t_c5300a22b2ed56 15
+tests/board/lines.test.ts
+  s_ea80e005bfb424::t_a47bd1e3f234b5 174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "312a07c08fa43da7596a69c011c7d477857571aa",
+  "prompts": {},
+  "sessions": {
+    "s_ea80e005bfb424": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ec504dd6a4ed",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
