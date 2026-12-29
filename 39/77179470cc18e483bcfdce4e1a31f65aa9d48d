@@ -1,0 +1,73 @@
+docs/architecture-intent/merge.md
+  s_e2edf0c9ad6dd0::t_15968a33b62d8a 13
+src/telemetry/tracker/write.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 9
+src/telemetry/pull-request/pull-request.ts
+  s_e2edf0c9ad6dd0::t_e3c7968f6d939a 1-5,7-12,14-15,17-238,240-241,244-247
+  s_e2edf0c9ad6dd0::t_bfb8859e44d3f3 6
+  s_e2edf0c9ad6dd0::t_15968a33b62d8a 13,16,239,242-243
+src/telemetry/pull-request/facts.ts
+  s_e2edf0c9ad6dd0::t_bfb8859e44d3f3 4
+  s_e2edf0c9ad6dd0::t_15968a33b62d8a 270-277,283
+  s_e2edf0c9ad6dd0::t_e3c7968f6d939a 3,6,9,14,16,19,21,45,54,269,287
+  s_e2edf0c9ad6dd0::t_797044df1dc354 5
+scripts/record-github.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 9
+src/telemetry/tracker/send.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 7
+tests/telemetry/agent/session.test.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 10
+src/telemetry/tracker/issues.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 14-15
+tests/telemetry/agent/start.test.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 6
+scripts/record-issues.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 18
+docs/architecture-intent/telemetry.md
+  s_e2edf0c9ad6dd0::t_9dda090d2b12e7 34
+src/telemetry/rungs.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 16
+tests/telemetry/pull-request.test.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 9
+  s_e2edf0c9ad6dd0::t_14003a042e4999 337-347
+  s_e2edf0c9ad6dd0::t_caf9bd47b079b6 317-332,334-336,348-349
+  s_e2edf0c9ad6dd0::t_6240467f81332c 6,284-316,350-366
+  s_e2edf0c9ad6dd0::t_b633f984d33305 333
+  s_e2edf0c9ad6dd0::t_83da4b5a8da63c 367-368
+tests/telemetry/fake-github.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 7
+src/telemetry/README.md
+  s_e2edf0c9ad6dd0::t_300c2ed6cfa214 51
+  s_e2edf0c9ad6dd0::t_541a4b085bd580 72
+  s_e2edf0c9ad6dd0::t_fb83b2d342e6ce 22,59,68
+docs/data-model.md
+  s_e2edf0c9ad6dd0::t_300c2ed6cfa214 58
+tests/telemetry/rungs.test.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 5
+src/telemetry/agent.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 18-19
+src/telemetry/process/run.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 9
+src/telemetry/prompt.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 9-10
+tests/telemetry/agent/takeover.test.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 7
+tests/telemetry/tracker/model.ts
+  s_e2edf0c9ad6dd0::t_5f2a3951bc651a 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3977179470cc18e483bcfdce4e1a31f65aa9d48d",
+  "prompts": {},
+  "sessions": {
+    "s_e2edf0c9ad6dd0": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "5fc523f16cc8",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
