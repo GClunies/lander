@@ -36,17 +36,17 @@ test(
       "   lander  17 Issues",
       "     Lander  ━━━━━━━━━━  0/17 done",
     ]);
-    expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and dependencies in GitHub and …  ○ blocked #7      now");
-    expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, signal delivery, resume…  ○ blocked #7 +1   now");
-    expect(rowOf(frame, "#12")).toBe("       #12  Claude adapter                                                    ○ ready           now");
+    expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and dependencies in GitHu…  Done  ○ blocked #7      now");
+    expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, signal delivery, …  Done  ○ blocked #7 +1   now");
+    expect(rowOf(frame, "#12")).toBe("       #12  Claude adapter                                              Done  ○ ready           now");
 
     // The blockers close. The next poll writes the change, and the open board draws it with no restart.
     view = "now";
     await poll();
     db.close();
     const next = await screen.waitFor((lines) => rowOf(lines, "#15")?.includes("○ blocked") === false);
-    expect(rowOf(next, "#15")).toBe("       #15  Board chat input                                                  ○ ready           now");
-    expect(rowOf(next, "#20")).toBe("       #20  Rungs: the live and promote strategies, and promotion PRs         ○ blocked #16     now");
+    expect(rowOf(next, "#15")).toBe("       #15  Board chat input                                            Done  ○ ready           now");
+    expect(rowOf(next, "#20")).toBe("       #20  Rungs: the live and promote strategies, and promotion PRs   Done  ○ blocked #16     now");
     expect(github.warnings).toEqual([]);
   },
   { timeout: 20_000 },

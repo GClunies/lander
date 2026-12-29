@@ -466,8 +466,9 @@ export type AgentNow = { tab: string; state: AgentState | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 Export · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", for a Project review
- * "Project review · Billing · data · 3 Issues · 4 PRs", or for an owner "crexi · 6 Repos · 345 Issues". Only a line whose agent runs
+ * "    #14 Export · In Progress · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", for a Project review
+ * "Project review · Billing · data · 3 Issues · 4 PRs", or for an owner "crexi · 6 Repos · 345 Issues". Only an Issue with a status
+ * names its status, after its title. Only a line whose agent runs
  * names an agent, and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
  * `    new Refunds · in acme/data · write pending`.
  */
@@ -487,5 +488,5 @@ export function itemText(item: Item, now: AgentNow | undefined): string {
   }
   if (item.kind === "project") return `  ${plain(item.title)} · ${item.done}/${item.total} done`;
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
-  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, stageText(row.stage), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
+  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, ...(row.status === null ? [] : [plain(row.status)]), stageText(row.stage), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
 }

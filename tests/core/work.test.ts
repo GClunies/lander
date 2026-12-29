@@ -52,6 +52,7 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: 1,
         key: "#9",
         title: "Board: the repo view",
+        status: null,
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
         older_open: false,
@@ -66,6 +67,7 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: null,
         key: "#15",
         title: "Board chat input",
+        status: null,
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "blocked", blockers: ["#9"], reason: "blocked by #9" },
         older_open: false,
@@ -121,6 +123,24 @@ test("the work has each request, with its stage and its agent, and each agent th
   expect<unknown>(work.agents).toEqual([second, { ...second, id: 3, session: "s3", block: "block:3", folder: "/tmp/lander/3", label: "Bump the version" }]);
   endAsDone(db, 3, "Done", 500);
   expect<unknown>(readWork(db, await configOf()).agents).toEqual([second]);
+});
+
+test("the status of an Issue is the name of its Linear workflow state, or the name of the Status of its first GitHub Project, with no later Project in its place", async () => {
+  const db = seeded();
+  db.exec(`
+    INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p2', 'Roadmap', 'https://github.com/users/GClunies/projects/3');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state) VALUES
+      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}'),
+      (4, 1, 'github', 'GClunies/lander', 'i4', '#16', 'Board theme', '', 'https://github.com/GClunies/lander/issues/16', 'open', NULL);
+    UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 1;
+    INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (2, 2, 0, NULL), (2, 1, 1, '{"id":"o2","name":"Done"}');
+  `);
+  expect(readWork(db, await configOf()).issues.map(({ key, status }) => [key, status])).toEqual([
+    ["#9", "In Progress"],
+    ["#15", null],
+    ["DATA-3", "Triage"],
+    ["#16", null],
+  ]);
 });
 
 test("an Issue whose newest PR closed with no merge while an older PR is open is started, and an older PR is open", async () => {

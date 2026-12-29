@@ -347,7 +347,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["tab"], label: "tab", does: "select the next field of the Issue in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
     { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field of the Issue in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
-    { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
+    { keys: ["/"], label: "/", does: "filter the Issues by ID, title, and status. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
     { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },

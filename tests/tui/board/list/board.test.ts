@@ -4,6 +4,24 @@ import { openUserDatabase } from "../../../../src/core/database.ts";
 import { openScreen } from "../../screen.ts";
 import { bothRepos, bottom, cols, list, listBottom, minute, ownerLine, rows, seededHome, shownList, trimmed, wheel } from "./seed.ts";
 
+/**
+ * The seeded home with the status of each Tracker on some Issues: DATA-2 is In Review and DATA-3 is Triage in Linear, #9 is In Progress
+ * and #11 is Todo in the GitHub Project Lander, and the title of #11 holds `Triage` too.
+ */
+async function trackedHome(): Promise<string> {
+  const home = await seededHome(Date.now());
+  const db = openUserDatabase(home);
+  db.exec(`
+    UPDATE issue SET workflow_state = '{"id":"w2","name":"In Review"}' WHERE id = 2;
+    UPDATE issue SET workflow_state = '{"id":"w1","name":"Triage"}' WHERE id = 3;
+    UPDATE issue SET title = 'Triage the Issues' WHERE id = 7;
+    UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 6;
+    UPDATE issue_project SET status_option = '{"id":"o2","name":"Todo"}' WHERE issue_id = 7;
+  `);
+  db.close();
+  return home;
+}
+
 test(
   "the first frame shows each owner, its Repos, their Projects, and their Issues, and the first key works, with the network denied",
   async () => {
@@ -207,7 +225,7 @@ test(
       "   tab     select the next field of the Issue in the detail pane, and the first after the last",
       "   ⇧tab    select the previous field of the Issue in the detail pane, and the last before the first",
       "   esc     close the detail pane, or clear the filter",
-      "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
+      "   /       filter the Issues by ID, title, and status. enter keeps the filter, esc clears it",
       "   d       show or hide the done Issues",
       "   R       read the database again",
       "   ,       open the config menu, to change config.toml or clear a merge answer",
@@ -239,6 +257,46 @@ test(
     await screen.waitFor(screen.left);
   },
   { timeout: 30_000 },
+);
+
+test(
+  "the filter matches the status of an Issue as it matches its ID and its title, in any case, with the owner, Repo, and Project lines open",
+  async () => {
+    await using screen = await openScreen(await trackedHome(), { cols, rows });
+    await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    // DATA-3 matches by its status alone, and #11 by its title.
+    screen.press("/triage");
+    const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/triage▏") === true && l[10]?.includes("#11") === true));
+    expect(filtered.slice(3, 12)).toEqual([
+      ownerLine("2 Repos · 2 Issues", { chosen: true }),
+      "   data  1 Issue",
+      "     Billing  ━━━━━━━━━━  1/4 done",
+      "       DATA-3  Show the invoice total                                      Triage  ◑ CI failed   5m",
+      "",
+      "   lander  1 Issue",
+      "     Lander   ━━━━━━━━━━  1/3 done",
+      "          #11  Triage the Issues                                           Todo    ○ ready      59m",
+      "",
+    ]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "on a narrow board the title of a row gives up its width first, then its status, and the stage stays whole",
+  async () => {
+    await using screen = await openScreen(await trackedHome(), { cols: 49, rows });
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
+    expect([...frame.slice(6, 9), frame[10], ...frame.slice(14, 16)]).toEqual([
+      "       DATA-2  …  In Rev…  ◆ QA",
+      "       DATA-3  …  Triage   ◑ CI failed        5m",
+      "       DATA-4  …           ○ blocked DATA-3",
+      "       DATA-9  …           ● mergeable        3h",
+      "           #9  …  In Pro…  ◐ started",
+      "          #11  …  Todo     ○ ready           59m",
+    ]);
+  },
+  { timeout: 20_000 },
 );
 
 test(
