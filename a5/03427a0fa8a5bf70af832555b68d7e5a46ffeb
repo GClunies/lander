@@ -57,6 +57,7 @@ src/board/pane/panes.ts
   s_f36b258a7d61c8::t_b6aac48f097f16 12,67-68,70,73,105,110,116,133-142,180,188-190,192,194-197,199,201-202
   s_4e986b575944df::t_f5b790242eb686 87-88,90
   s_4e986b575944df::t_f06af34eff6279 3,9-10,13,86,89,117-118,198
+  s_461a18009c5539::t_56e3149c40377d 106-108
 tests/tui/board/write.test.tsx
   s_f36b258a7d61c8::t_fe357529eb03ff 212-227,229-230
   s_f36b258a7d61c8::t_0d1ba1f4cfc058 264
@@ -68,6 +69,7 @@ tests/tui/board/write.test.tsx
 docs/product-intent/board.md
   s_461a18009c5539::t_83ee9bf5ed649b 18,33-34,45-46,52
   s_461a18009c5539::t_0babd5201c11df 14
+  s_461a18009c5539::t_56e3149c40377d 15
 tests/board/fields.test.ts
   s_4e986b575944df::t_07399bb66e017e 60-76
   s_f36b258a7d61c8::t_fe357529eb03ff 86
@@ -94,6 +96,8 @@ tests/tui/board/agent.test.tsx
 tests/tui/board/list/mouse.test.ts
   s_4e986b575944df::t_c483bae5345a36 89
   s_4e986b575944df::t_243e1beb6c073a 38,75
+tests/board/panes.test.ts
+  s_461a18009c5539::t_7c9691df4d0a78 3,14,40,47,50-55,73,76,86,90,93,105,108
 ---
 {
   "schema_version": "authorship/3.0.0",
