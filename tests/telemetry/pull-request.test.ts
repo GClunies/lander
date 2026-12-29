@@ -286,7 +286,7 @@ describe("a finished PR", async () => {
   /** The seed with PR 29 stored in the state, in a Repo with the rungs, and with an end of its agent when `ended`. */
   const stored = (state: "open" | "closed" | "merged", { rungs = [], ended = false }: { rungs?: RungName[]; ended?: boolean } = {}) => {
     const db = seed("GClunies/lander", 29, rungs);
-    db.run("UPDATE pull_request SET state = ?, head_sha = ?, merge_sha = ?", [state, head, state === "merged" ? merge : null]);
+    db.run("UPDATE pull_request SET state = ?, head_sha = ?, merge_sha = ?, merged_at = ?", [state, head, ...(state === "merged" ? [merge, 1] : [null, null])]);
     if (ended) db.run("INSERT INTO agent_end (agent_id, ended_at, reason) VALUES (1, 0, 'upgrade')");
     return db;
   };
@@ -318,7 +318,7 @@ describe("a finished PR", async () => {
     const db = stored("merged", { rungs: ["prod"], ended: true });
     db.run("UPDATE pull_request SET merge_sha = ?", ["c".repeat(40)]);
     db.run(
-      "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (2, 'GClunies/lander', 30, 'fix', 1, 1, ?, 0, 'merged', ?)",
+      "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES (2, 'GClunies/lander', 30, 'fix', 1, 1, ?, 0, 'merged', ?, 1)",
       [head, merge],
     );
     db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (1, ?)", [merge]);
@@ -357,6 +357,28 @@ describe("a finished PR", async () => {
     }],
   ])("%s keeps each read", async (_, make) => {
     expect((await pollOf(make())).requests).toEqual(every);
+  });
+
+  test.each([
+    ["a merged PR whose agent ended with no merge time, as from before Lander kept it", () => {
+      const db = stored("merged", { ended: true });
+      db.run("UPDATE pull_request SET merged_at = NULL");
+      return db;
+    }],
+    ["a merged PR whose agent ended while a check run of its merge commit is queued", () => {
+      const db = stored("merged", { ended: true });
+      db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, ?, 'checks', 'queued')", [merge]);
+      return db;
+    }],
+    ["a merged PR whose agent ended while a workflow run of its merge commit runs", () => {
+      const db = stored("merged", { ended: true });
+      db.run("INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ('48592765179', 'GClunies/lander', '.github/workflows/ci.yml', 'main', ?, 'running')", [merge]);
+      return db;
+    }],
+  ])("%s keeps each read until a poll reads the merge time and the end of the CI, and then gets no request", async (_, make) => {
+    const db = make();
+    expect((await pollOf(db)).requests).toEqual(every);
+    expect((await pollOf(db)).requests).toEqual([]);
   });
 
   test("a merged PR whose Issue or request still climbs the rungs keeps each read after its agent ends", async () => {

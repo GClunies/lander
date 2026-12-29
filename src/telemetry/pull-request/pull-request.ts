@@ -216,17 +216,23 @@ async function attempt<T>(failed: (failure: FailedRead) => void, githubRepo: str
 /**
  * The PRs that a poll reads: each PR that is not finished (`ARCH-TELEMETRY-032`). A change PR or fix PR is finished when the agent of its
  * Issue or request ended and the PR is closed, or it is merged and the stage of its Issue or request is final. Then no agent gets its
- * signals, and no stage waits for a new fact of it. A promotion PR is never finished. The rows of a finished PR stay.
+ * signals, and no stage waits for a new fact of it. A merged PR is settled only when telemetry knows its merge time, which `lander metrics`
+ * counts, and no check run or workflow run of its merge commit is queued or running, so `lander landed` shows the CI of the merge commit
+ * as it ended. A promotion PR is never finished. The rows of a finished PR stay.
  */
 function unfinishedPullRequests(db: Database): PullRequest[] {
+  const waiting = "state IN ('queued', 'running') AND commit_sha = pull_request.merge_sha";
   return db
-    .query<PullRequest & { state: PullRequestRow["state"]; work_id: number | null; ended: 0 | 1 }, []>(
+    .query<PullRequest & { state: PullRequestRow["state"]; work_id: number | null; ended: 0 | 1; settled: 0 | 1 }, []>(
       `SELECT pull_request.id, github_repo, number, head_sha, merge_sha, state, work_id,
-        EXISTS (SELECT 1 FROM work JOIN agent_end USING (agent_id) WHERE work.id = pull_request.work_id) AS ended
+        EXISTS (SELECT 1 FROM work JOIN agent_end USING (agent_id) WHERE work.id = pull_request.work_id) AS ended,
+        state = 'closed' OR (state = 'merged' AND merged_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM check_run WHERE pull_request_id = pull_request.id AND ${waiting})
+          AND NOT EXISTS (SELECT 1 FROM workflow_run WHERE workflow_run.github_repo = pull_request.github_repo AND ${waiting})) AS settled
       FROM pull_request ORDER BY pull_request.id`,
     )
     .all()
-    .filter(({ state, work_id, ended }) => !(ended === 1 && work_id !== null && (state === "closed" || (state === "merged" && isFinal(stage(readWorkRows(db, work_id)))))))
+    .filter(({ state, work_id, ended, settled }) => !(ended === 1 && settled === 1 && work_id !== null && (state === "closed" || isFinal(stage(readWorkRows(db, work_id))))))
     .map(({ id, github_repo, number, head_sha, merge_sha }) => ({ id, github_repo, number, head_sha, merge_sha }));
 }
 
