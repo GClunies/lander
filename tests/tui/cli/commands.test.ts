@@ -26,9 +26,10 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          --assignee <person>|none (Linear)
          --milestone <milestone>|none
          --priority none|urgent|high|medium|low (Linear)
+         --estimate <estimate>|none (Linear)
          --due <YYYY-MM-DD>|none (Linear)
          --team <team> (Linear)
-         An add or a remove can repeat. lander issue new takes no --state, no --team, no remove, and no blocker.
+         An add or a remove can repeat. lander issue new takes no --state, no --team, no --estimate, no remove, and no blocker.
        lander issue delete <issue> [--rewire | --keep-links] [--yes]
          An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.
          A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.

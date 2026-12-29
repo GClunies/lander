@@ -1,4 +1,5 @@
-import { type CreateWrite, trackerWords } from "../core/sync/write.ts";
+import { trackerWords } from "../core/sync/change.ts";
+import type { CreateWrite } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { AgentState } from "../telemetry/agent.ts";
 import {

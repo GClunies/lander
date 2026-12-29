@@ -21,7 +21,7 @@ type Writing = Pick<Poll, "db" | "now">;
 type Reading = Omit<Poll, "warn"> & { failed: (failure: FailedRead) => void };
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
-const issueColumns = ["repo_id", "source", "key", "title", "body", "url", "state", "labels", "assignees", "milestone", "workflow_state", "priority", "due_date"] as const;
+const issueColumns = ["repo_id", "source", "key", "title", "body", "url", "state", "labels", "assignees", "milestone", "workflow_state", "priority", "due_date", "estimate"] as const;
 /** The row of an Issue. `labels` is the JSON array of the names of its labels, and each other value of a Tracker with its ID is JSON. */
 type IssueRow = { id: number } & Record<(typeof issueColumns)[number], string | number | null>;
 
@@ -109,6 +109,7 @@ function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, state
     workflow_state: json(issue.workflow_state),
     priority: issue.priority,
     due_date: issue.due_date,
+    estimate: issue.estimate,
   };
   const links = issue.projects.map((project) => ({ project_id: writeProject(poll, tracker, project), status_option: json(project.status) }));
   const old = poll.db.query<IssueRow, [string, string]>(`SELECT id, ${issueColumns.join(", ")} FROM issue WHERE tracker = ? AND source_id = ?`).get(tracker, issue.source_id);

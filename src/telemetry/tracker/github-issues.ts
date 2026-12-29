@@ -117,6 +117,7 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
     workflow_state: null,
     priority: null,
     due_date: null,
+    estimate: null,
     pullRequests: node.closedByPullRequestsReferences.nodes.map((pr) => ({ github_repo: pr.repository.nameWithOwner, number: pr.number })),
   };
 }

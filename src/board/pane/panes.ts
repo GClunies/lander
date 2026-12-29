@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { isFinal } from "../../core/stage.ts";
 import { readIssueValues, readProjectValues, type StoredProject } from "../../core/sync/values.ts";
-import { readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
+import { trackerWords } from "../../core/sync/change.ts";
+import { readWrites, type Write, writeText } from "../../core/sync/write.ts";
 import { type AgentEnd, readAgentEnd } from "../../core/agent.ts";
 import { type IssueDetail, type IssueWork, type AgentText, readAgentTexts, readIssueDetail, type Work } from "../../core/work.ts";
 import type { AgentState } from "../../telemetry/agent.ts";

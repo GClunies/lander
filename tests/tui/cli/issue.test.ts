@@ -11,7 +11,7 @@ const lander = join(import.meta.dir, "..", "..", "..", "dist", "lander");
 
 /**
  * A home folder whose Repo `data` has the GitHub repository acme/data and the Linear team PD, with their Issues, Projects, and the values
- * to pick that telemetry read. A process that polls nothing answers on the socket of telemetry, so `lander issue` starts no telemetry,
+ * to pick that telemetry read, with the Fibonacci estimate scale of PD. A process that polls nothing answers on the socket of telemetry, so `lander issue` starts no telemetry,
  * and the test settles each write as telemetry does.
  */
 async function world() {
@@ -46,7 +46,9 @@ async function world() {
       ('linear', 'PD', 'milestone', 'lp1', 'lm1', 'M1'),
       ('linear', 'PD', 'project', NULL, 'lp1', 'PDM'), ('linear', 'PD', 'project', NULL, 'lp2', 'Other'),
       ('linear', 'PD', 'status', NULL, 'ws1', 'Backlog'), ('linear', 'PD', 'status', NULL, 'ws2', 'In Progress'),
-      ('linear', 'PD', 'team', NULL, 't-pd', 'Product'), ('linear', 'INTD', 'team', NULL, 't-intd', 'Internal Data');
+      ('linear', 'PD', 'team', NULL, 't-pd', 'Product'), ('linear', 'INTD', 'team', NULL, 't-intd', 'Internal Data'),
+      ('linear', 'PD', 'estimate', NULL, '1', '1'), ('linear', 'PD', 'estimate', NULL, '2', '2'), ('linear', 'PD', 'estimate', NULL, '3', '3'),
+      ('linear', 'PD', 'estimate', NULL, '5', '5'), ('linear', 'PD', 'estimate', NULL, '8', '8');
   `);
   const quiet = await quietTelemetry(home, lander);
   return {
@@ -221,6 +223,33 @@ test("lander issue edit --team moves a Linear Issue to the team with the key in 
   expect(writes(home.db)).toEqual([{ field: "team", kind: "set", base: "PD", value: "INTD" }]);
 });
 
+test("lander issue edit --estimate sets a value of the scale of the team of a Linear Issue, and none clears it", async () => {
+  await using home = await world();
+  home.db.exec("UPDATE issue SET estimate = 3 WHERE id = 5");
+  expect(await issue(home, ["edit", "PD-655", "--estimate", "5"])).toEqual({ exitCode: 0, stdout: "PD-655 estimate 5: done\n", stderr: "" });
+  expect(await issue(home, ["edit", "PD-600", "--estimate", "none"])).toEqual({ exitCode: 0, stdout: "PD-600 estimate none: done\n", stderr: "" });
+  expect(writes(home.db)).toEqual([
+    { field: "estimate", kind: "set", base: null, value: { id: "5", name: "5" } },
+    { field: "estimate", kind: "set", base: { id: "3", name: "3" }, value: null },
+  ]);
+});
+
+test("lander issue edit --estimate for a Linear team with estimates off refuses with the reason, exits with 1, and adds no write", async () => {
+  await using home = await world();
+  // Linear keeps the estimate of an Issue when its team turns estimates off, so a clear is refused too.
+  home.db.exec("DELETE FROM option WHERE kind = 'estimate'; UPDATE issue SET estimate = 3 WHERE id = 5");
+  expect(await issue(home, ["edit", "PD-655", "--estimate", "5"])).toEqual({ exitCode: 1, stdout: "", stderr: "Estimates are off for the Linear team PD, so PD-655 takes no estimate.\n" });
+  expect(await issue(home, ["edit", "PD-655", "--estimate", "none"])).toEqual({ exitCode: 1, stdout: "", stderr: "Estimates are off for the Linear team PD, so PD-655 takes no estimate.\n" });
+  expect(await issue(home, ["edit", "PD-600", "--estimate", "none"])).toEqual({ exitCode: 1, stdout: "", stderr: "Estimates are off for the Linear team PD, so PD-600 takes no estimate.\n" });
+  expect(writes(home.db)).toEqual([]);
+});
+
+test("lander issue edit --estimate after --team refuses with the reason, exits with 1, and adds no write, because the estimate goes out after the move", async () => {
+  await using home = await world();
+  expect(await issue(home, ["edit", "PD-655", "--team", "INTD", "--estimate", "5"])).toEqual({ exitCode: 1, stdout: "", stderr: "PD-655 moves to another Linear team. Set its estimate after the move.\n" });
+  expect(writes(home.db)).toEqual([]);
+});
+
 test("lander issue edit prints a skipped and a failed write with the reason, and exits with 1", async () => {
   await using home = await world();
   const settle: Settle = (_, write) =>
@@ -256,6 +285,9 @@ test.each<[string, string[]]>([
   ["--team is not for a GitHub Issue.", ["#14", "--team", "INTD"]],
   ["There is no Linear team XYZ that telemetry read. Telemetry reads the teams on each poll.", ["PD-655", "--team", "XYZ"]],
   ["PD-655 is in the Linear team PD already.", ["PD-655", "--team", "pd"]],
+  ["--estimate is not for a GitHub Issue.", ["#14", "--estimate", "3"]],
+  ["The Linear team PD takes an estimate of 1, 2, 3, 5, or 8, not 4.", ["PD-655", "--estimate", "4"]],
+  ["PD-655 has no estimate already.", ["PD-655", "--estimate", "none"]],
   // PD-655 has an agent that runs, and PD-600 the work and an open PR of an agent that ended at done. See `withAgents`.
   ["PD-655 has an agent. End the agent first, then move the Issue.", ["PD-655", "--title", "Model v2", "--team", "INTD"]],
   ["PD-600 has the work of an agent that ended, which stays in its Repo, so Lander does not move the Issue.", ["PD-600", "--team", "INTD"]],
@@ -352,6 +384,7 @@ test.each<[string, string[]]>([
   ["lander issue new takes no --remove-label.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--remove-label", "bug"]],
   ["lander issue new takes no --add-blocker.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--add-blocker", "#12"]],
   ["lander issue new takes no --team.", ["--repo", "data", "--source", "PD", "--title", "New", "--team", "INTD"]],
+  ["lander issue new takes no --estimate.", ["--repo", "data", "--source", "PD", "--title", "New", "--estimate", "3"]],
   ["--add-assignee is not for a Linear Issue. Use --assignee.", ["--repo", "data", "--source", "PD", "--title", "New", "--add-assignee", "ana"]],
   ["A GitHub Issue has no status, priority, or due date that a create sets.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--status", "Done"]],
   ["Each Linear milestone belongs to a Project, and the new Issue is in none.", ["--repo", "data", "--source", "PD", "--title", "New", "--milestone", "M1"]],

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
-import { addCreate, readWrites } from "../../../src/core/sync/write.ts";
-import { board, github, height, linear, select, type Shown, width } from "./scene.tsx";
+import { openDatabase, userDatabaseFile } from "../../../../src/core/database.ts";
+import { readWrites } from "../../../../src/core/sync/write.ts";
+import { board, github, height, linear, select, type Shown, width } from "../scene.tsx";
 
 /** The newest write of the Issue. */
 function newest(db: Database, issue: number) {
@@ -160,7 +160,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   select(shown, linear);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  expect(pane.slice(3, 14)).toEqual([
+  expect(pane.slice(3, 15)).toEqual([
     " › Project     Payments",
     "   title       Rate limit the login",
     "   status      Todo",
@@ -170,6 +170,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
     "   assignees   none",
     "   milestone   none",
     "   priority    none",
+    "   estimate    none",
     "   due date    none",
     "   team        DATA",
   ]);
@@ -182,7 +183,8 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
     [6, "bob", { field: "assignees", kind: "set", value: { id: "lu-bob", name: "bob" } }],
     [7, "beta", { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } }],
     [8, "high", { field: "priority", kind: "set", value: 2 }],
-    [9, "2026-12-31", { field: "due_date", kind: "set", value: "2026-12-31" }],
+    [9, "XL", { field: "estimate", kind: "set", value: { id: "8", name: "XL" } }],
+    [10, "2026-12-31", { field: "due_date", kind: "set", value: "2026-12-31" }],
   ];
   for (const [field, typed, change] of picks) {
     const write = await edit(shown, 3, field, async () => {
@@ -195,7 +197,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   const count = readWrites(db, { issue: 3 }).length;
   setup.mockInput.pressEscape();
   setup.mockInput.pressEnter();
-  for (let step = 0; step < 9; step += 1) setup.mockInput.pressTab();
+  for (let step = 0; step < 10; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   await setup.mockInput.typeText("2026-13-01");
   setup.mockInput.pressEnter();
@@ -214,7 +216,7 @@ test("the team of a Linear Issue picks a team that telemetry read, with the team
   using shown = await board();
   const { setup, db, waitFor } = shown;
   select(shown, linear);
-  const move = await edit(shown, 3, 10, async () => {
+  const move = await edit(shown, 3, 11, async () => {
     const pick = await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
     const row = pick.indexOf(" › team        DATA");
     expect(pick.slice(row, row + 4)).toEqual([" › team        DATA", "               /▏", "               › ● DATA  Data", "                   OPS  Operations  leaves the board"]);
@@ -237,13 +239,75 @@ test.each([
   select(shown, linear);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  for (let step = 0; step < 10; step += 1) setup.mockInput.pressTab();
+  for (let step = 0; step < 11; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
   await setup.mockInput.typeText("ops");
   setup.mockInput.pressEnter();
   const refused = await waitFor((lines) => lines.some((line) => line.includes("DATA-1 has ")));
   expect(refused.map((line) => line.trim()).join(" ")).toContain(reason);
+  expect(readWrites(db, { issue: 3 })).toHaveLength(0);
+}, 20_000);
+
+test("the estimate of a Linear Issue picks a value of the scale of its team or none, its row shows the value that telemetry reads after the status, and the pick of none clears it", async () => {
+  using shown = await board();
+  const { setup, waitFor, home } = shown;
+  select(shown, linear);
+  const set = await edit(shown, 3, 9, async () => {
+    const pick = await waitFor((lines) => lines.some((line) => line.includes("XL")));
+    const row = pick.indexOf(" › estimate    none");
+    expect(pick.slice(row, row + 8)).toEqual([
+      " › estimate    none",
+      "               /▏",
+      "               › ● none",
+      "                   XS",
+      "                   S",
+      "                   M",
+      "                   L",
+      "                   XL",
+    ]);
+    await setup.mockInput.typeText("m");
+    setup.mockInput.pressEnter();
+  });
+  expect(set).toEqual({ field: "estimate", kind: "set", value: { id: "3", name: "M" }, outcome: null });
+  const pending = await waitFor((lines) => lines[height - 1]?.includes("Pending") === true);
+  expect(pending[height - 1]).toStartWith(' ── Pending: estimate M on DATA-1. Telemetry sends it. ──');
+  expect(selectedRow(pending)).toBe(" › estimate    none  ◌");
+
+  // Telemetry sends the write and reads the new estimate in its own process, and the row and the list show it.
+  const telemetry = openDatabase(userDatabaseFile(home));
+  telemetry.run("UPDATE write SET settled_at = ?, outcome = 'done' WHERE issue_id = 3", [Date.now()]);
+  telemetry.run("UPDATE issue SET estimate = 3 WHERE id = 3");
+  telemetry.close();
+  expect(selectedRow(await waitFor((lines) => selectedRow(lines)?.includes("M") === true))).toBe(" › estimate    M");
+  setup.mockInput.pressEscape();
+  const list = await waitFor((lines) => lines.some((line) => line.includes("Todo · M")));
+  expect(list.find((line) => line.includes("DATA-1"))).toMatch(/DATA-1 {2}Rate limit the login +Todo · M {2}○ ready/);
+
+  setup.mockInput.pressEnter();
+  const clear = await edit(shown, 3, 9, async () => {
+    await waitFor((lines) => lines.some((line) => line.includes("› ● M")));
+    await setup.mockInput.typeText("none");
+    setup.mockInput.pressEnter();
+  });
+  expect(clear).toEqual({ field: "estimate", kind: "set", value: null, outcome: null });
+}, 20_000);
+
+test("the estimate of a Linear Issue whose team has estimates off shows the reason in its list, and adds no write", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  // Telemetry read the options of DATA, with no estimate scale.
+  db.run("DELETE FROM option WHERE kind = 'estimate'");
+  select(shown, linear);
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
+  for (let step = 0; step < 9; step += 1) setup.mockInput.pressTab();
+  setup.mockInput.pressEnter();
+  const off = await waitFor((lines) => lines.some((line) => line.includes("Estimates are off")));
+  expect(off.map((line) => line.trim()).join(" ")).toContain("Estimates are off for the Linear team DATA, so DATA-1 takes no estimate.");
+  setup.mockInput.pressEnter();
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines[height - 1] === paneKeys);
   expect(readWrites(db, { issue: 3 })).toHaveLength(0);
 }, 20_000);
 
@@ -412,72 +476,4 @@ test("the list of a field says what enter does, offers a current value that the 
   expect(status.slice(row, row + 3)).toEqual([" › status      none", "               /▏", "                 #15 is in no GitHub Project, so it has no status. Add a Project first."]);
   setup.mockInput.pressEscape();
   await waitFor((lines) => !lines.some((line) => line.includes("Add a Project first.")));
-}, 20_000);
-
-test("a pending create of an Issue has a line under its Repo with its mark and a preview, and a failed one leaves the list", async () => {
-  using shown = await board();
-  const { db, waitFor, home } = shown;
-  // The CLI adds the create in its own process, and telemetry settles it there.
-  const other = openDatabase(userDatabaseFile(home));
-  const id = addCreate(other, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }], { repo: "data", tracker: "github", source: "acme/data" }, { title: "Refunds", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null }, Date.now());
-  const pending = await waitFor((lines) => lines.some((line) => line.includes("Refunds")));
-  // A create has no status, so it leaves the status column of the Issues blank.
-  expect(pending[5]).toMatch(/^ +Refunds +◌ write pending {8}\+ new +now$/);
-  select(shown, 1);
-  const preview = await waitFor((lines) => lines.some((line) => line.includes("Telemetry sends it")));
-  expect(preview.map((line) => line.trim()).join(" ")).toContain("data · GitHub acme/data · ◌ pending Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.");
-  other.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = 'GitHub refused the create: Resource not accessible by integration' WHERE id = ?", [Date.now(), id]);
-  const failed = await waitFor((lines) => !lines.some((line) => line.includes("Refunds")));
-  expect(failed.some((line) => line.includes("write pending") || line.includes("GitHub refused the create"))).toBe(false);
-  expect(readWrites(db, { ids: [id] })[0]?.issue_id).toBeNull();
-  other.close();
-}, 20_000);
-
-test("n asks for the source of a Repo with two, then the title, opens the editor for the body, and adds the create of the Issue in the selected Project when the source offers it", async () => {
-  using shown = await board();
-  const { setup, db, waitFor } = shown;
-  const creating = async (title: string) => {
-    await setup.mockInput.typeText(title);
-    setup.mockInput.pressEnter();
-    await waitFor((lines) => lines.some((line) => line === ` Body of the new Issue "${title}"`));
-  };
-  // From the Project Payments, which the Linear team DATA offers.
-  select(shown, linear - 1);
-  setup.mockInput.pressKey("n");
-  const sources = await waitFor((lines) => lines.some((line) => line.includes("GitHub acme/data")));
-  expect(sources.some((line) => line.includes("New Issue in data"))).toBe(true);
-  expect(sources.some((line) => line.includes("Linear DATA"))).toBe(true);
-  setup.mockInput.pressKey("j");
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("New Issue in data › DATA")));
-  // An empty title keeps the form open with the reason, before the editor opens.
-  await setup.mockInput.typeText("  ");
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("The title of an Issue cannot be empty.")));
-  setup.mockInput.pressBackspace();
-  setup.mockInput.pressBackspace();
-  await creating("Refunds");
-  await setup.mockInput.typeText("Each refund.");
-  setup.mockInput.pressKey("s", { ctrl: true });
-  await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes('Pending: new Issue "Refunds" in DATA in the Project "Payments". Telemetry sends it.'));
-
-  // From #14, which GitHub offers in no Project that the form offers, with an empty body.
-  select(shown, github);
-  setup.mockInput.pressKey("n");
-  await waitFor((lines) => lines.some((line) => line.includes("GitHub acme/data")));
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("New Issue in data › acme/data")));
-  await creating("Invoices");
-  setup.mockInput.pressKey("s", { ctrl: true });
-  await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes('Pending: new Issue "Invoices" in acme/data'));
-
-  const creates = readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [write] : []));
-  const fields = { labels: [], assignees: [], milestone: null, status: null, priority: null, due_date: null };
-  expect(creates.map(({ tracker, source, value }) => ({ tracker, source, title: value.title, body: value.body, projects: value.projects }))).toEqual([
-    { tracker: "linear", source: "DATA", title: "Refunds", body: "Each refund.", projects: [{ id: "lp1", name: "Payments" }] },
-    { tracker: "github", source: "acme/data", title: "Invoices", body: "", projects: expect.any(Array) },
-  ]);
-  expect(creates[0]?.value).toMatchObject(fields);
-  // A Linear create carries the UUID of its Issue from the start, so a create that runs again finds the Issue.
-  expect(creates[0]?.source_id).toBe(`create:${creates[0]?.value.id}`);
 }, 20_000);

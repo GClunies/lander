@@ -81,6 +81,35 @@ const linearNodes = {
   states: named.extend({ type: z.enum(stateTypes), position: z.number() }),
 };
 
+/** The estimate settings of a team, which are fields of the team and no connection, so they add no complexity. */
+const estimation = { issueEstimationType: z.enum(["notUsed", "exponential", "fibonacci", "linear", "tShirt"]), issueEstimationAllowZero: z.boolean(), issueEstimationExtended: z.boolean() };
+type Estimation = z.output<z.ZodObject<typeof estimation>>;
+
+const numbered = (numbers: number[]) => numbers.map((number) => ({ id: String(number), name: String(number) }));
+
+/** Each number of the Fibonacci scale with its T-shirt size, which Linear stores as that number (https://linear.app/docs/issue-property, section Estimates). */
+const sizes = [[1, "XS"], [2, "S"], [3, "M"], [5, "L"], [8, "XL"], [13, "XXL"], [21, "XXXL"]] as const;
+
+/**
+ * The values of each estimate scale of Linear, each with the number that Linear stores as its ID and its label as its name: the five
+ * values of the scale and then the two that the extended scale adds.
+ */
+const scales = {
+  exponential: numbered([1, 2, 4, 8, 16, 32, 64]),
+  fibonacci: numbered(sizes.map(([number]) => number)),
+  linear: numbered([1, 2, 3, 4, 5, 6, 7]),
+  tShirt: sizes.map(([number, name]) => ({ id: String(number), name })),
+};
+
+/**
+ * The values of the estimate scale of a team, in order: none for a team with estimates off, and the zero first when the team allows it.
+ * Linear documents no label of the zero of a T-shirt scale, so it is `0` on each scale.
+ */
+function estimateOptions({ issueEstimationType: type, issueEstimationAllowZero: zero, issueEstimationExtended: extended }: Estimation): TrackerOption[] {
+  if (type === "notUsed") return [];
+  return [...(zero ? numbered([0]) : []), ...scales[type].slice(0, extended ? undefined : 5)].map((value) => option("estimate", value));
+}
+
 /** The selections in the one team with the key. */
 const teamSelection = (selections: string) => `teams(first: 1, filter: { key: { eq: $team } }) { nodes { ${selections} } }`;
 /** One team has the key, so a key that no team has does not fit the shape. */
@@ -95,11 +124,11 @@ const linearSelections = (ofTeam: boolean) =>
 
 /** The first page of each connection in one request. */
 const linearQuery = `query ($team: String!) {
-  ${teamSelection(linearSelections(true))}
+  ${teamSelection(`${Object.keys(estimation).join(" ")} ${linearSelections(true)}`)}
   ${linearSelections(false)}
 }`;
 
-const linearOptions = teamShape(z.object({ members: page(linearNodes.members), states: page(linearNodes.states) })).extend({
+const linearOptions = teamShape(z.object({ ...estimation, members: page(linearNodes.members), states: page(linearNodes.states) })).extend({
   issueLabels: page(linearNodes.issueLabels),
   projects: page(linearNodes.projects),
   projectMilestones: page(linearNodes.projectMilestones),
@@ -140,7 +169,8 @@ type OptionReads = Record<TrackerName, (source: string) => Promise<TrackerOption
 /**
  * The options of a source of each Tracker, in the order of the Tracker. A GitHub repository gives its labels, the people that can be
  * assigned, its open milestones, its open linked Projects, and the Status options of each. A Linear team gives its labels with the
- * labels of the workspace, its active members, the Projects that it can reach, the milestones of each, and its workflow states. The teams
+ * labels of the workspace, its active members, the Projects that it can reach, the milestones of each, its workflow states, and the values
+ * of its estimate scale. The teams
  * of the Linear workspace are each team that a Linear Issue can move to.
  */
 export function connectOptionReads(github: GitHub, linear: Linear): OptionReads {
@@ -179,6 +209,7 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
         ...projects.map((project) => option("project", project)),
         ...milestones.map(({ id, name, project }): TrackerOption => ({ kind: "milestone", parent: project.id, id, name })),
         ...ordered.map((state) => option("status", state)),
+        ...estimateOptions(ofTeam),
       ];
     },
     async teams() {

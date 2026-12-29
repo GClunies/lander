@@ -1,4 +1,4 @@
-import { type Change, editable, priorities, trackerWords } from "../core/sync/write.ts";
+import { type Change, editable, priorities, trackerWords } from "../core/sync/change.ts";
 
 /** A flag of `lander issue edit` and `lander issue new`: the field and the kind of the change that it makes, and its value as the usage shows it. */
 type ChangeFlag = { field: Change["field"]; kind: Change["kind"]; value: string };
@@ -21,6 +21,7 @@ export const changeFlags = {
   "--assignee": { field: "assignees", kind: "set", value: "<person>|none" },
   "--milestone": { field: "milestone", kind: "set", value: "<milestone>|none" },
   "--priority": { field: "priority", kind: "set", value: priorities.join("|") },
+  "--estimate": { field: "estimate", kind: "set", value: "<estimate>|none" },
   "--due": { field: "due_date", kind: "set", value: "<YYYY-MM-DD>|none" },
   "--team": { field: "team", kind: "set", value: "<team>" },
 } as const satisfies Record<string, ChangeFlag>;
@@ -68,7 +69,7 @@ const forms = {
     "lander issue new --repo <repo> [--source <GitHub repository or Linear team>] --title <title> [<change>...]",
     "  where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:",
     ...flagLines,
-    "  An add or a remove can repeat. lander issue new takes no --state, no --team, no remove, and no blocker.",
+    "  An add or a remove can repeat. lander issue new takes no --state, no --team, no --estimate, no remove, and no blocker.",
     "lander issue delete <issue> [--rewire | --keep-links] [--yes]",
     "  An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.",
     yesLine("A delete"),

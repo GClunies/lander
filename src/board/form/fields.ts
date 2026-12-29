@@ -1,6 +1,7 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
 import type { Named, StoredIssue, Team, TrackerOption } from "../../core/sync/values.ts";
-import { type Change, editable, priorities, type Write } from "../../core/sync/write.ts";
+import { type Change, editable, priorities } from "../../core/sync/change.ts";
+import { estimatesOff, type Write } from "../../core/sync/write.ts";
 import { type IssueTexts, openText } from "./draft.ts";
 import { type Act, type Candidate, type Choice, type Form, formLines, type Step, tail } from "./edit.ts";
 import { broken, fit, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
@@ -61,6 +62,8 @@ function valueParts({ source, values }: StoredIssue, field: Field): Part[] {
       return oneParts(values.milestone?.name ?? "");
     case "priority":
       return values.priority === null ? [none] : [{ text: priorities[values.priority] ?? String(values.priority) }];
+    case "estimate":
+      return oneParts(values.estimate?.name ?? "");
     case "due_date":
       return oneParts(values.due_date ?? "");
     case "team":
@@ -177,6 +180,13 @@ export function fieldStep(issue: StoredIssue, field: Field, reads: FieldReads): 
     }
     case "priority":
       return pick(title, priorities.map((name, value) => ({ label: name, current: values.priority === value, choose: () => edit({ field, kind: "set", value }) })));
+    case "estimate": {
+      // A team with estimates off has no scale, so its list is empty and says why.
+      const scale = offered(options, "estimate");
+      const cleared: Choice = { label: "none", current: values.estimate === null, choose: () => edit({ field, kind: "set", value: null }) };
+      const choices = scale.map((value): Choice => ({ label: value.name, current: values.estimate?.id === value.id, choose: () => edit({ field, kind: "set", value }) }));
+      return pick(title, scale.length === 0 ? [] : [cleared, ...choices], estimatesOff(issue, options));
+    }
     case "team":
       return pick(title, teamChoices(issue, reads.teams()));
   }

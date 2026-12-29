@@ -48,6 +48,8 @@ export type TrackerIssue = {
   priority: number | null;
   /** The Linear due date, as `YYYY-MM-DD`. */
   due_date: string | null;
+  /** The Linear estimate: the number that Linear stores, which the estimate scale of the team of the Issue labels. */
+  estimate: number | null;
   pullRequests: PullRequestRef[];
 };
 

@@ -57,6 +57,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       milestone: null,
       priority: null,
       due_date: null,
+      estimate: null,
     });
   });
 
@@ -80,6 +81,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       milestone: { id: "MI_v1", name: "v1" },
       priority: null,
       due_date: null,
+      estimate: null,
     });
     expect(db.query("SELECT fact FROM signal WHERE observed_at = 2 AND fact LIKE '%#15%' ORDER BY id").all()).toEqual([{ fact: "#15 changed" }, { fact: "#16 blocks #15" }, { fact: "#15 is a sub-issue of #16" }]);
     // The board shows #15 under its first Project only, so the read of the text of the Projects by ID leaves out Roadmap.
@@ -168,9 +170,10 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
     assignee: { id: uuid(140), name: "Person 1" },
     projectMilestone: { id: uuid(141), name: "Milestone 1" },
     priority: 2,
+    estimate: 5,
     dueDate: "2026-12-31",
   });
-  const cleared = linearEdited(responses, "DATA-132", { description: null, project: null, assignee: null, projectMilestone: null, priority: 0, dueDate: null });
+  const cleared = linearEdited(responses, "DATA-132", { description: null, project: null, assignee: null, projectMilestone: null, priority: 0, estimate: null, dueDate: null });
   let view: unknown;
   const linear = fakeLinear(withProjects((request) => (request.startsWith('POST /graphql {"team":') && view !== undefined ? view : responses[request])));
   afterAll(() => linear.stop());
@@ -194,10 +197,12 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       milestone: null,
       priority: 0,
       due_date: null,
+      // Telemetry has read no estimate scale of DATA here, so the label of the estimate is its number.
+      estimate: { id: "3", name: "3" },
     });
   });
 
-  test("the next poll shows a new title, body, workflow state, label, Project, assignee, milestone, priority, and due date, and the poll after it writes nothing", async () => {
+  test("the next poll shows a new title, body, workflow state, label, Project, assignee, milestone, priority, estimate, and due date, and the poll after it writes nothing", async () => {
     view = edited;
     now = 2;
     await poll();
@@ -214,6 +219,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       milestone: { id: uuid(141), name: "Milestone 1" },
       priority: 2,
       due_date: "2026-12-31",
+      estimate: { id: "5", name: "5" },
     });
     expect(lastSignal(db)).toBe("DATA-132 changed");
     const changes = totalChanges(db);
@@ -222,11 +228,11 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
     expect(warnings).toEqual([]);
   });
 
-  test("the next poll shows the removal of the body, Project, assignee, milestone, priority, and due date", async () => {
+  test("the next poll shows the removal of the body, Project, assignee, milestone, priority, estimate, and due date", async () => {
     view = cleared;
     now = 3;
     await poll();
-    expect(valuesOf(db, "DATA-132")).toMatchObject({ body: "", projects: [], assignees: [], milestone: null, priority: 0, due_date: null });
+    expect(valuesOf(db, "DATA-132")).toMatchObject({ body: "", projects: [], assignees: [], milestone: null, priority: 0, due_date: null, estimate: null });
     expect(warnings).toEqual([]);
   });
 

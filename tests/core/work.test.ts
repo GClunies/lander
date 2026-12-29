@@ -125,13 +125,16 @@ test("the work has each request, with its stage and its agent, and each agent th
   expect<unknown>(readWork(db, await configOf()).agents).toEqual([second]);
 });
 
-test("the status of an Issue is the name of its Linear workflow state, or the name of the Status of its first GitHub Project, with no later Project in its place", async () => {
+test("the status of an Issue is the name of its Linear workflow state with the label of its estimate, or the name of the Status of its first GitHub Project, with no later Project in its place", async () => {
   const db = seeded();
   db.exec(`
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p2', 'Roadmap', 'https://github.com/users/GClunies/projects/3');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state) VALUES
-      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}'),
-      (4, 1, 'github', 'GClunies/lander', 'i4', '#16', 'Board theme', '', 'https://github.com/GClunies/lander/issues/16', 'open', NULL);
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, estimate) VALUES
+      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}', NULL),
+      (4, 1, 'github', 'GClunies/lander', 'i4', '#16', 'Board theme', '', 'https://github.com/GClunies/lander/issues/16', 'open', NULL, NULL),
+      (5, 1, 'linear', 'DATA', 'i5', 'DATA-5', 'Size the export', '', 'https://linear.app/acme/issue/DATA-5', 'open', '{"id":"w2","name":"Todo"}', 3),
+      (6, 1, 'linear', 'DATA', 'i6', 'DATA-6', 'Plan the export', '', 'https://linear.app/acme/issue/DATA-6', 'open', '{"id":"w2","name":"Todo"}', 13);
+    INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'data', 'estimate', NULL, '3', 'M');
     UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 1;
     INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (2, 2, 0, NULL), (2, 1, 1, '{"id":"o2","name":"Done"}');
   `);
@@ -140,6 +143,9 @@ test("the status of an Issue is the name of its Linear workflow state, or the na
     ["#15", null],
     ["DATA-3", "Triage"],
     ["#16", null],
+    // The T-shirt scale of DATA labels 3 as M, and an estimate that the scale that telemetry read lacks shows its number.
+    ["DATA-5", "Todo · M"],
+    ["DATA-6", "Todo · 13"],
   ]);
 });
 

@@ -37,6 +37,11 @@ export type IssueValues = {
   priority: number | null;
   /** The Linear due date, `YYYY-MM-DD`. Null for GitHub. */
   due_date: string | null;
+  /**
+   * The Linear estimate: the number that Linear stores as its ID, and its label on the scale of the team of the Issue as its name, for
+   * example `3` and `M` on a T-shirt scale. Null for GitHub, and for a Linear Issue with no estimate.
+   */
+  estimate: Named | null;
 };
 
 /** An Issue as Lander last read it, with its Tracker, its source (the GitHub repository or the Linear team), and its ID in the Tracker. */
@@ -64,8 +69,11 @@ export function readProjectValues(db: Database, projectId: number): StoredProjec
   return { ...project, values: { summary, body } };
 }
 
-/** The kinds of value that a user can pick for a write. A `status` is the option of the Status field of a GitHub Project, or a Linear workflow state. */
-export type OptionKind = "label" | "person" | "milestone" | "project" | "status";
+/**
+ * The kinds of value that a user can pick for a write. A `status` is the option of the Status field of a GitHub Project, or a Linear
+ * workflow state. An `estimate` is a value of the estimate scale of a Linear team, with the number that Linear stores as its ID.
+ */
+export type OptionKind = "label" | "person" | "milestone" | "project" | "status" | "estimate";
 
 /**
  * A value that a user can pick for an Issue of a source, as telemetry last read it. `parent` is the ID in the Tracker of the Project of a
@@ -74,7 +82,20 @@ export type OptionKind = "label" | "person" | "milestone" | "project" | "status"
 export type TrackerOption = Named & { kind: OptionKind; parent: string | null };
 
 type IssueRow = Omit<StoredIssue, "values"> &
-  Pick<IssueValues, "title" | "body" | "state" | "priority" | "due_date"> & { labels: string; assignees: string; milestone: string | null; workflow_state: string | null };
+  Pick<IssueValues, "title" | "body" | "state" | "priority" | "due_date"> & {
+    labels: string;
+    assignees: string;
+    milestone: string | null;
+    workflow_state: string | null;
+    estimate: string | null;
+  };
+
+/**
+ * The SQL of the label of the estimate of the row `issue`: the name of the value of the estimate scale of its Linear team with its number,
+ * or the number when the scale that telemetry last read has no such value, or null when the Issue has no estimate.
+ */
+export const estimateLabel = `coalesce((SELECT name FROM option WHERE option.tracker = 'linear' AND option.source = issue.source AND option.kind = 'estimate'
+  AND option.source_id = CAST(issue.estimate AS TEXT)), CAST(issue.estimate AS TEXT))`;
 
 /** A Named value of a JSON column, or null. */
 function named(json: string | null): Named | null {
@@ -85,7 +106,8 @@ function named(json: string | null): Named | null {
 export function readIssueValues(db: Database, issueId: number): StoredIssue {
   const row = db
     .query<IssueRow, [number]>(
-      "SELECT id, repo_id, tracker, source, source_id, key, title, body, state, labels, assignees, milestone, workflow_state, priority, due_date FROM issue WHERE id = ?",
+      `SELECT id, repo_id, tracker, source, source_id, key, title, body, state, labels, assignees, milestone, workflow_state, priority, due_date,
+        CASE WHEN estimate IS NULL THEN NULL ELSE json_object('id', CAST(estimate AS TEXT), 'name', ${estimateLabel}) END AS estimate FROM issue WHERE id = ?`,
     )
     .get(issueId);
   if (row === null) throw new Error(`No Issue has the ID ${issueId}.`);
@@ -118,6 +140,7 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
       milestone: named(row.milestone),
       priority,
       due_date,
+      estimate: named(row.estimate),
     },
   };
 }

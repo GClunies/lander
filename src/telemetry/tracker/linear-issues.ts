@@ -2,14 +2,14 @@ import { z } from "zod";
 import type { Linear } from "./linear.ts";
 import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, and due date, the blocking
+// The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, estimate, and due date, the blocking
 // relations and the parent of Linear, the Project of each Issue, the GitHub PRs that Linear attaches to each Issue, and the
 // comments of an Issue. The fields come from the schema of the Linear SDK.
 
 /** The types of the workflow states of a closed Linear Issue. */
 export const closedStates = ["completed", "canceled", "duplicate"];
 
-const issueFields = `id identifier title description url updatedAt priority dueDate
+const issueFields = `id identifier title description url updatedAt priority estimate dueDate
   state { id name type }
   team { key }
   labels(first: 100) { nodes { id name } }
@@ -73,6 +73,8 @@ const issue = z.object({
   updatedAt: time,
   /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. The schema gives a Float. */
   priority: z.number().int().min(0).max(4),
+  /** The schema gives a Float, and the update takes an Int, so each estimate is a whole number. */
+  estimate: z.number().int().min(0).nullable(),
   dueDate: z.iso.date().nullable(),
   state: named.extend({ type: z.enum(["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"]) }),
   team: z.object({ key: z.string() }),
@@ -158,6 +160,7 @@ function fromLinear(node: z.output<typeof issue>): TrackerIssue {
     workflow_state: { id: node.state.id, name: node.state.name },
     priority: node.priority,
     due_date: node.dueDate,
+    estimate: node.estimate,
     pullRequests: closingPullRequests(node.attachments.nodes),
   };
 }

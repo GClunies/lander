@@ -2,52 +2,9 @@ import type { Database } from "bun:sqlite";
 import { isAlive } from "../agent.ts";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
+import { type Change, type Changes, editable, type Field, kindWords, placeOf, priorities, sourceWords, type StatusChange, trackerWords } from "./change.ts";
 import { type IssueRef, type IssueValues, type Named, type OptionKind, type ProjectValues, readIssueValues, readOptions, type StoredIssue, type StoredProject, type TrackerOption } from "./values.ts";
 
-/**
- * A status to set: the exact name of the option. `project` is the GitHub Project of the item. With no Project, the status is the workflow
- * state of a Linear Issue, or the option with the name in each item of a GitHub Issue in an open Project whose Status field has it, as
- * the status of a rung. The name null is the first done state of the team of a Linear Issue, which closes it when it lands, so the
- * close keeps the workflow state as its base.
- */
-type StatusChange = { project: Named | null; name: string | null };
-
-/** The kinds of change of each field, with the value of each. `add` and `remove` change one element of a list. */
-type Changes = {
-  title: { kind: "set"; value: string };
-  body: { kind: "set"; value: string };
-  state: { kind: "set"; value: "open" | "closed" };
-  status: { kind: "set"; value: StatusChange };
-  labels: { kind: "add" | "remove"; value: Named };
-  projects: { kind: "add" | "remove"; value: Named } | { kind: "set"; value: Named | null };
-  blockers: { kind: "add" | "remove"; value: IssueRef };
-  parent: { kind: "set"; value: IssueRef | null };
-  assignees: { kind: "add" | "remove"; value: Named } | { kind: "set"; value: Named | null };
-  milestone: { kind: "set"; value: Named | null };
-  priority: { kind: "set"; value: number };
-  due_date: { kind: "set"; value: string | null };
-  /** The key of the Linear team that the Issue moves to. */
-  team: { kind: "set"; value: string };
-};
-
-/** A field of an Issue that a write can change. The user changes no parent: only the re-wire of a delete moves a sub-issue. */
-type Field = keyof Changes;
-
-/** One change of one field of an Issue. */
-export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
-
-/**
- * The kinds of change that the user can make, from the board or the CLI, to each field of an Issue of each Tracker. A GitHub Issue has
- * many Projects and many assignees, and a Linear Issue has one of each. A Linear Issue opens and closes by its status, and only
- * telemetry closes it when it lands. The order of the keys is the order of the fields at the top of the detail pane of an Issue.
- */
-export const editable = {
-  github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },
-  linear: { projects: ["set"], title: ["set"], status: ["set"], body: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["set"], milestone: ["set"], priority: ["set"], due_date: ["set"], team: ["set"] },
-} as const satisfies Record<TrackerName, Partial<Record<Field, readonly Change["kind"][]>>>;
-
-/** The name of each Linear priority, by its number. */
-export const priorities = ["none", "urgent", "high", "medium", "low"] as const;
 
 /** The fields of an Issue to create. A GitHub Issue has no status, priority, or due date here, and a Linear Issue has one Project and one assignee at most. */
 export type NewIssue = {
@@ -132,14 +89,6 @@ export type WriteSelection = { issue: number } | { project: number } | { ids: re
 /** A create of an Issue. */
 export type CreateWrite = Extract<Write, { kind: "create" }>;
 
-export const trackerWords = { github: "GitHub", linear: "Linear" } as const;
-const sourceWords = { github: "GitHub repository", linear: "Linear team" } as const;
-export const kindWords = { label: "label", person: "person to assign", milestone: "milestone", project: "Project", status: "status" } as const satisfies Record<OptionKind, string>;
-
-/** The place of the options of a source, for example `the GitHub repository acme/data`. */
-export function placeOf(tracker: TrackerName, source: string): string {
-  return `the ${sourceWords[tracker]} ${source}`;
-}
 
 /**
  * The change of a write as text, for example `add label "bug"`, `status "Done" in Billing`, `new Issue "Refunds" in acme/data`, or
@@ -180,6 +129,8 @@ export function writeText(write: Write): string {
       return `milestone ${quoted(write.value)}`;
     case "priority":
       return `priority ${priorities[write.value]}`;
+    case "estimate":
+      return `estimate ${write.value?.name ?? "none"}`;
     case "due_date":
       return `due date ${write.value ?? "none"}`;
     case "team":
@@ -231,6 +182,32 @@ function statusRefusal({ tracker, key, values }: StoredIssue, options: TrackerOp
   if (status.option?.name === name) return `${key} has the status "${name}" already.`;
   if (options.some((option) => option.kind === "status" && option.parent === (project?.id ?? null) && option.name === name)) return undefined;
   return `There is no status "${name}" in ${project === null ? place : `the GitHub Project "${project.name}"`}.`;
+}
+
+/**
+ * The reason that the Linear team of the Issue takes no estimate: telemetry read the options of the team, and they hold no estimate scale,
+ * because the team has estimates off. Undefined when the team has a scale, or when telemetry has not read its options yet.
+ */
+export function estimatesOff({ key, source }: Pick<StoredIssue, "key" | "source">, options: TrackerOption[]): string | undefined {
+  if (options.length === 0 || options.some(({ kind }) => kind === "estimate")) return undefined;
+  return `Estimates are off for the Linear team ${source}, so ${key} takes no estimate.`;
+}
+
+/**
+ * The reason that the estimate does not fit the Issue, or undefined when it does: a value of the scale of its team, or null, which clears it.
+ * An Issue with a pending move takes no estimate, because the estimate goes out after the move, to a team whose scale can differ, and Linear
+ * rounds a value off its scale with no error.
+ */
+function estimateRefusal(db: Database, issue: StoredIssue, options: TrackerOption[], value: Named | null): string | undefined {
+  const { id, key, source, values } = issue;
+  if (db.query("SELECT 1 FROM write WHERE issue_id = ? AND field = 'team' AND outcome IS NULL").get(id) !== null) return `${key} moves to another Linear team. Set its estimate after the move.`;
+  const off = estimatesOff(issue, options);
+  if (off !== undefined) return off;
+  if ((values.estimate?.id ?? null) === (value?.id ?? null)) return `${key} has ${value === null ? "no estimate" : `the estimate ${value.name}`} already.`;
+  const scale = options.filter(({ kind }) => kind === "estimate");
+  if (value === null || scale.some(({ id, name }) => id === value.id && name === value.name)) return undefined;
+  if (scale.length === 0) return `There is no estimate ${value.name} in ${placeOf("linear", source)}. Telemetry reads the values to pick on each poll.`;
+  return `The Linear team ${source} takes an estimate of ${new Intl.ListFormat("en", { type: "disjunction" }).format(scale.map(({ name }) => name))}, not ${value.name}.`;
 }
 
 /** The key of the Linear team with the key in any case, as telemetry last read the teams, or undefined when telemetry read no such team. */
@@ -308,6 +285,8 @@ function refusal(db: Database, issue: StoredIssue, change: Change): string | und
     }
     case "priority":
       return priorityRefusal(change.value) ?? (change.value === values.priority ? `${key} has the priority ${priorities[change.value]} already.` : undefined);
+    case "estimate":
+      return estimateRefusal(db, issue, options, change.value);
     case "due_date":
       return dateRefusal(change.value) ?? (change.value === values.due_date ? `${key} has ${change.value === null ? "no due date" : `the due date ${change.value}`} already.` : undefined);
     case "team":

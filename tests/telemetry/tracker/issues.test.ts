@@ -462,7 +462,7 @@ describe("a read by ID of the Linear Issues that left the open read of the team 
   // Each of these Issues is in a backlog state. Linear leaves out DATA-151, because it was purged.
   const answers = [
     { ...nodeOf("DATA-160"), trashed: true, archivedAt: "2026-12-16T00:59:45.783Z" },
-    { ...nodeOf("DATA-157"), archivedAt: "2026-12-16T01:00:00.000Z" },
+    { ...nodeOf("DATA-157"), archivedAt: "2026-12-16T01:00:00.000Z", estimate: 8 },
     { ...nodeOf("DATA-155"), identifier: "OPS-12", url: "https://linear.app/acme/issue/OPS-12", team: { key: "OPS" } },
   ];
   let view = before;
@@ -480,14 +480,14 @@ describe("a read by ID of the Linear Issues that left the open read of the team 
   at = 2;
   await poll();
 
-  test("a trashed, an archived, a moved, and a purged Issue each close with one signal that says why", () => {
+  test("a trashed, an archived, a moved, and a purged Issue each close with one signal that says why, and the read by ID writes the estimate of an Issue that it gives", () => {
     expect(db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 2 ORDER BY id").all().map((s) => s.fact)).toEqual([
       "DATA-155 moved to OPS as OPS-12",
       "DATA-151 was deleted",
       "DATA-160 was trashed",
       "DATA-157 was archived",
     ]);
-    expect(db.query("SELECT key, state FROM issue WHERE key IN ('DATA-160', 'DATA-157', 'DATA-155', 'DATA-151') ORDER BY id").all()).toEqual(gone.map((key) => ({ key, state: "closed" })));
+    expect(db.query("SELECT key, state, estimate FROM issue WHERE key IN ('DATA-160', 'DATA-157', 'DATA-155', 'DATA-151') ORDER BY id").all()).toEqual(gone.map((key) => ({ key, state: "closed", estimate: key === "DATA-157" ? 8 : null })));
     expect(warnings).toEqual([]);
   });
 

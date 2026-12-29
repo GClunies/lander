@@ -98,14 +98,17 @@ describe("a poll of the options of the Linear team DATA", async () => {
   const more = (endCursor: string) => ({ hasNextPage: true, endCursor });
   const last = { hasNextPage: false, endCursor: null };
   const request = (after?: string) => `POST /graphql ${JSON.stringify({ team: "DATA", after })}`;
+  // The estimate settings of the real team DATA: a T-shirt scale, with no zero and no extended values.
+  let estimation = { issueEstimationType: "tShirt", issueEstimationAllowZero: false, issueEstimationExtended: false };
   // Each connection comes in two pages.
-  let teams: unknown[] = [{ members: { pageInfo: more("M1"), nodes: [named("u1")] }, states: { pageInfo: more("S1"), nodes: [state("done", "completed", 0), state("review", "started", 2)] } }];
+  const team = () => ({ ...estimation, members: { pageInfo: more("M1"), nodes: [named("u1")] }, states: { pageInfo: more("S1"), nodes: [state("done", "completed", 0), state("review", "started", 2)] } });
+  let teams: unknown[] | undefined;
   const ofTeam = (nodes: unknown[]) => ({ data: { teams: { nodes: [{ connection: { pageInfo: last, nodes } }] } } });
   const ofRoot = (nodes: unknown[]) => ({ data: { connection: { pageInfo: last, nodes } } });
   const responses: Record<string, () => unknown> = {
     [request()]: () => ({
       data: {
-        teams: { nodes: teams },
+        teams: { nodes: teams ?? [team()] },
         issueLabels: { pageInfo: more("L1"), nodes: [named("l1")] },
         projects: { pageInfo: more("P1"), nodes: [named("p1")] },
         projectMilestones: { pageInfo: more("PM1"), nodes: [milestone("m1", "p1")] },
@@ -133,7 +136,7 @@ describe("a poll of the options of the Linear team DATA", async () => {
   const poll = () => pollOptions(db, connectOptionReads(fakeGitHub(() => undefined).github, linear.linear), [{ github: [], linear: ["DATA"] }], (failure) => failures.push(failure));
   await poll();
 
-  test("writes the labels, the active members, each Project, the milestones with the Project of each, and the workflow states in the order of their types, from each page", () => {
+  test("writes the labels, the active members, each Project, the milestones with the Project of each, the workflow states in the order of their types, from each page, and the estimate scale", () => {
     expect(readOptions(db, "linear", "DATA").map(({ kind, parent, id }) => [kind, parent, id])).toEqual([
       ["label", null, "l1"],
       ["label", null, "l2"],
@@ -148,7 +151,31 @@ describe("a poll of the options of the Linear team DATA", async () => {
       ["status", null, "doing"],
       ["status", null, "review"],
       ["status", null, "done"],
+      ...["1", "2", "3", "5", "8"].map((id) => ["estimate", null, id]),
     ]);
+    expect(failures).toEqual([]);
+  });
+
+  /** The number and the label of each value of the estimate scale of DATA that telemetry stored. */
+  const scale = () => readOptions(db, "linear", "DATA").flatMap(({ kind, id, name }) => (kind === "estimate" ? [`${id} ${name}`] : []));
+
+  test("a T-shirt scale gives each size with the number that Linear stores on the Fibonacci scale", () => {
+    expect(scale()).toEqual(["1 XS", "2 S", "3 M", "5 L", "8 XL"]);
+  });
+
+  test("a change of the estimate settings replaces the scale on the next poll: the zero and the extended values, and none when estimates are off", async () => {
+    estimation = { issueEstimationType: "fibonacci", issueEstimationAllowZero: true, issueEstimationExtended: true };
+    await poll();
+    expect(scale()).toEqual(["0 0", "1 1", "2 2", "3 3", "5 5", "8 8", "13 13", "21 21"]);
+    estimation = { issueEstimationType: "tShirt", issueEstimationAllowZero: false, issueEstimationExtended: true };
+    await poll();
+    expect(scale()).toEqual(["1 XS", "2 S", "3 M", "5 L", "8 XL", "13 XXL", "21 XXXL"]);
+    estimation = { issueEstimationType: "notUsed", issueEstimationAllowZero: false, issueEstimationExtended: false };
+    await poll();
+    expect(scale()).toEqual([]);
+    expect(readOptions(db, "linear", "DATA").filter(({ kind }) => kind === "status")).toHaveLength(4);
+    estimation = { issueEstimationType: "tShirt", issueEstimationAllowZero: false, issueEstimationExtended: false };
+    await poll();
     expect(failures).toEqual([]);
   });
 
