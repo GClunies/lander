@@ -29,8 +29,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Migration 15 turns each signal with a source ID that starts with `status:`, `closed:`, or `landed_status:` into a done write with the same source ID, the field `state` for a close and `status` for the others, with no base and no value. The signals stay. The board and the CLI do not list these writes.
 - An `issue_project` row links an Issue to one of its Projects, with `position`, the place of the Project in the order of the Tracker, and the Status option of the item of a GitHub Issue in that Project. A Linear Issue has one Project at most and no Status there, because its workflow state is in `issue.workflow_state`. The board shows an Issue under the Project with `position` 0. Migration 15 makes the table from `issue.project_id`, and the next poll reads the other Projects.
 - `issue.parent_id` is the parent of the Issue, when the parent has a row in a Repo of the config, and else null. Telemetry writes it after the rows of each poll, as it writes `blocked_by`. Migration 18 adds the column, and rebuilds the `write` table for the delete, the parent write, and `write.project_id`, because SQLite cannot change the `CHECK` of a table. Each `write` row keeps its ID. The new `CHECK` holds the JSON of a delete, a `rewire` array in its value and an object as its base, and of a parent write, an Issue with its `id` and `key` or null as its base and its value.
-- `issue.source` is the GitHub repository or the Linear team of the Issue. Migration 15 takes it from the URL of a GitHub Issue and from the key of a Linear Issue. `issue.assignees`, `issue.milestone`, and `issue.workflow_state` hold each value with its ID in the Tracker, as JSON. `issue.workflow_state`, `issue.priority`, and `issue.due_date` are null for a GitHub Issue.
-- An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker.
+- `issue.source` is the GitHub repository or the Linear team of the Issue. Migration 15 takes it from the URL of a GitHub Issue and from the key of a Linear Issue. `issue.assignees`, `issue.milestone`, and `issue.workflow_state` hold each value with its ID in the Tracker, as JSON. `issue.workflow_state`, `issue.priority`, and `issue.due_date` are null for a GitHub Issue. A write of the field `team` moves a Linear Issue, with the key of its team as its base and the key of the new team as its value, and the next poll gives the row the source, the key, and the Repo of the new team when a Repo names it, and else closes the row.
+- An `option` row is one value that a user can pick for an Issue of a source: a label, a person, a milestone, a Project, or a status. `parent` is the ID in the Tracker of the GitHub Project of a status option, or of the Linear Project of a project milestone. A status of a Linear team is a workflow state. Telemetry replaces the options of a source in one transaction, in the order of the Tracker, after a read that succeeded and only when they changed, so the order of `option.id` is the order of the Tracker. An `option` row of the kind `team` is a Linear team of the workspace, with its key as `source`, its ID, and its name, which a Linear Issue can move to. Telemetry replaces the teams in their own transaction, so a read of the options of a source keeps them.
 - `issue.labels` holds the labels of the Issue in its Tracker, as a JSON array of names. An edit of the labels of an Issue checks them: it adds only a label that the Issue does not have, and it removes only a label that the Issue has.
 - `agent.block` and `agent.folder` hold the `Tab` of the harness contract: the Rex tab and the worktree. `agent.session` holds the session of the harness. A start writes the tab when the tab opens, and it writes the session when the harness gives it, so `session` can have no value for a time. A start whose harness gives no session removes its rows, with each row that names them through a foreign key, for example a PR that telemetry linked to its Issue or request and the facts of that PR. A resume puts the new tab in `block`. `agent.started_at` is the time of the start. `block` and `folder` each have a value, or each has none, an agent with a tab has a start time, and `session` has a value only with a tab. Each agent from before migration 4 has none of them. An agent that migration 30 makes from an end record of an agent that an end removed has no tab and the start time of that record. Migration 9 rebuilds the `agent` table for these rules, and migration 30 rebuilds it for the agent with a start time and no tab, because SQLite cannot change the `CHECK` of a table.
 - `agent.branch` holds the branch that a start made for the worktree of the agent: the branch prefix of the Repo at that start and then the name, for example `lander/<name>`. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
@@ -297,15 +297,6 @@ erDiagram
   }
   issue ||--o{ issue_project : "issue_id"
   project ||--o{ issue_project : "project_id"
-  option {
-    INTEGER id PK
-    TEXT tracker "github or linear"
-    TEXT source "the GitHub repository or the Linear team"
-    TEXT kind "label, person, milestone, project, or status"
-    TEXT parent "the ID in the Tracker of the Project of a GitHub status or a Linear milestone, else null"
-    TEXT source_id "the ID of the value in the Tracker"
-    TEXT name
-  }
   project_review {
     INTEGER id PK
     INTEGER project_id FK
@@ -330,27 +321,6 @@ erDiagram
   }
   project ||--o{ project_review_claim : "project_id"
   repo ||--o{ project_review_claim : "repo_id"
-  write {
-    INTEGER id PK
-    TEXT source_id UK "edit:<UUID>, create:<UUID>, delete:<UUID>, or the ID of a write that telemetry derives from the stage"
-    INTEGER issue_id FK "the Issue of the write, null for a create that is not done and for each write of a Project"
-    INTEGER project_id FK "the Project of the delete of a Project or of an edit of its summary or body, else null"
-    INTEGER repo_id FK "the Repo of a create, else null"
-    TEXT tracker "the Tracker of a create, else null"
-    TEXT source "the source of a create, else null"
-    TEXT field "the field that the write changes, issue for a create or the delete of an Issue, or project for the delete of a Project"
-    TEXT kind "set, add, remove, create, or delete"
-    TEXT base "the stored value of the field when the write was made, or the links that a delete drops, as JSON"
-    TEXT value "the new value, the fields of a create, or the IDs of the re-wire writes of a delete, as JSON"
-    INTEGER made_at
-    INTEGER sent_at "the time that telemetry first sent the write, else null"
-    INTEGER settled_at "the time of the outcome, null while the write is pending"
-    TEXT outcome "done, skipped, or failed, from the answer of the Tracker"
-    TEXT reason "why the write was skipped or failed"
-  }
-  issue |o--o{ write : "issue_id"
-  project |o--o{ write : "project_id"
-  repo |o--o{ write : "repo_id"
   draft {
     INTEGER id PK
     INTEGER issue_id FK "the Issue of a draft of a title or a body, else null"
@@ -432,6 +402,36 @@ erDiagram
     TEXT started_by "user or telemetry"
   }
   agent ||--o{ agent_resume : "agent_id"
+  write {
+    INTEGER id PK
+    TEXT source_id UK "edit:<UUID>, create:<UUID>, delete:<UUID>, or the ID of a write that telemetry derives from the stage"
+    INTEGER issue_id FK "the Issue of the write, null for a create that is not done and for each write of a Project"
+    INTEGER project_id FK "the Project of the delete of a Project or of an edit of its summary or body, else null"
+    INTEGER repo_id FK "the Repo of a create, else null"
+    TEXT tracker "the Tracker of a create, else null"
+    TEXT source "the source of a create, else null"
+    TEXT field "the field that the write changes, issue for a create or the delete of an Issue, or project for the delete of a Project"
+    TEXT kind "set, add, remove, create, or delete"
+    TEXT base "the stored value of the field when the write was made, or the links that a delete drops, as JSON"
+    TEXT value "the new value, the fields of a create, or the IDs of the re-wire writes of a delete, as JSON"
+    INTEGER made_at
+    INTEGER sent_at "the time that telemetry first sent the write, else null"
+    INTEGER settled_at "the time of the outcome, null while the write is pending"
+    TEXT outcome "done, skipped, or failed, from the answer of the Tracker"
+    TEXT reason "why the write was skipped or failed"
+  }
+  issue |o--o{ write : "issue_id"
+  project |o--o{ write : "project_id"
+  repo |o--o{ write : "repo_id"
+  option {
+    INTEGER id PK
+    TEXT tracker "github or linear"
+    TEXT source "the GitHub repository or the Linear team, or for a team its key"
+    TEXT kind "label, person, milestone, project, status, or team, a Linear team of the workspace that a Linear Issue can move to"
+    TEXT parent "the ID in the Tracker of the Project of a GitHub status or a Linear milestone, else null"
+    TEXT source_id "the ID of the value in the Tracker"
+    TEXT name
+  }
 ```
 
 ## Stages

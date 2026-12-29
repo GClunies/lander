@@ -55,9 +55,9 @@ function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage
  * Derives the writes that the stage of each Issue of an agent asks of its Tracker, each one time, and then sends each pending write,
  * of the stage or of the user, with `sendWrites`. A write that a person changed in the Tracker after the last read of Lander is
  * skipped, so an Issue that the user opens again stays open, and a status that a person sets stays. Lander reads the state of an Issue
- * only as open or closed and reads no stage from a status, so a status that it sets moves no Issue.
+ * only as open or closed and reads no stage from a status, so a status that it sets moves no Issue. Gives true when a move settled.
  */
-export async function writeTrackers(poll: Poll, writers: Writers, config: Config): Promise<void> {
+export async function writeTrackers(poll: Poll, writers: Writers, config: Config): Promise<boolean> {
   const { db } = poll;
   const issues = db
     .query<WorkIssue, []>("SELECT work.id AS work_id, issue.id AS issue_id, issue.tracker, issue.source_id, issue.state FROM work JOIN issue ON issue.id = work.issue_id ORDER BY work.id")
@@ -65,7 +65,7 @@ export async function writeTrackers(poll: Poll, writers: Writers, config: Config
   for (const issue of issues) {
     for (const { source_id, change } of writesOf(db, config, issue, stage(readWorkRows(db, issue.work_id)))) deriveWrite(db, issue.issue_id, source_id, change, poll.now());
   }
-  await sendWrites(poll, writers, config.repos);
+  return sendWrites(poll, writers, config.repos);
 }
 
 /**

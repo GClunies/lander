@@ -33,7 +33,8 @@ const stopLimit = 30_000;
  * of each PR, then, when no read of Issues or PRs failed, it ends each agent whose Issues closed or were deleted with no PR of the agent, and then the rungs of each merged Issue or request. Then it derives the writes of the stage, the `status` of each rung where
  * a merge commit got live on its Issue and the close of each landed Issue, and sends each pending write.
  * It delivers each new signal to its agent, and it reads the agents again and sends the pending writes after each poll and after each
- * commit of another process, for example an agent start or a write of the user on the board. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
+ * commit of another process, for example an agent start or a write of the user on the board. A send that settles a move of a Linear Issue
+ * ends the wait for the next poll, so the poll writes the moved Issue at once. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
  * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
  * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
  * After each poll, after each commit of another process, and after each tab that it closes, it closes each empty Rex session of a Repo of
@@ -94,7 +95,15 @@ export async function runTelemetry(start: Control): Promise<void> {
   const poll = { db, github, warn, now: Date.now };
   // The read of the Issues and the sends take turns, so an older read of an Issue never commits after a send confirmed a newer value.
   const turns = inTurn();
-  const sendWrites = oneAtATime(() => turns(() => writeTrackers(poll, writers, config)));
+  // A settled move asks for the next poll at once, and ends the wait when the loop waits for it.
+  let moved = false;
+  let wake: () => void = () => undefined;
+  const sendWrites = oneAtATime(async () => {
+    if (await turns(() => writeTrackers(poll, writers, config))) {
+      moved = true;
+      wake();
+    }
+  });
   agents.reconcile();
   watchDatabase(
     db,
@@ -117,6 +126,7 @@ export async function runTelemetry(start: Control): Promise<void> {
         config = next;
         agents.configure(config);
       }
+      moved = false;
       let readFailed = false;
       const failedRead = (failure: FailedRead) => {
         readFailed ||= failure.read === "Issues" || failure.read === "PRs";
@@ -134,7 +144,15 @@ export async function runTelemetry(start: Control): Promise<void> {
       await closeEmpty();
       endPoll();
       agents.reconcile();
-      await Bun.sleep(interval);
+      if (!moved) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, interval);
+          wake = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
     } catch (error) {
       if (!(error instanceof RateLimited)) throw error;
       warn(error.message);

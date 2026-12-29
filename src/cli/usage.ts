@@ -22,6 +22,7 @@ export const changeFlags = {
   "--milestone": { field: "milestone", kind: "set", value: "<milestone>|none" },
   "--priority": { field: "priority", kind: "set", value: priorities.join("|") },
   "--due": { field: "due_date", kind: "set", value: "<YYYY-MM-DD>|none" },
+  "--team": { field: "team", kind: "set", value: "<team>" },
 } as const satisfies Record<string, ChangeFlag>;
 
 export type ChangeFlagName = keyof typeof changeFlags;
@@ -67,7 +68,7 @@ const forms = {
     "lander issue new --repo <repo> [--source <GitHub repository or Linear team>] --title <title> [<change>...]",
     "  where each <change> is one of these flags, and a flag that names a Tracker is only for its Issues:",
     ...flagLines,
-    "  An add or a remove can repeat. lander issue new takes no --state, no remove, and no blocker.",
+    "  An add or a remove can repeat. lander issue new takes no --state, no --team, no remove, and no blocker.",
     "lander issue delete <issue> [--rewire | --keep-links] [--yes]",
     "  An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.",
     yesLine("A delete"),

@@ -10,7 +10,8 @@ export const height = 30;
 
 /**
  * The rows of the scene and more: #14 in the GitHub Project Billing with the status Todo, #15 with no Project, the Linear Issue DATA-1 in
- * the Project Payments, DATA-2, and the values that telemetry read for each source to pick.
+ * the Project Payments, DATA-2, the values that telemetry read for each source to pick, and the Linear teams DATA and OPS, of which only
+ * DATA is in a Repo.
  */
 const seed = `
   INSERT INTO project (id, tracker, source_id, title, url) VALUES
@@ -35,7 +36,9 @@ const seed = `
     ('linear', 'DATA', 'project', NULL, 'lp1', 'Payments'),
     ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta'),
     ('linear', 'DATA', 'status', NULL, 'w1', 'Todo'),
-    ('linear', 'DATA', 'status', NULL, 'w2', 'In Progress');
+    ('linear', 'DATA', 'status', NULL, 'w2', 'In Progress'),
+    ('linear', 'DATA', 'team', NULL, 't-data', 'Data'),
+    ('linear', 'OPS', 'team', NULL, 't-ops', 'Operations');
 `;
 
 /**

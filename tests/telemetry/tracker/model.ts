@@ -62,6 +62,7 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: Track
   /** The IDs of the Projects that the Tracker deleted, or moved to the trash. */
   const removedProjects = new Set<string>();
   const made: string[] = [];
+  let moves = 0;
   const mutated = (issue: TrackerIssue, line: string, change: (now: TrackerIssue) => void) => {
     const now = world.get(issue.source_id);
     if (now === undefined) throw new Error(`No Issue ${issue.source_id}.`);
@@ -99,6 +100,12 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: Track
       case "projects":
         if (change.kind === "set") now.projects = change.value === null ? [] : [project(change.value)];
         else now.projects = toggle(now.projects, project(change.value), ({ source_id }) => source_id === change.value.id, add);
+        break;
+      case "team":
+        // Linear keeps the ID of a moved Issue, and gives it the next key of its new team.
+        moves += 1;
+        now.source = change.value;
+        now.key = `${change.value}-${moves}`;
         break;
     }
   }

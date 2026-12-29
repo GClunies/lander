@@ -160,7 +160,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   select(shown, linear);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  expect(pane.slice(3, 13)).toEqual([
+  expect(pane.slice(3, 14)).toEqual([
     " › Project     Payments",
     "   title       Rate limit the login",
     "   status      Todo",
@@ -171,6 +171,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
     "   milestone   none",
     "   priority    none",
     "   due date    none",
+    "   team        DATA",
   ]);
 
   const picks: [number, string, unknown][] = [
@@ -208,6 +209,43 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   const closed = await waitFor((lines) => lines[height - 1] === paneKeys);
   expect(closed.some((line) => line.includes("A due date is a day"))).toBe(false);
 }, 30_000);
+
+test("the team of a Linear Issue picks a team that telemetry read, with the team of the Repo first, and a move to a team in no Repo says that the Issue leaves the board", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  select(shown, linear);
+  const move = await edit(shown, 3, 10, async () => {
+    const pick = await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
+    const row = pick.indexOf(" › team        DATA");
+    expect(pick.slice(row, row + 4)).toEqual([" › team        DATA", "               /▏", "               › ● DATA  Data", "                   OPS  Operations  leaves the board"]);
+    await setup.mockInput.typeText("ops");
+    setup.mockInput.pressEnter();
+  });
+  expect(move).toEqual({ field: "team", kind: "set", value: "OPS", outcome: null });
+  const pending = await waitFor((lines) => lines.some((line) => line.includes("Pending:")));
+  expect(pending.map((line) => line.trim()).join(" ")).toContain("Pending: team OPS on DATA-1. OPS is in no Repo, so DATA-1 leaves the board after the move. Telemetry sends it.");
+  expect(readWrites(db, { issue: 3 })).toHaveLength(1);
+}, 20_000);
+
+test.each([
+  ["an agent that runs", "", "DATA-1 has an agent. End the agent first, then move the Issue."],
+  ["the work and an open PR of an agent that ended at done", "INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (1, 5, 'done', 'Done'); INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 12, 'change', 1, 1, 'h1', 1, 'open');", "DATA-1 has the work of an agent that ended, which stays in its Repo, so Lander does not move the Issue."],
+])("the team of a Linear Issue with %s is refused with the reason under the field, and adds no write", async (_, more, reason) => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  db.exec(`INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'); INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 3); ${more}`);
+  select(shown, linear);
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
+  for (let step = 0; step < 10; step += 1) setup.mockInput.pressTab();
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
+  await setup.mockInput.typeText("ops");
+  setup.mockInput.pressEnter();
+  const refused = await waitFor((lines) => lines.some((line) => line.includes("DATA-1 has ")));
+  expect(refused.map((line) => line.trim()).join(" ")).toContain(reason);
+  expect(readWrites(db, { issue: 3 })).toHaveLength(0);
+}, 20_000);
 
 test("the detail pane of an Issue that closes and leaves the list keeps its fields with the values that telemetry reads, and its body", async () => {
   using shown = await board();

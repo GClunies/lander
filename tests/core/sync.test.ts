@@ -28,7 +28,7 @@ function seeded() {
       ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
       ('linear', 'DATA', 'status', NULL, 'ws1', 'Todo'), ('linear', 'DATA', 'status', NULL, 'ws2', 'In Progress'),
       ('linear', 'DATA', 'person', NULL, 'lu1', 'Mona Lisa'), ('linear', 'DATA', 'label', NULL, 'll1', 'Bug'),
-      ('linear', 'DATA', 'project', NULL, 'lp1', 'Import'), ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta');
+      ('linear', 'DATA', 'project', NULL, 'lp1', 'Import'), ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta'), ('linear', 'DATA', 'team', NULL, 't1', 'Data'), ('linear', 'OPS', 'team', NULL, 't2', 'Operations');
   `);
   return db;
 }
@@ -189,6 +189,7 @@ test("each field of each Tracker takes a write of the user, pending, with the st
     { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } },
     { field: "priority", kind: "set", value: 1 },
     { field: "due_date", kind: "set", value: "2026-12-31" },
+    { field: "team", kind: "set", value: "OPS" },
   ];
   const ids = [...github.map((change) => addEdit(db, readIssueValues(db, 1), change, 10)), ...linear.map((change) => addEdit(db, readIssueValues(db, 2), change, 11))];
   const writes = readWrites(db, { ids });
@@ -196,12 +197,17 @@ test("each field of each Tracker takes a write of the user, pending, with the st
   expect(writes.every(({ source_id, repo_id }) => source_id.startsWith("edit:") && repo_id === 1)).toBe(true);
   expect(writes.find((write) => write.field === "status" && write.tracker === "github")?.base).toEqual([{ project: { id: "p1", name: "Billing" }, option: { id: "st1", name: "Todo" } }]);
   expect(writes.find((write) => write.field === "priority")).toMatchObject({ tracker: "linear", source: "DATA", base: 3, made_at: 11 });
+  expect(writes.find((write) => write.field === "team")).toMatchObject({ base: "DATA", value: "OPS" });
   expect(readWrites(db, "pending")).toEqual(writes);
   expect(readWrites(db, { issue: 2 }).map(({ field }) => field)).toEqual(linear.map(({ field }) => field));
 });
 
 test("a change that the Tracker of the Issue does not take, a value that is not an option of its source, and a change that changes nothing each throw the reason and add no write", () => {
   const db = seeded();
+  // DATA-8 has an agent that runs, and WEB-9 the work and an open PR of an agent that ended at done.
+  db.exec(`INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 1, 'fake'); INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 3), (2, 2, 4);
+    INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (2, 5, 'done', 'Done');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 2, 1, 'h1', 1, 'open');`);
   const refused: [number, Change, string][] = [
     [2, { field: "state", kind: "set", value: "closed" }, "A Linear Issue has no state that Lander can change."],
     [1, { field: "priority", kind: "set", value: 1 }, "A GitHub Issue has no priority that Lander can change."],
@@ -230,9 +236,17 @@ test("a change that the Tracker of the Issue does not take, a value that is not 
     [2, { field: "due_date", kind: "set", value: "2026-13-01" }, "A due date is a day as YYYY-MM-DD, for example 2026-12-31, not 2026-13-01."],
     [2, { field: "due_date", kind: "set", value: null }, "DATA-7 has no due date already."],
     [1, { field: "parent", kind: "set", value: null }, "A GitHub Issue has no parent that Lander can change."],
+    [1, { field: "team", kind: "set", value: "OPS" }, "A GitHub Issue has no team that Lander can change."],
+    [2, { field: "team", kind: "set", value: "data" }, "DATA-7 is in the Linear team DATA already."],
+    [2, { field: "team", kind: "set", value: "XYZ" }, "There is no Linear team XYZ that telemetry read. Telemetry reads the teams on each poll."],
+    [3, { field: "team", kind: "set", value: "OPS" }, "DATA-8 has an agent. End the agent first, then move the Issue."],
+    [4, { field: "team", kind: "set", value: "OPS" }, "WEB-9 has the work of an agent that ended, which stays in its Repo, so Lander does not move the Issue."],
   ];
   for (const [issue, change, reason] of refused) expect(() => addEdit(db, readIssueValues(db, issue), change, 10), `${change.field} ${change.kind}`).toThrow(reason);
   expect(db.query("SELECT count(*) AS count FROM write").get()).toEqual({ count: 0 });
+  // With no work row, as after a hand end, WEB-9 moves by a key in any case, which the write holds as Linear spells it.
+  db.exec("DELETE FROM pull_request; DELETE FROM work WHERE id = 2");
+  expect(readWrites(db, { ids: [addEdit(db, readIssueValues(db, 4), { field: "team", kind: "set", value: "ops" }, 10)] })).toMatchObject([{ base: "WEB", value: "OPS" }]);
 });
 
 test("a create gives a Linear Issue its UUID from the start and a GitHub Issue none, and a create that does not fit the Repo or its source throws the reason", () => {

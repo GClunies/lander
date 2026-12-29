@@ -1,11 +1,22 @@
+import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { checkConfig } from "../../../src/core/config/load.ts";
+import { openDatabase } from "../../../src/core/database.ts";
 import { addDelete, readDeleteSubject } from "../../../src/core/sync/delete.ts";
 import { readIssueValues } from "../../../src/core/sync/values.ts";
 import { addCreate, addEdit, type Change, type NewIssue, readWrites } from "../../../src/core/sync/write.ts";
+import { readWork } from "../../../src/core/work.ts";
 import { GitHubError, RateLimited, Refused } from "../../../src/telemetry/github.ts";
 import { pollWarnings } from "../../../src/telemetry/process/background.ts";
-import { recordIssue } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, recordIssue } from "../../../src/telemetry/tracker/issues.ts";
 import { sendWrites, type Writer } from "../../../src/telemetry/tracker/send.ts";
+import { connectWriters } from "../../../src/telemetry/tracker/write.ts";
+import { scratchFolder } from "../../scratch.ts";
+import { fakeGitHub, recording } from "../fake-github.ts";
+import { linearBefore } from "./before.ts";
+import { fakeLinear } from "./fake-linear.ts";
+import { withProjects } from "./fake-projects.ts";
 import { Stop, syncWorld } from "./model.ts";
 
 const repos = [{ name: "data", github: ["acme/data"], linear: ["DATA"] }];
@@ -92,6 +103,32 @@ test("each field of a Linear Issue goes out with one mutation, and its write is 
     priority: 1,
     due_date: "2026-12-31",
   });
+});
+
+test("a move of a Linear Issue waits for each earlier write of its Issue, each later write of its Issue waits for the move, and the writes of another Issue go out", async () => {
+  const { db, idOf, sent, send, outcomes, linear } = syncWorld();
+  db.run("INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'DATA', 'team', NULL, 't1', 'Data'), ('linear', 'OPS', 'team', NULL, 't2', 'Operations')");
+  const changes: [string, Change][] = [
+    ["DATA-7", { field: "priority", kind: "set", value: 1 }],
+    ["DATA-7", { field: "team", kind: "set", value: "OPS" }],
+    ["DATA-7", { field: "labels", kind: "add", value: { id: "ll1", name: "Bug" } }],
+    ["DATA-8", { field: "priority", kind: "set", value: 2 }],
+  ];
+  for (const [key, change] of changes) addEdit(db, readIssueValues(db, idOf(key)), change, 1_000);
+  // The read right after the first mutation still gives DATA-7 as it was, so its priority stays pending in the first run.
+  linear.state.lag = true;
+  // A run tells whether a move settled, so telemetry polls at once for the moved Issue.
+  expect(await send()).toBe(false);
+  expect(sent).toEqual(["linear DATA-7 priority set 1", "linear DATA-8 priority set 2"]);
+  expect(outcomes().map(({ field, outcome }) => [field, outcome])).toEqual([
+    ["priority", null],
+    ["team", null],
+    ["labels", null],
+    ["priority", "done"],
+  ]);
+  expect(await send()).toBe(true);
+  expect(sent.slice(2)).toEqual(['linear OPS-1 team set "OPS"', 'linear OPS-1 labels add {"id":"ll1","name":"Bug"}']);
+  expect(outcomes().map(({ outcome }) => outcome)).toEqual(["done", "done", "done", "done"]);
 });
 
 test("a create makes one Issue in its source, and its write links to the row of the Issue when a read by ID gives it", async () => {
@@ -306,4 +343,98 @@ test("a write that a failure of the network stops stays pending, with one warnin
     "GitHub rate limit: telemetry waits until 1970-01-01T00:00:05.000Z.",
     "stopped after 2 more polls: Lander could not send the write 1 to #14, so it tries again. GitHub answered 502.",
   ]);
+});
+
+// A move of DATA-155 to the Linear team OPS, through the writer of Linear and the polls of telemetry, against a fake Linear that answers
+// with the recorded Issues of the team DATA. Linear keeps the ID of the Issue on a move and gives it the key OPS-12.
+
+const page = (nodes: unknown[]) => ({ data: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } });
+
+/** The config of the Repos with the Linear teams, each Repo by the name of its team in lower case. */
+async function configOf(teams: string[]) {
+  const root = scratchFolder("lander-move-");
+  const names = teams.map((team) => team.toLowerCase());
+  for (const name of names) await Bun.write(join(root, name, ".lander.toml"), "rungs = []\n");
+  return checkConfig(join(root, "config.toml"), teams.map((team, at) => `[[repos]]\npath = "${join(root, names[at] ?? "")}"\nlinear = ["${team}"]\n`).join("\n"));
+}
+
+/**
+ * A fake Linear with the recorded Issues of DATA, the teams DATA and OPS, and the mutations that move an Issue and set its priority. The
+ * move of DATA-155 goes out with a write of its priority, made after it, when `priority` is true.
+ */
+async function moveWorld(teams: string[], priority = false) {
+  const before = linearBefore(await recording("linear-DATA-issues"));
+  const found = before.data.issues.nodes.find((each) => each.identifier === "DATA-155");
+  if (found === undefined) throw new Error("The recording has no DATA-155.");
+  const sourceId = found["id"];
+  const node = { ...found, trashed: null, archivedAt: null };
+  const moved = { ...node, identifier: "OPS-12", url: "https://linear.app/acme/issue/OPS-12", team: { key: "OPS" } };
+  const others = before.data.issues.nodes.filter((each) => each.identifier !== "DATA-155");
+  const state = { moved: false, priority: Number(found["priority"]) };
+  const current = () => ({ ...(state.moved ? moved : node), priority: state.priority });
+  const queries: string[] = [];
+  const linear = fakeLinear(
+    withProjects((request, query) => {
+      queries.push(query);
+      const variables = JSON.parse(request.slice("POST /graphql ".length));
+      if (variables.team === "DATA") return page(state.moved ? others : [...others, current()]);
+      if (variables.team === "OPS") return page(state.moved ? [current()] : []);
+      if (Array.isArray(variables.ids)) return page(variables.ids.includes(sourceId) ? [current()] : []);
+      if (variables.key === "OPS") return { data: { teams: { nodes: [{ id: "team-ops", states: { nodes: [] } }] } } };
+      if (variables.id === sourceId && variables.value === "team-ops" && query.includes("teamId: $value")) {
+        state.moved = true;
+        return { data: { issueUpdate: { success: true } } };
+      }
+      if (variables.id === sourceId && query.includes("priority: $value")) {
+        state.priority = variables.value;
+        return { data: { issueUpdate: { success: true } } };
+      }
+      return undefined;
+    }),
+  );
+  const db = openDatabase(":memory:");
+  const config = await configOf(teams);
+  const warnings: string[] = [];
+  const github = fakeGitHub(() => undefined).github;
+  const poll = () => pollIssues(db, { github, linear: linear.linear }, config.repos, ({ error }) => warnings.push(error.message), () => 1);
+  await poll();
+  db.run("INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'DATA', 'team', NULL, 'team-data', 'Data'), ('linear', 'OPS', 'team', NULL, 'team-ops', 'Operations')");
+  const id = db.query<{ id: number }, []>("SELECT id FROM issue WHERE key = 'DATA-155'").get()?.id ?? 0;
+  const write = addEdit(db, readIssueValues(db, id), { field: "team", kind: "set", value: "OPS" }, 1);
+  if (priority) addEdit(db, readIssueValues(db, id), { field: "priority", kind: "set", value: state.priority === 1 ? 2 : 1 }, 1);
+  const settledMove = await sendWrites({ db, github, warn: (message) => warnings.push(message), now: () => 2 }, connectWriters(github, linear.linear), config.repos);
+  const row = () => db.query("SELECT issue.id, repo.name AS repo, issue.source, issue.key, issue.state FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.id = ?").get(id);
+  return { db, config, queries, warnings, poll, id, write, settledMove, row, state, [Symbol.dispose]: () => linear.stop() };
+}
+
+/** The keys of the Issues of the Repo on the board. */
+function shownKeys(db: Database, config: Awaited<ReturnType<typeof configOf>>, repo: string): string[] {
+  const { repos, issues } = readWork(db, config);
+  const repoId = repos.find(({ name }) => name === repo)?.id;
+  return issues.filter(({ repo_id }) => repo_id === repoId).map(({ key }) => key);
+}
+
+test("a move to the team of another Repo sends issueUpdate with the ID of the team, is done when the read by ID gives the Issue in OPS with no write of its row, and the next poll shows the same row under that Repo with its new key", async () => {
+  await using world = await moveWorld(["DATA", "OPS"]);
+  expect([world.state.moved, world.settledMove]).toEqual([true, true]);
+  expect(world.queries.filter((query) => query.includes("issueUpdate"))).toEqual(["mutation ($id: String!, $value: String!) { issueUpdate(id: $id, input: { teamId: $value }) { success } }"]);
+  expect(readWrites(world.db, { ids: [world.write] })).toMatchObject([{ field: "team", base: "DATA", value: "OPS", outcome: "done", reason: null }]);
+  expect(world.row()).toEqual({ id: world.id, repo: "data", source: "DATA", key: "DATA-155", state: "open" });
+  await world.poll();
+  expect(world.row()).toEqual({ id: world.id, repo: "ops", source: "OPS", key: "OPS-12", state: "open" });
+  expect(shownKeys(world.db, world.config, "ops")).toEqual(["OPS-12"]);
+  expect(shownKeys(world.db, world.config, "data")).not.toContain("DATA-155");
+  expect(world.warnings).toEqual([]);
+});
+
+test("a move to a team that no Repo names is done, a later write of the Issue writes no row of the moved Issue, and the next poll closes the row with the fact of the move, so the Issue leaves the board", async () => {
+  await using world = await moveWorld(["DATA"], true);
+  expect(readWrites(world.db, { issue: world.id }).map(({ field, outcome }) => [field, outcome])).toEqual([["team", "done"], ["priority", "done"]]);
+  expect(world.row()).toEqual({ id: world.id, repo: "data", source: "DATA", key: "DATA-155", state: "open" });
+  expect(shownKeys(world.db, world.config, "data")).toContain("DATA-155");
+  await world.poll();
+  expect(world.row()).toEqual({ id: world.id, repo: "data", source: "DATA", key: "DATA-155", state: "closed" });
+  expect(world.db.query("SELECT fact FROM signal WHERE issue_id = ? ORDER BY id DESC LIMIT 1").get(world.id)).toEqual({ fact: "DATA-155 moved to OPS as OPS-12" });
+  expect(shownKeys(world.db, world.config, "data")).not.toContain("DATA-155");
+  expect(world.warnings).toEqual([]);
 });

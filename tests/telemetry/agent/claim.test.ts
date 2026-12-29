@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
-import { claimIssues, claimTakeover, releaseIssues, releaseTakeover } from "../../../src/core/agent.ts";
+import { claimIssues, claimTakeover, isAlive, releaseIssues, releaseTakeover } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
+import { readIssueValues } from "../../../src/core/sync/values.ts";
+import { addEdit } from "../../../src/core/sync/write.ts";
 import { prepareAgent, type Target } from "../../../src/telemetry/agent.ts";
 import { billing, held, madeIn, scene, settled, startAgent } from "../scene.ts";
 
@@ -60,6 +62,28 @@ test("a claim of Issues holds each Issue for a process that runs, takes all or n
   expect(claims(db)).toEqual([{ issue_id: 2, pid: 2 }]);
   releaseIssues(db, [2], 2);
   expect(claims(db)).toEqual([]);
+});
+
+test("a move and a start of one Linear Issue exclude each other: a start that runs refuses the move, and a pending move refuses each claim until it settles", () => {
+  const db = examples();
+  db.exec(`
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (4, 1, 'linear', 'DATA', 'l4', 'DATA-4', 'Four', '', 'u4', 'open');
+    INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'OPS', 'team', NULL, 't2', 'Operations');
+  `);
+  const claim = (ids: number[]) => claimIssues(db, ids, process.pid, isAlive);
+  const move = () => addEdit(db, readIssueValues(db, 4), { field: "team", kind: "set", value: "OPS" }, 1);
+  expect(claim([4])).toEqual({ kind: "claimed" });
+  expect(move).toThrow("DATA-4 has an agent. End the agent first, then move the Issue.");
+  // The start stopped during its start, as no process has the largest ID, so its claim is stale and the move goes in.
+  db.run("UPDATE issue_claim SET pid = ?", [2 ** 31 - 1]);
+  const write = move();
+  expect([claim([4]), claim([1, 4])]).toEqual([
+    { kind: "moving", issue_id: 4 },
+    { kind: "moving", issue_id: 4 },
+  ]);
+  expect(claims(db)).toEqual([{ issue_id: 4, pid: 2 ** 31 - 1 }]);
+  db.run("UPDATE write SET settled_at = 2, outcome = 'done' WHERE id = ?", [write]);
+  expect(claim([4])).toEqual({ kind: "claimed" });
 });
 
 test("a claim of a takeover holds the PR in any case of its repository for a process that runs, a stopped process loses it, and a PR that Lander follows gets no claim", () => {

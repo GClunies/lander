@@ -133,9 +133,15 @@ function markSent({ db, now }: Poll, write: Write): void {
   db.transaction(() => db.run("UPDATE write SET sent_at = ? WHERE id = ? AND sent_at IS NULL", [now(), write.id])).immediate();
 }
 
-/** The write of the Issue as a read of the run gives it, for `settle`, or of no row when the read gave no Issue. */
+/**
+ * The write of the Issue as a read of the run gives it, for `settle`, or of no row when the read gave no Issue, or gave it in another
+ * source than its row, because it moved: only the poll writes a moved Issue, in the Repo of its new source, or closes its row.
+ */
 function recording(run: Run, write: Pick<CreateWrite, "issue_id" | "tracker" | "repo_id">, issue: TrackerIssue | null): () => number | null {
-  return () => (issue === null ? write.issue_id : recordIssue(run.poll, write.tracker, issue, write.repo_id, run.repoIds));
+  return () => {
+    const moved = run.poll.db.query<{ id: number }, [number | null, string]>("SELECT id FROM issue WHERE id = ? AND source <> ?");
+    return issue === null || moved.get(write.issue_id, issue.source) !== null ? write.issue_id : recordIssue(run.poll, write.tracker, issue, write.repo_id, run.repoIds);
+  };
 }
 
 /**
@@ -361,6 +367,35 @@ function sendOne(run: Run, write: Write): Promise<boolean> {
   return isText(write) ? sendText(run, write) : sendEdit(run, write);
 }
 
+/**
+ * Sends the write unless its lane or its Tracker waits, settles it as `sendWrites` describes, and gives true when it stays pending. A lane
+ * or a Tracker that must wait goes to `waiting`.
+ */
+async function attempt(run: Run, write: Write, waiting: Set<string>): Promise<boolean> {
+  const { poll } = run;
+  const lane = laneOf(write);
+  if (waiting.has(lane) || waiting.has(write.tracker)) return true;
+  try {
+    if (!(await sendOne(run, write))) return false;
+    waiting.add(lane);
+    return true;
+  } catch (error) {
+    if (error instanceof RateLimited) {
+      waiting.add(write.tracker);
+      poll.warn(error.message);
+      return true;
+    }
+    const failure = refusalOf(error);
+    if ("refused" in failure) {
+      settle(poll, write, { outcome: "failed", reason: failure.refused });
+      return false;
+    }
+    waiting.add(lane);
+    poll.warn(`Lander could not send the write ${write.id} to ${targetText(poll.db, write)}, so it tries again. ${failure.passing}`);
+    return true;
+  }
+}
+
 /** The reason of a refusal of the Tracker, or the problem of a failure that can pass. Each other error is a fault of Lander, and it throws. */
 function refusalOf(error: unknown): { refused: string } | { passing: string } {
   if (error instanceof WriteRefused) return { refused: error.message };
@@ -373,12 +408,15 @@ function refusalOf(error: unknown): { refused: string } | { passing: string } {
 /**
  * Sends each pending write, oldest first, and settles each one with its outcome. The writes of one field of one Issue or one Project, and
  * the creates of one source, go out one at a time and in order, so a write waits while an earlier write of its field is pending, and a
- * delete waits while an earlier write of its Tracker is pending. A refusal of the Tracker settles the write failed with the reason and one warning,
- * and a failure that can pass, for example of the network, keeps the write pending with a warning that the coalescer of the poll writes
- * one time. RateLimited of GitHub keeps each GitHub write of the run pending, with the warning of the poll. `repos` are the Repos of the
- * config: a settled write writes its Issue among their rows, and their sources decide which links of the target of a delete count.
+ * delete waits while an earlier write of its Tracker is pending. A move of an Issue to another team is a barrier of its Issue: it waits
+ * while an earlier write of its Issue is pending, and each later write of its Issue waits while the move is pending, so no write goes to
+ * the Issue while it moves. A write that settles in the run frees the writes after it in the same run. A refusal of the Tracker settles
+ * the write failed with the reason and one warning, and a failure that can pass, for example of the network, keeps the write pending
+ * with a warning that the coalescer of the poll writes one time. RateLimited of GitHub keeps each GitHub write of the run pending, with
+ * the warning of the poll. `repos` are the Repos of the config: a settled write writes its Issue among their rows, and their sources
+ * decide which links of the target of a delete count. Gives true when a move settled in the run, so the poll can write the moved Issue.
  */
-export async function sendWrites(poll: Poll, writers: Writers, repos: readonly Pick<Config["repos"][number], "name" | "github" | "linear">[]): Promise<void> {
+export async function sendWrites(poll: Poll, writers: Writers, repos: readonly Pick<Config["repos"][number], "name" | "github" | "linear">[]): Promise<boolean> {
   const repoIds = poll.db
     .query<{ id: number }, [string]>("SELECT id FROM repo WHERE name IN (SELECT value FROM json_each(?)) ORDER BY id")
     .all(repoNames(repos))
@@ -386,23 +424,19 @@ export async function sendWrites(poll: Poll, writers: Writers, repos: readonly P
   const sourcesOf = (tracker: TrackerName) => new Set(repos.flatMap((repo) => repo[tracker].map((source) => source.toLowerCase())));
   const run: Run = { poll, writers, repoIds, sources: { github: sourcesOf("github"), linear: sourcesOf("linear") } };
   const waiting = new Set<string>();
+  /** The IDs of the Issues with a write that stays pending in this run, and of those with a move that stays pending. */
+  const unsettled = new Set<number>();
+  const moving = new Set<number>();
+  let moved = false;
   for (const write of readWrites(poll.db, "pending")) {
-    const lane = laneOf(write);
-    if (waiting.has(lane) || waiting.has(write.tracker)) continue;
-    try {
-      if (await sendOne(run, write)) waiting.add(lane);
-    } catch (error) {
-      if (error instanceof RateLimited) {
-        waiting.add(write.tracker);
-        poll.warn(error.message);
-        continue;
-      }
-      const failure = refusalOf(error);
-      if ("refused" in failure) settle(poll, write, { outcome: "failed", reason: failure.refused });
-      else {
-        waiting.add(lane);
-        poll.warn(`Lander could not send the write ${write.id} to ${targetText(poll.db, write)}, so it tries again. ${failure.passing}`);
-      }
+    const issue = write.issue_id;
+    const barred = issue !== null && (moving.has(issue) || (write.field === "team" && unsettled.has(issue)));
+    const pending = barred || (await attempt(run, write, waiting));
+    if (pending && issue !== null) {
+      unsettled.add(issue);
+      if (write.field === "team") moving.add(issue);
     }
+    moved ||= !pending && write.field === "team";
   }
+  return moved;
 }
