@@ -9,11 +9,12 @@ import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import { deletePrompt } from "./form/delete.ts";
 import { type Drafted, draftsOf, draftState, issueTexts, projectForm, projectTexts } from "./form/draft.ts";
-import { type Act, type Candidate, createForm, editForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
-import { type Answer, answerOf, edited, type EditorAct, type Key, type Mode, nameOf, type Notice, type Pane } from "./keys.ts";
+import { type Act, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
+import { fieldsOf, fieldStep } from "./form/fields.ts";
+import { type Answer, answerOf, edited, type EditorAct, type IssuePane, type Key, type Mode, nameOf, type Notice, type Pane, paneOf } from "./keys.ts";
 import type { Item } from "./tree.ts";
 
-/** What the keys `e`, `n`, `x`, `r`, and `v` need from the board: with the state of telemetry, and the room inside the popup for a scroll of its text. */
+/** What the keys `e`, `enter` and `tab` on a field, `n`, `x`, `r`, and `v` need from the board: with the state of telemetry, and the room inside the popup for a scroll of its text. */
 type Context = {
   db: Database;
   repos: () => Config["repos"];
@@ -51,14 +52,17 @@ function attempt(add: () => number[]): number[] | string {
 
 /** The editor pane of the board. */
 type EditorPane = Extract<Mode, { kind: "editor" }>;
+/** A form over the pane: a popup, or the open field of an Issue in its detail pane. */
+type FormPane = Extract<Mode, { kind: "form" | "field" }>;
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
- * The keys `e`, `n`, `x`, `r`, and `v` of the board: the form of an edit of the selected Issue, the form of a new Issue in the Repo of the
- * selected line, the editor of a text and of the body of a new Issue, the prompt of the delete of the Issue or Project of the line or of
- * the detail pane, the keys and the scroll of the form, the resend and the revert of a draft of the detail pane, and the notice of each
- * write of this board that telemetry settles as skipped or failed.
+ * The keys `e`, `n`, `x`, `r`, and `v` of the board, and `tab` and `enter` on the fields of an Issue: the selected field of the detail pane
+ * of an Issue and its edit, the form of an edit of a Project, the form of a new Issue in the Repo of the selected line, the editor of a
+ * text and of the body of a new Issue, the prompt of the delete of the Issue or Project of the line or of the detail pane, the keys and
+ * the scroll of the form, the resend and the revert of a draft of the detail pane, and the notice of each write of this board that
+ * telemetry settles as skipped or failed.
  */
 export function boardWrites(context: Context) {
   const { db } = context;
@@ -121,15 +125,45 @@ export function boardWrites(context: Context) {
     return item?.kind === "project" && item.projectId !== null ? { kind: "project", id: item.projectId } : undefined;
   };
 
-  /** Opens the form of `e`: each field of the Issue, or the summary and the body of the Project. */
+  /** The detail pane of an Issue that the mode shows with no form, question, or help over it. */
+  const issuePane = (): IssuePane | undefined => {
+    const pane = context.mode();
+    if (pane.kind !== "detail" || pane.target.kind !== "issue") return undefined;
+    const { target } = pane;
+    return { ...pane, target };
+  };
+
+  /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field `delta` rows down, from the last field to the first and back. */
+  const moveField = (delta: number) => {
+    const pane = issuePane();
+    if (pane === undefined) return;
+    const count = fieldsOf(readIssueValues(db, pane.target.id).tracker).length;
+    context.setMode({ ...pane, target: { ...pane.target, field: (pane.target.field + delta + count) % count } });
+  };
+
+  /** `enter` in the detail pane of an Issue: opens the text field or the list of the selected field in its row, or the editor on the body. */
+  const openField = () => {
+    const pane = issuePane();
+    if (pane === undefined) return;
+    const issue = readIssueValues(db, pane.target.id);
+    const field = fieldsOf(issue.tracker)[pane.target.field];
+    if (field === undefined) return;
+    const step = fieldStep(issue, field, readOptions(db, issue.tracker, issue.source), () => candidates(issue), () => issueTexts(db, issue.id));
+    if (step.kind === "editor") return context.setMode({ kind: "editor", under: pane, act: step, question: undefined });
+    context.setMode({ kind: "field", under: pane, form: { step, back: undefined, error: "" } });
+  };
+
+  /**
+   * `e`: opens the selected field of the Issue of the detail pane, the detail pane of the selected Issue with its first field selected, or
+   * the form of the summary and the body of the Project.
+   */
   const edit = () => {
     const under = context.mode();
     if ("under" in under) return;
+    if (issuePane() !== undefined) return openField();
     const target = targetOf(under);
-    if (target === undefined) return;
-    if (target.kind === "project") return context.setMode({ kind: "form", under, form: projectForm(readProjectValues(db, target.id), () => projectTexts(db, target.id)) });
-    const issue = readIssueValues(db, target.id);
-    context.setMode({ kind: "form", under, form: editForm(issue, readOptions(db, issue.tracker, issue.source), () => candidates(issue), () => issueTexts(db, issue.id)) });
+    if (target?.kind === "project") return context.setMode({ kind: "form", under, form: projectForm(readProjectValues(db, target.id), () => projectTexts(db, target.id)) });
+    if (target?.kind === "issue") context.setMode(paneOf({ kind: "issue", id: target.id }));
   };
 
   /** The Project of a selected Project line, as Lander last read it, when the source offers it for a new Issue. */
@@ -178,8 +212,11 @@ export function boardWrites(context: Context) {
     return addDeletes(done.add);
   };
 
-  /** Adds the writes of the form, or opens the editor in place of the pane under the form. A refused write stays in the form with its reason. */
-  const act = (pane: Extract<Mode, { kind: "form" }>, done: Act) => {
+  /**
+   * Adds the writes of the form, or opens the editor in place of the pane under the form. A refused write stays in the form with its
+   * reason, and an added write closes the form, so the open field of an Issue closes and its field stays selected.
+   */
+  const act = (pane: FormPane, done: Act) => {
     if (done.kind === "editor" || done.kind === "create") return context.setMode({ kind: "editor", under: pane.under, act: done, question: undefined });
     const ids = added(done);
     if (typeof ids === "string") return context.setMode({ ...pane, form: { ...pane.form, error: ids } });
@@ -276,7 +313,7 @@ export function boardWrites(context: Context) {
   };
 
   /** Scrolls the text of the form by `delta` lines, for `j` and `k` and for the wheel. */
-  const scroll = (pane: Extract<Mode, { kind: "form" }>, delta: number) => {
+  const scroll = (pane: FormPane, delta: number) => {
     const { width, height } = context.room();
     context.setMode({ ...pane, form: scrollForm(pane.form, delta, width, height) });
   };
@@ -291,7 +328,7 @@ export function boardWrites(context: Context) {
     storeDraft(db, { ...after.draft, text: after.text }, Date.now());
   };
 
-  const press = (pane: Extract<Mode, { kind: "form" }>, key: Key) => {
+  const press = (pane: FormPane, key: Key) => {
     const pressed = pressForm(pane.form, nameOf(key), (text) => edited(text, key));
     if (pressed.kind === "close") {
       context.setMode(pane.under);
@@ -352,5 +389,5 @@ export function boardWrites(context: Context) {
       context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
     });
 
-  return { edit, create, remove, press, scroll, shown, editor, pressEditor, resend, revert };
+  return { edit, moveField, openField, create, remove, press, scroll, shown, editor, pressEditor, resend, revert };
 }

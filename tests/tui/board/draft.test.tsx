@@ -133,7 +133,7 @@ test("r in the detail pane resends a kept draft after a yes to overwrite the cha
   expect(pane.slice(drafts, drafts + 3)).toEqual([
     " Drafts",
     " body     kept      The body on GitHub changed. The body changed in GitHub since you started.",
-    "          r resend my text  v revert to the text of GitHub  e edit",
+    "          r resend my text  v revert to the text of GitHub",
   ]);
 
   // r asks first, because the body changed in GitHub, and another key keeps the draft as it is.
@@ -177,7 +177,8 @@ test("r in the detail pane resends a kept draft after a yes to overwrite the cha
   const reverted = await waitFor((lines) => !lines.some((line) => line === " Drafts"));
   expect(reverted[height - 1]).toContain("Lander discarded your text of the body of #14.");
   expect(draftOf()).toEqual([]);
-  expect(reverted.slice(reverted.indexOf(" Body"), reverted.indexOf(" Body") + 2)).toEqual([" Body", "  Write one agent row for each Issue."]);
+  // The body row shows the text of GitHub.
+  expect(reverted).toContain("   body        Write one agent row for each Issue.");
 }, 20_000);
 
 test("with two drafts, r and v ask for the field first, and each answer acts on the draft of that field", async () => {
@@ -215,10 +216,10 @@ test("each change of the title stores the draft, a save links it to its write, a
   const { setup, db, waitFor } = shown;
   const draftOf = () => readDrafts(db, issue).map(({ field, base, text, write }) => ({ field, base, text, write: write?.id ?? null }));
   select(shown, github);
-  setup.mockInput.pressKey("e");
-  await waitFor((lines) => lines.some((line) => line.includes("Edit #14")));
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("Edit #14 › title")));
+  setup.mockInput.pressTab();
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.includes(" › title       One agent for one Issue▏"));
   // Opening the field stores nothing: only a change does.
   expect(draftOf()).toEqual([]);
   await setup.mockInput.typeText("!");
@@ -237,20 +238,20 @@ test("each change of the title stores the draft, a save links it to its write, a
   await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
   expect(draftOf()).toHaveLength(1);
 
-  // The field starts from the draft, and a change stores it with the base that the draft started from.
+  // The write closed the field and kept it selected, so e opens it again. It starts from the draft, and a change stores it with the base
+  // that the draft started from.
   setup.mockInput.pressKey("e");
-  await waitFor((lines) => lines.some((line) => line.includes("Edit #14")));
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue!▏")));
+  await waitFor((lines) => lines.includes(" › title       One agent for one Issue!▏"));
   await setup.mockInput.typeText("?");
   await waitFor(() => draftOf()[0]?.text === "One agent for one Issue!?");
   expect(draftOf()).toEqual([{ field: "title", base: "One agent for one Issue", text: "One agent for one Issue!?", write: null }]);
 
-  // A save that Lander refuses keeps the form open with the reason, and the draft keeps the text.
+  // A save that Lander refuses keeps the field open with the reason under it, and the draft keeps the text.
   for (let at = 0; at < "One agent for one Issue!?".length; at += 1) setup.mockInput.pressBackspace();
   await waitFor(() => draftOf()[0]?.text === "");
   setup.mockInput.pressEnter();
   const refused = await waitFor((lines) => lines.some((line) => line.includes("The title of an Issue cannot be empty.")));
-  expect(refused.some((line) => line.includes("Edit #14 › title"))).toBe(true);
+  const row = refused.indexOf(" › title       ▏");
+  expect(refused.slice(row, row + 2)).toEqual([" › title       ▏", "               The title of an Issue cannot be empty."]);
   expect(draftOf()).toEqual([{ field: "title", base: "One agent for one Issue", text: "", write: null }]);
 }, 20_000);

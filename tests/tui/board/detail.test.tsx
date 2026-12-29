@@ -22,7 +22,7 @@ test("the Markdown of the detail pane follows a switch of the theme, also in its
     () => (
       <Colors.Provider value={theme}>
         <Show when={open()}>
-          <DetailPane sections={sections} visible ref={() => undefined} />
+          <DetailPane sections={sections} field={undefined} visible ref={() => undefined} />
         </Show>
       </Colors.Provider>
     ),
@@ -55,7 +55,7 @@ test("the Markdown of the detail pane draws a table cell and fenced code with no
   await using setup = await testRender(
     () => (
       <Colors.Provider value={() => light}>
-        <DetailPane sections={sections} visible ref={() => undefined} />
+        <DetailPane sections={sections} field={undefined} visible ref={() => undefined} />
       </Colors.Provider>
     ),
     { width: 40, height: 12 },
@@ -74,18 +74,18 @@ test("the detail pane keeps its scroll under the help and under the editor, whic
   const { setup, waitFor } = shown;
   select(shown, github);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line === " Signals"));
+  await waitFor((lines) => lines[3] === " › Projects    Billing");
+  // The body is the field that enter opens in the editor.
+  for (let step = 0; step < 3; step += 1) setup.mockInput.pressTab();
+  await waitFor((lines) => lines[6] === " › body        Write one agent row.");
   setup.mockInput.pressKey("j");
   await setup.mockMouse.scroll(10, 0, "down");
-  const scrolled = await waitFor((lines) => lines[3] === " https://github.com/acme/data/issues/14");
+  const scrolled = await waitFor((lines) => lines[3] === "   status      Billing: Todo");
   setup.mockInput.pressKey("?");
   await waitFor((lines) => lines[3] === " Keys");
   setup.mockInput.pressKey("x");
   expect(await waitFor((lines) => lines[3] !== " Keys")).toEqual(scrolled);
 
-  setup.mockInput.pressKey("e");
-  await waitFor((lines) => lines.some((line) => line.includes("Edit #14")));
-  setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
   const editor = await waitFor((lines) => lines.includes(" Body of #14"));
   expect(editor.slice(3, -1).filter((line) => line !== "")).toEqual([" Body of #14", "  Write one agent row."]);

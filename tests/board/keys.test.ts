@@ -8,7 +8,7 @@ const issue: Item = {
   kind: "issue",
   id: "issue:1",
   repo: "data",
-  issue: { id: 1, repo_id: 1, project_id: null, key: "#1", title: "Add invoice export", body: "", url: "https://github.com/acme/data/issues/1", stage: { kind: "ready", reason: "no agent yet" }, older_open: false, merge: null, changed_at: null, agent_id: null, write_pending: false },
+  issue: { id: 1, repo_id: 1, project_id: null, key: "#1", title: "Add invoice export", url: "https://github.com/acme/data/issues/1", stage: { kind: "ready", reason: "no agent yet" }, older_open: false, merge: null, changed_at: null, agent_id: null, write_pending: false },
 };
 const list = { mode: { kind: "list" }, notice: undefined, filter: "", done: false, selected: issue } as const;
 /** The rule `size` wide with `keys` set into it at the right. */
@@ -19,13 +19,14 @@ test("the last line is a rule with the keys at the right, and keys that do not f
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 
-test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, the keys of the detail pane of an Issue name its fields, and a narrow board shrinks the keys of each line and of the detail pane", () => {
   const owner = { kind: "owner", id: "owner:acme", owner: "acme", repos: 2, count: 4, total: 4, done: 1, open: true } as const;
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, total: 4, done: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
-  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1 } } } as const;
+  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: 0 } } } as const;
+  const projectPane = { ...list, mode: { kind: "detail", target: { kind: "project", id: 1, repo: "data" } } } as const;
   const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
-  const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail];
+  const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail, projectPane];
   expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([
     [rule("enter close owner  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter open owner  / filter  d show done  ? all keys  q quit", 80)],
@@ -33,6 +34,7 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
     [rule("enter open Repo  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
     [rule("enter open  / filter  d show done  ? all keys  q quit", 80)],
+    [rule("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", 80)],
     [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
   ]);
   expect(text(bottomLines(bottomOf(help), 80))).toEqual([rule("j k wheel scroll  other key close  q quit", 80)]);

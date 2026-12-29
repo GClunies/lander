@@ -36,11 +36,11 @@ export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
 /**
  * The kinds of change that the user can make, from the board or the CLI, to each field of an Issue of each Tracker. A GitHub Issue has
  * many Projects and many assignees, and a Linear Issue has one of each. A Linear Issue opens and closes by its status, and only
- * telemetry closes it when it lands.
+ * telemetry closes it when it lands. The order of the keys is the order of the fields at the top of the detail pane of an Issue.
  */
 export const editable = {
-  github: { title: ["set"], body: ["set"], state: ["set"], status: ["set"], labels: ["add", "remove"], projects: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },
-  linear: { title: ["set"], body: ["set"], status: ["set"], labels: ["add", "remove"], projects: ["set"], blockers: ["add", "remove"], assignees: ["set"], milestone: ["set"], priority: ["set"], due_date: ["set"] },
+  github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },
+  linear: { projects: ["set"], title: ["set"], status: ["set"], body: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["set"], milestone: ["set"], priority: ["set"], due_date: ["set"] },
 } as const satisfies Record<TrackerName, Partial<Record<Field, readonly Change["kind"][]>>>;
 
 /** The name of each Linear priority, by its number. */

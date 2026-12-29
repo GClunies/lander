@@ -1,14 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { isFinal } from "../../core/stage.ts";
-import { readProjectValues, type StoredProject } from "../../core/sync/values.ts";
+import { readIssueValues, readProjectValues, type StoredProject } from "../../core/sync/values.ts";
 import { readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
 import { type AgentEnd, readAgentEnd } from "../../core/agent.ts";
 import { type IssueDetail, type IssueWork, type AgentText, readAgentTexts, readIssueDetail, type Work } from "../../core/work.ts";
 import type { AgentState } from "../../telemetry/agent.ts";
 import { changedText, type Drafted, draftsOf, draftState, issueTexts, projectTexts } from "../form/draft.ts";
+import type { Form } from "../form/edit.ts";
+import { fieldLines } from "../form/fields.ts";
 import type { Pane } from "../keys.ts";
-import { type AgentInputs, agentParts, agentStateOf, ago, fit, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
-import { byKey, projectTitle } from "../tree.ts";
+import { type AgentInputs, agentParts, agentStateOf, ago, fit, type Hint, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
+import { byKey } from "../tree.ts";
 
 const labelWidth = 9;
 
@@ -62,12 +64,13 @@ function reportLines(end: AgentEnd | undefined, now: number, size: number): Line
 
 /**
  * The drafts of the Issue or the Project under their heading, or none: one line for each, with its field, its state, the reason of a
- * kept draft, and whether the text changed in the Tracker since the user started, then the keys that resend, revert, and edit a draft.
+ * kept draft, and whether the text changed in the Tracker since the user started, then the keys that resend and revert a draft, and
+ * `more` keys, for example `e` that edits a draft of a Project. The field rows of an Issue edit its drafts, with their own keys.
  */
-function draftLines(drafts: Drafted[], size: number): Line[] {
+function draftLines(drafts: Drafted[], more: Hint[], size: number): Line[] {
   const [first] = drafts;
   if (first === undefined) return [];
-  const keys = hintParts([["r", "resend my text"], ["v", `revert to the text of ${trackerWords[first.tracker]}`], ["e", "edit"]]);
+  const keys = hintParts([["r", "resend my text"], ["v", `revert to the text of ${trackerWords[first.tracker]}`], ...more]);
   return [
     blank(size),
     heading("Drafts", size),
@@ -80,8 +83,11 @@ function draftLines(drafts: Drafted[], size: number): Line[] {
   ];
 }
 
-/** A part of the detail pane: lines that show as rows, or a text of the Tracker that shows as Markdown. */
-export type Section = { kind: "lines"; lines: Line[] } | { kind: "markdown"; text: string };
+/**
+ * A part of the detail pane: lines that show as rows, the lines of the field `at` of an Issue, which the pane scrolls into view when it is
+ * the selected field, or a text of the Tracker that shows as Markdown.
+ */
+export type Section = { kind: "lines"; lines: Line[] } | { kind: "field"; at: number; lines: Line[] } | { kind: "markdown"; text: string };
 
 /**
  * The sections of a text of the Tracker under its heading `title`: the text as Markdown, as the Tracker holds it, or `none`. Each control
@@ -96,30 +102,24 @@ function textSections(title: string, text: string, size: number): Section[] {
 }
 
 /**
- * The detail pane of an Issue: its title and place, a block of its stage, the whole reason of the stage unless it is ready, its status in
- * each Project, the state of its agent with the reason in words, its PRs, and its age, then the approach of its agent, the closing report
- * of its agent, its signals, its drafts and the writes of Lander to it with the newest first, when it has them, and its body as Markdown.
- * A ready Issue has no reason row, because its one reason, `no agent yet`, repeats its agent row.
+ * The lines of an Issue of the work under its field rows: its key and its Repo, and its URL, a block of its stage, the whole reason of
+ * the stage unless it is ready, the state of its agent with the reason in words, its PRs, and its age, then the approach of its agent,
+ * the closing report of its agent, and its signals. A ready Issue has no reason row, because its one reason, `no agent yet`, repeats its
+ * agent row.
  */
-export function issueSections(issue: IssueWork, work: Work, detail: IssueDetail, writes: Write[], drafts: Drafted[], state: AgentState | undefined, now: number, size: number): Section[] {
+export function workLines(issue: IssueWork, work: Work, detail: IssueDetail, state: AgentState | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
-  const project = projectTitle(work, issue.project_id);
   const none: Part[] = [{ text: "none", color: "faint" }];
   const prs = detail.pullRequests.map((p): Part[] => [{ text: `PR ${p.number}`, color: "accent" }, { text: ` ${p.state}  ` }, { text: p.url, color: "faint" }]);
   const [first = none, ...more] = prs;
-  // A GitHub Issue has a status in each of its Projects, and a Linear Issue has its workflow state, which is null until telemetry reads it.
-  const statuses = detail.status.flatMap(({ project, option }): Part[][] =>
-    project === null ? (option === null ? [] : [[{ text: plain(option.name) }]]) : [[{ text: `${plain(project.name)}: `, color: "muted" }, option === null ? { text: "no status", color: "faint" } : { text: plain(option.name) }]],
-  );
   const signals = detail.signals.map((s) => line([{ text: ` ${ago(s.observed_at, now).padStart(4)}  `, color: "faint" }, { text: plain(s.fact) }], size));
-  const lines = [
-    line([{ text: " " }, { text: `${plain(issue.key)}  `, color: "muted", bold: true }, { text: plain(issue.title), bold: true }], size),
-    textLine(`${plain(repo)} · ${plain(project)}`, size, "muted"),
+  return [
+    blank(size),
+    textLine(`${plain(issue.key)} · ${plain(repo)}`, size, "muted"),
     textLine(plain(issue.url), size, "faint"),
     blank(size),
     ...field("stage", stageParts(issue.stage), size),
     ...(issue.stage.kind === "ready" ? [] : field("reason", [{ text: plain(issue.stage.reason) }], size)),
-    ...statuses.flatMap((status, at) => field(at === 0 ? "status" : "", status, size)),
     ...field("agent", state === undefined ? [{ text: issue.agent_id === null ? "no agent" : `agent ${issue.agent_id}`, color: "faint" }] : agentParts(state, true), size),
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
@@ -129,11 +129,17 @@ export function issueSections(issue: IssueWork, work: Work, detail: IssueDetail,
     blank(size),
     heading("Signals", size),
     ...(signals.length === 0 ? field("", none, size) : signals),
-    ...draftLines(drafts, size),
-    ...writesLines(writes, now, size),
-    blank(size),
   ];
-  return [{ kind: "lines", lines }, ...textSections("Body", issue.body, size)];
+}
+
+/**
+ * The detail pane of an Issue: the sections of its field rows, the `tracked` lines of the Issue in the work, which an Issue that left the
+ * work, such as a closed Issue with no agent, has none of, then its drafts and the writes of Lander to it with the newest first, when it
+ * has them, and its body as Markdown.
+ */
+export function issueSections(fields: Section[], tracked: Line[], drafts: Drafted[], writes: Write[], body: string, now: number, size: number): Section[] {
+  const lines = [...tracked, ...draftLines(drafts, [], size), ...writesLines(writes, now, size), blank(size)];
+  return [...fields, { kind: "lines", lines }, ...textSections("Body", body, size)];
 }
 
 /** The closing report of the agent when it ended at done, then the last texts that it posted, newest first: where each text is, its age, and its body. */
@@ -171,7 +177,7 @@ function projectSections(project: StoredProject, work: Work, writes: Write[], dr
         ...(stage.kind === "blocked" ? [textLine(`  ${" ".repeat(key)}  blocked by ${stage.blockers.map(plain).join(", ")}`, size, "muted")] : []),
       ];
     }),
-    ...draftLines(drafts, size),
+    ...draftLines(drafts, [["e", "edit"]], size),
     ...writesLines(writes, now, size),
     blank(size),
   ];
@@ -179,16 +185,21 @@ function projectSections(project: StoredProject, work: Work, writes: Write[], dr
 }
 
 /**
- * The sections of the detail pane of `target`, `size` cells wide, as the database holds them: an Issue, a Project, or the last texts of an
- * agent. An Issue that is not in the work has no section.
+ * The sections of the detail pane of `target`, as the database holds them, in a pane `size.width` cells wide and `size.height` lines
+ * high: an Issue with its selected field and the `open` field, a Project, or the last texts of an agent. The field rows and the body of
+ * an Issue come from its stored values, so they show also after the Issue left the work.
  */
-export function detailSections(db: Database, target: Extract<Pane, { kind: "detail" }>["target"], work: Work, inputs: AgentInputs, now: number, size: number): Section[] {
+export function detailSections(db: Database, target: Extract<Pane, { kind: "detail" }>["target"], open: Form | undefined, work: Work, inputs: AgentInputs, now: number, size: { width: number; height: number }): Section[] {
   const { id } = target;
-  if (target.kind === "project") return projectSections(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, size);
-  if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, size) }];
+  const { width } = size;
+  if (target.kind === "project") return projectSections(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, width);
+  if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, width) }];
+  const stored = readIssueValues(db, id);
+  const writes = readWrites(db, { issue: id });
+  const fields = fieldLines(stored, writes, target.field, open, width, size.height).map((lines, at): Section => ({ kind: "field", at, lines }));
   const issue = work.issues.find((i) => i.id === id);
-  if (issue === undefined) return [];
-  return issueSections(issue, work, readIssueDetail(db, id), readWrites(db, { issue: id }), draftsOf(issueTexts(db, id)), agentStateOf(issue.agent_id, issue, inputs), now, size);
+  const tracked = issue === undefined ? [] : workLines(issue, work, readIssueDetail(db, id), agentStateOf(issue.agent_id, issue, inputs), now, width);
+  return issueSections(fields, tracked, draftsOf(issueTexts(db, id)), writes, stored.values.body, now, width);
 }
 
 const keyWidth = 8;

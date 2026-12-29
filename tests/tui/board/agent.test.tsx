@@ -89,7 +89,7 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
 });
 
 test("the detail pane of an Issue whose agent runs says that the agent posted no account of its approach yet, then shows the account, and t there goes to the tab of the agent", async () => {
-  const { setup, db, focused, waitFor, agent } = await board(24);
+  const { setup, db, focused, waitFor, agent } = await board(30);
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
@@ -110,23 +110,23 @@ test("the detail pane of an Issue whose agent runs says that the agent posted no
 });
 
 test("shift+enter in the detail pane of an Issue starts its agent as on its line, and once the Issue has the agent it starts nothing more", async () => {
-  const { db, control, starts, setup, waitFor } = await board();
+  const { db, control, starts, setup, waitFor } = await board(24);
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
-  const title = " #14  One agent for one Issue";
-  await waitFor((lines) => lines[3] === title);
+  const fields = " › Projects    none";
+  await waitFor((lines) => lines[3] === fields);
   setup.mockInput.pressEnter({ shift: true });
   // The stage of the pane is started once the board reads the agent of #14.
-  const started = await waitFor((lines) => lines[9] === notice("Agent 1 runs for #14.") && lines[7] === " stage    ◐ started");
-  expect(started[3]).toBe(title);
+  const started = await waitFor((lines) => lines[23] === notice("Agent 1 runs for #14.") && lines[16] === " stage    ◐ started");
+  expect(started.slice(3, 5)).toEqual([fields, "   title       One agent for one Issue"]);
 
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
   // The key clears the notice, and no notice of a start and no question takes its place.
-  expect(setup.captureCharFrame().split("\n")[9]?.trimEnd()).toEndWith(" j k wheel scroll  esc close  ? all keys  q quit ──");
+  expect(setup.captureCharFrame().split("\n")[23]?.trimEnd()).toEndWith(" tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit ──");
   expect({ starts: starts.length, agents: readAgents(db, control.config).length }).toEqual({ starts: 1, agents: 1 });
   setup.renderer.destroy();
 });

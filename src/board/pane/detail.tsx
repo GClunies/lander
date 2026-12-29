@@ -1,6 +1,7 @@
 import { type ScrollAcceleration, type ScrollBoxRenderable, type StyleDefinitionInput, SyntaxStyle } from "@opentui/core";
 import { useRenderer } from "@opentui/solid";
-import { type Accessor, createEffect, createMemo, Index, onCleanup, Show, useContext } from "solid-js";
+import { type Accessor, createEffect, createMemo, Index, on, onCleanup, Show, useContext } from "solid-js";
+import type { Form } from "../form/edit.ts";
 import type { Section } from "./panes.ts";
 import { Colors, Row } from "../rows.tsx";
 import { markdownStyles, type Theme } from "../theme/theme.ts";
@@ -35,14 +36,29 @@ const noOwnWheel: ScrollAcceleration = { tick: () => 0, reset: () => {} };
 /** The text of a Markdown section, or undefined for a section of lines. */
 const textOf = (section: Section) => (section.kind === "markdown" ? section.text : undefined);
 /** The lines of a section of lines, or undefined for a Markdown section. */
-const linesOf = (section: Section) => (section.kind === "lines" ? section.lines : undefined);
+const linesOf = (section: Section) => (section.kind === "markdown" ? undefined : section.lines);
+/** The ID of the box of the field `at` of an Issue. */
+const fieldBox = (at: number) => `field:${at}`;
+/** The ID of the box of the section of a field. */
+const idOf = (section: Section) => (section.kind === "field" ? { id: fieldBox(section.at) } : {});
 
 /**
  * The detail pane: each section as rows or as Markdown, in a scrollbox that holds the scroll of the pane, from its top when it opens.
- * `ref` gives the scrollbox, which the keys and the wheel of the board scroll. `visible` false hides the pane and keeps its scroll, while
- * the help or the editor takes its place. The style of the Markdown follows the theme of the board.
+ * `ref` gives the scrollbox, which the keys and the wheel of the board scroll. `field` is the selected field of an Issue with its open
+ * field: after each change of either, the pane scrolls the least so that the field shows, with its list and its reason. `visible` false hides the pane and keeps its scroll, while the help or the editor takes its place. The style of the Markdown
+ * follows the theme of the board.
  */
-export function DetailPane(props: { sections: Section[]; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
+export function DetailPane(props: { sections: Section[]; field: { at: number; open: Form | undefined } | undefined; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
+  let box: ScrollBoxRenderable | undefined;
+  createEffect(
+    on(
+      () => props.field,
+      (field) => {
+        if (field !== undefined) box?.scrollChildIntoView(fieldBox(field.at), { align: "nearest" });
+      },
+      { defer: true },
+    ),
+  );
   const renderer = useRenderer();
   const theme = useContext(Colors);
   const style = createMemo(() => SyntaxStyle.fromStyles(stylesOf(theme()), renderer.nativeScene));
@@ -53,10 +69,22 @@ export function DetailPane(props: { sections: Section[]; visible: boolean; ref: 
   });
   onCleanup(() => style().destroy());
   return (
-    <scrollbox ref={props.ref} flexGrow={1} visible={props.visible} scrollAcceleration={noOwnWheel} verticalScrollbarOptions={{ visible: false }}>
+    <scrollbox
+      ref={(pane: ScrollBoxRenderable) => {
+        box = pane;
+        props.ref(pane);
+      }}
+      flexGrow={1} visible={props.visible} scrollAcceleration={noOwnWheel} verticalScrollbarOptions={{ visible: false }}>
       <Index each={props.sections}>
         {(section) => (
-          <Show when={textOf(section())} fallback={<Index each={linesOf(section())}>{(line) => <Row line={line()} />}</Index>}>
+          <Show
+            when={textOf(section())}
+            fallback={
+              <box {...idOf(section())} flexDirection="column" flexShrink={0}>
+                <Index each={linesOf(section())}>{(line) => <Row line={line()} />}</Index>
+              </box>
+            }
+          >
             {(text: Accessor<string>) => <markdown content={text()} syntaxStyle={style()} fg={theme().text} paddingLeft={2} paddingRight={1} />}
           </Show>
         )}

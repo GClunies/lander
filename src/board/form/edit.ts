@@ -1,11 +1,8 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
 import type { DraftText } from "../../core/sync/draft.ts";
-import type { Named, StoredIssue, TrackerOption } from "../../core/sync/values.ts";
-import { type Change, type CreateTarget, editable, priorities } from "../../core/sync/write.ts";
-import { type IssueTexts, openText } from "./draft.ts";
+import type { Named, StoredIssue } from "../../core/sync/values.ts";
+import type { Change, CreateTarget } from "../../core/sync/write.ts";
 import { broken, type Hint, type Line, line, type Part, plain } from "../lines.ts";
-
-type Field = keyof (typeof editable)["github"] | keyof (typeof editable)["linear"];
 
 /**
  * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
@@ -43,7 +40,10 @@ export type Step =
   | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string }
   | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText };
 
-/** The popup of `e`, `n`, and `x`: the step that it shows, the form that `esc` goes back to, and the reason that the board refused the last write. */
+/**
+ * The open field of an Issue, or the popup of `e` on a Project, of `n`, and of `x`: the step that it shows, the form that `esc` goes back
+ * to, and the reason that the board refused the last write.
+ */
 export type Form = { step: Step; back: Form | undefined; error: string };
 
 /** What a key does in a form: it gives the next form, closes the form, ends the form with an act, or scrolls the text of the list by `delta` lines. */
@@ -54,154 +54,6 @@ export type Candidate = { id: string; key: string; title: string };
 
 /** A GitHub repository or a Linear team of a Repo, with the Project of the new Issue: the selected Project, when the source offers it. */
 export type Source = Omit<CreateTarget, "repo"> & { projects: Named[] };
-
-const fieldWords: Record<Field, string> = {
-  title: "title",
-  body: "body",
-  state: "state",
-  status: "status",
-  labels: "labels",
-  projects: "Projects",
-  blockers: "blocked by",
-  assignees: "assignees",
-  milestone: "milestone",
-  priority: "priority",
-  due_date: "due date",
-};
-
-const none: Part = { text: "none", color: "faint" };
-
-function listText(names: string[]): Part {
-  return names.length === 0 ? none : { text: plain(names.join(", ")) };
-}
-
-/** The current value of a field, as the list of fields shows it. */
-function valuePart({ values }: StoredIssue, field: Field): Part {
-  switch (field) {
-    case "title":
-    case "body":
-    case "state":
-      return values[field] === "" ? none : { text: plain(values[field]) };
-    case "status":
-      return listText(values.status.map(({ project, option }) => `${project === null ? "" : `${project.name}: `}${option?.name ?? "none"}`));
-    case "labels":
-      return listText(values.labels);
-    case "projects":
-    case "assignees":
-      return listText(values[field].map(({ name }) => name));
-    case "blockers":
-      return listText(values.blockers.map(({ key }) => key));
-    case "milestone":
-      return values.milestone === null ? none : { text: plain(values.milestone.name) };
-    case "priority":
-      return values.priority === null ? none : { text: priorities[values.priority] ?? String(values.priority) };
-    case "due_date":
-      return values.due_date === null ? none : { text: values.due_date };
-  }
-}
-
-/** A list of values to pick, with an empty filter, and the reason that it has none when the reason is not that telemetry has not read them. */
-function pick(title: string, choices: Choice[], empty?: string): Step {
-  return { kind: "list", title, choices, index: Math.max(0, choices.findIndex(({ current }) => current)), filter: "", ...(empty === undefined ? {} : { empty }) };
-}
-
-/** A choice that adds the value when the Issue lacks it, and removes it when the Issue has it. */
-function toggled(label: string, has: boolean, change: (kind: "add" | "remove") => Act): Choice {
-  const kind = has ? "remove" : "add";
-  return { label, current: has, does: kind, choose: () => change(kind) };
-}
-
-/**
- * The choices of a field of Named values: each value that the source offers, and each value that the Issue has that the source no longer
- * offers, for example a closed Project, so the user can remove it. A field that takes add and remove marks each value it has, and enter
- * adds a value or removes it. A field of one value sets it, and `none` clears it.
- */
-function namedChoices(issue: StoredIssue, field: "projects" | "assignees", offered: Named[]): Choice[] {
-  const current = issue.values[field];
-  const values = [...offered, ...current.filter((value) => !offered.some(({ id }) => id === value.id))];
-  const edit = (change: Change): Act => ({ kind: "edit", issue, change });
-  const kinds: readonly string[] = editable[issue.tracker][field];
-  if (kinds.includes("set")) {
-    const cleared: Choice = { label: "none", current: current.length === 0, choose: () => edit({ field, kind: "set", value: null }) };
-    return [cleared, ...values.map((value) => ({ label: value.name, current: current[0]?.id === value.id, choose: () => edit({ field, kind: "set", value }) }))];
-  }
-  return values.map((value) => toggled(value.name, current.some(({ id }) => id === value.id), (kind) => edit({ field, kind, value })));
-}
-
-/** The values of the kind that the source offers, with only the ID and the name of each. */
-function offered(options: TrackerOption[], kind: TrackerOption["kind"], parent: string | null = null): Named[] {
-  return options.filter((option) => option.kind === kind && option.parent === parent).map(({ id, name }) => ({ id, name }));
-}
-
-/** What enter on a field does: the title or the body with its draft, the text field of the due date, or a list of the values to pick. */
-function fieldStep(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[], texts: () => IssueTexts, field: Field): Step | Act {
-  const { key, values } = issue;
-  const title = ` Edit ${plain(key)} › ${fieldWords[field]} `;
-  const edit = (change: Change): Act => ({ kind: "edit", issue, change });
-  switch (field) {
-    case "title":
-    case "body":
-      return openText(title, texts()[field]);
-    case "due_date":
-      return { kind: "text", title, text: values.due_date ?? "", done: "save", ends: (text) => edit({ field, kind: "set", value: text.trim() === "" ? null : text.trim() }) };
-    case "state":
-      return pick(title, (["open", "closed"] as const).map((value) => ({ label: value, current: values.state === value, choose: () => edit({ field, kind: "set", value }) })));
-    case "status":
-      return pick(
-        title,
-        values.status.flatMap(({ project, option }) =>
-          offered(options, "status", project?.id ?? null).map((value) => ({
-            label: project === null ? value.name : `${project.name}: ${value.name}`,
-            current: option?.id === value.id,
-            choose: () => edit({ field, kind: "set", value: { project, name: value.name } }),
-          })),
-        ),
-        values.status.length === 0 ? `${plain(key)} is in no GitHub Project, so it has no status. Add a Project first.` : undefined,
-      );
-    case "labels":
-      return pick(
-        title,
-        offered(options, "label").map((value) => toggled(value.name, values.labels.includes(value.name), (kind) => edit({ field, kind, value }))),
-      );
-    case "projects":
-      return pick(title, namedChoices(issue, field, offered(options, "project")));
-    case "assignees":
-      return pick(title, namedChoices(issue, field, offered(options, "person")));
-    case "blockers": {
-      const stored = blockers();
-      const listed = [...stored, ...values.blockers.filter((blocker) => !stored.some((other) => other.id === blocker.id)).map((blocker) => ({ ...blocker, title: "" }))];
-      return pick(
-        title,
-        listed.map((blocker) =>
-          toggled(
-            plain(`${blocker.key}  ${blocker.title}`.trim()),
-            values.blockers.some((other) => other.id === blocker.id),
-            (kind) => edit({ field, kind, value: { id: blocker.id, key: blocker.key } }),
-          ),
-        ),
-      );
-    }
-    case "milestone": {
-      // A Linear project milestone belongs to the first Project of the Issue, and a GitHub milestone to no Project.
-      const milestones = [...offered(options, "milestone"), ...(values.projects[0] === undefined ? [] : offered(options, "milestone", values.projects[0].id))];
-      const cleared: Choice = { label: "none", current: values.milestone === null, choose: () => edit({ field, kind: "set", value: null }) };
-      return pick(title, [cleared, ...milestones.map((value) => ({ label: value.name, current: values.milestone?.id === value.id, choose: () => edit({ field, kind: "set", value }) }))]);
-    }
-    case "priority":
-      return pick(title, priorities.map((name, value) => ({ label: name, current: values.priority === value, choose: () => edit({ field, kind: "set", value }) })));
-  }
-}
-
-/**
- * The form of `e` on an Issue: each field that the Tracker of the Issue takes, with its current value. `blockers` gives the Issues that
- * can block it, and `texts` its title and its body with their drafts when the user opens one.
- */
-export function editForm(issue: StoredIssue, options: TrackerOption[], blockers: () => Candidate[], texts: () => IssueTexts): Form {
-  const fields = Object.keys(editable[issue.tracker]) as Field[];
-  const width = Math.max(...fields.map((field) => fieldWords[field].length));
-  const choices = fields.map((field): Choice => ({ label: fieldWords[field].padEnd(width), value: valuePart(issue, field), current: false, choose: () => fieldStep(issue, options, blockers, texts, field) }));
-  return { step: { kind: "list", title: ` Edit ${plain(issue.key)} `, choices, index: 0, filter: undefined }, back: undefined, error: "" };
-}
 
 const sourceWords: Record<TrackerName, string> = { github: "GitHub", linear: "Linear" };
 
@@ -285,7 +137,7 @@ export function formKeys(form: Form): Hint[] {
 }
 
 /** The end of the text that fits in the width, after `…` when the start does not fit, so the cursor at the end of a long text shows. */
-function tail(text: string, size: number): string {
+export function tail(text: string, size: number): string {
   if (Bun.stringWidth(text) <= size) return text;
   let kept = "";
   for (const char of [...text].reverse()) {
@@ -313,7 +165,8 @@ function headLines(step: ListStep, size: number): Line[] {
 /**
  * The page of a list in `room` lines: the text and the choices, `size` cells wide. When both fit, all of both show. Else the choices keep
  * the lines that they need up to half of the room, or more when the text needs less, a page of them shows with the selected choice on it,
- * and the text shows from its line `top`, with `top` at most `last`, so that each line of the text can show.
+ * and the text shows from its line `top`, with `top` at most `last`, so that each line of the text can show. A list with no text whose
+ * choices do not fit ends its page with a line that counts them, for example `6-10 of 16`. The reason that a list has no choice wraps.
  */
 function pageOf(step: ListStep, size: number, room: number): { text: Line[]; choices: Line[]; top: number; last: number } {
   const text = (step.about?.paragraphs ?? []).flatMap(({ indent: indented, ...part }) => {
@@ -325,15 +178,20 @@ function pageOf(step: ListStep, size: number, room: number): { text: Line[]; cho
   const empty = step.choices.length === 0 ? (step.empty ?? "No values to pick. Telemetry reads them on each poll.") : "No value matches the filter.";
   const rows =
     choices.length === 0
-      ? [line([{ text: `  ${empty}`, color: "muted" }], size)]
+      ? broken(empty, size - 2).map((text) => line([{ text: `  ${text}`, color: "muted" }], size))
       : choices.map((choice, at) => {
           const current: Part = choice.current ? { text: "● ", color: "accent" } : { text: "  " };
           const value = choice.value === undefined ? [] : [{ text: "  " }, choice.value];
           return line([marker(at === step.index), ...(step.filter === undefined ? [] : [current]), { text: choice.label, bold: at === step.index }, ...value], size, at === step.index);
         });
   if (text.length === 0) {
-    const top = Math.floor(step.index / room) * room;
-    return { text: [], choices: rows.slice(top, top + room), top: 0, last: 0 };
+    if (rows.length <= room) return { text: [], choices: rows, top: 0, last: 0 };
+    // The last line of a page counts the choices, when the room has a line for it beside one choice.
+    const page = room > 1 && choices.length > 0 ? room - 1 : room;
+    const first = Math.floor(step.index / page) * page;
+    const shown = rows.slice(first, first + page);
+    const count = page === room ? [] : [line([{ text: `  ${first + 1}-${first + shown.length} of ${rows.length}`, color: "faint" }], size)];
+    return { text: [], choices: [...shown, ...count], top: 0, last: 0 };
   }
   if (text.length + 1 + rows.length <= room) return { text, choices: rows, top: 0, last: 0 };
   const kept = Math.min(rows.length, Math.max(room - 1 - text.length, Math.ceil(room / 2)));
