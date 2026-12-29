@@ -84,7 +84,7 @@ export function changedText({ stored, tracker }: TextField): string {
  * What enter on a text field does: a title opens the text field, and each other text the editor. A field with a draft starts from the
  * draft, with the base of the draft, and else from the stored text, which is then its base.
  */
-export function openText(title: string, { stored, draft, name, tracker }: TextField): Step | Act {
+export function openText(title: string, { stored, draft, name, tracker }: TextField): Step | Extract<Act, { kind: "editor" }> {
   const session: DraftText = draft ?? stored;
   if (session.field !== "title") return { kind: "editor", draft: session, name, tracker };
   return { kind: "text", title, text: session.text, done: "save", draft: session, ends: (typed) => ({ kind: "save", draft: { ...session, text: typed } }) };

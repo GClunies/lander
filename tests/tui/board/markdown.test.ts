@@ -5,7 +5,7 @@ import { configureRepos, openScreen } from "../screen.ts";
 import { scratchFolder } from "../../scratch.ts";
 
 const cols = 100;
-const rows = 40;
+const rows = 50;
 const trimmed = (l: string[]) => l.map((line) => line.trimEnd());
 
 type Screen = Awaited<ReturnType<typeof openScreen>>;
@@ -25,7 +25,7 @@ async function homeWith(body: string): Promise<string> {
 async function openIssue(screen: Screen): Promise<void> {
   await screen.waitFor((l) => l.some((line) => line.includes("DATA-1")));
   screen.press("jjj\r");
-  await screen.waitFor((l) => l[3]?.trimEnd() === " DATA-1  Email the invoice");
+  await screen.waitFor((l) => l[4]?.trimEnd() === "   title       Email the invoice");
 }
 
 test(

@@ -8,13 +8,20 @@ import type { Item, Opened } from "./tree.ts";
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
+/** The detail pane of an Issue, with the index of its selected field in the fields of its Tracker. */
+export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; field: number } };
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
-export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: Opened | { kind: "texts"; id: number } };
+export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: IssuePane["target"] | Extract<Opened, { kind: "project" }> | { kind: "texts"; id: number } };
+
+/** The detail pane of the Issue, with its first field selected, or of the Project. */
+export function paneOf(opened: Opened): Extract<Pane, { kind: "detail" }> {
+  return { kind: "detail", target: opened.kind === "issue" ? { ...opened, field: 0 } : opened };
+}
 /** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
 export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;
 /**
- * What the board shows and how it reads keys. The help, the config menu, the form of an edit, of a new Issue, or of a delete, the editor,
- * and a question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
+ * What the board shows and how it reads keys. The help, the config menu, the form of an edit of a Project, of a new Issue, or of a delete,
+ * the open field of an Issue, the editor, and a question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
  * the question with the label `other`, for example "no". The editor takes the place of the pane, and its question shows over it, so
  * the text and the cursor stay, and only the key of an answer acts.
  */
@@ -23,6 +30,7 @@ export type Mode =
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
   | { kind: "form"; under: Pane; form: Form }
+  | { kind: "field"; under: IssuePane; form: Form }
   | { kind: "editor"; under: Pane; act: EditorAct; question: Question | undefined }
   | ({ kind: "question"; under: Pane; other: string } & Question);
 /** A question of the board, with its answers. */
@@ -54,6 +62,7 @@ export function placeOf(mode: Mode): Pane | Extract<Mode, { kind: "help" | "edit
       return mode;
     case "config":
     case "form":
+    case "field":
     case "question":
       return mode.under;
   }
@@ -65,15 +74,15 @@ export function detailOf(mode: Mode): Extract<Pane, { kind: "detail" }> | undefi
   return shown.kind === "detail" ? shown : undefined;
 }
 
-/** The popup of the mode: the config menu, or the form of an edit, of a new Issue, or of a delete. */
+/** The popup of the mode: the config menu, or the form of an edit of a Project, of a new Issue, or of a delete. The open field of an Issue shows in its pane. */
 export function popupOf(mode: Mode): PopupContent | undefined {
   if (mode.kind === "config") return { title: menuTitle(mode.menu), lines: (width, height) => menuLines(mode.menu, width, height) };
   return mode.kind === "form" ? { title: formTitle(mode.form), lines: (width, height) => formLines(mode.form, width, height) } : undefined;
 }
 
-/** The name of a key, with a capital letter for shift and a letter, for example "R", and "shift+return" for shift and enter. */
+/** The name of a key, with a capital letter for shift and a letter, for example "R", "shift+return" for shift and enter, and "shift+tab" for shift and tab. */
 export function nameOf(key: Key): string {
-  if (key.shift && key.name === "return") return "shift+return";
+  if (key.shift && (key.name === "return" || key.name === "tab")) return `shift+${key.name}`;
   return key.shift && /^[a-z]$/.test(key.name) ? key.name.toUpperCase() : key.name;
 }
 
@@ -101,13 +110,14 @@ type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly sh
 const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 
 /**
- * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, and a question keep their keys. On an
- * owner line or a Repo line `enter` names the close or the open of the line, and the keys of the detail pane and of the help name the wheel.
+ * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, an open field, and a question keep
+ * their keys. On an owner line or a Repo line `enter` names the close or the open of the line, the keys of the detail pane and of the help
+ * name the wheel, and the keys of the detail pane of an Issue name the fields.
  */
 export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
-  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
+  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   const asked = ({ text, answers }: Question, more: Hint[] = []) => keys([{ text, color: "warn" }, { text: "  " }, ...hintParts([...answers.map(({ key, label }): Hint => [key === "escape" ? "esc" : key, label]), ...more])]);
   switch (mode.kind) {
     case "filter":
@@ -117,13 +127,16 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
     case "config":
       return keys(hintParts(menuKeys(mode.menu)));
     case "form":
+    case "field":
       return keys(hintParts(formKeys(mode.form)));
     case "question":
       return asked(mode, [["other key", mode.other]]);
     case "editor":
       return mode.question === undefined ? keys(hintParts([["ctrl+s", mode.act.kind === "create" ? "create" : "save"], ["esc", "leave"]])) : asked(mode.question);
-    case "detail":
-      return keys(hintParts([["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
+    case "detail": {
+      const fields: Hint[] = mode.target.kind === "issue" ? [["tab", "field"], ["enter", "edit"]] : [];
+      return keys(hintParts([...fields, ["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
+    }
     case "list":
       // A kept filter does not shrink, so the list never shows filtered with no sign of the filter.
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);

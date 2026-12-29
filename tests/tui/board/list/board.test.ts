@@ -78,10 +78,21 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => l[19]?.includes("cents") === true));
-    expect(issue.slice(3, 21)).toEqual([
-      " DATA-3  Show the invoice total",
-      " data · Billing",
+    const issue = trimmed(await screen.waitFor((l) => l[28]?.includes("The invoice page") === true));
+    // The fields of the Linear Issue come first, with the first selected.
+    expect(issue.slice(3, 29)).toEqual([
+      " › Project     Billing",
+      "   title       Show the invoice total",
+      "   status      none",
+      "   body        The invoice page shows the total of each line.",
+      "   labels      none",
+      "   blocked by  none",
+      "   assignees   none",
+      "   milestone   none",
+      "   priority    none",
+      "   due date    none",
+      "",
+      " DATA-3 · data",
       " https://linear.app/acme/issue/DATA-3",
       "",
       " stage    ◑ CI failed",
@@ -96,9 +107,8 @@ test(
       "",
       " Body",
       "  The invoice page shows the total of each line.",
-      "  It rounds each total to cents.",
-      "",
     ]);
+    expect(issue[rows - 1]).toBe(bottom("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));
 
     screen.press("\x1b");
     await screen.waitFor((l) => l[7]?.startsWith(" ›     DATA-3") === true);
@@ -186,13 +196,16 @@ test(
 
     screen.press("?");
     const help = trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === " Keys"));
-    expect(help.slice(3, 16)).toEqual([
+    expect(help.slice(3, 19)).toEqual([
       " Keys",
       "   j ↓     move down, or scroll the detail pane or the help down",
       "   k ↑     move up, or scroll the detail pane or the help up",
       "   h ←     close the group of the selected line",
       "   l →     open the selected group",
-      "   enter   open or close the selected owner or Repo, or open the Project or Issue in the detail pane",
+      "   enter   open or close the selected owner or Repo, open the Project or Issue in the detail pane,",
+      "           or edit the selected field there",
+      "   tab     select the next field of the Issue in the detail pane, and the first after the last",
+      "   ⇧tab    select the previous field of the Issue in the detail pane, and the last before the first",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter the Issues by ID and title. enter keeps the filter, esc clears it",
       "   d       show or hide the done Issues",
@@ -201,14 +214,16 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    expect(help.filter((line) => /^ {3}(e|E|n|x|r) /.test(line))).toEqual([
+    screen.press("jjjj");
+    const more = trimmed(await screen.waitFor((l) => l.some((line) => line.startsWith("   r       "))));
+    expect(more.filter((line) => /^ {3}(e|E|n|x|r) /.test(line))).toEqual([
       "   E       end the agent of the selected Issue and close its tab, after a yes",
-      "   e       edit a field of the selected Issue or Project in its Tracker",
+      "   e       open the selected Issue in the detail pane with its first field selected, edit the",
       "   n       create an Issue in the selected Repo or Project",
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
       "   r       resend your text of a draft in the detail pane",
     ]);
-    expect(help.some((line) => /^ {3}(tab|c|p|\+|-) /.test(line))).toBe(false);
+    expect(help.some((line) => /^ {3}(c|p|\+|-) /.test(line))).toBe(false);
     // The agent asks the user in its tab for a merge and for a draft review, so y says yes only to a promotion, and m does nothing.
     expect(help.filter((line) => /^ {3}(y|m) /.test(line))).toEqual(["   y       say yes to the promotion to prod when its Repo asks for the yes"]);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
@@ -237,11 +252,11 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(18, 20)).toEqual(["   ⇧enter  start an agent for the selected Issue or Project, also in the detail", "           pane, the review of the PR of the review queue, or the Project review"]);
+    expect(first.slice(8, 10)).toEqual(["   enter   open or close the selected owner or Repo, open the Project or Issue", "           in the detail pane, or edit the selected field there"]);
     expect(first[23]).toBe(hints);
 
-    // The fifteenth j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(15));
+    // The twenty-first j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(21));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(16)).toEqual([
       "   r       resend your text of a draft in the detail pane",
@@ -294,15 +309,15 @@ test(
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" DATA-9") === true))[last]).toBe("  Step 12.");
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true))[last]).toBe("  Step 2.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 4.") === true))[3]).toBe("   status      none");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(" data · No Project");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true))[3]).toBe("   title       Fix the typo in the footer");
     screen.press(wheel("down", 10).repeat(2));
-    await screen.waitFor((l) => l[last]?.startsWith("  Step 15.") === true);
+    await screen.waitFor((l) => l[last]?.startsWith("  Step 5.") === true);
     screen.press(wheel("up", 10));
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true))[3]).toBe(" https://linear.app/acme/issue/DATA-9");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 4.") === true))[3]).toBe("   status      none");
   },
   { timeout: 20_000 },
 );

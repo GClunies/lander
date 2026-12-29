@@ -23,7 +23,7 @@ import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
 import { Editor } from "./editor/editor.tsx";
 import { draftTags } from "./form/draft.ts";
-import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, type Pane, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, type Pane, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { NewerFrame, upgradeKey } from "./newer.tsx";
@@ -152,9 +152,19 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   // The detail pane stays mounted while the help or the editor takes its place, so it keeps its scroll. A plain accessor and no memo, so
   // the pane reads its rows again at each change of the mode, also back to the same pane, and a draft that a form or the editor stores shows in it.
   const shownDetail = () => detailOf(mode());
+  // The selected field of the detail pane of an Issue, with its open field. The help, a question, and the editor over the pane keep both.
+  const field = createMemo(
+    () => {
+      const current = mode();
+      const pane = detailOf(current);
+      return pane?.target.kind === "issue" ? { at: pane.target.field, open: current.kind === "field" ? current.form : undefined } : undefined;
+    },
+    undefined,
+    { equals: (a, b) => a?.at === b?.at && a?.open === b?.open },
+  );
   const detail = createMemo(() => {
     const shown = shownDetail();
-    return shown === undefined ? [] : detailSections(db, shown.target, data().work, inputs(), data().now, size().width);
+    return shown === undefined ? [] : detailSections(db, shown.target, field()?.open, data().work, inputs(), data().now, { width: size().width, height: popupHeight() });
   });
 
   const selected = () => items()[index()];
@@ -285,18 +295,19 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const item = selected();
     if (item?.kind === "owner" || item?.kind === "repo") (item.open ? closeGroup : openGroup)();
     const opened = openedOf(item);
-    if (opened !== undefined) setMode({ kind: "detail", target: opened });
+    if (opened !== undefined) setMode(paneOf(opened));
   };
   // The scrollbox of the detail pane holds the scroll of the pane.
   const [paneBox, setPaneBox] = createSignal<ScrollBoxRenderable>();
   const scroll = (delta: number) => {
     const pane = mode();
-    if (pane.kind === "detail") paneBox()?.scrollBy(delta);
+    if (pane.kind === "detail" || pane.kind === "field") paneBox()?.scrollBy(delta);
     if (pane.kind === "help") setMode({ ...pane, offset: Math.max(0, Math.min(helpLines().length - height(), pane.offset + delta)) });
   };
   /**
    * Moves the selection and the list by `delta` lines, and one more past a blank line of the list, so the selected line keeps its
-   * place, and at an end of the list moves the selection alone. Else the wheel scrolls the text of a form, the detail pane, or the help.
+   * place, and at an end of the list moves the selection alone. Else the wheel scrolls the text of a popup form, the detail pane, also
+   * under an open field, or the help.
    */
   const wheel = (delta: number) => {
     const pane = mode();
@@ -332,7 +343,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, or open the Project or Issue in the detail pane", list: enter },
+    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, open the Project or Issue in the detail pane, or edit the selected field there", list: enter, detail: writes.openField },
+    { keys: ["tab"], label: "tab", does: "select the next field of the Issue in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
+    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field of the Issue in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter the Issues by ID and title. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
@@ -346,7 +359,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: endSelected },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
-    { keys: ["e"], label: "e", does: "edit a field of the selected Issue or Project in its Tracker", list: writes.edit, detail: writes.edit },
+    { keys: ["e"], label: "e", does: "open the selected Issue in the detail pane with its first field selected, edit the selected field there, or edit the summary or the body of the selected Project", list: writes.edit, detail: writes.edit },
     { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
     { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
     { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: writes.resend },
@@ -375,7 +388,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") menu.press(pane, nameOf(key), (text) => edited(text, key));
-    else if (pane.kind === "form") writes.press(pane, key);
+    else if (pane.kind === "form" || pane.kind === "field") writes.press(pane, key);
     else if (pane.kind === "question") {
       setMode(pane.under);
       answerOf(pane.answers, key)?.does();
@@ -447,7 +460,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <Show when={shownDetail()}>
-          <DetailPane sections={detail()} visible={place().kind === "detail"} ref={setPaneBox} />
+          <DetailPane sections={detail()} field={field()} visible={place().kind === "detail"} ref={setPaneBox} />
         </Show>
         <box flexDirection="column" flexGrow={1} visible={place().kind !== "detail"}>
           <Show when={writes.shown()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>

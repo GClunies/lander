@@ -52,7 +52,6 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: 1,
         key: "#9",
         title: "Board: the repo view",
-        body: "The board shows each Repo.",
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
         older_open: false,
@@ -67,7 +66,6 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: null,
         key: "#15",
         title: "Board chat input",
-        body: "",
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "blocked", blockers: ["#9"], reason: "blocked by #9" },
         older_open: false,
@@ -241,7 +239,7 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
   ]);
 });
 
-test("the detail of an Issue has its PRs and its signals, newest first, no signal of another Issue, and its status in each Project", () => {
+test("the detail of an Issue has its PRs and its signals, newest first, and no signal of another Issue", () => {
   expect(readIssueDetail(seeded(), 1)).toEqual({
     pullRequests: [
       { number: 13, url: "https://github.com/GClunies/lander/pull/13", state: "open" },
@@ -252,7 +250,6 @@ test("the detail of an Issue has its PRs and its signals, newest first, no signa
       { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
       { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
     ],
-    status: [{ project: { id: "p1", name: "Board" }, option: null }],
     approach: null,
     end: undefined,
   });

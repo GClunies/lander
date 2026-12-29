@@ -6,7 +6,6 @@ import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
-import { type IssueValues, readIssueValues } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
 /** A Repo with the owner of `ownerOf`, which `config.toml` gives. */
@@ -21,7 +20,6 @@ export type IssueWork = {
   project_id: number | null;
   key: string;
   title: string;
-  body: string;
   url: string;
   stage: Stage;
   /** Whether a change PR or fix PR of the Issue other than its newest one is open. */
@@ -58,15 +56,13 @@ export type Work = {
 };
 
 /**
- * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, the status of the Issue in
- * each of its GitHub Projects, or its Linear workflow state, as telemetry last read it, the account of the approach of its agent: the first
- * text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent, and the end of its agent
- * when the agent ended and keeps its rows, with the closing report of a done end.
+ * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, the account of the approach of
+ * its agent: the first text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent,
+ * and the end of its agent when the agent ended and keeps its rows, with the closing report of a done end.
  */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
-  status: IssueValues["status"];
   approach: { posted_at: number; body: string } | null;
   end: AgentEnd | undefined;
 };
@@ -98,7 +94,7 @@ export function readWork(db: Database, config: Config): Work {
   };
   const issues = db
     .query<Omit<IssueWork, "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string]>(
-      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, body, url,
+      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
         coalesce((SELECT outcome IS NULL FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1), 0) AS write_pending
@@ -142,7 +138,7 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
 }
 
 /**
- * The PRs and the signals of one Issue, newest first, its status, the account of the approach of its agent, and the end of its agent. Of the
+ * The PRs and the signals of one Issue, newest first, the account of the approach of its agent, and the end of its agent. Of the
  * facts of the wait of a PR for one rung, only the newest one shows.
  */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
@@ -160,7 +156,6 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
         ORDER BY observed_at DESC, id DESC`,
       )
       .all(issueId),
-    status: readIssueValues(db, issueId).values.status,
     approach: db
       .query<NonNullable<IssueDetail["approach"]>, [number]>(
         "SELECT comment.posted_at, comment.body FROM comment JOIN work ON work.issue_id = comment.issue_id AND work.agent_id = comment.agent_id WHERE comment.issue_id = ? ORDER BY comment.posted_at, comment.id LIMIT 1",
