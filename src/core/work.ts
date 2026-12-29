@@ -6,6 +6,7 @@ import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
 import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
+import { estimateLabel } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
 /** A Repo with the owner of `ownerOf`, which `config.toml` gives. */
@@ -22,7 +23,8 @@ export type IssueWork = {
   title: string;
   /**
    * The status that the Tracker gives the Issue: the name of its Linear workflow state, or the name of the Status of its first GitHub
-   * Project, the Project of `project_id`, or null when that Project gives it no Status or it has no Project. It never decides the stage.
+   * Project, the Project of `project_id`, or null when that Project gives it no Status or it has no Project. The status of a Linear Issue
+   * with an estimate ends with the label of the estimate, for example `Triage · 3`. It never decides the stage.
    */
   status: string | null;
   url: string;
@@ -93,7 +95,7 @@ function firstProject(column: string): string {
 export const shownProject = firstProject("project_id");
 
 /** The SQL of the status of the row `issue`, which `IssueWork` describes. */
-const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.workflow_state, '$.name') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
+const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.workflow_state, '$.name') || coalesce(' · ' || ${estimateLabel}, '') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
 
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {

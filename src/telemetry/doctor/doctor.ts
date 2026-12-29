@@ -9,7 +9,7 @@ import { type Config, loadRepo, loadUserConfig, type UserConfig, userConfigFile 
 import { folderName, installCommand, type SharedSkill, sharedSkills } from "../../core/config/skills.ts";
 import { type Command, type HarnessName, landerWriting, type RepoEntry, type SkillName, type TrackerName } from "../../core/config/user-file.ts";
 import { dataFolder, userDatabaseFile } from "../../core/database.ts";
-import { placeOf } from "../../core/sync/write.ts";
+import { placeOf } from "../../core/sync/change.ts";
 import { setupFor } from "../../harness/adapters.ts";
 import { quote } from "../../harness/command.ts";
 import { rexServerRuns } from "../../harness/rex.ts";

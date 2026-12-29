@@ -376,6 +376,8 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
   const issue = trackerIssue("linear", { source_id: "lin-7", key: "DATA-7" });
   const changes: FieldChange[] = [
     { field: "priority", kind: "set", value: 2 },
+    { field: "estimate", kind: "set", value: { id: "3", name: "M" } },
+    { field: "estimate", kind: "set", value: null },
     { field: "due_date", kind: "set", value: "2026-12-31" },
     { field: "due_date", kind: "set", value: null },
     { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } },
@@ -391,6 +393,8 @@ test("each change of a Linear Issue goes out as its mutation, and a removed bloc
   for (const change of changes) await writer.send(issue, change);
   expect(linear.requests).toEqual([
     'POST /graphql {"id":"lin-7","value":2}',
+    'POST /graphql {"id":"lin-7","value":3}',
+    'POST /graphql {"id":"lin-7","value":null}',
     'POST /graphql {"id":"lin-7","value":"2026-12-31"}',
     'POST /graphql {"id":"lin-7","value":null}',
     'POST /graphql {"id":"lin-7","value":"lm1"}',

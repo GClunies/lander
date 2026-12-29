@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Form } from "../../src/board/form/edit.ts";
 import { fieldLines, fieldStep } from "../../src/board/form/fields.ts";
 import type { Line } from "../../src/board/lines.ts";
-import type { IssueValues, StoredIssue } from "../../src/core/sync/values.ts";
+import type { IssueValues, StoredIssue, TrackerOption } from "../../src/core/sync/values.ts";
 import type { Write } from "../../src/core/sync/write.ts";
 
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
@@ -25,9 +25,10 @@ const values: IssueValues = {
   milestone: null,
   priority: null,
   due_date: null,
+  estimate: null,
 };
 const github: StoredIssue = { id: 1, repo_id: 1, tracker: "github", source: "acme/data", source_id: "i1", key: "#1", values };
-const linear: StoredIssue = { ...github, tracker: "linear", source: "DATA", key: "DATA-1", values: { ...values, status: [{ project: null, option: { id: "w1", name: "Todo" } }], projects: [{ id: "p1", name: "Billing" }], priority: 2, due_date: "2026-12-31" } };
+const linear: StoredIssue = { ...github, tracker: "linear", source: "DATA", key: "DATA-1", values: { ...values, status: [{ project: null, option: { id: "w1", name: "Todo" } }], projects: [{ id: "p1", name: "Billing" }], priority: 2, due_date: "2026-12-31", estimate: { id: "3", name: "M" } } };
 
 test("the field rows of an Issue give each field of its Tracker with its label and value, the body by its first line that is not blank, and mark the selected row", () => {
   const rows = fieldLines(github, [], 2, undefined, 60, 30);
@@ -53,9 +54,37 @@ test("the field rows of an Issue give each field of its Tracker with its label a
     ["   assignees   none"],
     ["   milestone   none"],
     ["   priority    high"],
+    ["   estimate    M"],
     ["   due date    2026-12-31"],
     ["   team        DATA"],
   ]);
+  expect(text(fieldLines({ ...linear, values: { ...linear.values, estimate: null } }, [], 0, undefined, 60, 30)[9] ?? [])).toEqual(["   estimate    none"]);
+});
+
+/** The step of the estimate of the Linear Issue with the options of its team. */
+const estimateStep = (options: TrackerOption[]) => {
+  const step = fieldStep(linear, "estimate", { options, teams: () => [], blockers: () => [], texts: () => {
+      throw new Error("The estimate list reads no text.");
+    },
+  });
+  if (step.kind !== "list") throw new Error("The estimate field opens a list.");
+  return step;
+};
+
+test("the estimate list of a Linear Issue gives none and the scale of its team in order with the current value marked, and a pick sets the value or clears it", () => {
+  const scale = ["XS", "S", "M", "L", "XL"].map((name, at): TrackerOption => ({ kind: "estimate", parent: null, id: String([1, 2, 3, 5, 8][at]), name }));
+  const step = estimateStep([{ kind: "status", parent: null, id: "w1", name: "Todo" }, ...scale]);
+  expect(step.choices.map(({ label, current }) => (current ? `● ${label}` : label))).toEqual(["none", "XS", "S", "● M", "L", "XL"]);
+  expect(step.index).toBe(3);
+  expect(step.choices[4]?.choose()).toEqual({ kind: "edit", issue: linear, change: { field: "estimate", kind: "set", value: { id: "5", name: "L" } } });
+  expect(step.choices[0]?.choose()).toEqual({ kind: "edit", issue: linear, change: { field: "estimate", kind: "set", value: null } });
+});
+
+test("the estimate list of a team with estimates off is empty with the reason, and of a team that telemetry has not read is empty with the reason of the other lists", () => {
+  const off = estimateStep([{ kind: "status", parent: null, id: "w1", name: "Todo" }]);
+  expect([off.choices, off.empty]).toEqual([[], "Estimates are off for the Linear team DATA, so DATA-1 takes no estimate."]);
+  const unread = estimateStep([]);
+  expect([unread.choices, unread.empty]).toEqual([[], undefined]);
 });
 
 test("the team list of a Linear Issue gives each team in the order that it reads them, marks the current team and each team in no Repo also in a narrow pane, and a pick moves the Issue by the key of the team", () => {

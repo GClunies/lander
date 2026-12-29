@@ -30,6 +30,7 @@ export function trackerIssue(tracker: TrackerName, issue: Pick<TrackerIssue, "so
     workflow_state: null,
     priority: tracker === "linear" ? 0 : null,
     due_date: null,
+    estimate: null,
     pullRequests: [],
     ...issue,
   };
@@ -84,6 +85,9 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: Track
         break;
       case "state":
         now.state = change.value;
+        break;
+      case "estimate":
+        now.estimate = change.value === null ? null : Number(change.value.id);
         break;
       case "labels":
         now.labels = toggle(now.labels, change.value, ({ id }) => id === change.value.id, add);
@@ -234,8 +238,8 @@ export class Stop extends Error {}
 /**
  * The Repo data with the GitHub Issues #14 and #15 of acme/data and the Linear Issues DATA-7 and DATA-8, in made-up Trackers and in a
  * database as a poll wrote them, with the options of each source. #14 is in the Project Billing with the status Todo, has the label bug
- * and the assignee mona. DATA-7 is in the Linear Project Import, in the state Todo, with the priority medium. Each Project has a summary
- * and a body. A database that the test gives keeps its rows, and gets these.
+ * and the assignee mona. DATA-7 is in the Linear Project Import, in the state Todo, with the priority medium and the estimate M of the
+ * T-shirt scale of DATA. Each Project has a summary and a body. A database that the test gives keeps its rows, and gets these.
  */
 export function syncWorld(db: Database = openDatabase(":memory:")) {
   const sent: string[] = [];
@@ -261,7 +265,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
   const linear = modelTracker(
     "linear",
     [
-      trackerIssue("linear", { source_id: "lin-7", key: "DATA-7", title: "Import", workflow_state: { id: "ws1", name: "Todo" }, priority: 3, projects: [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: null, status: null }] }),
+      trackerIssue("linear", { source_id: "lin-7", key: "DATA-7", title: "Import", workflow_state: { id: "ws1", name: "Todo" }, priority: 3, estimate: 3, projects: [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: null, status: null }] }),
       trackerIssue("linear", { source_id: "lin-8", key: "DATA-8", title: "Parse" }),
     ],
     [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", summary: "The imports.", body: "Each import of each day." }],
@@ -284,7 +288,9 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
       ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
       ('linear', 'DATA', 'status', NULL, 'ws1', 'Todo'), ('linear', 'DATA', 'status', NULL, 'ws2', 'In Progress'),
       ('linear', 'DATA', 'person', NULL, 'lu1', 'Mona Lisa'), ('linear', 'DATA', 'label', NULL, 'll1', 'Bug'),
-      ('linear', 'DATA', 'project', NULL, 'lp1', 'Import'), ('linear', 'DATA', 'project', NULL, 'lp2', 'Export'), ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta');
+      ('linear', 'DATA', 'project', NULL, 'lp1', 'Import'), ('linear', 'DATA', 'project', NULL, 'lp2', 'Export'), ('linear', 'DATA', 'milestone', 'lp1', 'lm1', 'Beta'),
+      ('linear', 'DATA', 'estimate', NULL, '1', 'XS'), ('linear', 'DATA', 'estimate', NULL, '2', 'S'), ('linear', 'DATA', 'estimate', NULL, '3', 'M'),
+      ('linear', 'DATA', 'estimate', NULL, '5', 'L'), ('linear', 'DATA', 'estimate', NULL, '8', 'XL');
   `);
   const poll: Poll = { db, github: fakeGitHub(() => undefined).github, warn: (message) => warnings.push(message), now: () => clock };
   for (const [name, model] of [["github", github], ["linear", linear]] as const) {

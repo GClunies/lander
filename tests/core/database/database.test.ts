@@ -65,7 +65,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 31 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 32 });
   second.close();
 });
 

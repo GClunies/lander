@@ -15,6 +15,7 @@
             "url": "https://linear.app/acme/issue/DATA-133",
             "updatedAt": "2026-12-10T00:53:30.946Z",
             "priority": 0,
+            "estimate": 5,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
@@ -85,6 +86,7 @@
             "url": "https://linear.app/acme/issue/DATA-127",
             "updatedAt": "2026-11-05T23:39:03.761Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000125",
@@ -155,6 +157,7 @@
             "url": "https://linear.app/acme/issue/DATA-126",
             "updatedAt": "2026-11-13T19:36:07.973Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
@@ -216,6 +219,7 @@
             "url": "https://linear.app/acme/issue/DATA-125",
             "updatedAt": "2026-11-17T23:02:11.447Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
@@ -277,6 +281,7 @@
             "url": "https://linear.app/acme/issue/DATA-119",
             "updatedAt": "2026-11-09T19:49:44.475Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
@@ -357,6 +362,7 @@
             "url": "https://linear.app/acme/issue/DATA-118",
             "updatedAt": "2026-11-13T19:36:41.873Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
@@ -436,6 +442,7 @@
             "url": "https://linear.app/acme/issue/DATA-163",
             "updatedAt": "2026-12-10T19:44:19.055Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -486,6 +493,7 @@
             "url": "https://linear.app/acme/issue/DATA-162",
             "updatedAt": "2026-12-10T17:32:44.352Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
@@ -517,6 +525,7 @@
             "url": "https://linear.app/acme/issue/DATA-161",
             "updatedAt": "2026-12-10T00:53:30.556Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -553,6 +562,7 @@
             "url": "https://linear.app/acme/issue/DATA-160",
             "updatedAt": "2026-12-09T22:59:11.830Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -589,6 +599,7 @@
             "url": "https://linear.app/acme/issue/DATA-159",
             "updatedAt": "2026-12-09T23:01:35.994Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -630,6 +641,7 @@
             "url": "https://linear.app/acme/issue/DATA-158",
             "updatedAt": "2026-12-08T19:42:17.139Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -671,6 +683,7 @@
             "url": "https://linear.app/acme/issue/DATA-157",
             "updatedAt": "2026-12-04T22:27:53.356Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -707,6 +720,7 @@
             "url": "https://linear.app/acme/issue/DATA-156",
             "updatedAt": "2026-12-04T22:27:53.536Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -750,6 +764,7 @@
             "url": "https://linear.app/acme/issue/DATA-155",
             "updatedAt": "2026-12-04T22:29:49.951Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -786,6 +801,7 @@
             "url": "https://linear.app/acme/issue/DATA-154",
             "updatedAt": "2026-12-08T22:46:57.238Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -839,6 +855,7 @@
             "url": "https://linear.app/acme/issue/DATA-153",
             "updatedAt": "2026-12-08T23:50:49.379Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -875,6 +892,7 @@
             "url": "https://linear.app/acme/issue/DATA-152",
             "updatedAt": "2026-12-03T01:37:34.787Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
@@ -906,6 +924,7 @@
             "url": "https://linear.app/acme/issue/DATA-151",
             "updatedAt": "2026-12-04T21:27:04.228Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -947,6 +966,7 @@
             "url": "https://linear.app/acme/issue/DATA-150",
             "updatedAt": "2026-12-09T22:59:20.050Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -990,6 +1010,7 @@
             "url": "https://linear.app/acme/issue/DATA-149",
             "updatedAt": "2026-12-10T01:04:22.881Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -1038,6 +1059,7 @@
             "url": "https://linear.app/acme/issue/DATA-148",
             "updatedAt": "2026-12-04T22:44:39.228Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1074,6 +1096,7 @@
             "url": "https://linear.app/acme/issue/DATA-147",
             "updatedAt": "2026-12-04T21:15:13.253Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1129,6 +1152,7 @@
             "url": "https://linear.app/acme/issue/DATA-146",
             "updatedAt": "2026-11-19T23:55:03.366Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
@@ -1160,6 +1184,7 @@
             "url": "https://linear.app/acme/issue/DATA-145",
             "updatedAt": "2026-12-09T00:07:43.511Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
@@ -1203,6 +1228,7 @@
             "url": "https://linear.app/acme/issue/DATA-144",
             "updatedAt": "2026-12-04T21:26:54.177Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1239,6 +1265,7 @@
             "url": "https://linear.app/acme/issue/DATA-143",
             "updatedAt": "2026-11-19T00:40:27.812Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -1282,6 +1309,7 @@
             "url": "https://linear.app/acme/issue/DATA-142",
             "updatedAt": "2026-12-08T23:44:39.393Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -1331,6 +1359,7 @@
             "url": "https://linear.app/acme/issue/DATA-141",
             "updatedAt": "2026-12-08T23:44:13.598Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -1380,6 +1409,7 @@
             "url": "https://linear.app/acme/issue/DATA-140",
             "updatedAt": "2026-12-08T23:45:41.980Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -1439,6 +1469,7 @@
             "url": "https://linear.app/acme/issue/DATA-139",
             "updatedAt": "2026-12-08T23:39:16.984Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -1504,6 +1535,7 @@
             "url": "https://linear.app/acme/issue/DATA-138",
             "updatedAt": "2026-11-17T23:03:01.070Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1550,6 +1582,7 @@
             "url": "https://linear.app/acme/issue/DATA-137",
             "updatedAt": "2026-11-17T23:02:24.164Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1596,6 +1629,7 @@
             "url": "https://linear.app/acme/issue/DATA-136",
             "updatedAt": "2026-11-16T23:24:49.455Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1642,6 +1676,7 @@
             "url": "https://linear.app/acme/issue/DATA-135",
             "updatedAt": "2026-11-17T23:00:46.118Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1678,6 +1713,7 @@
             "url": "https://linear.app/acme/issue/DATA-134",
             "updatedAt": "2026-12-04T21:26:49.550Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -1727,6 +1763,7 @@
             "url": "https://linear.app/acme/issue/DATA-132",
             "updatedAt": "2026-12-04T21:27:06.786Z",
             "priority": 0,
+            "estimate": 3,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1776,6 +1813,7 @@
             "url": "https://linear.app/acme/issue/DATA-131",
             "updatedAt": "2026-11-16T22:47:19.916Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -1812,6 +1850,7 @@
             "url": "https://linear.app/acme/issue/DATA-130",
             "updatedAt": "2026-12-10T00:53:30.936Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1885,6 +1924,7 @@
             "url": "https://linear.app/acme/issue/DATA-129",
             "updatedAt": "2026-12-04T21:27:08.562Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -1959,6 +1999,7 @@
             "url": "https://linear.app/acme/issue/DATA-128",
             "updatedAt": "2026-12-04T21:26:47.804Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -2031,6 +2072,7 @@
             "url": "https://linear.app/acme/issue/DATA-124",
             "updatedAt": "2026-11-16T23:24:47.035Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2067,6 +2109,7 @@
             "url": "https://linear.app/acme/issue/DATA-123",
             "updatedAt": "2026-12-04T23:14:13.230Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -2116,6 +2159,7 @@
             "url": "https://linear.app/acme/issue/DATA-122",
             "updatedAt": "2026-11-16T23:24:39.123Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2184,6 +2228,7 @@
             "url": "https://linear.app/acme/issue/DATA-121",
             "updatedAt": "2026-11-25T22:28:30.036Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2239,6 +2284,7 @@
             "url": "https://linear.app/acme/issue/DATA-120",
             "updatedAt": "2026-11-25T03:27:32.756Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2280,6 +2326,7 @@
             "url": "https://linear.app/acme/issue/DATA-117",
             "updatedAt": "2026-12-10T01:04:23.240Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -2438,6 +2485,7 @@
             "url": "https://linear.app/acme/issue/DATA-116",
             "updatedAt": "2026-12-09T23:53:13.988Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -2506,6 +2554,7 @@
             "url": "https://linear.app/acme/issue/DATA-115",
             "updatedAt": "2026-11-16T23:24:41.434Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -2570,6 +2619,7 @@
             "url": "https://linear.app/acme/issue/DATA-114",
             "updatedAt": "2026-12-04T18:51:08.605Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2629,6 +2679,7 @@
             "url": "https://linear.app/acme/issue/DATA-113",
             "updatedAt": "2026-12-04T22:44:38.203Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -2672,6 +2723,7 @@
             "url": "https://linear.app/acme/issue/DATA-112",
             "updatedAt": "2026-12-10T01:04:23.240Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -2767,6 +2819,7 @@
             "url": "https://linear.app/acme/issue/DATA-111",
             "updatedAt": "2026-12-04T20:57:28.616Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -2810,6 +2863,7 @@
             "url": "https://linear.app/acme/issue/DATA-110",
             "updatedAt": "2026-12-10T18:05:03.368Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -2890,6 +2944,7 @@
             "url": "https://linear.app/acme/issue/DATA-109",
             "updatedAt": "2026-12-09T00:51:10.179Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -2994,6 +3049,7 @@
             "url": "https://linear.app/acme/issue/DATA-108",
             "updatedAt": "2026-12-04T18:51:08.605Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -3082,6 +3138,7 @@
             "url": "https://linear.app/acme/issue/DATA-107",
             "updatedAt": "2026-12-07T20:50:29.950Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -3149,6 +3206,7 @@
             "url": "https://linear.app/acme/issue/DATA-106",
             "updatedAt": "2026-12-04T22:48:10.928Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
@@ -3204,6 +3262,7 @@
             "url": "https://linear.app/acme/issue/DATA-105",
             "updatedAt": "2026-12-10T01:04:23.240Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -3275,6 +3334,7 @@
             "url": "https://linear.app/acme/issue/DATA-104",
             "updatedAt": "2026-12-04T21:26:48.641Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -3323,6 +3383,7 @@
             "url": "https://linear.app/acme/issue/DATA-103",
             "updatedAt": "2026-11-17T23:22:19.861Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
@@ -3371,6 +3432,7 @@
             "url": "https://linear.app/acme/issue/DATA-102",
             "updatedAt": "2026-12-09T00:51:17.657Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
@@ -3437,6 +3499,7 @@
             "url": "https://linear.app/acme/issue/DATA-101",
             "updatedAt": "2026-11-17T22:40:42.431Z",
             "priority": 0,
+            "estimate": null,
             "dueDate": null,
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",

@@ -11,7 +11,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 31 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 32 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'workflow_run'").all()).toEqual([{ name: "workflow_run" }]);
   db.close();
@@ -28,7 +28,7 @@ test("a database of version 2 keeps its rows, and its Issues have no labels", ()
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 31 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 32 });
   expect(db.query("SELECT id, harness FROM agent").all()).toEqual([{ id: 1, harness: "fake" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -48,7 +48,7 @@ test("a database of version 8 keeps its agents and the rows that name them, and 
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 31 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 32 });
   expect(db.query("SELECT id, harness, session, block, folder, started_at, branch FROM agent").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -142,7 +142,7 @@ test("a database of version 13 keeps each row of its renamed tables and columns,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 31 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 32 });
   expect(db.query("SELECT id, harness, session FROM agent ORDER BY id").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1" },
     { id: 2, harness: "flywheel", session: null },

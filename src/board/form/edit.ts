@@ -1,7 +1,8 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
 import type { DraftText } from "../../core/sync/draft.ts";
 import type { Named, StoredIssue } from "../../core/sync/values.ts";
-import type { Change, CreateTarget } from "../../core/sync/write.ts";
+import type { Change } from "../../core/sync/change.ts";
+import type { CreateTarget } from "../../core/sync/write.ts";
 import { broken, fit, type Hint, type Line, line, type Part, plain } from "../lines.ts";
 
 /**

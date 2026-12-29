@@ -1,5 +1,6 @@
 import type { Named } from "../../core/sync/values.ts";
-import { priorities, trackerWords, type Write } from "../../core/sync/write.ts";
+import { priorities, trackerWords } from "../../core/sync/change.ts";
+import type { Write } from "../../core/sync/write.ts";
 import type { StatusPlace, Writer } from "./send.ts";
 import type { TrackerIssue } from "./tracker.ts";
 
@@ -20,7 +21,7 @@ export type Verdict = { outcome: "done" } | { outcome: "skipped" | "failed"; rea
 export type Settled = Exclude<Verdict, { send: unknown }>;
 
 export const done: Settled = { outcome: "done" };
-const fieldWords = { state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", due_date: "due date", team: "team" } as const;
+const fieldWords = { state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", estimate: "estimate", due_date: "due date", team: "team" } as const;
 
 /** A value of the Tracker in a reason. */
 function shown(value: Named | string | number | null, field?: FieldWrite["field"]): string {
@@ -29,9 +30,12 @@ function shown(value: Named | string | number | null, field?: FieldWrite["field"
   return `"${typeof value === "string" ? value : value.name}"`;
 }
 
-/** A value of a field as a key to compare. A value of the Tracker with an ID compares by its ID. */
-function keyOf(value: { id: string } | string | number | null): string | number | null {
-  return value === null || typeof value !== "object" ? value : value.id;
+/**
+ * A value of a field as a key to compare. A value of the Tracker with an ID compares by its ID, and a number by its text, because a write
+ * of an estimate holds the number that the Tracker gives as its ID.
+ */
+function keyOf(value: { id: string } | string | number | null): string | null {
+  return value === null ? null : typeof value === "object" ? value.id : String(value);
 }
 
 /** The value of a field of an Issue as the Tracker gives it now. */

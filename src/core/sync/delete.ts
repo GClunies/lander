@@ -3,7 +3,8 @@ import { type AgentRow, workAgents } from "../agent.ts";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
 import { type IssueRef, type Named, readIssueValues, readOptions, type StoredIssue, type Target } from "./values.ts";
-import { type DeleteValue, editRow, insertWrite, type IssueLinks, type NewRow, placeOf, type ProjectLinks, unoffered } from "./write.ts";
+import { placeOf } from "./change.ts";
+import { type DeleteValue, editRow, insertWrite, type IssueLinks, type NewRow, type ProjectLinks, unoffered } from "./write.ts";
 
 /** The Repos of the config with their sources: each GitHub repository and Linear team that a Repo names. */
 type SourceRepos = readonly Pick<Config["repos"][number], "github" | "linear">[];

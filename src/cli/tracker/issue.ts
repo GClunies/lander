@@ -3,7 +3,8 @@ import { findIssue, findIssues } from "../../core/agent.ts";
 import type { Config, ConfigRepos } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { type IssueRef, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../../core/sync/values.ts";
-import { addCreate, addEdit, repoIdOf, type Change, type CreateTarget, kindWords, moveNote, type NewIssue, placeOf, priorities, readWrites, trackerWords } from "../../core/sync/write.ts";
+import { type Change, kindWords, placeOf, priorities, trackerWords } from "../../core/sync/change.ts";
+import { addCreate, addEdit, type CreateTarget, moveNote, type NewIssue, readWrites, repoIdOf } from "../../core/sync/write.ts";
 import type { Control } from "../../telemetry/agent.ts";
 import type { TelemetryWatch } from "../../telemetry/process/background.ts";
 import { deleteIssue } from "./delete.ts";
@@ -119,6 +120,12 @@ async function changeOf(context: Context, { flag, value }: Given): Promise<Chang
       if (priority === -1) throw new Error(`--priority takes ${new Intl.ListFormat("en", { type: "disjunction" }).format(priorities)}, not ${value}.`);
       return { field: "priority", kind: "set", value: priority };
     }
+    case "estimate": {
+      if (value === "none") return { field: "estimate", kind: "set", value: null };
+      // A label matches in any case, and so does the number that Linear stores. Another value goes on, so the write refuses it with the scale.
+      const found = context.options.find((option) => option.kind === "estimate" && (option.name.toLowerCase() === value.toLowerCase() || option.id === value));
+      return { field: "estimate", kind: "set", value: found === undefined ? { id: value, name: value } : { id: found.id, name: found.name } };
+    }
     case "due_date":
       return { field: "due_date", kind: "set", value: value === "none" ? null : value };
     case "team":
@@ -191,10 +198,10 @@ function targetOf(repos: Config["repos"], repoName: string, source: string | und
   return { repo: repo.name, ...only };
 }
 
-/** The flags that `lander issue new` does not take: a state, a team, a blocker, and each remove. */
+/** The flags that `lander issue new` does not take: a state, a team, an estimate, a blocker, and each remove. */
 function notForNew({ flag }: Given): boolean {
   const { field, kind } = changeFlags[flag];
-  return field === "state" || field === "team" || field === "blockers" || kind === "remove";
+  return field === "state" || field === "team" || field === "estimate" || field === "blockers" || kind === "remove";
 }
 
 /** The fields of a new Issue with the change. */
@@ -216,6 +223,7 @@ function withChange(fields: Omit<NewIssue, "id">, change: Change): Omit<NewIssue
       return { ...fields, [change.field]: change.value };
     case "state":
     case "team":
+    case "estimate":
     case "blockers":
     case "parent":
       // notForNew refuses these flags before they resolve, and no flag sets a parent.

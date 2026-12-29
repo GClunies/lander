@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { openDatabase } from "../../src/core/database.ts";
-import { type DraftText, discardDraft, readDrafts, saveDraft, storeDraft } from "../../src/core/sync/draft.ts";
-import { readProjectValues } from "../../src/core/sync/values.ts";
-import { addEdit, type ProjectChange, readWrites } from "../../src/core/sync/write.ts";
+import { openDatabase } from "../../../src/core/database.ts";
+import { type DraftText, discardDraft, readDrafts, saveDraft, storeDraft } from "../../../src/core/sync/draft.ts";
+import { readProjectValues } from "../../../src/core/sync/values.ts";
+import { addEdit, type ProjectChange, readWrites } from "../../../src/core/sync/write.ts";
 
 /** The GitHub Project Billing and the Linear Project Import with their text, and the GitHub Issue #14, as telemetry read them. */
 function seeded() {

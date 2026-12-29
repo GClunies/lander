@@ -18,6 +18,7 @@ const updates = {
   assignees: update("assigneeId", "String"),
   milestone: update("projectMilestoneId", "String"),
   priority: update("priority", "Int!"),
+  estimate: update("estimate", "Int"),
   due_date: update("dueDate", "TimelessDate"),
   parent: update("parentId", "String"),
   team: update("teamId", "String!"),
@@ -83,6 +84,8 @@ function updateOf(change: FieldChange): { query: string; value: string | number 
       return { query: updates[change.field], value: change.value };
     case "milestone":
       return { query: updates.milestone, value: change.value?.id ?? null };
+    case "estimate":
+      return { query: updates.estimate, value: change.value === null ? null : Number(change.value.id) };
     case "parent":
       return { query: updates.parent, value: change.value?.id ?? null };
     case "projects":

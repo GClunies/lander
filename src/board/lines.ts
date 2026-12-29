@@ -1,6 +1,7 @@
 import { type ProjectReview, pullRequestIdsOf } from "../core/project.ts";
 import { isFinal, type Stage } from "../core/stage.ts";
-import { placeOf, type Write } from "../core/sync/write.ts";
+import { placeOf } from "../core/sync/change.ts";
+import type { Write } from "../core/sync/write.ts";
 import type { IssueWork, Work } from "../core/work.ts";
 import type { AgentRow } from "../core/agent.ts";
 import type { Config } from "../core/config/load.ts";

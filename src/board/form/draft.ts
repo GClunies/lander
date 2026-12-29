@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { type Draft, type DraftText, type DraftWrite, readDrafts } from "../../core/sync/draft.ts";
 import { readIssueValues, readProjectValues, type StoredProject } from "../../core/sync/values.ts";
-import { trackerWords } from "../../core/sync/write.ts";
+import { trackerWords } from "../../core/sync/change.ts";
 import type { Act, Choice, Form, Step } from "./edit.ts";
 import { outcomeMarks, type Part, plain } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";

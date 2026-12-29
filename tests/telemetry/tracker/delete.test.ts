@@ -247,6 +247,7 @@ function linearNode(issue: TrackerIssue, hidden: "trashed" | "archived" | undefi
     url: issue.url,
     updatedAt: issue.updated_at,
     priority: issue.priority,
+    estimate: issue.estimate,
     dueDate: issue.due_date,
     state: { ...state, type: issue.state === "open" ? "unstarted" : "completed" },
     team: { key: issue.source },

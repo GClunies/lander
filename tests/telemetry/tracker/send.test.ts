@@ -5,7 +5,8 @@ import { checkConfig } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { addDelete, readDeleteSubject } from "../../../src/core/sync/delete.ts";
 import { readIssueValues } from "../../../src/core/sync/values.ts";
-import { addCreate, addEdit, type Change, type NewIssue, readWrites } from "../../../src/core/sync/write.ts";
+import type { Change } from "../../../src/core/sync/change.ts";
+import { addCreate, addEdit, type NewIssue, readWrites } from "../../../src/core/sync/write.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { GitHubError, RateLimited, Refused } from "../../../src/telemetry/github.ts";
 import { pollWarnings } from "../../../src/telemetry/process/background.ts";
@@ -78,8 +79,10 @@ test("each field of a Linear Issue goes out with one mutation, and its write is 
     ["DATA-7", { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } }],
     ["DATA-7", { field: "priority", kind: "set", value: 1 }],
     ["DATA-7", { field: "due_date", kind: "set", value: "2026-12-31" }],
+    ["DATA-7", { field: "estimate", kind: "set", value: null }],
     ["DATA-7", { field: "blockers", kind: "add", value: { id: "lin-8", key: "DATA-8" } }],
     ["DATA-8", { field: "projects", kind: "set", value: { id: "lp2", name: "Export" } }],
+    ["DATA-8", { field: "estimate", kind: "set", value: { id: "5", name: "L" } }],
   ];
   for (const [key, change] of changes) addEdit(db, readIssueValues(db, idOf(key)), change, 1_000);
   await send();
@@ -93,8 +96,10 @@ test("each field of a Linear Issue goes out with one mutation, and its write is 
     'linear DATA-7 milestone set {"id":"lm1","name":"Beta"}',
     "linear DATA-7 priority set 1",
     'linear DATA-7 due_date set "2026-12-31"',
+    "linear DATA-7 estimate set null",
     'linear DATA-7 blockers add {"id":"lin-8","key":"DATA-8"}',
     'linear DATA-8 projects set {"id":"lp2","name":"Export"}',
+    'linear DATA-8 estimate set {"id":"5","name":"L"}',
   ]);
   expect(readIssueValues(db, idOf("DATA-7")).values).toMatchObject({
     title: "Import all",
@@ -102,7 +107,9 @@ test("each field of a Linear Issue goes out with one mutation, and its write is 
     assignees: [{ id: "lu1", name: "Mona Lisa" }],
     priority: 1,
     due_date: "2026-12-31",
+    estimate: null,
   });
+  expect(readIssueValues(db, idOf("DATA-8")).values.estimate).toEqual({ id: "5", name: "L" });
 });
 
 test("a move of a Linear Issue waits for each earlier write of its Issue, each later write of its Issue waits for the move, and the writes of another Issue go out", async () => {
@@ -234,6 +241,7 @@ test("a write of a field that a person changed in the Tracker after the last rea
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "title", kind: "set", value: "Export all" }, 1_000);
   addEdit(db, readIssueValues(db, idOf("#14")), { field: "status", kind: "set", value: { project: { id: "p1", name: "Billing" }, name: "QA" } }, 1_000);
   addEdit(db, readIssueValues(db, idOf("DATA-7")), { field: "priority", kind: "set", value: 1 }, 1_000);
+  addEdit(db, readIssueValues(db, idOf("DATA-7")), { field: "estimate", kind: "set", value: { id: "5", name: "L" } }, 1_000);
   const issue14 = github.world.get("i14");
   const data7 = linear.world.get("lin-7");
   if (issue14 === undefined || data7 === undefined) throw new Error("The world has #14 and DATA-7.");
@@ -241,12 +249,14 @@ test("a write of a field that a person changed in the Tracker after the last rea
   const [billing] = issue14.projects;
   if (billing !== undefined) billing.status = { id: "st3", name: "Done" };
   data7.priority = 4;
+  data7.estimate = 8;
   await send();
   expect(sent).toEqual([]);
   expect(outcomes()).toEqual([
     { field: "title", outcome: "skipped", reason: 'The title of #14 changed in GitHub to "Export rows" after Lander read it, so Lander kept it.' },
     { field: "status", outcome: "skipped", reason: 'The status of #14 in the GitHub Project "Billing" changed to "Done" after Lander read it, so Lander kept it.' },
     { field: "priority", outcome: "skipped", reason: 'The priority of DATA-7 changed in Linear to low after Lander read it, so Lander kept it.' },
+    { field: "estimate", outcome: "skipped", reason: 'The estimate of DATA-7 changed in Linear to 8 after Lander read it, so Lander kept it.' },
   ]);
   expect(readIssueValues(db, idOf("#14")).values.title).toBe("Export rows");
 });
