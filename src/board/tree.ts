@@ -101,11 +101,11 @@ export function startOf(work: Work, opened: Opened): { id: string; name: string;
   return { id: groupOf({ repo_id: repo.id, project_id: project.id }), name: project.title, target: { kind: "project", reference: project.url, repo: repo.name } };
 }
 
-/** The work of a line of an Issue or of a request. A request has no Issue ID and no write, and its text is its title. */
-export type Row = Pick<IssueWork, "key" | "title" | "stage" | "changed_at" | "write_pending">;
+/** The work of a line of an Issue or of a request. A request has no Issue ID, no status, and no write, and its text is its title. */
+export type Row = Pick<IssueWork, "key" | "title" | "status" | "stage" | "changed_at" | "write_pending">;
 
 export function requestRow(request: RequestWork): Row {
-  return { ...request, key: "", title: request.request, write_pending: false };
+  return { ...request, key: "", title: request.request, status: null, write_pending: false };
 }
 
 /** The name of an owner, or `No owner` for the Repos with no GitHub repository. */
@@ -125,15 +125,16 @@ export function byKey(a: IssueWork, b: IssueWork): number {
 /**
  * The lines of the list: each owner by name with `No owner` last, then each of its Repos by name, then each create of an Issue in the
  * Repo that links to no Issue yet, then each Project of the Repo, then the Issues of that Project. The requests are last in `No Project`.
- * A filter shows only the owners and the Repos with a match, and opens each group with a match. A line in a final stage whose agent does
+ * A filter matches the ID, the title, and the status of an Issue, the text of a request, and the title of a create, in any case. It shows
+ * only the owners and the Repos with a match, and opens each group with a match. A line in a final stage whose agent does
  * not run is done, and it shows only with `done` or with a filter, so a line stays while its agent asks to end. The owner and the Repo
  * count the Issues that show under them, also while they are closed. The owner, the Repo, and the Project count all their Issues as the
  * total, and those in a final stage as done.
  */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
-  const textOf = (row: IssueWork | RequestWork) => ("key" in row ? `${row.key} ${row.title}` : row.request);
-  const matches = (row: IssueWork | RequestWork) => textOf(row).toLowerCase().includes(filter);
+  const textsOf = (row: IssueWork | RequestWork) => ("key" in row ? [`${row.key} ${row.title}`, row.status ?? ""] : [row.request]);
+  const matches = (row: IssueWork | RequestWork) => textsOf(row).some((text) => text.toLowerCase().includes(filter));
   const runs = (row: IssueWork | RequestWork) => work.agents.some(({ id }) => id === row.agent_id);
   const shows = (row: IssueWork | RequestWork) => matches(row) && (view.done || filter !== "" || !isFinal(row.stage) || runs(row));
   const isOpen = (id: string) => filter !== "" || !view.closed.has(id);

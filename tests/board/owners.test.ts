@@ -11,7 +11,7 @@ const ready: Stage = { kind: "ready", reason: "no agent yet" };
 const landed: Stage = { kind: "landed", reason: "QA passed on prod" };
 
 function issue(id: number, repoId: number, stage: Stage = ready): IssueWork {
-  return { id, repo_id: repoId, project_id: null, key: `#${id}`, title: `Step ${id}`, url: `https://github.com/acme/data/issues/${id}`, stage, older_open: false, merge: null, changed_at: now, agent_id: null, write_pending: false };
+  return { id, repo_id: repoId, project_id: null, key: `#${id}`, title: `Step ${id}`, url: `https://github.com/acme/data/issues/${id}`, stage, older_open: false, merge: null, changed_at: now, agent_id: null, write_pending: false, status: null };
 }
 
 /** Two Repos of GClunies, two of crexi, and one Repo with no GitHub repository, in no order. */

@@ -26,10 +26,11 @@ import { type Item, ownerName, projectTitle, type Row, requestRow } from "./tree
 
 /**
  * The width of each column of the list. A column of width 0 does not show: the column of the mark of a pending write with no pending
- * write, the agent column with no agent state on a row, and the age on a narrow board. `blockers` is how much of its open blockers a
- * blocked row names, and `project` is the width of the titles of the Project lines.
+ * write, the status column with no status on a row or on a narrow board, the agent column with no agent state on a row, and the age on
+ * a narrow board. `blockers` is how much of its open blockers a blocked row names, and `project` is the width of the titles of the
+ * Project lines.
  */
-type Columns = { key: number; mark: number; stage: number; agent: number; age: number; blockers: Blockers; project: number };
+type Columns = { key: number; mark: number; status: number; stage: number; agent: number; age: number; blockers: Blockers; project: number };
 
 /** The width of the column of the mark of a pending write, so that a row with no mark keeps each column in line. */
 const markWidth = widthOf(pendingParts());
@@ -52,11 +53,12 @@ function doneText({ done, total }: { done: number; total: number }): string {
 }
 
 /**
- * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. The stage column
- * is as wide as the widest stage cell, and the agent column as wide as the widest agent state of a row. The titles of the Projects are
- * cut so that the bar and the tail of each Project fit. On a narrow board the title of a row gives up its width first, down to one cell.
- * Then the mark of a write keeps only its glyph, the age leaves, and a blocked row names only its first open blocker, and then none, so
- * the stage cell and the agent cell stay whole.
+ * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. The status column
+ * is as wide as the widest status of a row, the stage column as wide as the widest stage cell, and the agent column as wide as the
+ * widest agent state of a row. The titles of the Projects are cut so that the bar and the tail of each Project fit. On a narrow board
+ * the title of a row gives up its width first, down to one cell. Then the status gives up its width, down to none. Then the mark of a
+ * write keeps only its glyph, the age leaves, and a blocked row names only its first open blocker, and then none, so the stage cell and
+ * the agent cell stay whole.
  */
 export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, size: number): Columns {
   const rows = items.flatMap((item) => rowOf(item) ?? []);
@@ -70,6 +72,7 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
   const full: Columns = {
     key: widest(rows.map((row) => plain(row.key))),
     mark: creates || rows.some((row) => row.write_pending) ? markWidth : 0,
+    status: widest(rows.map((row) => plain(row.status ?? ""))),
     stage: stageWidth("count"),
     agent: widest(shown.map(agentWord)),
     age: ageWidth,
@@ -77,6 +80,7 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
     project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))), titleRoom)),
   };
   const narrower: ((columns: Columns) => Columns)[] = [
+    (columns) => ({ ...columns, status: Math.max(0, columns.status - (fixedWidth(columns) + 1 - size)) }),
     (columns) => ({ ...columns, mark: Math.min(columns.mark, 1) }),
     (columns) => ({ ...columns, age: 0 }),
     (columns) => ({ ...columns, blockers: "first", stage: stageWidth("first") }),
@@ -85,10 +89,10 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
   return narrower.reduce((columns, narrow) => (size - fixedWidth(columns) >= 1 ? columns : narrow(columns)), full);
 }
 
-/** The width of a line of an Issue apart from its title: the margins, the marker, the ID, the mark of a write, the stage, the agent, and the age. */
-function fixedWidth({ key, mark, stage, agent, age }: Columns): number {
+/** The width of a line of an Issue apart from its title: the margins, the marker, the ID, the mark of a write, the status, the stage, the agent, and the age. */
+function fixedWidth({ key, mark, status, stage, agent, age }: Columns): number {
   const optional = (width: number) => (width === 0 ? 0 : 2 + width);
-  return 3 + 4 + key + 2 + optional(mark) + 2 + stage + optional(agent) + optional(age) + 1;
+  return 3 + 4 + key + 2 + optional(mark) + optional(status) + 2 + stage + optional(agent) + optional(age) + 1;
 }
 
 /** The age of a line, after its gap, or nothing on a board too narrow for it. */
@@ -99,6 +103,11 @@ function ageCell(time: number | null, columns: Columns, now: number): Part[] {
 /** The column of the mark of a write, with its gap before it, or nothing when the list has no mark. */
 function markColumn(mark: Part[], columns: Columns): Part[] {
   return columns.mark === 0 ? [] : [{ text: "  " }, ...line(mark, columns.mark).parts];
+}
+
+/** The status column of a row, with its gap before it, cut to the column, or nothing when the list has no status column. */
+function statusColumn(status: string | null, columns: Columns): Part[] {
+  return columns.status === 0 ? [] : [{ text: "  " }, { text: fit(plain(status ?? ""), columns.status), color: "muted" }];
 }
 
 /** The start of a line of the list: the margin and the marker of the selected line. */
@@ -121,8 +130,8 @@ function titleParts(title: string, room: number, selected: boolean, tag: Token |
 }
 
 /**
- * A line of an Issue or a request: its ID, its title, the mark of a pending newest write in its own column after the title, its stage,
- * the state of its agent, and its age. The tag of a draft follows the title.
+ * A line of an Issue or a request: its ID, its title, the mark of a pending newest write in its own column after the title, the status
+ * that its Tracker gives it, its stage, the state of its agent, and its age. The tag of a draft follows the title.
  */
 function rowLine(row: Row, state: AgentState | undefined, columns: Columns, now: number, size: number, selected: boolean, tag: Token | undefined): Line {
   const title = size - fixedWidth(columns);
@@ -135,6 +144,7 @@ function rowLine(row: Row, state: AgentState | undefined, columns: Columns, now:
       { text: "  " },
       ...titleParts(plain(row.title), Math.max(1, title), selected, tag),
       ...markColumn(row.write_pending ? pendingParts() : [], columns),
+      ...statusColumn(row.status, columns),
       { text: "  " },
       ...line(stageCell(row.stage, columns.blockers), columns.stage).parts,
       ...agent,
@@ -145,7 +155,7 @@ function rowLine(row: Row, state: AgentState | undefined, columns: Columns, now:
   );
 }
 
-/** A line of a pending create of an Issue: its title, the mark of a pending write, `new` in the stage column, and its age. */
+/** A line of a pending create of an Issue: its title, the mark of a pending write, no status, `new` in the stage column, and its age. */
 function createLine(write: CreateWrite, columns: Columns, now: number, size: number, selected: boolean): Line {
   const title = size - fixedWidth(columns);
   return line(
@@ -154,6 +164,7 @@ function createLine(write: CreateWrite, columns: Columns, now: number, size: num
       { text: `    ${" ".repeat(columns.key)}  ` },
       { text: fit(plain(write.value.title), Math.max(1, title)), bold: selected },
       ...markColumn(pendingParts(), columns),
+      ...statusColumn(null, columns),
       { text: "  " },
       { text: fit(newMark, columns.stage), color: "muted" },
       ...(columns.agent === 0 ? [] : [{ text: `  ${" ".repeat(columns.agent)}` }]),

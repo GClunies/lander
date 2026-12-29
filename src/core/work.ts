@@ -20,6 +20,11 @@ export type IssueWork = {
   project_id: number | null;
   key: string;
   title: string;
+  /**
+   * The status that the Tracker gives the Issue: the name of its Linear workflow state, or the name of the Status of its first GitHub
+   * Project, the Project of `project_id`, or null when that Project gives it no Status or it has no Project. It never decides the stage.
+   */
+  status: string | null;
   url: string;
   stage: Stage;
   /** Whether a change PR or fix PR of the Issue other than its newest one is open. */
@@ -79,8 +84,16 @@ function pullRequestsOf(issueId: string): string {
  */
 export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id))";
 
+/** The SQL of the value `column` of the link of the row `issue` to its first Project in the order of the Tracker, or null when it has no Project. */
+function firstProject(column: string): string {
+  return `(SELECT ${column} FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)`;
+}
+
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
-export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
+export const shownProject = firstProject("project_id");
+
+/** The SQL of the status of the row `issue`, which `IssueWork` describes. */
+const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.workflow_state, '$.name') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
 
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {
@@ -94,7 +107,7 @@ export function readWork(db: Database, config: Config): Work {
   };
   const issues = db
     .query<Omit<IssueWork, "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string]>(
-      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, url,
+      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, ${status} AS status, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
         coalesce((SELECT outcome IS NULL FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1), 0) AS write_pending

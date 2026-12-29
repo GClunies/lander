@@ -151,7 +151,7 @@ test("each field of a GitHub Issue adds its write from the detail pane, which th
 
   setup.mockInput.pressEscape();
   const list = await waitFor((lines) => lines[6]?.includes("write pending") === true);
-  expect(list[6]).toBe(" ›        #14  One agent for one Issue                                ◌ write pending  ○ ready");
+  expect(list[6]).toBe(" ›        #14  One agent for one Issue                          ◌ write pending  Todo  ○ ready");
 }, 30_000);
 
 test("each field of a Linear Issue adds its write from the detail pane, and a refused value keeps the field open with the reason under it", async () => {
@@ -284,7 +284,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(write.id, "failed", "GitHub refused the label: Resource not accessible by integration.");
   const failed = await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
   expect(failed.map((line) => line.trim()).join(" ")).toContain('Failed: add label "bug" on #14. GitHub refused the label: Resource not accessible by integration.');
-  expect(failed[6]).toBe(" ›        #14  One agent for one Issue                                                 ○ ready");
+  expect(failed[6]).toBe(" ›        #14  One agent for one Issue                                           Todo  ○ ready");
 
   // The notice leaves at the next key, and a later commit of telemetry does not show it again.
   setup.mockInput.pressKey("j");
@@ -307,7 +307,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
   expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
   // The skipped save keeps the draft of the title, so the line tags it.
-  expect(skipped[6]).toBe(" ›        #14  One agent for one Issue  draft                                          ○ ready");
+  expect(skipped[6]).toBe(" ›        #14  One agent for one Issue  draft                                    Todo  ○ ready");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");
@@ -383,7 +383,8 @@ test("a pending create of an Issue has a line under its Repo with its mark and a
   const other = openDatabase(userDatabaseFile(home));
   const id = addCreate(other, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }], { repo: "data", tracker: "github", source: "acme/data" }, { title: "Refunds", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null }, Date.now());
   const pending = await waitFor((lines) => lines.some((line) => line.includes("Refunds")));
-  expect(pending[5]).toMatch(/^ +Refunds +◌ write pending  \+ new +now$/);
+  // A create has no status, so it leaves the status column of the Issues blank.
+  expect(pending[5]).toMatch(/^ +Refunds +◌ write pending {8}\+ new +now$/);
   select(shown, 1);
   const preview = await waitFor((lines) => lines.some((line) => line.includes("Telemetry sends it")));
   expect(preview.map((line) => line.trim()).join(" ")).toContain("data · GitHub acme/data · ◌ pending Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.");
