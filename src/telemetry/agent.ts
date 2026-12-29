@@ -15,7 +15,8 @@ import { type GitHub, pullRequestNamed } from "./github.ts";
 import { type Launched, launch, tabNameOf } from "./launch/launch.ts";
 import type { Resumed } from "./process/socket.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
-import { readFacts, readPull, takeOver } from "./pull-request.ts";
+import { readFacts } from "./pull-request/facts.ts";
+import { readPull, takeOver } from "./pull-request/pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
 
 type Repo = Config["repos"][number];

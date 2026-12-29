@@ -6,7 +6,7 @@ import { closeEmptySessions, closeTab, rexFound, rexSearch } from "../../harness
 import { connectGitHub, RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
 import type { Notification } from "../notify.ts";
-import { linkBranchPullRequests, pollPullRequests } from "../pull-request.ts";
+import { linkBranchPullRequests, pollPullRequests } from "../pull-request/pull-request.ts";
 import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
 import { endAbandonedAgents } from "../end.ts";

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readAgents } from "../../../src/core/agent.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/agent.ts";
-import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request.ts";
+import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request/pull-request.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "../fake-github.ts";
 import { billing, scene, startAgent, withSubagents } from "../scene.ts";

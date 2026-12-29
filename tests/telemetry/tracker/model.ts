@@ -3,7 +3,7 @@ import type { TrackerName } from "../../../src/core/config/user-file.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import type { Named } from "../../../src/core/sync/values.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
-import type { Poll } from "../../../src/telemetry/pull-request.ts";
+import type { Poll } from "../../../src/telemetry/pull-request/pull-request.ts";
 import { recordIssue, writeProject } from "../../../src/telemetry/tracker/issues.ts";
 import { type FieldChange, sendWrites, type StatusPlace, type TrackerLink, type Writer, type Writers } from "../../../src/telemetry/tracker/send.ts";
 import type { TrackerIssue, TrackerProjectText } from "../../../src/telemetry/tracker/tracker.ts";

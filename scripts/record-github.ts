@@ -6,7 +6,7 @@
 // The recording keeps each response as its shape parsed it, that is, with only the fields that telemetry reads.
 import { openDatabase } from "../src/core/database.ts";
 import { connectGitHub, ghToken, type GitHub } from "../src/telemetry/github.ts";
-import { pollPullRequests } from "../src/telemetry/pull-request.ts";
+import { pollPullRequests } from "../src/telemetry/pull-request/pull-request.ts";
 import * as shapes from "../src/telemetry/shapes.ts";
 
 const [repo, number, ...heads] = Bun.argv.slice(2);

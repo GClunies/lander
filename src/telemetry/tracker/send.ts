@@ -4,7 +4,7 @@ import type { TrackerName } from "../../core/config/user-file.ts";
 import { type Change, type CreateWrite, type IssueLinks, type NewIssue, type ProjectLinks, readWrites, trackerWords, type Write, writeText } from "../../core/sync/write.ts";
 import { type Named, type ProjectValues, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
 import { GitHubError, RateLimited, Refused } from "../github.ts";
-import type { Poll } from "../pull-request.ts";
+import type { Poll } from "../pull-request/pull-request.ts";
 import { recordIssue, writeProject } from "./issues.ts";
 import { LinearRefused, LinearRequestError } from "./linear.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";

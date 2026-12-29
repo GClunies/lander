@@ -7,7 +7,7 @@ import { dataFolder } from "../../../src/core/database.ts";
 import { forgetAgent, readAgents, recordAgent } from "../../../src/core/agent.ts";
 import { recordSignal } from "../../../src/core/signal.ts";
 import { type Contact, agentOf, goToAgent, prepareAgent, watchContact } from "../../../src/telemetry/agent.ts";
-import { linkPullRequest } from "../../../src/telemetry/pull-request.ts";
+import { linkPullRequest } from "../../../src/telemetry/pull-request/pull-request.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { fakeGitHub, recording } from "../fake-github.ts";
 import { scene } from "../scene.ts";

@@ -15,7 +15,7 @@ import { githubIssues } from "../src/telemetry/tracker/github-issues.ts";
 import { connectLinear, type Linear, linearToken } from "../src/telemetry/tracker/linear.ts";
 import { linearIssues } from "../src/telemetry/tracker/linear-issues.ts";
 import { connectOptionReads } from "../src/telemetry/tracker/options.ts";
-import { linkPullRequest } from "../src/telemetry/pull-request.ts";
+import { linkPullRequest } from "../src/telemetry/pull-request/pull-request.ts";
 import { pseudonyms } from "./pseudonyms.ts";
 
 const [tracker, source] = Bun.argv.slice(2);
