@@ -33,7 +33,7 @@ If the harness does not read the folder of a skill, `lander doctor` shows a faul
 Lander reads two TOML files when it starts:
 
 - `~/.config/lander/config.toml` holds the choices of the user.
-- `.lander.toml` in each Repo holds the rungs of the Repo, and the gates that the Repo sets to `"ask"`. The team commits this file.
+- `.lander.toml` in each Repo holds the rungs of the Repo, the branch prefix of its agents if it sets one, and the gates that the Repo sets to `"ask"`. The team commits this file.
 
 Lander reads each file at start. The board reads `config.toml` and the `.lander.toml` of each Repo again every 15 seconds, and telemetry before each poll, when the text of one of them changed. A bad file stops Lander at start with one error. The error names the file, the key, and the correct form:
 
@@ -57,6 +57,7 @@ release_check_minutes = 10
 [agent]
 harness = "flywheel"
 auto_resume = true
+branch_prefix = "octocat/"
 
 [harness.flywheel]
 command = "flywheel"
@@ -92,6 +93,7 @@ linear = ["DATA"]
 |---|---|---|---|
 | `agent.harness` | `harness = "claude"` | `"flywheel"` | The harness of each agent: `"flywheel"`, `"claude"`, or `"openai"`. |
 | `agent.auto_resume` | `auto_resume = false` | `true` | With `true`, Lander resumes a lost agent one time by itself, and delivers the signals that it missed. While Lander can still resume the agent, its line shows `● working`. `false` turns this off, so a lost agent shows `✕ needs you`. |
+| `agent.branch_prefix` | `branch_prefix = "octocat/"` | `"lander/"` | The start of the branch of each agent worktree, used as written: `"octocat/"` gives the branch `octocat/248` for the Issue #248, and `"octocat-"` gives `octocat-248`. The `branch_prefix` of the `.lander.toml` of a Repo wins for that Repo. A blank value is an error. When git refuses a branch name with the prefix, `lander doctor` shows a fault, and no agent starts. A change applies to each agent that starts after it, and an agent that started before it keeps its branch. |
 | `harness.<name>.command` | `command = "claude --model fable --permission-mode auto"` | The program of the harness: `"flywheel"`, `"claude"`, or `"codex"` for `openai` | The command that starts the harness in the Rex tab of an agent. |
 | `harness.<name>.work_skill` | `work_skill = "pstack:poteto-mode"` | No skill | The skill of an agent that executes an Issue or a request. |
 | `harness.<name>.qa_skill` | `qa_skill = "qa"` | No skill | The QA skill that the first prompt states for a rung with no `qa` part. With no skill, the first prompt states no method for such a rung, and the agent chooses how to check the change. |
@@ -230,6 +232,8 @@ This example is the Crexi data repo:
 
 ```toml
 # .lander.toml
+branch_prefix = "feature/"
+
 [[rungs]]
 name = "dev"
 live = [
@@ -247,7 +251,7 @@ live = [
 promote = { kind = "pull_request", from = "develop", to = "main" }
 ```
 
-The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the agent opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind, and the first prompt states the `qa_skill` of the harness for each rung.
+The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop` contains the commit, and the newest passed run of the deploy workflow on `develop` contains it. Then the agent opens a promotion PR from `develop` to `main`, or the open one carries the commit. The merge of the promotion PR puts the commit on prod. The two rungs have no `qa` part, so each rung uses the `skill` kind, and the first prompt states the `qa_skill` of the harness for each rung. Each agent of the Repo works on a branch that starts with `feature/`, for example `feature/248`.
 
 | Key | Example | Default | Value |
 |---|---|---|---|
@@ -258,6 +262,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.qa` | `qa = { kind = "skill", skill = "qa" }` | `{ kind = "skill" }` | One `qa` strategy. |
 | `rungs.qa_check` | `qa_check = "./scripts/check-staging.sh"` | No value | A command that checks the live deploy after a QA pass on the rung. Telemetry runs it after the QA report of the agent passes, in the folder of the Repo, with the merge commit as its last argument. The rung passes only when the command exits with 0. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure. With no value, the QA report decides alone. |
 | `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. When a person changed the status in the Tracker after the last read of Lander, Lander skips the write and keeps the status of the person. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
+| `branch_prefix` | `branch_prefix = "feature/"` | No value | The start of the branch of each agent worktree of this Repo, used as written. It wins over `agent.branch_prefix` of `config.toml`. With no value, the Repo uses `agent.branch_prefix`. A blank value is an error. The key goes above the first table of the file. |
 | `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. With `merge = "ask"`, the merge question offers only the answers "this PR only" and "no", and Lander ignores a stored yes for every PR of this Repo. |
 
 ### Strategies

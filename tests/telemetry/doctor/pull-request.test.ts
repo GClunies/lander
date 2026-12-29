@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { loadUserConfig, userConfigFile } from "../../../src/core/config/load.ts";
+import { loadConfig, userConfigFile } from "../../../src/core/config/load.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { agentFaults, doctorFindings } from "../../../src/telemetry/doctor/doctor.ts";
 import { branchPolicy, fakeGitHub } from "../fake-github.ts";
@@ -95,6 +95,6 @@ test("lander doctor checks each GitHub repository of a Repo that also has a Line
   expect(await doctorFindings(mac.env, undefined, github.github)).toEqual({ faults: [], notes: [noPullRequest("GClunies/lander", "main"), mac.noWorktreeNote] });
   // The two GitHub repositories are checked at the same time, so their requests interleave.
   expect(github.requests.map(({ request }) => request).toSorted()).toEqual([...policyRequests("GClunies/lander", "main"), ...policyRequests("acme/web", "main", false)].toSorted());
-  const config = await loadUserConfig(userConfigFile(mac.home));
+  const config = await loadConfig(userConfigFile(mac.home));
   expect(await Promise.all(config.repos.map((repo) => agentFaults(config, repo, mac.env)))).toEqual([[], []]);
 });

@@ -17,6 +17,7 @@ import {
   text,
   withDefault,
 } from "./field.ts";
+import { branchPrefix } from "./branch-prefix.ts";
 import { userGates } from "./gates.ts";
 
 const harnessName = choice(["flywheel", "claude", "openai"]);
@@ -161,6 +162,7 @@ const rule: Field<Rule> & { fields: Matchers } = {
 const agent = table({
   harness: withDefault(harnessName, "flywheel"),
   auto_resume: withDefault(flag, true),
+  branch_prefix: withDefault(branchPrefix, "lander/"),
 });
 
 /** A time of day as minutes after midnight on the clock of the Mac. */

@@ -4,7 +4,7 @@ import { type HarnessName, rexSessionOf, type SkillName } from "../../core/confi
 import { forgetAgent, recordAgent, recordSession, type Subject } from "../../core/agent.ts";
 import type { HarnessAdapter, SessionId, Tab } from "../../harness/contract.ts";
 import type { Control } from "../agent.ts";
-import { addWorktree, branchName, type Place } from "./worktree.ts";
+import { addWorktree, type Place } from "./worktree.ts";
 
 type Repo = Config["repos"][number];
 
@@ -73,33 +73,34 @@ async function recorded(control: Control, tab: Tab, session: Promise<SessionId>,
 /**
  * Starts an agent in the Repo: the checks of `lander doctor`, the worktree, one Rex tab in the Rex session of the Repo with the command
  * of the harness of `agent.harness` and the first prompt, and then the `agent` row and the rows of its subject when the tab opens,
- * before the harness has a session. `brief` gives the skill, the prompt, and the subject for the settings and the subagent support of that harness. A fault of
- * the checks stops the start before it makes anything, and a write of the rows that fails closes the tab.
+ * before the harness has a session. `brief` gives the skill, the prompt, and the subject for the settings and the subagent support of that
+ * harness and the place of the worktree, whose branch is the branch of a worktree that an earlier start left. A fault of the checks stops
+ * the start before it makes anything, and a write of the rows that fails closes the tab.
  */
-export async function launch(
+export async function launch<P extends Place>(
   control: Control,
   repo: Repo,
-  place: Place,
-  brief: (settings: Config["harness"][HarnessName], support: ReturnType<HarnessAdapter["subagents"]>) => Brief,
+  place: P,
+  brief: (settings: Config["harness"][HarnessName], support: ReturnType<HarnessAdapter["subagents"]>, place: P) => Brief,
 ): Promise<Launched> {
   const started_at = control.now();
   await stopOnFaults(control, repo);
   const harness = control.config.agent.harness;
   const adapter = control.adapterFor(harness);
   const settings = control.config.harness[harness];
-  const { skill, prompt, subject, tabName } = brief(settings, adapter.subagents());
-  const folder = await addWorktree(control.home, repo, place);
+  const worktree = await addWorktree(control.home, repo, place);
+  const { skill, prompt, subject, tabName } = brief(settings, adapter.subagents(), worktree.place);
   const rexSession = rexSessionOf(repo);
   const { tab, session } = await adapter.start({
     command: settings.command,
-    folder,
+    folder: worktree.folder,
     rexSession,
     ...(tabName === undefined ? {} : { tabName }),
     prompt,
     ...(skill === undefined ? {} : { skill }),
   });
   const id = await recorded(control, tab, session, () =>
-    recordAgent(control.db, { repo: repo.name, harness, ...tab, started_at, branch: place.kind === "branch" ? branchName(place) : null, tab_name: tabName ?? null }, subject),
+    recordAgent(control.db, { repo: repo.name, harness, ...tab, started_at, branch: worktree.place.kind === "branch" ? worktree.place.branch : null, tab_name: tabName ?? null }, subject),
   );
   return { id, tab, tabName, rexSession, session: sessionOf(control.db, id, session) };
 }

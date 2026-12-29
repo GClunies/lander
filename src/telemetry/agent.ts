@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { branchPrefixOf } from "../core/config/branch-prefix.ts";
 import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
@@ -16,7 +17,6 @@ import type { Resumed } from "./process/socket.ts";
 import { type Assignment, firstPrompt, issueCount } from "./prompt.ts";
 import { readFacts, readPull, takeOver } from "./pull-request.ts";
 import { promotionRungOf } from "./rungs.ts";
-import { branchName } from "./launch/worktree.ts";
 
 type Repo = Config["repos"][number];
 
@@ -387,10 +387,11 @@ export async function prepareAgent(control: Control, target: Target): Promise<Pr
     start: async () => {
       const release = claimOf(control, assignment);
       try {
-        const place = { kind: "branch", name: branchOf(assignment, control.now()) } as const;
-        return await launch(control, repo, place, (settings, support) => ({
+        const name = branchOf(assignment, control.now());
+        const place = { kind: "branch", name, branch: `${branchPrefixOf(control.config.agent, repo).prefix}${name}` } as const;
+        return await launch(control, repo, place, (settings, support, { branch }) => ({
           skill: settings.work_skill,
-          prompt: firstPrompt(repo.name, branchName(place), assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "end_agent")),
+          prompt: firstPrompt(repo.name, branch, assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "end_agent")),
           subject: { kind: "work", work: newWorkOf(assignment) },
           tabName: tabOf(assignment),
         }));

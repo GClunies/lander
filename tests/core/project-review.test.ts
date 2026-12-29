@@ -20,7 +20,7 @@ import schema from "../../src/core/schema.sql" with { type: "text" };
 import { scratchFolder } from "../scratch.ts";
 
 const repos = [{ name: "data" }];
-const config = { repos: [{ name: "data", path: "/tmp/data" as AbsolutePath, github: ["acme/data"], linear: [], rungs: [], merge: undefined, post_review: undefined, promote_prod: undefined, start_project: undefined, end_agent: undefined }], review_queue: { enabled: false, rules: [], only_matching: false } };
+const config = { repos: [{ name: "data", path: "/tmp/data" as AbsolutePath, github: ["acme/data"], linear: [], rungs: [], branch_prefix: undefined, merge: undefined, post_review: undefined, promote_prod: undefined, start_project: undefined, end_agent: undefined }], review_queue: { enabled: false, rules: [], only_matching: false } };
 
 /**
  * The Repo data with the Projects Billing and Ledger, and the Repo web, which is not in the config. #21 and #22 are in Billing, and #22 is

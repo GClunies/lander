@@ -3,7 +3,7 @@ import { ConfigError, type Parsed } from "./field.ts";
 import { type RepoSettings, repoFile } from "./repo-file.ts";
 import { type RepoEntry, userFile } from "./user-file.ts";
 
-/** A Repo of the user: its name, its folder, and the sources of its Issues, with the rungs and the gate keys of its `.lander.toml`. */
+/** A Repo of the user: its name, its folder, and the sources of its Issues, with the rungs, the branch prefix, and the gate keys of its `.lander.toml`. */
 type Repo = RepoEntry & RepoSettings;
 
 /** The keys of `config.toml`. Each key has its value or its default. Each Repo has no key of its `.lander.toml`. */

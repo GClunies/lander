@@ -1,5 +1,6 @@
 import { rungNames } from "../rows.ts";
 import { child, choice, type Field, fail, isTable, list, optional, type Parsed, quoted, table, text } from "./field.ts";
+import { repoBranchPrefix } from "./branch-prefix.ts";
 import { repoGates } from "./gates.ts";
 import type { KindName, Part, Strategy } from "./kind.ts";
 import { kinds } from "./kinds.ts";
@@ -48,7 +49,7 @@ const rungs: typeof rungList = {
   },
 };
 
-/** The keys of `.lander.toml` in a Repo: its rungs, and each gate that it sets to "ask". The team commits this file. */
-export const repoFile = table({ rungs, ...repoGates });
+/** The keys of `.lander.toml` in a Repo: its rungs, the branch prefix of its agents, and each gate that it sets to "ask". The team commits this file. */
+export const repoFile = table({ rungs, branch_prefix: repoBranchPrefix, ...repoGates });
 
 export type RepoSettings = Parsed<typeof repoFile>;

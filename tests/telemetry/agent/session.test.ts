@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { checkConfig } from "../../../src/core/config/load.ts";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { dataFolder } from "../../../src/core/database.ts";
 import { forgetAgent, readAgents, recordAgent } from "../../../src/core/agent.ts";
@@ -57,8 +58,8 @@ test("a start where the harness asks first writes the agent with its tab and no 
   telemetry.stop();
 });
 
-test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again", async () => {
-  const { fake, control, telemetry, warnings, rows, work } = await asking();
+test("a start whose tab closes before the harness gives a session fails, removes its rows, gets no resume, and the Issue can start again on the branch of its worktree, also after the branch prefix changed", async () => {
+  const { db, fake, configFile, starts, control, telemetry, warnings, rows, work } = await asking();
   const first = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
   telemetry.reconcile();
   await Bun.sleep(20);
@@ -71,10 +72,13 @@ test("a start whose tab closes before the harness gives a session fails, removes
   await Bun.sleep(20);
   expect(warnings).toEqual([]);
 
-  const again = await (await prepareAgent(control, { kind: "issue", reference: "#14" })).start();
+  const changed = { ...control, config: await checkConfig(configFile, `[agent]\nbranch_prefix = "feat-"\n${await Bun.file(configFile).text()}`) };
+  const again = await (await prepareAgent(changed, { kind: "issue", reference: "#14" })).start();
   fake.answer(again.tab);
   const session = await again.session;
   expect({ rows: rows(), work: work() }).toEqual({ rows: [{ id: again.id, session, block: again.tab.block }], work: [{ issue_id: 1 }] });
+  expect(db.query("SELECT branch FROM agent").all()).toEqual([{ branch: "lander/14" }]);
+  expect(starts.at(-1)?.prompt.split("\n")).toContain("The branch of your worktree is `lander/14`. Open the PR from that branch.");
   telemetry.stop();
 });
 

@@ -28,7 +28,7 @@ const idle: Contact = { kind: "idle" };
 /** The state of the agent of each line, as the board decides it, with telemetry that can resume a lost agent. */
 function statesOf(lines: Item[], shown: Work, contacts: ReadonlyMap<number, Contact>): ReadonlyMap<string, AgentState> {
   const telemetry = { kind: "runs", failing: [], rexFound: true, resumed: [], release: null } as const;
-  return agentStatesOf(lines, agentInputsOf(shown, contacts, { agent: { harness: "claude", auto_resume: true } }, telemetry));
+  return agentStatesOf(lines, agentInputsOf(shown, contacts, { agent: { harness: "claude", auto_resume: true, branch_prefix: "lander/" } }, telemetry));
 }
 
 /** The text of each line of the list at the width, with the state of the agent of each line. */

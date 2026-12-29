@@ -45,6 +45,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
   expect(shown).toEqual([
     { key: "agent.harness", text: "flywheel", isDefault: true, options: ["flywheel", "claude", "openai"] },
     { key: "agent.auto_resume", text: "false", isDefault: false, options: ["true", "false"] },
+    { key: "agent.branch_prefix", text: "lander/", isDefault: true, options: [] },
     ...harness("flywheel", "flywheel"),
     ...harness("claude", "claude"),
     ...harness("openai", "codex"),

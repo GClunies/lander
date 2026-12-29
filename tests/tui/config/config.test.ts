@@ -24,7 +24,7 @@ const oneRepo = '[[repos]]\npath = "<home>/repo"\n';
 
 test.each([
   { config: "[chat]\nheight_percent = 40\n", error: 'chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".' },
-  { config: '[agent]\nauto_start_label = "lander"\n', error: 'agent.auto_start_label must be one of the keys "harness", "auto_resume".' },
+  { config: '[agent]\nauto_start_label = "lander"\n', error: 'agent.auto_start_label must be one of the keys "harness", "auto_resume", "branch_prefix".' },
 ])("lander does not start with a bad config.toml, and it starts no telemetry: $error", async ({ config, error }) => {
   const folder = await home({ config });
   expect(run(lander, folder)).toEqual({ exitCode: 1, stdout: "", stderr: `<home>/.config/lander/config.toml: ${error}\n` });
