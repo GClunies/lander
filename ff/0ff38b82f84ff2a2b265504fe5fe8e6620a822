@@ -121,6 +121,8 @@ src/telemetry/agent.ts
 src/telemetry/review/project.ts
   s_27d6964989ccbc::t_31c91b4131bb02 1
   s_27d6964989ccbc::t_8a08f7ba6fac3c 5
+scripts/architecture-allowlist.json
+  s_cadfa57d3e0cbe::t_3b185d436c0f20 5-6
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -140,6 +142,14 @@ src/telemetry/review/project.ts
       "agent_id": {
         "tool": "opencode",
         "id": "agent-ebd3ce48-0a67-4c40-b196-1d87633ef584",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_cadfa57d3e0cbe": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "70df35e76661",
         "model": "claude-opus-5.5"
       },
       "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
