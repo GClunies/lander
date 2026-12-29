@@ -4,7 +4,7 @@ import { readWorkRows } from "../../../src/core/rows.ts";
 import { stage } from "../../../src/core/stage.ts";
 import { readWork } from "../../../src/core/work.ts";
 import { prepareAgent } from "../../../src/telemetry/agent.ts";
-import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request.ts";
+import { linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request/pull-request.ts";
 import { fakeGitHub } from "../fake-github.ts";
 import { held, madeIn, pendingSessions, scene, settled, startAgent } from "../scene.ts";
 

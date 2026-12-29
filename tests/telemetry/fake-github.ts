@@ -4,7 +4,7 @@ import { openDatabase } from "../../src/core/database.ts";
 import type { RungName } from "../../src/core/rows.ts";
 import { connectGitHub } from "../../src/telemetry/github.ts";
 import type { FailedRead } from "../../src/telemetry/process/background.ts";
-import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import { pollPullRequests } from "../../src/telemetry/pull-request/pull-request.ts";
 import * as shapes from "../../src/telemetry/shapes.ts";
 
 /** The responses that `bun run record:github` recorded for one PR, by request. */

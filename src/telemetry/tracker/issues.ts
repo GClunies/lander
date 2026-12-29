@@ -11,7 +11,8 @@ import { githubIssues } from "./github-issues.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import type { FailedRead } from "../process/background.ts";
-import { agentOfText, linkPullRequest, type Poll } from "../pull-request.ts";
+import { agentOfText } from "../pull-request/facts.ts";
+import { linkPullRequest, type Poll } from "../pull-request/pull-request.ts";
 import type { Current, Tracker, TrackerComment, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
 
 /** What a write of a row needs: the database, and the clock of the signals. A poll and a send of a write both have them. */

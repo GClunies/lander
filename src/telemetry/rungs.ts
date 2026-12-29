@@ -13,7 +13,7 @@ import { pullSourceId, recordSignal } from "../core/signal.ts";
 import { runCommand } from "../harness/command.ts";
 import { type GitHub, GitHubError } from "./github.ts";
 import type { FailedRead } from "./process/background.ts";
-import { readPull, writeIfFollowed } from "./pull-request.ts";
+import { readPull, writeIfFollowed } from "./pull-request/pull-request.ts";
 import * as shapes from "./shapes.ts";
 
 /** One poll of the rungs. The abort of `stop` ends each command of a rung that runs, and the poll writes nothing that such a command decides. */

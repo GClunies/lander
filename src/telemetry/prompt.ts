@@ -6,7 +6,8 @@ import type { IssueRow, SignalRow } from "../core/agent.ts";
 import type { ProjectIssue, ProjectRow } from "../core/project.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import type { RungSettings } from "../core/rungs/rungs.ts";
-import type { FactsWrite, PullRead } from "./pull-request.ts";
+import type { FactsWrite } from "./pull-request/facts.ts";
+import type { PullRead } from "./pull-request/pull-request.ts";
 import { waitInterval } from "./rungs.ts";
 
 /**

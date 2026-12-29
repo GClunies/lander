@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { forgetAgent } from "../../src/core/agent.ts";
 import { sayPromoteYes } from "../../src/core/promote.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
-import { pollPullRequests } from "../../src/telemetry/pull-request.ts";
+import { pollPullRequests } from "../../src/telemetry/pull-request/pull-request.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { fakeGitHub } from "./fake-github.ts";

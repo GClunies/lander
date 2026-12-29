@@ -6,7 +6,7 @@ import { settingsOf } from "../../core/rungs/rungs.ts";
 import { type Stage, stage } from "../../core/stage.ts";
 import { type Change, deriveWrite } from "../../core/sync/write.ts";
 import type { GitHub } from "../github.ts";
-import type { Poll } from "../pull-request.ts";
+import type { Poll } from "../pull-request/pull-request.ts";
 import { githubWriter } from "./github-writes.ts";
 import type { Linear } from "./linear.ts";
 import { linearWriter } from "./linear-writes.ts";
