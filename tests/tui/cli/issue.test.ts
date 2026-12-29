@@ -45,7 +45,8 @@ async function world() {
       ('linear', 'PD', 'label', NULL, 'll1', 'bug'), ('linear', 'PD', 'person', NULL, 'lu1', 'ana'),
       ('linear', 'PD', 'milestone', 'lp1', 'lm1', 'M1'),
       ('linear', 'PD', 'project', NULL, 'lp1', 'PDM'), ('linear', 'PD', 'project', NULL, 'lp2', 'Other'),
-      ('linear', 'PD', 'status', NULL, 'ws1', 'Backlog'), ('linear', 'PD', 'status', NULL, 'ws2', 'In Progress');
+      ('linear', 'PD', 'status', NULL, 'ws1', 'Backlog'), ('linear', 'PD', 'status', NULL, 'ws2', 'In Progress'),
+      ('linear', 'PD', 'team', NULL, 't-pd', 'Product'), ('linear', 'INTD', 'team', NULL, 't-intd', 'Internal Data');
   `);
   const quiet = await quietTelemetry(home, lander);
   return {
@@ -68,6 +69,16 @@ async function issue(world: World, args: string[], { input = "", settle = done }
   const [exitCode, stdout, stderr] = await Promise.all([run.exited, run.stdout.text(), run.stderr.text()]);
   await telemetry;
   return { exitCode, stdout, stderr };
+}
+
+/** Gives PD-655 an agent that runs, and PD-600 an agent that ended with an open change PR. */
+function withAgents(db: Database): void {
+  db.exec(`
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 1, 'fake');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 4), (2, 2, 5);
+    INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (2, 5, 'done', 'Done');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 2, 1, 'h1', 1, 'open');
+  `);
 }
 
 /** The writes, oldest first, with their JSON parsed. */
@@ -200,6 +211,16 @@ test("lander issue edit takes none for a Linear Project, assignee, milestone, an
   ]);
 });
 
+test("lander issue edit --team moves a Linear Issue to the team with the key in any case, and says first that it leaves the board when no Repo names the team", async () => {
+  await using home = await world();
+  expect(await issue(home, ["edit", "PD-655", "--team", "intd"])).toEqual({
+    exitCode: 0,
+    stdout: "INTD is in no Repo, so PD-655 leaves the board after the move.\nPD-655 team INTD: done\n",
+    stderr: "",
+  });
+  expect(writes(home.db)).toEqual([{ field: "team", kind: "set", base: "PD", value: "INTD" }]);
+});
+
 test("lander issue edit prints a skipped and a failed write with the reason, and exits with 1", async () => {
   await using home = await world();
   const settle: Settle = (_, write) =>
@@ -232,8 +253,15 @@ test.each<[string, string[]]>([
   ["--priority takes none, urgent, high, medium, or low, not highest.", ["PD-655", "--priority", "highest"]],
   ["A due date is a day as YYYY-MM-DD, for example 2026-12-31, not 2026-02-30.", ["PD-655", "--due", "2026-02-30"]],
   ["There is no file /no/such/body.md for --body-file.", ["#14", "--body-file", "/no/such/body.md"]],
+  ["--team is not for a GitHub Issue.", ["#14", "--team", "INTD"]],
+  ["There is no Linear team XYZ that telemetry read. Telemetry reads the teams on each poll.", ["PD-655", "--team", "XYZ"]],
+  ["PD-655 is in the Linear team PD already.", ["PD-655", "--team", "pd"]],
+  // PD-655 has an agent that runs, and PD-600 the work and an open PR of an agent that ended at done. See `withAgents`.
+  ["PD-655 has an agent. End the agent first, then move the Issue.", ["PD-655", "--title", "Model v2", "--team", "INTD"]],
+  ["PD-600 has the work of an agent that ended, which stays in its Repo, so Lander does not move the Issue.", ["PD-600", "--team", "INTD"]],
 ])("lander issue edit refuses with the reason %p, exits with 1, and adds no write", async (reason, args) => {
   await using home = await world();
+  withAgents(home.db);
   expect(await issue(home, ["edit", ...args])).toEqual({ exitCode: 1, stdout: "", stderr: `${reason}\n` });
   expect(writes(home.db)).toEqual([]);
 });
@@ -323,6 +351,7 @@ test.each<[string, string[]]>([
   ["lander issue new takes no --state.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--state", "open"]],
   ["lander issue new takes no --remove-label.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--remove-label", "bug"]],
   ["lander issue new takes no --add-blocker.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--add-blocker", "#12"]],
+  ["lander issue new takes no --team.", ["--repo", "data", "--source", "PD", "--title", "New", "--team", "INTD"]],
   ["--add-assignee is not for a Linear Issue. Use --assignee.", ["--repo", "data", "--source", "PD", "--title", "New", "--add-assignee", "ana"]],
   ["A GitHub Issue has no status, priority, or due date that a create sets.", ["--repo", "data", "--source", "acme/data", "--title", "New", "--status", "Done"]],
   ["Each Linear milestone belongs to a Project, and the new Issue is in none.", ["--repo", "data", "--source", "PD", "--title", "New", "--milestone", "M1"]],

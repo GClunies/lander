@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { readOptions, type TrackerOption } from "../../core/sync/values.ts";
+import { readOptions, type Team, type TrackerOption } from "../../core/sync/values.ts";
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
 import type { FailedRead } from "../process/background.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
@@ -105,6 +105,10 @@ const linearOptions = teamShape(z.object({ members: page(linearNodes.members), s
   projectMilestones: page(linearNodes.projectMilestones),
 });
 
+/** A page of the teams of the workspace. Linear gives each team that the sign-in can see, and no archived team. */
+const teamsPage = "query ($after: String) { teams(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id key name } } }";
+const teamsShape = z.object({ teams: page(z.object({ id: z.string(), key: z.string(), name: z.string() })) });
+
 /** A page after the first of one connection, under the alias `connection`. */
 async function linearPage<T extends z.ZodType>(linear: Linear, team: string, name: LinearConnection, node: T, after: string) {
   const { ofTeam } = linearConnections[name];
@@ -127,13 +131,17 @@ function option(kind: TrackerOption["kind"], { id, name }: { id: string; name: s
   return { kind, parent: null, id, name };
 }
 
-/** Reads the options of a source of each Tracker: a GitHub repository, or the key of a Linear team. */
-type OptionReads = Record<TrackerName, (source: string) => Promise<TrackerOption[]>>;
+/** A Linear team as the read of the teams gives it. */
+type TrackerTeam = Omit<Team, "repo">;
+
+/** Reads the options of a source of each Tracker, a GitHub repository or the key of a Linear team, and the teams of the Linear workspace. */
+type OptionReads = Record<TrackerName, (source: string) => Promise<TrackerOption[]>> & { teams: () => Promise<TrackerTeam[]> };
 
 /**
  * The options of a source of each Tracker, in the order of the Tracker. A GitHub repository gives its labels, the people that can be
  * assigned, its open milestones, its open linked Projects, and the Status options of each. A Linear team gives its labels with the
- * labels of the workspace, its active members, the Projects that it can reach, the milestones of each, and its workflow states.
+ * labels of the workspace, its active members, the Projects that it can reach, the milestones of each, and its workflow states. The teams
+ * of the Linear workspace are each team that a Linear Issue can move to.
  */
 export function connectOptionReads(github: GitHub, linear: Linear): OptionReads {
   return {
@@ -173,13 +181,39 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
         ...ordered.map((state) => option("status", state)),
       ];
     },
+    async teams() {
+      return (await allPages(async (after) => (await linear.graphql(teamsPage, { after }, teamsShape)).teams)).toSorted((a, b) => a.key.localeCompare(b.key, "en"));
+    },
   };
 }
 
 /**
+ * Reads the teams of the Linear workspace, and replaces the stored teams in one transaction when they changed. A failed read keeps them,
+ * and goes to `failed` as a failed read of the options of each Linear team of `sources`, whose Issues offer the teams.
+ */
+async function pollTeams(db: Database, reads: OptionReads, sources: readonly string[], failed: (failure: FailedRead) => void): Promise<void> {
+  let teams: TrackerTeam[];
+  try {
+    teams = await reads.teams();
+  } catch (error) {
+    if (!(error instanceof LinearRequestError)) throw error;
+    for (const source of sources) failed({ tracker: "linear", source, read: "options", error });
+    return;
+  }
+  db.transaction(() => {
+    const stored = db.query<TrackerTeam, []>("SELECT source_id AS id, source AS key, name FROM option WHERE tracker = 'linear' AND kind = 'team' ORDER BY id").all();
+    if (Bun.deepEquals(stored, teams)) return;
+    db.run("DELETE FROM option WHERE tracker = 'linear' AND kind = 'team'");
+    const insert = db.query<never, [string, string, string]>("INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', ?, 'team', NULL, ?, ?)");
+    for (const { id, key, name } of teams) insert.run(key, id, name);
+  }).immediate();
+}
+
+/**
  * Reads the options of each source of each Repo, and replaces the stored options of each source whose read gave them and changed, in
- * one transaction, so the board and the CLI offer them with no network call. A source whose read fails keeps its options, and a
- * GitHubError or a LinearRequestError goes to `failed`. RateLimited of GitHub stops the poll.
+ * one transaction, so the board and the CLI offer them with no network call. With a Linear team in a Repo, it reads the teams of the
+ * Linear workspace too, once, as `pollTeams` does. A source whose read fails keeps its options, and a GitHubError or a LinearRequestError
+ * goes to `failed`. RateLimited of GitHub stops the poll.
  */
 export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<Config["repos"][number], "github" | "linear">[], failed: (failure: FailedRead) => void): Promise<void> {
   for (const tracker of ["github", "linear"] as const) {
@@ -195,12 +229,13 @@ export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<
       }
       db.transaction(() => {
         if (Bun.deepEquals(readOptions(db, tracker, source), options)) return;
-        db.run("DELETE FROM option WHERE tracker = ? AND source = ?", [tracker, source]);
+        db.run("DELETE FROM option WHERE tracker = ? AND source = ? AND kind <> 'team'", [tracker, source]);
         const insert = db.query<never, [TrackerName, string, string, string | null, string, string]>(
           "INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES (?, ?, ?, ?, ?, ?)",
         );
         for (const { kind, parent, id, name } of options) insert.run(tracker, source, kind, parent, id, name);
       }).immediate();
     }
+    if (tracker === "linear" && sources.size > 0) await pollTeams(db, reads, [...sources.values()], failed);
   }
 }

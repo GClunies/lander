@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { openDatabase } from "../../../src/core/database.ts";
-import { readIssueValues, readOptions } from "../../../src/core/sync/values.ts";
+import { readIssueValues, readOptions, readTeams } from "../../../src/core/sync/values.ts";
 import { addEdit } from "../../../src/core/sync/write.ts";
 import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
 import { connectOptionReads, pollOptions } from "../../../src/telemetry/tracker/options.ts";
@@ -116,7 +116,12 @@ describe("a poll of the options of the Linear team DATA", async () => {
     [request("L1")]: () => ofRoot([named("l2")]),
     [request("P1")]: () => ofRoot([named("p2")]),
     [request("PM1")]: () => ofRoot([milestone("m2", "p2"), milestone("m3", "p1")]),
+    // The teams of the workspace come in two pages too.
+    'POST /graphql {"after":null}': () => workspace ?? { data: { teams: { pageInfo: more("T1"), nodes: [{ id: "t-ops", key: "OPS", name: "Operations" }] } } },
+    'POST /graphql {"after":"T1"}': () => ({ data: { teams: { pageInfo: last, nodes: [{ id: "t-data", key: "DATA", name: "Data" }, { id: "t-ads", key: "ADS", name: "Ads" }] } } }),
   };
+  /** The answer to the first page of the teams in place of the two pages, or undefined for the two pages. */
+  let workspace: unknown;
   const queries: string[] = [];
   const linear = fakeLinear((asked, query) => {
     queries.push(query);
@@ -147,10 +152,43 @@ describe("a poll of the options of the Linear team DATA", async () => {
     expect(failures).toEqual([]);
   });
 
+  test("writes the teams of the workspace from each page, which the options of the team DATA leave out, with the team of the Repo first and then each other team by name", () => {
+    expect(readTeams(db, [{ name: "data", linear: ["DATA"] }])).toEqual([
+      { key: "DATA", id: "t-data", name: "Data", repo: "data" },
+      { key: "ADS", id: "t-ads", name: "Ads", repo: null },
+      { key: "OPS", id: "t-ops", name: "Operations", repo: null },
+    ]);
+    expect(readOptions(db, "linear", "DATA").some(({ id }) => id.startsWith("t-"))).toBe(false);
+  });
+
+  test("a second poll with the same answers writes nothing, and a change of the options of DATA keeps the rows of the teams", async () => {
+    const changes = totalChanges(db);
+    await poll();
+    expect(totalChanges(db)).toBe(changes);
+    const teamRows = () => db.query("SELECT id, source, source_id, name FROM option WHERE kind = 'team' ORDER BY id").all();
+    const teamsBefore = teamRows();
+    responses[request("L1")] = () => ofRoot([named("l3")]);
+    await poll();
+    expect(readOptions(db, "linear", "DATA").filter(({ kind }) => kind === "label").map(({ id }) => id)).toEqual(["l1", "l3"]);
+    expect(teamRows()).toEqual(teamsBefore);
+    expect(failures).toEqual([]);
+  });
+
+  test("a read of the teams that fails keeps them, and is a failed read of the options of DATA", async () => {
+    const teamsBefore = readTeams(db, []);
+    workspace = { data: { teams: null } };
+    await poll();
+    expect(readTeams(db, [])).toEqual(teamsBefore);
+    expect(failures.map(failureOf)).toMatchObject([{ tracker: "linear", source: "DATA", read: "options" }]);
+    expect(failures[0]?.error.message).toStartWith('Linear {"after":null}: the response does not fit its shape.');
+    workspace = undefined;
+    failures.length = 0;
+  });
+
   test("each request of the read is below the maximum complexity of Linear", () => {
     const sent = [...new Set(queries)];
-    // The first request, and a page of each of the five connections.
-    expect(sent).toHaveLength(6);
+    // The first request, a page of each of the five connections, and the one query of each page of the teams.
+    expect(sent).toHaveLength(7);
     for (const query of sent) expect(linearComplexity(query)).toBeLessThan(10_000);
   });
 

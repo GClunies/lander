@@ -4,7 +4,7 @@ import { gateOf } from "../core/config/gates.ts";
 import type { Config } from "../core/config/load.ts";
 import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import type { MergeAction } from "../core/merge.ts";
-import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
+import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, isAlive, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
 import type { NeedsYouReason, ResumeStarter } from "../core/metrics/history.ts";
 import { findProject, projectIssues } from "../core/project.ts";
 import { followedId, readIssueRows } from "../core/rows.ts";
@@ -35,17 +35,6 @@ export type Control = {
   readonly now: () => number;
   readonly closeTab: (block: RexBlockId) => Promise<void>;
 };
-
-/** Whether a process with the ID runs. The signal 0 tests the process and sends nothing. */
-export function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    // No process has the ID, or the process belongs to another user, so it holds no claim of Lander.
-    return false;
-  }
-}
 
 /**
  * The work of a new agent: an Issue by its key or its URL, a request with no Issue in a Repo of the config, the
@@ -349,8 +338,8 @@ export type PreparedStart = { readonly question: string | undefined; start(): Pr
 
 /**
  * Claims the Issues or the PR of the assignment for this process, and gives the release of the claim. A request has no claim. A claim
- * that another start holds, or an Issue or PR that an agent has, throws the reason, so the start makes nothing. A Project claims each of its
- * Issues or none, so its start never runs with fewer Issues than its question counted.
+ * that another start holds, an Issue or PR that an agent has, or an Issue with a pending move throws the reason, so the start makes
+ * nothing. A Project claims each of its Issues or none, so its start never runs with fewer Issues than its question counted.
  */
 function claimOf({ db }: Control, assignment: Assignment): () => void {
   if (assignment.kind === "request") return () => undefined;
@@ -367,8 +356,12 @@ function claimOf({ db }: Control, assignment: Assignment): () => void {
   const claim = claimIssues(db, ids, process.pid, isAlive);
   if (claim.kind === "claimed") return () => releaseIssues(db, ids, process.pid);
   const key = issues.find(({ id }) => id === claim.issue_id)?.key;
-  if (assignment.kind === "issue") throw new Error(claim.kind === "taken" ? `The Issue ${key} has the agent ${claim.agent_id} already.` : `A start of ${key} is in progress. Try again when it ends.`);
-  const reason = claim.kind === "taken" ? `the Issue ${key} has the agent ${claim.agent_id} already` : `a start of ${key} is in progress`;
+  if (assignment.kind === "issue") {
+    if (claim.kind === "taken") throw new Error(`The Issue ${key} has the agent ${claim.agent_id} already.`);
+    throw new Error(claim.kind === "starting" ? `A start of ${key} is in progress. Try again when it ends.` : `The Issue ${key} moves to another Linear team. Start its agent after the move.`);
+  }
+  const reasons = { starting: `a start of ${key} is in progress`, moving: `the Issue ${key} moves to another Linear team` };
+  const reason = claim.kind === "taken" ? `the Issue ${key} has the agent ${claim.agent_id} already` : reasons[claim.kind];
   throw new Error(`The Project ${assignment.project.title} did not start, because ${reason}. Try again: the start reads the Issues of the Project again.`);
 }
 

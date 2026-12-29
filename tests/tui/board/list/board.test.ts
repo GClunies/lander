@@ -96,7 +96,7 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => l[28]?.includes("The invoice page") === true));
+    const issue = trimmed(await screen.waitFor((l) => l[13]?.startsWith("   team") === true && l[28]?.startsWith(" Body") === true));
     // The fields of the Linear Issue come first, with the first selected.
     expect(issue.slice(3, 29)).toEqual([
       " › Project     Billing",
@@ -109,6 +109,7 @@ test(
       "   milestone   none",
       "   priority    none",
       "   due date    none",
+      "   team        DATA",
       "",
       " DATA-3 · data",
       " https://linear.app/acme/issue/DATA-3",
@@ -124,7 +125,6 @@ test(
       "   2h  PR 103 opened",
       "",
       " Body",
-      "  The invoice page shows the total of each line.",
     ]);
     expect(issue[rows - 1]).toBe(bottom("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));
 
@@ -367,15 +367,15 @@ test(
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true))[last]).toBe("  Step 2.");
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true))[last]).toBe("  Step 1.");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 4.") === true))[3]).toBe("   status      none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true))[3]).toBe("   status      none");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true))[3]).toBe("   title       Fix the typo in the footer");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   title       Fix the typo in the footer");
     screen.press(wheel("down", 10).repeat(2));
-    await screen.waitFor((l) => l[last]?.startsWith("  Step 5.") === true);
+    await screen.waitFor((l) => l[last]?.startsWith("  Step 4.") === true);
     screen.press(wheel("up", 10));
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 4.") === true))[3]).toBe("   status      none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true))[3]).toBe("   status      none");
   },
   { timeout: 20_000 },
 );

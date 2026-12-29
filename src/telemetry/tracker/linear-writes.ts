@@ -20,6 +20,7 @@ const updates = {
   priority: update("priority", "Int!"),
   due_date: update("dueDate", "TimelessDate"),
   parent: update("parentId", "String"),
+  team: update("teamId", "String!"),
   addLabel: update("addedLabelIds", "[String!]!"),
   removeLabel: update("removedLabelIds", "[String!]!"),
 };
@@ -101,12 +102,20 @@ export function linearWriter(linear: Linear): Writer {
     if (Object.values(answer).some(({ success }) => !success)) throw new WriteRefused("Linear did not take the change.");
   }
   const statesOf = async (issue: TrackerIssue) => (await linear.graphql(teamStates, { id: issue.source_id }, issueStates)).issue;
+  /** The team with the key, with its ID and its workflow states. A key that no team has is a refusal. */
+  const teamOf = async (key: string) => {
+    const [match] = (await linear.graphql(team, { key }, teams)).teams.nodes;
+    if (match === undefined) throw new WriteRefused(`Linear has no team ${key}.`);
+    return match;
+  };
 
   /** Sends the change. A Linear Issue opens and closes only by its workflow state, which is its status. */
   async function send(issue: TrackerIssue, change: FieldChange): Promise<void> {
     const id = issue.source_id;
     const plain = updateOf(change);
     if (plain !== undefined) return mutate(plain.query, { id, value: plain.value });
+    // Linear keeps the ID of the Issue on a move, gives it a key of the new team, and maps its workflow state to one of the same type.
+    if (change.field === "team") return mutate(updates.team, { id, value: (await teamOf(change.value)).id });
     if (change.field === "blockers" && change.kind === "add") return mutate(addBlocker, { id, value: change.value.id });
     if (change.field === "blockers" && change.kind === "remove") {
       const blocker = change.value.id;
@@ -149,8 +158,7 @@ export function linearWriter(linear: Linear): Writer {
       // `addCreate` gives each Linear create the ID of its Issue.
       const { id } = value;
       if (id === null) throw new WriteRefused("A Linear create needs the ID of its Issue.");
-      const [match] = (await linear.graphql(team, { key: source }, teams)).teams.nodes;
-      if (match === undefined) throw new WriteRefused(`Linear has no team ${source}.`);
+      const match = await teamOf(source);
       const status = value.status === null ? undefined : match.states.nodes.find(({ name }) => name === value.status);
       if (status === undefined && value.status !== null) throw new WriteRefused(`The Linear team ${source} has no status "${value.status}".`);
       const variables = {

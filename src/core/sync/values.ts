@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
 
 /** A value of a Tracker that a write can name, for example a label, a person, a milestone, a Project, or a status, with its ID in the Tracker. */
@@ -121,9 +122,28 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
   };
 }
 
-/** The options of the source of the Tracker, in the order of the Tracker. */
+/** The options of the source of the Tracker, in the order of the Tracker. A Linear team is an option of the workspace, which `readTeams` gives. */
 export function readOptions(db: Database, tracker: TrackerName, source: string): TrackerOption[] {
   return db
-    .query<TrackerOption, [TrackerName, string]>("SELECT kind, parent, source_id AS id, name FROM option WHERE tracker = ? AND source = ? ORDER BY option.id")
+    .query<TrackerOption, [TrackerName, string]>("SELECT kind, parent, source_id AS id, name FROM option WHERE tracker = ? AND source = ? AND kind <> 'team' ORDER BY option.id")
     .all(tracker, source);
+}
+
+/** A Linear team that the sign-in of Linear can see: its key, its ID in Linear, its name, and the Repo of the config that names it, or null. */
+export type Team = { key: string; id: string; name: string; repo: string | null };
+
+/**
+ * The Linear teams to move a Linear Issue to, as telemetry last read them: the teams of the Repos first, in the order of the config, and
+ * then each other team by name.
+ */
+export function readTeams(db: Database, repos: readonly Pick<Config["repos"][number], "name" | "linear">[]): Team[] {
+  const teams = db.query<Omit<Team, "repo">, []>("SELECT source AS key, source_id AS id, name FROM option WHERE tracker = 'linear' AND kind = 'team'").all();
+  const configured = repos.flatMap(({ name, linear }) => linear.map((key) => ({ key: key.toLowerCase(), repo: name })));
+  return teams
+    .map((team) => {
+      const at = configured.findIndex(({ key }) => key === team.key.toLowerCase());
+      return { team: { ...team, repo: configured[at]?.repo ?? null }, rank: at === -1 ? configured.length : at };
+    })
+    .toSorted((a, b) => a.rank - b.rank || a.team.name.localeCompare(b.team.name, "en"))
+    .map(({ team }) => team);
 }

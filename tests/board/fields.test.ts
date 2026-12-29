@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Form } from "../../src/board/form/edit.ts";
-import { fieldLines } from "../../src/board/form/fields.ts";
+import { fieldLines, fieldStep } from "../../src/board/form/fields.ts";
 import type { Line } from "../../src/board/lines.ts";
 import type { IssueValues, StoredIssue } from "../../src/core/sync/values.ts";
 import type { Write } from "../../src/core/sync/write.ts";
@@ -54,6 +54,33 @@ test("the field rows of an Issue give each field of its Tracker with its label a
     ["   milestone   none"],
     ["   priority    high"],
     ["   due date    2026-12-31"],
+    ["   team        DATA"],
+  ]);
+});
+
+test("the team list of a Linear Issue gives each team in the order that it reads them, marks the current team and each team in no Repo also in a narrow pane, and a pick moves the Issue by the key of the team", () => {
+  const teams = [
+    { key: "DATA", id: "t1", name: "Data", repo: "data" },
+    { key: "ADS", id: "t3", name: "Ads", repo: null },
+    { key: "INTD", id: "t9", name: "Internal Developer Platform Engineering", repo: null },
+  ];
+  const step = fieldStep(linear, "team", { options: [], teams: () => teams, blockers: () => [], texts: () => {
+      throw new Error("The team list reads no text.");
+    },
+  });
+  if (step.kind !== "list") throw new Error("The team field opens a list.");
+  expect(step.choices.map(({ label, value, current }) => ({ label, value: value?.text, current }))).toEqual([
+    { label: "DATA  Data", value: undefined, current: true },
+    { label: "ADS  Ads", value: "leaves the board", current: false },
+    { label: "INTD  Internal Developer Platform Engineering", value: "leaves the board", current: false },
+  ]);
+  expect(step.filter).toBe("");
+  expect(step.choices[1]?.choose()).toEqual({ kind: "edit", issue: linear, change: { field: "team", kind: "set", value: "ADS" } });
+  // A long name gives way to the mark, which the list shows whole in a pane of 55 cells.
+  expect(text(fieldLines(linear, [], 10, { step: { ...step, index: 2 }, back: undefined, error: "" }, 55, 30)[10] ?? []).slice(2)).toEqual([
+    "                 ● DATA  Data",
+    "                   ADS  Ads  leaves the board",
+    "               ›   INTD  Internal De…  leaves the board",
   ]);
 });
 

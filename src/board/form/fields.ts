@@ -1,5 +1,5 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
-import type { Named, StoredIssue, TrackerOption } from "../../core/sync/values.ts";
+import type { Named, StoredIssue, Team, TrackerOption } from "../../core/sync/values.ts";
 import { type Change, editable, priorities, type Write } from "../../core/sync/write.ts";
 import { type IssueTexts, openText } from "./draft.ts";
 import { type Act, type Candidate, type Choice, type Form, formLines, type Step, tail } from "./edit.ts";
@@ -41,7 +41,7 @@ function listParts(names: string[]): Part[] {
 }
 
 /** The current value of a field, as its row shows it. The body shows its first line that is not blank. */
-function valueParts({ values }: StoredIssue, field: Field): Part[] {
+function valueParts({ source, values }: StoredIssue, field: Field): Part[] {
   switch (field) {
     case "title":
     case "state":
@@ -63,6 +63,8 @@ function valueParts({ values }: StoredIssue, field: Field): Part[] {
       return values.priority === null ? [none] : [{ text: priorities[values.priority] ?? String(values.priority) }];
     case "due_date":
       return oneParts(values.due_date ?? "");
+    case "team":
+      return oneParts(source);
   }
 }
 
@@ -100,18 +102,34 @@ function offered(options: TrackerOption[], kind: TrackerOption["kind"], parent: 
 }
 
 /**
- * What enter on the field of the Issue does: the text field of the title with its draft or of the due date, a list of the values to
- * pick, or the editor on the body with its draft. `blockers` gives the Issues that can block it, and `texts` its title and its body with
- * their drafts. The title of each step names the field.
+ * What the steps of the fields read: the options of the source of the Issue, the Linear teams, the Issues that can block it, and its title
+ * and its body with their drafts.
  */
-export function fieldStep(issue: StoredIssue, field: Field, options: TrackerOption[], blockers: () => Candidate[], texts: () => IssueTexts): Step | Extract<Act, { kind: "editor" }> {
+export type FieldReads = { options: TrackerOption[]; teams: () => Team[]; blockers: () => Candidate[]; texts: () => IssueTexts };
+
+/** The choices of the team of a Linear Issue: each team by its key and its name, with a mark on each team that no Repo names. */
+function teamChoices(issue: StoredIssue, teams: Team[]): Choice[] {
+  return teams.map((team) => ({
+    label: plain(`${team.key}  ${team.name}`),
+    ...(team.repo === null ? { value: { text: "leaves the board", color: "muted" } } : {}),
+    current: team.key.toLowerCase() === issue.source.toLowerCase(),
+    choose: () => ({ kind: "edit", issue, change: { field: "team", kind: "set", value: team.key } }),
+  }));
+}
+
+/**
+ * What enter on the field of the Issue does: the text field of the title with its draft or of the due date, a list of the values to
+ * pick, or the editor on the body with its draft. The title of each step names the field.
+ */
+export function fieldStep(issue: StoredIssue, field: Field, reads: FieldReads): Step | Extract<Act, { kind: "editor" }> {
   const { key, values } = issue;
+  const { options } = reads;
   const title = labelOf(issue.tracker, field);
   const edit = (change: Change): Act => ({ kind: "edit", issue, change });
   switch (field) {
     case "title":
     case "body":
-      return openText(title, texts()[field]);
+      return openText(title, reads.texts()[field]);
     case "due_date":
       return { kind: "text", title, text: values.due_date ?? "", done: "save", ends: (text) => edit({ field, kind: "set", value: text.trim() === "" ? null : text.trim() }) };
     case "state":
@@ -138,7 +156,7 @@ export function fieldStep(issue: StoredIssue, field: Field, options: TrackerOpti
     case "assignees":
       return pick(title, namedChoices(issue, field, offered(options, "person")));
     case "blockers": {
-      const stored = blockers();
+      const stored = reads.blockers();
       const listed = [...stored, ...values.blockers.filter((blocker) => !stored.some((other) => other.id === blocker.id)).map((blocker) => ({ ...blocker, title: "" }))];
       return pick(
         title,
@@ -159,6 +177,8 @@ export function fieldStep(issue: StoredIssue, field: Field, options: TrackerOpti
     }
     case "priority":
       return pick(title, priorities.map((name, value) => ({ label: name, current: values.priority === value, choose: () => edit({ field, kind: "set", value }) })));
+    case "team":
+      return pick(title, teamChoices(issue, reads.teams()));
   }
 }
 

@@ -3,8 +3,8 @@ import { type Accessor, createEffect, createMemo, createSignal, on } from "solid
 import type { Config } from "../core/config/load.ts";
 import { readDeleteSubject } from "../core/sync/delete.ts";
 import { discardDraft, saveDraft, storeDraft } from "../core/sync/draft.ts";
-import { type Named, readIssueValues, readOptions, readProjectValues, type StoredIssue, type Target } from "../core/sync/values.ts";
-import { addCreate, addEdit, readWrites, trackerWords, type Write, writeText } from "../core/sync/write.ts";
+import { type Named, readIssueValues, readOptions, readProjectValues, readTeams, type StoredIssue, type Target } from "../core/sync/values.ts";
+import { addCreate, addEdit, moveNote, readWrites, trackerWords, type Write, writeText } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import { deletePrompt } from "./form/delete.ts";
@@ -79,13 +79,20 @@ export function boardWrites(context: Context) {
   };
   // The writes of this board that telemetry has not settled.
   const [mine, setMine] = createSignal<ReadonlySet<number>>(new Set());
+  /**
+   * The notice of the writes that the board added: the last one, after `rewire` writes that re-wire its links. A move to a team that no
+   * Repo names says that the Issue leaves the board.
+   */
+  const pendingText = (write: Write, rewire: number) => {
+    const after = rewire === 0 ? "" : `, after ${rewire} ${rewire === 1 ? "write that re-wires" : "writes that re-wire"} its links`;
+    const note = moveNote(db, context.repos(), write);
+    return [`Pending: ${described(write)}${after}.`, ...(note === undefined ? [] : [note]), `Telemetry sends ${rewire === 0 ? "it" : "them"}.`].join(" ");
+  };
   /** Tracks the writes that the board added. More than one write is a delete, last, after the writes that re-wire its links. */
   const made = (ids: number[]) => {
     setMine(new Set([...mine(), ...ids]));
     const write = readWrites(db, { ids }).at(-1);
-    const rewire = ids.length - 1;
-    const after = rewire === 0 ? "" : `, after ${rewire} ${rewire === 1 ? "write that re-wires" : "writes that re-wire"} its links`;
-    if (write !== undefined) context.notify({ text: `Pending: ${described(write)}${after}. Telemetry sends ${rewire === 0 ? "it" : "them"}.` });
+    if (write !== undefined) context.notify({ text: pendingText(write, ids.length - 1) });
     // The watch of the database sees only the commits of other connections.
     context.reload();
   };
@@ -148,7 +155,12 @@ export function boardWrites(context: Context) {
     const issue = readIssueValues(db, pane.target.id);
     const field = fieldsOf(issue.tracker)[pane.target.field];
     if (field === undefined) return;
-    const step = fieldStep(issue, field, readOptions(db, issue.tracker, issue.source), () => candidates(issue), () => issueTexts(db, issue.id));
+    const step = fieldStep(issue, field, {
+      options: readOptions(db, issue.tracker, issue.source),
+      teams: () => readTeams(db, context.repos()),
+      blockers: () => candidates(issue),
+      texts: () => issueTexts(db, issue.id),
+    });
     if (step.kind === "editor") return context.setMode({ kind: "editor", under: pane, act: step, question: undefined });
     context.setMode({ kind: "field", under: pane, form: { step, back: undefined, error: "" } });
   };

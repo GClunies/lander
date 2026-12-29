@@ -2,7 +2,7 @@ import type { TrackerName } from "../../core/config/user-file.ts";
 import type { DraftText } from "../../core/sync/draft.ts";
 import type { Named, StoredIssue } from "../../core/sync/values.ts";
 import type { Change, CreateTarget } from "../../core/sync/write.ts";
-import { broken, type Hint, type Line, line, type Part, plain } from "../lines.ts";
+import { broken, fit, type Hint, type Line, line, type Part, plain } from "../lines.ts";
 
 /**
  * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
@@ -175,14 +175,19 @@ function pageOf(step: ListStep, size: number, room: number): { text: Line[]; cho
   });
   const marker = (selected: boolean): Part => (selected ? { text: "› ", color: "accent", bold: true } : { text: "  " });
   const choices = shownChoices(step);
+  const width = (parts: Part[]) => parts.reduce((sum, { text }) => sum + Bun.stringWidth(text), 0);
   const empty = step.choices.length === 0 ? (step.empty ?? "No values to pick. Telemetry reads them on each poll.") : "No value matches the filter.";
   const rows =
     choices.length === 0
       ? broken(empty, size - 2).map((text) => line([{ text: `  ${text}`, color: "muted" }], size))
       : choices.map((choice, at) => {
           const current: Part = choice.current ? { text: "● ", color: "accent" } : { text: "  " };
+          const lead = [marker(at === step.index), ...(step.filter === undefined ? [] : [current])];
           const value = choice.value === undefined ? [] : [{ text: "  " }, choice.value];
-          return line([marker(at === step.index), ...(step.filter === undefined ? [] : [current]), { text: choice.label, bold: at === step.index }, ...value], size, at === step.index);
+          // A long label gives way to the value, for example the mark `leaves the board` of a team, down to half of the line.
+          const labelRoom = Math.max(size - width(lead) - width(value), Math.floor(size / 2) - width(lead));
+          const label = Bun.stringWidth(choice.label) > labelRoom ? fit(choice.label, labelRoom) : choice.label;
+          return line([...lead, { text: label, bold: at === step.index }, ...value], size, at === step.index);
         });
   if (text.length === 0) {
     if (rows.length <= room) return { text: [], choices: rows, top: 0, last: 0 };

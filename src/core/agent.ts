@@ -183,25 +183,38 @@ export function moveAgent(db: Database, id: number, from: string, to: { session:
   }).immediate();
 }
 
-/** What a claim of the Issues of a start gives: the claim of each Issue, or the first Issue that an agent has or that the start of a process that runs claims. */
-export type IssueClaim = { kind: "claimed" } | { kind: "taken"; issue_id: number; agent_id: number } | { kind: "starting"; issue_id: number };
+/** Whether a process with the ID runs: the signal 0 sends nothing, and fails for no process and for a process of another user, which holds no claim. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What a claim of the Issues of a start gives: the claim of each Issue, or the first Issue that an agent has, that a start that runs claims, or that moves. */
+export type IssueClaim = { kind: "claimed" } | { kind: "taken"; issue_id: number; agent_id: number } | { kind: "starting" | "moving"; issue_id: number };
 
 /**
  * Claims each Issue of the start of an agent for the process `pid`, before its tab opens, as `claimReview` claims a PR. The claim is one
  * transaction that holds the write lock of the database, so two starts never both claim an Issue, also in two processes. It claims each
- * Issue or none: an Issue that an agent has, or that the claim of a process that runs holds, as `alive` tells, refuses the whole claim. The
- * claim of a process that stopped during its start is stale, so the new claim replaces it.
+ * Issue or none: an Issue that an agent has, that the claim of a process that runs holds, as `alive` tells, or that has a pending write of
+ * its team refuses the whole claim. The refusal of a move checks the claims under the same lock, so an Issue never moves while its agent
+ * starts. The claim of a process that stopped during its start is stale, so the new claim replaces it.
  */
 export function claimIssues(db: Database, issueIds: readonly number[], pid: number, alive: (pid: number) => boolean): IssueClaim {
   return db
     .transaction((): IssueClaim => {
       const work = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?");
       const held = db.query<{ pid: number }, [number]>("SELECT pid FROM issue_claim WHERE issue_id = ?");
+      const move = db.query<{ id: number }, [number]>("SELECT id FROM write WHERE issue_id = ? AND field = 'team' AND outcome IS NULL");
       for (const issueId of issueIds) {
         const agent = work.get(issueId);
         if (agent !== null) return { kind: "taken", issue_id: issueId, agent_id: agent.agent_id };
         const claim = held.get(issueId);
         if (claim !== null && alive(claim.pid)) return { kind: "starting", issue_id: issueId };
+        if (move.get(issueId) !== null) return { kind: "moving", issue_id: issueId };
       }
       const write = db.query<never, [number, number]>("INSERT INTO issue_claim (issue_id, pid) VALUES (?, ?) ON CONFLICT (issue_id) DO UPDATE SET pid = excluded.pid");
       for (const issueId of issueIds) write.run(issueId, pid);

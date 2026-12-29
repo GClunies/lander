@@ -20,7 +20,7 @@ export type Verdict = { outcome: "done" } | { outcome: "skipped" | "failed"; rea
 export type Settled = Exclude<Verdict, { send: unknown }>;
 
 export const done: Settled = { outcome: "done" };
-const fieldWords = { state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", due_date: "due date" } as const;
+const fieldWords = { state: "state", milestone: "milestone", projects: "Project", assignees: "assignee", parent: "parent", priority: "priority", due_date: "due date", team: "team" } as const;
 
 /** A value of the Tracker in a reason. */
 function shown(value: Named | string | number | null, field?: FieldWrite["field"]): string {
@@ -43,6 +43,8 @@ function trackerValue(issue: TrackerIssue, field: Exclude<FieldWrite["field"], "
     }
     case "assignees":
       return issue.assignees[0] ?? null;
+    case "team":
+      return issue.source;
     default:
       return issue[field];
   }

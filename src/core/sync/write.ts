@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { isAlive } from "../agent.ts";
 import type { Config } from "../config/load.ts";
 import type { TrackerName } from "../config/user-file.ts";
 import { type IssueRef, type IssueValues, type Named, type OptionKind, type ProjectValues, readIssueValues, readOptions, type StoredIssue, type StoredProject, type TrackerOption } from "./values.ts";
@@ -25,6 +26,8 @@ type Changes = {
   milestone: { kind: "set"; value: Named | null };
   priority: { kind: "set"; value: number };
   due_date: { kind: "set"; value: string | null };
+  /** The key of the Linear team that the Issue moves to. */
+  team: { kind: "set"; value: string };
 };
 
 /** A field of an Issue that a write can change. The user changes no parent: only the re-wire of a delete moves a sub-issue. */
@@ -40,7 +43,7 @@ export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
  */
 export const editable = {
   github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },
-  linear: { projects: ["set"], title: ["set"], status: ["set"], body: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["set"], milestone: ["set"], priority: ["set"], due_date: ["set"] },
+  linear: { projects: ["set"], title: ["set"], status: ["set"], body: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["set"], milestone: ["set"], priority: ["set"], due_date: ["set"], team: ["set"] },
 } as const satisfies Record<TrackerName, Partial<Record<Field, readonly Change["kind"][]>>>;
 
 /** The name of each Linear priority, by its number. */
@@ -74,8 +77,11 @@ type Settlement =
   | { outcome: "done"; settled_at: number; reason: null }
   | { outcome: "skipped" | "failed"; settled_at: number; reason: string };
 
+/** The base of each field: its value as Lander last read it, and for the team, the key of the team of the Issue, which is its source. */
+type Bases = IssueValues & { team: string };
+
 /** A change with its base: the value of its field that Lander had stored when the write was made. */
-type Edit = { [F in Field]: { issue_id: number; field: F; base: IssueValues[F] } & Changes[F] }[Field];
+type Edit = { [F in Field]: { issue_id: number; field: F; base: Bases[F] } & Changes[F] }[Field];
 
 type Create = { field: "issue"; kind: "create"; base: null; value: NewIssue };
 
@@ -176,7 +182,18 @@ export function writeText(write: Write): string {
       return `priority ${priorities[write.value]}`;
     case "due_date":
       return `due date ${write.value ?? "none"}`;
+    case "team":
+      return `team ${write.value}`;
   }
+}
+
+/**
+ * The note of a move to a Linear team that no Repo of the config names, which the board and the CLI show with the write: the Issue leaves
+ * the board after the move. Undefined for each other write. It reads the key of the Issue only for a move.
+ */
+export function moveNote(db: Database, repos: readonly Pick<Config["repos"][number], "linear">[], write: Write): string | undefined {
+  if (write.field !== "team" || repos.some(({ linear }) => linear.some((team) => team.toLowerCase() === write.value.toLowerCase()))) return undefined;
+  return `${write.value} is in no Repo, so ${readIssueValues(db, write.issue_id).key} leaves the board after the move.`;
 }
 
 /** A value of the kind to pick, with the Project that it belongs to. */
@@ -214,6 +231,26 @@ function statusRefusal({ tracker, key, values }: StoredIssue, options: TrackerOp
   if (status.option?.name === name) return `${key} has the status "${name}" already.`;
   if (options.some((option) => option.kind === "status" && option.parent === (project?.id ?? null) && option.name === name)) return undefined;
   return `There is no status "${name}" in ${project === null ? place : `the GitHub Project "${project.name}"`}.`;
+}
+
+/** The key of the Linear team with the key in any case, as telemetry last read the teams, or undefined when telemetry read no such team. */
+function teamKey(db: Database, key: string): string | undefined {
+  return db.query<{ key: string }, [string]>("SELECT source AS key FROM option WHERE tracker = 'linear' AND kind = 'team' AND source = ?").get(key)?.key;
+}
+
+/**
+ * The reason that the Issue cannot move to the Linear team with the key, or undefined when it can: a team that telemetry read, other than
+ * its own. An Issue with a `work` row stays, because its agent, its PRs, and its history stay in its Repo, as an end at done keeps them. So
+ * does an Issue whose start runs, as its claim tells, and a claim refuses an Issue with a pending move, so no Issue moves with an agent.
+ */
+function teamRefusal(db: Database, { id, key, source }: StoredIssue, team: string): string | undefined {
+  if (team.toLowerCase() === source.toLowerCase()) return `${key} is in the Linear team ${source} already.`;
+  if (teamKey(db, team) !== team) return `There is no Linear team ${team} that telemetry read. Telemetry reads the teams on each poll.`;
+  const work = db.query<{ ended: number }, [number]>("SELECT EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = work.agent_id) AS ended FROM work WHERE issue_id = ?").get(id);
+  const claim = db.query<{ pid: number }, [number]>("SELECT pid FROM issue_claim WHERE issue_id = ?").get(id);
+  if ((work !== null && work.ended === 0) || (claim !== null && isAlive(claim.pid))) return `${key} has an agent. End the agent first, then move the Issue.`;
+  if (work !== null) return `${key} has the work of an agent that ended, which stays in its Repo, so Lander does not move the Issue.`;
+  return undefined;
 }
 
 /** The reason to refuse the change of the Issue, or undefined when the change fits: the Tracker has the value, and the value is new. */
@@ -273,6 +310,8 @@ function refusal(db: Database, issue: StoredIssue, change: Change): string | und
       return priorityRefusal(change.value) ?? (change.value === values.priority ? `${key} has the priority ${priorities[change.value]} already.` : undefined);
     case "due_date":
       return dateRefusal(change.value) ?? (change.value === values.due_date ? `${key} has ${change.value === null ? "no due date" : `the due date ${change.value}`} already.` : undefined);
+    case "team":
+      return teamRefusal(db, issue, change.value);
   }
 }
 
@@ -348,7 +387,7 @@ export function editRow(issue: StoredIssue, sourceId: string, change: Change): N
     source: null,
     field: change.field,
     kind: change.kind,
-    base: JSON.stringify(issue.values[change.field]),
+    base: JSON.stringify(change.field === "team" ? issue.source : issue.values[change.field]),
     value: JSON.stringify(change.value),
   };
 }
@@ -363,9 +402,11 @@ export function userEditRow(db: Database, seen: StoredIssue | StoredProject, cha
 export function userEditRow(db: Database, seen: StoredIssue | StoredProject, change: Change | ProjectChange): NewRow {
   const sourceId = `edit:${crypto.randomUUID()}`;
   if ("key" in seen) {
-    const reason = refusal(db, seen, change as Change);
+    // A team key matches in any case, and the write holds the key as Linear spells it, which the read of a move compares.
+    const edit = (change.field === "team" ? { ...change, value: teamKey(db, change.value) ?? change.value } : change) as Change;
+    const reason = refusal(db, seen, edit);
     if (reason !== undefined) throw new Error(reason);
-    return editRow(seen, sourceId, change as Change);
+    return editRow(seen, sourceId, edit);
   }
   const text = change as ProjectChange;
   const reason = projectRefusal(seen, text);
