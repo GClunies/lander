@@ -321,24 +321,14 @@ test("a row shows the status of its Tracker in a column of its own between the t
   ]);
 });
 
-test("the lines of the review queue and of a Project review show the same agent cell as a row", () => {
+test("the line of the review queue shows the same agent cell as a row", () => {
   const pr = { id: 1, repo: "data", github_repo: "acme/data", number: 12, title: "Fix the totals", author: "mona", url: "https://github.com/acme/data/pull/12", opened_at: now, mine: false, of_agent: false, requested: true, reviewed_at: null, teams: [], paths: [], skipped_at: null };
-  const review = { project: { id: 3, title: "Billing", url: "https://github.com/orgs/acme/projects/3" }, repo: "data", issues: [], agent: agent(6) };
-  const lines: Item[] = [
-    { kind: "review", id: "review", repo: "data", count: 2, pr, agent: agent(5) },
-    { kind: "project-review", id: "project-review:6", repo: "data", review, agent: agent(6) },
-  ];
-  const reviewing: Work = { ...work, agents: [agent(5), agent(6)] };
+  const lines: Item[] = [{ kind: "review", id: "review", repo: "data", count: 2, pr, agent: agent(5) }];
+  const reviewing: Work = { ...work, agents: [agent(5)] };
   const shown = (contacts: Map<number, Contact>) => listText(lines, statesOf(lines, reviewing, contacts), 80);
   // An idle review agent waits for no outside fact, so it is stuck.
-  expect(shown(new Map([[5, idle], [6, idle]]))).toEqual([
-    "   ◇ Review queue 2  acme/data#12  Fix the totals  mona  ■ needs you",
-    "   ◇ Project review  Billing  data · 0 Issues · 0 PRs  ■ needs you",
-  ]);
-  expect(shown(new Map<number, Contact>([[5, { kind: "working" }], [6, { kind: "needs_user", reason: "question" }]]))).toEqual([
-    "   ◇ Review queue 2  acme/data#12  Fix the totals  mona  ● working",
-    "   ◇ Project review  Billing  data · 0 Issues · 0 PRs  ? needs you",
-  ]);
+  expect(shown(new Map([[5, idle]]))).toEqual(["   ◇ Review queue 2  acme/data#12  Fix the totals  mona  ■ needs you"]);
+  expect(shown(new Map<number, Contact>([[5, { kind: "working" }]]))).toEqual(["   ◇ Review queue 2  acme/data#12  Fix the totals  mona  ● working"]);
 });
 
 test("the header leaves out the last counts of the stages that do not fit in the width", () => {

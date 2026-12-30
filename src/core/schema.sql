@@ -966,3 +966,27 @@ ALTER TABLE option_new RENAME TO option;
 CREATE UNIQUE INDEX option_value ON option (tracker, source, kind, coalesce(parent, ''), source_id);
 
 PRAGMA user_version = 32;
+
+DELETE FROM work WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM comment WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM delivery WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM review_agent WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM agent_end WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM agent_state WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM agent_resume WHERE agent_id IN (SELECT agent_id FROM project_review);
+
+DELETE FROM agent WHERE id IN (SELECT agent_id FROM project_review);
+
+DROP TABLE project_review_pull_request;
+
+DROP TABLE project_review;
+
+DROP TABLE project_review_claim;
+
+PRAGMA user_version = 33;

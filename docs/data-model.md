@@ -36,6 +36,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `agent.branch` holds the branch that a start made for the worktree of the agent: the branch prefix of the Repo at that start and then the name, for example `lander/<name>`. A review agent works in a worktree at a detached HEAD, so it has no branch. Each agent from before migration 10 has none. Telemetry links a PR to a request only when the head branch of the PR is the branch of the agent of the request. A start for a PR writes that PR as the change PR of its request, with the `work` row of the request.
 - `agent.tab_name` holds the name of the Rex tab that Lander chose at the start of an agent for an Issue or a Project. A resume gives the new tab this name, because a lost tab can be gone from Rex, and no row of an agent for a Project keeps the Project. A request, a PR, and a review have none, and so does each agent from before migration 16.
 - Migration 19 removes the `plan` table, and the `agent` row of each of its rows with each row that names that agent.
+- Migration 33 removes the three tables that migration 20 added for a review of the merged changes of a Project, and first the `agent` row of each such review with each row that names that agent.
 - `project.summary` and `project.body` hold the text of a Project as the last poll read it: the `shortDescription` and the `readme` of a GitHub Project, and the `description` and the `content` of a Linear Project. A text that the Tracker gives as null is an empty string. An edit of either is a write of the kind `set` and the field `summary` or `body`, with the `project_id` of its Project and no Issue. Each mutation of a title, a body, or a summary asks for the text that the Tracker stored, and telemetry commits that text as the `value` of the write as soon as the call returns, because Linear rewrites Markdown.
 - A `draft` row holds the text of the user for one title or body of an Issue, or one summary or body of a Project, with `base`, the text in the Tracker that the edit started from. The board writes it at each change of the title field and of the editor. A save adds the write and sets `write_id` in one transaction, and a further change sets `write_id` to null. Telemetry deletes the draft in the transaction that settles its write done. A skipped or failed write keeps its draft.
 - Migration 20 adds `project.summary`, `project.body`, and the `draft` table, and rebuilds the `write` table for the set of the summary and the body of a Project. Each `write` row keeps its ID.
@@ -47,11 +48,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - `review_agent.by_hand` is 1 for a review that the user started by hand with `lander review`. Each review agent from before migration 11 is a review of the queue. A review by hand runs while its PR has a `review_candidate` row, and while neither `reviewed_at` nor the `skipped_at` of its PR is after `agent.started_at`. `s` on its line writes a `review_skip` row.
 - A `review_claim` row holds the start of a review agent of one PR while that start runs: from before its tab opens until it writes the `agent` row, or until it fails. So a second start of the PR finds the claim, and starts no second agent. `pid` is the process of the start. The claim of a process that does not run is stale, and the next start replaces it. `github_repo` is in lowercase, because GitHub matches the names of repositories in any case.
 - A `promote_yes` row is the yes of the user to the promotion of one commit to one rung, for a Repo with the gate `promote_prod = "ask"` and a `promote` kind with no PR.
-- A `project_review` row is a Project review of one Project in one Repo: a start of its review agent, or a skip with no agent, whose `ended_at` is its `made_at`. Its `project_review_pull_request` rows are the merged change PRs and fix PRs that it covers. No column stores an offer: `src/core/project.ts` offers a review when the newest change PR or fix PR of each Issue of the Project in the Repo merged, or the Issue is closed and its newest PR is not open, the Issues have a merged PR, and no `project_review` row of the Project and the Repo covers each of these PRs. A review runs from its start until `s` on its line writes `ended_at`. A start whose harness gives no session removes its row with the agent, so the offer comes back.
-- A `project_review_claim` row holds the start of a Project review of one Project in one Repo while that start runs, as a `review_claim` row holds the start of a review of a PR.
 - An `issue_claim` row holds one Issue for the start of an agent of that Issue, or of a Project that has it, while that start runs, as a `review_claim` row holds a PR. A Project start writes one row for each Issue that it prepared, or none. When the start writes the `agent` row, the `work` row of the Issue holds it.
 - A `takeover_claim` row holds one PR for the start of an agent that takes over that PR, while that start runs, as a `review_claim` row holds a PR. When the start writes the `agent` row, the `pull_request` row of the PR holds it.
-- Migration 20 writes one skipped `project_review` row for each Project and Repo with a merged change PR or fix PR, which covers each such PR, so an upgrade offers no review of a set of merges from before it.
 - An `agent_end` row is the end of an agent, and each row names its agent. The `agent` row stays after each end, so its Repo, its harness, and its start come from that row. An end that is not at done writes one row for each Issue of the agent, so an agent of a Project writes one row for each Issue, and it removes each row that names the agent, apart from its `agent_end`, `agent_state`, and `agent_resume` rows, so an open Issue is ready or blocked again and its PRs and QA runs go. Its reason is `deleted` when the Issue has the signal `issue:<tracker>:<source_id>:deleted` of telemetry, `closed` for each other closed Issue, and `by_hand` for each end of the user. Its `done_at` is the time when the Issue was done, from `doneAt` of `src/core/done.ts`, for an Issue in a final stage at an end by hand, and null for each other row, so `lander metrics` counts that Issue done and not given up after its rows go. An end at done writes one row with no Issue: `done` with the closing report, from `lander end` at done, or `upgrade`, from migration 26, and it keeps each row of the agent. An agent has one row with no Issue at most, and one row for each Issue at most. Its `cleaned_at` is null until telemetry closed the tab, removed the worktree, and deleted the branch of an agent that ended at done or at the upgrade. An end that is not at done keeps the worktree and the branch, so its rows have no `cleaned_at`. An agent with an `agent_end` row has ended: telemetry delivers no signal to it, and resumes it never.
 - An `agent_state` row is one state of an agent as telemetry saw it: `turn` while a harness turn runs, `waiting` while the agent waits for a fact that it expects, `needs_you` with the reason of its state, and `unobserved` from a clean stop of telemetry until telemetry sees the agent again. `stage` is the name of the stage of the line that decided the state, and null when no line has a stage, for example for a review agent, and for `unobserved`. Only telemetry writes the rows, and only when the state differs from the newest row of the agent, so a repeat of the same state writes nothing. No code reads them to decide a stage or a state. An agent from before migration 30 has none.
 - An `agent_resume` row is one resume of an agent in a new tab, in the transaction that moves the agent to that tab, with `started_by`: `user` for `t` on the board and for `lander review`, and `telemetry` for its auto resume. A resume that finds the agent in another tab writes no row.
@@ -298,30 +296,6 @@ erDiagram
   }
   issue ||--o{ issue_project : "issue_id"
   project ||--o{ issue_project : "project_id"
-  project_review {
-    INTEGER id PK
-    INTEGER project_id FK
-    INTEGER repo_id FK "the Repo of the Issues of the Project that the review covers"
-    INTEGER agent_id FK, UK "the review agent, null for a skip"
-    INTEGER made_at "the time of the start or of the skip"
-    INTEGER ended_at "the time that the user ended the review, null while it runs, made_at for a skip"
-  }
-  project ||--o{ project_review : "project_id"
-  repo ||--o{ project_review : "repo_id"
-  agent |o--o| project_review : "agent_id"
-  project_review_pull_request {
-    INTEGER project_review_id PK, FK
-    INTEGER pull_request_id PK, FK "a merged change PR or fix PR that the review covers"
-  }
-  project_review ||--o{ project_review_pull_request : "project_review_id"
-  pull_request ||--o{ project_review_pull_request : "pull_request_id"
-  project_review_claim {
-    INTEGER project_id PK, FK
-    INTEGER repo_id PK, FK
-    INTEGER pid "the process whose start of a Project review of the Project in the Repo runs"
-  }
-  project ||--o{ project_review_claim : "project_id"
-  repo ||--o{ project_review_claim : "repo_id"
   draft {
     INTEGER id PK
     INTEGER issue_id FK "the Issue of a draft of a title or a body, else null"

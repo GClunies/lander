@@ -1,7 +1,6 @@
 import { agentInputsOf, agentStatesOf, itemText } from "../board/lines.ts";
 import { agentIdOf, type Item, itemsOf, reviewItems } from "../board/tree.ts";
 import type { AgentRow } from "../core/agent.ts";
-import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
 import { readWork } from "../core/work.ts";
 import { type Contact, type Control, watchAgents } from "../telemetry/agent.ts";
@@ -36,7 +35,7 @@ async function contactsNow(control: Control, agents: readonly AgentRow[]): Promi
 }
 
 /**
- * `lander status`: prints the board now, from the database, so it needs no board that runs. Each line of the review queue, Project review, owner, Repo, Project,
+ * `lander status`: prints the board now, from the database, so it needs no board that runs. Each line of the review queue, review by hand, owner, Repo, Project,
  * Issue, and request gives the text of `itemText`, with the done Issues too, and a line whose agent runs names the state of the
  * agent with its reason in words and the ID of its Rex tab. The state of a lost agent comes from the state line of telemetry: with no
  * telemetry of this build that answers in the wait, nothing resumes the agent, so it needs the user.
@@ -49,7 +48,7 @@ export async function printStatus(control: Control, args: readonly string[]): Pr
   const { db, config } = control;
   const work = readWork(db, config);
   const view = { closed: new Set<string>(), filter: "", done: true };
-  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), readProjectReviews(db, config.repos), view), ...itemsOf(work, view)];
+  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), view), ...itemsOf(work, view)];
   const [contacts, telemetry] = await Promise.all([contactsNow(control, work.agents), telemetryLine(db.filename, statusWait)]);
   const states = agentStatesOf(items, agentInputsOf(work, contacts, config, telemetry && { kind: "runs", ...telemetry }));
   const textOf = (item: Item) => {

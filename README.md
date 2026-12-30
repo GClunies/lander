@@ -174,7 +174,7 @@ Your agent can run in any place where it can run the `lander` CLI. One layout is
 |---|---|
 | `lander guide` | Prints the guide for an agent: what Lander is and how to work with it, the words of `GLOSSARY.md`, the usage of each command, and the next setup step. |
 | `lander guide config` | Prints `docs/configuration.md`, the reference of each key of `config.toml` and `.lander.toml`. |
-| `lander status` | Prints the board now: each line of the review queue, Project review, owner, Repo, Project, Issue, and request, with its stage, the whole reason of the stage, the state of its agent with the reason in words, for example `agent ■ needs you · stuck`, and the ID of the Rex tab of its agent. It needs no board that runs. |
+| `lander status` | Prints the board now: each line of the review queue, owner, Repo, Project, Issue, and request, with its stage, the whole reason of the stage, the state of its agent with the reason in words, for example `agent ■ needs you · stuck`, and the ID of the Rex tab of its agent. It needs no board that runs. |
 | `lander landed --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--json]` | Prints each done Issue and request in the range, in UTC and newest first: its PR, its merge commit, the CI of that commit, and each rung with its QA report, the commands of its evidence, and the run of its QA check. `--json` prints one JSON array. It reads only the database. |
 | `lander metrics` | Prints how the agents went in a range of days, by harness and by Repo: the agents that ended and run, and how long they ran, the times that an agent needed you and the resumes, the time in a turn, waiting, and in needs you by reason and by stage, the QA failures that needed a fix PR, the time from open to merge of the merged PRs, and the Issues and requests done, given up, and running. `--from` and `--to` take local dates as YYYY-MM-DD, and the default is the 7 days through today. `--repo` and `--harness` keep one Repo or one harness. A measure that Lander cannot count shows `not counted`, and the end lists what it does not count. |
 
@@ -250,10 +250,6 @@ Put `owner/name#12` in quotes, because `#` starts a comment in the shell. The PR
 
 Each review by hand has its own line under the line of the queue. On that line, `t` goes to its tab, and `s` ends the review and closes its tab. With the gate `post_review = "ask"`, the default, the review agent shows its draft in its tab and asks you there before it posts the review, and its line shows that the agent needs you. The line leaves the board after your review on GitHub, or when the PR closes or merges.
 
-## Review a Project after it merges
-
-When each Issue of a Project in a Repo is merged, or closed with no open PR, the board offers one Project review: a line `◇ Project review` above the Repos, with the title of the Project, the Repo, and the counts of its Issues and merged PRs. Lander never starts it by itself. `⇧enter` on the line starts a review agent in a new Rex tab, at `origin/HEAD` of the Repo after a fetch. Its first prompt names each Issue and each merged PR, and asks how the merged changes fit together, with a file and lines for each finding. The agent posts nothing. `s` skips the offer. On a review that runs, `t` goes to its tab, and `s` ends the review and closes its tab. A later merge in the Project gives a new offer.
-
 ## Keys
 
 The board has these keys. Press `?` on the board to see the same list. The last line of the board shows the keys of the current view, and a notice takes their place until the next key.
@@ -274,9 +270,9 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |
 | `q` | Quit. |
-| `⇧enter` | Start an agent for the selected Issue or Project, the review of the PR of the review queue, or the offered Project review. |
+| `⇧enter` | Start an agent for the selected Issue or Project, or the review of the PR of the review queue. |
 | `t` | Go to the Rex tab of the agent, and resume a lost agent first. A lost agent whose harness never gave a session has nothing to resume, so Lander closes its tab and removes it, and you can start its work again. |
-| `s` | Skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab. |
+| `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
 | `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `○ ready` or `○ blocked`, and a closed Issue leaves the board. |

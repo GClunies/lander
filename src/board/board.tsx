@@ -6,7 +6,6 @@ import { nextStep } from "../core/config/next-step.ts";
 import { watchDatabase } from "../core/database.ts";
 import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
-import { readProjectReviews } from "../core/project.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
 import { readDraftWrites } from "../core/sync/draft.ts";
 import { readWork } from "../core/work.ts";
@@ -64,7 +63,6 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     return {
       work: readWork(db, config),
       review: readReviewQueue(db, config.review_queue, config.repos),
-      projectReviews: readProjectReviews(db, config.repos),
       drafts: draftTags(readDraftWrites(db)),
       now: Date.now(),
     };
@@ -139,7 +137,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
 
   const items = createMemo(() => {
     const view = { closed: closed(), filter: filter(), done: done() };
-    return [...reviewItems(data().review, data().projectReviews, view), ...itemsOf(data().work, view)];
+    return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
   });
   const inputs = createMemo(() => agentInputsOf(data().work, contacts(), control().config, telemetry()));
   const states = createMemo(() => agentStatesOf(items(), inputs()));
@@ -190,8 +188,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     setNotice({ text: text(launched.id) });
     watchStart(launched);
   };
-  const moveSelection = (from: string, to: string) => selected()?.id === from && select(to);
-  const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, moveSelection, goTo: (row) => goTo(row), close: props.close });
+  const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, goTo: (row) => goTo(row), close: props.close });
   /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
   const launch = (id: string, name: string, prepared: PreparedStart) => {
     setStarting(new Set([...starting(), id]));
@@ -210,10 +207,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       else setMode({ kind: "question", under, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(chosen.id, chosen.name, prepared) }], other: "no" });
     }, fail);
   };
-  /** Starts an agent for the selected line, the review of the PR of the review queue, or the offered Project review. */
+  /** Starts an agent for the selected line, or the review of the PR of the review queue. */
   const startSelected = () => {
     const item = selected();
-    if (item?.kind === "review" || item?.kind === "project-offer") reviews.start(item);
+    if (item?.kind === "review") reviews.start(item);
     else start(openedOf(item), { kind: "list" });
   };
   /** Starts an agent for the Issue or Project of the detail pane, and the question of the start goes back to the pane. */
@@ -353,9 +350,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, the review of the PR of the review queue, or the Project review", list: startSelected, detail: startShown },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, or the review of the PR of the review queue", list: startSelected, detail: startShown },
     { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
-    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR or skip the offered Project review, or end a review by hand or a Project review and close its tab", list: reviews.skip },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: reviews.skip },
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: endSelected },
     { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },

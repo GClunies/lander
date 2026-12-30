@@ -26,7 +26,6 @@ Code and docs use each word with the one meaning below.
 | link | A tie between two Issues, or between an Issue and a Project, that the Tracker keeps: a blocked-by link, the link of a parent and its sub-issue, or the membership of an Issue in a Project. |
 | sub-issue | An Issue with a parent: another Issue of the same Tracker that holds it. An Issue has one parent at most. |
 | approach | How the agent of an Issue means to do the Issue. The agent posts a short account of it as its first comment on the Issue before it starts to verify the Issue. The board shows the account in the detail pane of the Issue, and the user answers in the Rex tab of the agent. |
-| Project review | One review of how the merged changes of all the Issues of a Project in a Repo fit together. The board offers it when each of those Issues is merged, or closed with no open PR, and only the user starts it. |
 | re-wire | The writes that Lander queues before a delete, so that the links of other Issues stay: each Issue that the deleted Issue blocks gets each of its blockers, each sub-issue moves to the parent of the deleted Issue or to no parent, and each Issue of a deleted Project moves to another Project or out of the Project. |
 
 ## Words to avoid
