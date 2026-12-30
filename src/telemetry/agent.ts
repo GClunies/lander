@@ -62,10 +62,10 @@ export function permits(contact: Contact | undefined): boolean {
 export type AgentState = { readonly kind: "working" } | { readonly kind: "needs_you"; readonly reason: NeedsYouReason };
 
 /**
- * What one line of an agent waits on. A review agent and a Project-review agent wait for no outside fact, and neither does an agent whose
- * Issues and request are each done, because only its end moves it. Else an Issue or request waits on its stage, on whether an older PR of
- * it is open, and in `mergeable` on the merge action of its PR, which is null for each other stage, so a done Issue of a Project agent
- * waits on the other Issues of the agent.
+ * What one line of an agent waits on. A review agent waits for no outside fact, and neither does an agent whose Issues and request are
+ * each done, because only its end moves it. Else an Issue or request waits on its stage, on whether an older PR of it is open, and in
+ * `mergeable` on the merge action of its PR, which is null for each other stage, so a done Issue of a Project agent waits on the other
+ * Issues of the agent.
  */
 export type Subject =
   | { readonly kind: "review" }

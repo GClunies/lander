@@ -184,7 +184,7 @@ export function reviewAgentOf({ pullRequests: [first], agent, byHand }: ReviewQu
 }
 
 /** What a claim of the start of a review gives: the claim, the review agent that runs for the PR, or a start of the PR that runs. */
-export type Claim = { kind: "claimed" } | { kind: "running"; agent: AgentRow } | { kind: "starting" };
+type Claim = { kind: "claimed" } | { kind: "running"; agent: AgentRow } | { kind: "starting" };
 
 /**
  * Claims the start of a review agent of the PR for the process `pid`, before its tab opens. The claim is one transaction that holds the

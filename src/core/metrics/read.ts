@@ -16,8 +16,8 @@ type AgentRow = Pick<AgentFacts, "id" | "repo" | "harness" | "started_at"> & { r
 
 /**
  * The facts of each agent of the Repo and the harness of the query, from SQLite only, in one read transaction, so a commit of telemetry
- * between two reads cannot tear them. An agent ended at its first end row, or at the end of its Project review. A review agent of a PR has
- * no row of its end, so it runs while `readAgents` gives it, and else its end is unknown. Each Issue or request that an agent keeps was
+ * between two reads cannot tear them. An agent ended at its first end row. A review agent of a PR has no row of its end, so it runs while
+ * `readAgents` gives it, and else its end is unknown. Each Issue or request that an agent keeps was
  * done when `doneAt` says, and each Issue of an end row was done when the row says, or the agent ended before it was done.
  */
 function readFacts(db: Database, config: Pick<Config, "review_queue" | "repos">, { repo, harness }: MetricsQuery): AgentFacts[] {
@@ -26,7 +26,7 @@ function readFacts(db: Database, config: Pick<Config, "review_queue" | "repos">,
       .query<AgentRow, [string | null, string | null]>(
         `SELECT agent.id, repo.name AS repo, agent.harness, agent.started_at,
           EXISTS (SELECT 1 FROM review_agent WHERE review_agent.agent_id = agent.id) AS review,
-          coalesce((SELECT min(ended_at) FROM agent_end WHERE agent_end.agent_id = agent.id), (SELECT ended_at FROM project_review WHERE project_review.agent_id = agent.id)) AS ended_at,
+          (SELECT min(ended_at) FROM agent_end WHERE agent_end.agent_id = agent.id) AS ended_at,
           EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id AND agent_end.issue_id IS NOT NULL) AS removed
         FROM agent JOIN repo ON repo.id = agent.repo_id
         WHERE (?1 IS NULL OR repo.name = ?1) AND (?2 IS NULL OR agent.harness = ?2) ORDER BY agent.id`,

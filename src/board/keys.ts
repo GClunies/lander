@@ -142,8 +142,6 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
       if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
       if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
       if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected?.kind === "project-offer") return keys(hintParts([["⇧enter", "review"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected?.kind === "project-review") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       const group = selected?.kind === "owner" || selected?.kind === "repo" ? selected : undefined;
       const enter = group === undefined ? "open" : `${group.open ? "close" : "open"} ${group.kind === "owner" ? "owner" : "Repo"}`;
       return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);

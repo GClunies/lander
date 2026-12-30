@@ -29,8 +29,7 @@ export function recordState(db: Database, agent: { readonly id: number; readonly
     if (newest?.kind === state.kind && newest.reason === state.reason && newest.stage === state.stage) return;
     db.query<never, [number, HistoryState["kind"], HistoryState["reason"], HistoryState["stage"], number, string]>(
       `INSERT INTO agent_state (agent_id, at, kind, reason, stage) SELECT id, ?, ?, ?, ? FROM agent WHERE id = ? AND block = ?
-        AND NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)
-        AND NOT EXISTS (SELECT 1 FROM project_review WHERE project_review.agent_id = agent.id AND project_review.ended_at IS NOT NULL)`,
+        AND NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)`,
     ).run(at, state.kind, state.reason, state.stage, agent.id, agent.block);
   }).immediate();
 }

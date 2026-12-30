@@ -163,7 +163,7 @@ export function superviseAgents(
    * The state of the agent with the contact, with the stage of the line that decided it. An agent with Issues or a request has one state
    * for each of them that is not done, from its stage and, in `mergeable`, the merge action of its PR, and it needs the user when one of
    * them does, else the first of them decides. When each of them is done, only the end of the agent moves it, and the first of them gives
-   * the stage. An agent with neither is a review agent or a Project-review agent, with no stage.
+   * the stage. An agent with neither is a review agent, with no stage.
    */
   function stateOf(row: AgentRow, contact: Contact): HistoryState {
     const facts = { contact, firstPrompt: row.session !== null, undelivered: undeliveredSignals(db, row.id).length > 0, resumable: resumable(row) };

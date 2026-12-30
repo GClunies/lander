@@ -1,4 +1,3 @@
-import { type ProjectReview, pullRequestIdsOf } from "../core/project.ts";
 import { isFinal, type Stage } from "../core/stage.ts";
 import { placeOf } from "../core/sync/change.ts";
 import type { Write } from "../core/sync/write.ts";
@@ -303,8 +302,8 @@ export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>
 
 /**
  * The state of the agent `agentId` on a line, when it runs and its harness gave a status. The line waits on `work`, the stage of its
- * Issue or request with the merge action of its PR, or with no `work`, on nothing outside, as a review and a Project review do, and so
- * does each line of an agent whose Issues and request are each done.
+ * Issue or request with the merge action of its PR, or with no `work`, on nothing outside, as a review does, and so does each line of an
+ * agent whose Issues and request are each done.
  */
 export function agentStateOf(agentId: number | null, work: Pick<IssueWork, "stage" | "older_open" | "merge"> | undefined, inputs: AgentInputs): AgentState | undefined {
   const row = inputs.agents.find(({ id }) => id === agentId);
@@ -451,12 +450,6 @@ export function headerLines(
   ];
 }
 
-/** The counts of the Issues and of the merged PRs of a Project review, for example "3 Issues · 4 PRs". */
-export function projectReviewCounts(review: ProjectReview): string {
-  const prs = pullRequestIdsOf(review).length;
-  return `${counted(review.issues.length, "Issue")} · ${counted(prs, "PR")}`;
-}
-
 /** The stage of a line with its reason, as `lander status` gives it, for example "ready · no agent yet". */
 export function stageText(stage: Stage): string {
   return `${stageWord(stage)} · ${plain(stage.reason)}`;
@@ -467,9 +460,8 @@ export type AgentNow = { tab: string; state: AgentState | undefined };
 
 /**
  * The whole text of a line of the list, with no cut and no marker, for `lander status`, for example
- * "    #14 Export · In Progress · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", for a Project review
- * "Project review · Billing · data · 3 Issues · 4 PRs", or for an owner "crexi · 6 Repos · 345 Issues". Only an Issue with a status
- * names its status, after its title. Only a line whose agent runs
+ * "    #14 Export · In Progress · started · the agent has opened no PR · agent ■ needs you · stuck · tab <ID>", or for an owner
+ * "crexi · 6 Repos · 345 Issues". Only an Issue with a status names its status, after its title. Only a line whose agent runs
  * names an agent, and only a line whose newest write is pending names it, as "write pending". A pending create of an Issue names its source, for example
  * `    new Refunds · in acme/data · write pending`.
  */
@@ -478,9 +470,6 @@ export function itemText(item: Item, now: AgentNow | undefined): string {
   if (item.kind === "review" || item.kind === "hand") {
     const pr = `${plain(item.pr.github_repo)}#${item.pr.number} ${plain(item.pr.title)}`;
     return [item.kind === "review" ? `Review queue ${item.count}` : "Review by hand", pr, plain(item.pr.author), ...agent].join(" · ");
-  }
-  if (item.kind === "project-offer" || item.kind === "project-review") {
-    return ["Project review", plain(item.review.project.title), plain(item.repo), projectReviewCounts(item.review), ...agent].join(" · ");
   }
   if (item.kind === "owner") return `${plain(ownerName(item.owner))} · ${ownerCounts(item.repos, item.count)}`;
   if (item.kind === "repo") return `${plain(item.repo)} · ${counted(item.count, "Issue")}`;

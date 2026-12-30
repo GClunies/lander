@@ -49,7 +49,7 @@ export function isFinal(stage: Stage): stage is FinalStage {
 }
 
 /** The newest of the change PRs and fix PRs of one Issue or request, which decides where it is, or undefined when it has no PR. */
-export function newestPullRequest<P extends Pick<PullRequestRow, "id" | "opened_at">>(pullRequests: readonly P[]): P | undefined {
+export function newestPullRequest(pullRequests: readonly PullRequestRow[]): PullRequestRow | undefined {
   return pullRequests.toSorted((a, b) => a.opened_at - b.opened_at || a.id - b.id).at(-1);
 }
 

@@ -1,7 +1,7 @@
 # Agent
 
 - `ARCH-AGENT-001` `launch` in `src/telemetry/launch/launch.ts` is the one start of each kind of agent: it runs the checks of `lander doctor` for the Repo, makes the folder of the tab, starts the harness through the harness contract, and then writes the rows of the agent when the tab opens.
-- `ARCH-AGENT-002` `recordAgent` in `src/core/agent.ts` writes the `agent` row and the rows of its subject in one transaction: the `work` rows, the `review_agent` row, or the `project_review` row with its `project_review_pull_request` rows.
+- `ARCH-AGENT-002` `recordAgent` in `src/core/agent.ts` writes the `agent` row and the rows of its subject in one transaction: the `work` rows or the `review_agent` row.
 - `ARCH-AGENT-003` `readAgents` in `src/core/agent.ts` gives each agent that runs, of each kind, so the board and telemetry watch, notify, and resume each kind with one code path.
 - `ARCH-AGENT-004` Each git command of a start that changes the Repo, which are its fetch, its fast-forward of the default branch, and its `git worktree add`, runs under `lockf` on a lock file of the Repo in the data folder, so two starts from the board, `lander start`, or `lander review` never fetch or add a worktree in one repo at the same time, and the lock ends with the git command also when Lander stops.
 - `ARCH-AGENT-011` `src/telemetry/launch/default-branch.ts` is the one owner of `origin/HEAD`, the default branch of a Repo: the start, `lander end`, and `lander doctor` read it there, and its read of how Lander can fast-forward the default branch changes nothing, so `lander doctor` gives the same reason that a start acts on.

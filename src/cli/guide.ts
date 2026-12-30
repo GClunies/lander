@@ -11,11 +11,11 @@ const words = glossary.split("\n## Words to avoid\n")[0] ?? glossary;
 
 const about = `# Lander
 
-Lander executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. Lander starts each agent in its own Rex tab. An agent executes one Issue, one request, or the Issues of a Project, or it reviews a PR or the merged changes of a Project. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the agent of its Issue or request. Only a signal moves an Issue or request to its next stage, up the rungs of its Repo, until it is landed.
+Lander executes software work with agents. Each Repo has Issues in GitHub or Linear, and Projects that group them. Lander starts each agent in its own Rex tab. An agent executes one Issue, one request, or the Issues of a Project, or it reviews a PR. Telemetry polls GitHub and Linear in the background, stores each signal, and delivers it to the agent of its Issue or request. Only a signal moves an Issue or request to its next stage, up the rungs of its Repo, until it is landed.
 
 ## How to work with Lander
 
-- Run \`lander status\` to see the board now: each owner, Repo, Project, Issue, request, line of the review queue, and Project review, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent.
+- Run \`lander status\` to see the board now: each owner, Repo, Project, Issue, request, and line of the review queue, with its stage, the reason, the status of its agent, and the ID of the Rex tab of its agent.
 - Only Lander starts the work of an Issue, a Project, or a request: the user starts it from the board, or an agent runs \`lander start\`. Lander then runs the work in a new agent in its own Rex tab, so \`lander status\` shows which agent works on which Issue, and in which tab. Work that starts in any other place has no line on the board.
 - Make, edit, and delete the Issues and Projects of a Repo with \`lander issue new\`, \`lander issue edit\`, \`lander issue delete\`, \`lander project edit\`, and \`lander project delete\`, not with \`gh\`, \`linear\`, or the web page of the Tracker. Lander sends its own change at once and reads it back, so the board shows it within seconds, and a change made in any other way shows only at the next poll. The \`lander\` CLI makes no Project, so make a Project in the Tracker, and the board shows it at the next poll.
 - When you make or edit an Issue, for example with \`lander issue new\`, do not do its work in your own session. Run \`lander start\` for it only when the user asks. Otherwise the user starts it from the board.
