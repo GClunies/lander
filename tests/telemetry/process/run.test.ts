@@ -106,7 +106,7 @@ test("after SIGTERM, telemetry starts no new poll and no new delivery, and it ex
   const { child, lines } = telemetryOf(home);
   try {
     await until(() => lines.includes("deliver") && lines.filter((line) => line === "github").length >= 2);
-    expect(lines[0]).toBe("Telemetry runs. It polls GitHub and Linear every 60 seconds.");
+    expect(lines[0]).toBe("Telemetry runs. It polls the Issues and PRs of GitHub and Linear every 30 seconds, and the review queue and the options every 5 minutes.");
     child.kill("SIGTERM");
     await until(() => lines.includes("SIGTERM"));
     // A new signal of #14, written by another process, as a poll of a board writes it.

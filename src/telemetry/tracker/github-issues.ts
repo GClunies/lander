@@ -17,9 +17,11 @@ const issueFields = `id number title body url state updatedAt
   parent { id }
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }`;
 
+// A page of 20 Issues: GitHub counts each nested connection of `issueFields` once for each Issue of the page, so a page of 20 costs
+// 1 point, and a page of 100 costs 5, which a poll of 11 repositories every 30 seconds would make 6,600 points an hour.
 const openQuery = `query ($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issues(first: 100, after: $after, states: [OPEN]) {
+    issues(first: 20, after: $after, states: [OPEN]) {
       pageInfo { hasNextPage endCursor }
       nodes { ${issueFields} }
     }
@@ -67,6 +69,9 @@ const issue = z.object({
   parent: z.object({ id: z.string() }).nullable(),
   closedByPullRequestsReferences: z.object({ nodes: z.array(z.object({ number: z.number(), repository })) }),
 });
+
+/** The Issue or PR of a repository with the newest update, or none for a repository with neither. GitHub lists each PR with the Issues. */
+const newestItem = z.array(z.object({ id: z.number(), updated_at: time })).max(1);
 
 const openIssues = z.object({
   repository: z.object({
@@ -126,6 +131,11 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
 export function githubIssues(github: GitHub): Tracker {
   return {
     name: "github",
+    async newest(source) {
+      // The client sends the ETag of the last answer, so an unchanged list gets a 304, which GitHub does not count against the rate limit.
+      const [item] = await github.get(`/repos/${source}/issues?state=all&sort=updated&direction=desc&per_page=1`, newestItem);
+      return item === undefined ? "" : `${item.id}:${item.updated_at}`;
+    },
     async open(source) {
       const { owner, name } = ownerAndName(source);
       const nodes = await allPages(async (after) => (await github.graphql(openQuery, { owner, name, after }, openIssues)).repository.issues);

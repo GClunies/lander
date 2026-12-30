@@ -5,7 +5,7 @@ import { addDelete, readDeleteSubject } from "../../../src/core/sync/delete.ts";
 import { readIssueValues } from "../../../src/core/sync/values.ts";
 import { addEdit, readWrites } from "../../../src/core/sync/write.ts";
 import { NotFound, Refused } from "../../../src/telemetry/github.ts";
-import { pollIssues, recordIssue } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, recordIssue, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { LinearRefused } from "../../../src/telemetry/tracker/linear.ts";
 import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
 import { commentsAsked, fakeGitHub } from "../fake-github.ts";
@@ -296,7 +296,7 @@ test("after a delete, the next poll closes the row of each Issue that the Tracke
   afterAll(() => linear.stop());
   const rows = () => world.db.query("SELECT count(*) AS n FROM issue").get();
   const before = rows();
-  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, ({ error }) => world.warnings.push(error.message), () => 2_000);
+  await pollIssues(world.db, { github: github.github, linear: linear.linear }, repos, sourceMarks(), ({ error }) => world.warnings.push(error.message), () => 2_000);
   expect(rows()).toEqual(before);
   const facts = world.db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE observed_at = 2000 AND fact LIKE '%was%' ORDER BY id").all().map(({ fact }) => fact);
   expect(facts).toEqual(["#12 was deleted", "DATA-12 was trashed", "DATA-19 was trashed"]);

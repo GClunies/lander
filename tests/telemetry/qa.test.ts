@@ -6,7 +6,7 @@ import { readWrites } from "../../src/core/sync/write.ts";
 import { readWork } from "../../src/core/work.ts";
 import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../../src/telemetry/tracker/issues.ts";
 import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
 import { fakeGitHub, githubComments } from "./fake-github.ts";
 import { epochDays, metricsOf, noStop, row, scene, startAgent } from "./scene.ts";
@@ -150,7 +150,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const writers = connectWriters(github.github, noLinear);
   /** One poll of telemetry: the Issues, then the rungs, then the writes to the Tracker, then a reconcile that writes the facts and delivers them. */
   const poll = async () => {
-    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, ({ error }) => warn(error.message), () => 2_000);
+    await pollIssues(scenery.db, { github: github.github, linear: noLinear }, repos, sourceMarks(), ({ error }) => warn(error.message), () => 2_000);
     await pollRungs(scenery.db, github.github, scenery.control.config, ({ error }) => warn(error.message), () => 2_000, noStop);
     await writeTrackers({ db: scenery.db, github: github.github, warn, now: () => 3_000 }, writers, scenery.control.config);
     telemetry.reconcile();

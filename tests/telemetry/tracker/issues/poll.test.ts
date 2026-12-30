@@ -2,20 +2,19 @@ import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { z } from "zod";
-import { checkConfig } from "../../../src/core/config/load.ts";
-import { openDatabase } from "../../../src/core/database.ts";
-import { forgetAgent } from "../../../src/core/agent.ts";
-import { readWork } from "../../../src/core/work.ts";
-import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
-import { githubBefore, githubEdited, linearBefore } from "./before.ts";
-import type { FailedRead } from "../../../src/telemetry/process/background.ts";
-import { failureOf, fakeGitHub, githubComments, recording } from "../fake-github.ts";
-import { fakeLinear, linearComments, noLinear } from "./fake-linear.ts";
-import { scratchFolder } from "../../scratch.ts";
-import { withProjects } from "./fake-projects.ts";
+import { checkConfig } from "../../../../src/core/config/load.ts";
+import { openDatabase } from "../../../../src/core/database.ts";
+import { forgetAgent } from "../../../../src/core/agent.ts";
+import { readWork } from "../../../../src/core/work.ts";
+import { pollIssues, sourceMarks } from "../../../../src/telemetry/tracker/issues.ts";
+import { githubBefore, githubEdited, linearBefore } from "../before.ts";
+import type { FailedRead } from "../../../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, githubComments, recording } from "../../fake-github.ts";
+import { fakeLinear, linearComments, noLinear } from "../fake-linear.ts";
+import { scratchFolder } from "../../../scratch.ts";
+import { withProjects } from "../fake-projects.ts";
+import { askedIds, githubNode, openRead, signals, startAgent, totalChanges } from "./given.ts";
 
-const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY id").all().map((s) => s.fact);
-const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
 /** The URL of each Issue with the label, in the order of its row. */
 const labeled = (db: Database, label: string) =>
   db.query<{ url: string }, [string]>("SELECT url FROM issue WHERE EXISTS (SELECT 1 FROM json_each(issue.labels) WHERE value = ?) ORDER BY id").all(label).map(({ url }) => url);
@@ -30,13 +29,6 @@ async function stages(db: Database) {
   return Object.fromEntries(readWork(db, await configOf()).issues.map((issue) => [issue.key, `${issue.stage.kind} · ${issue.stage.reason}`]));
 }
 
-/** Gives the Issue a work row in a new agent of its Repo. */
-function startAgent(db: Database, key: string): void {
-  db.run("INSERT INTO agent (repo_id, harness) SELECT repo_id, 'fake' FROM issue WHERE key = ?", [key]);
-  db.run("INSERT INTO work (agent_id, issue_id) SELECT last_insert_rowid(), id FROM issue WHERE key = ?", [key]);
-}
-
-
 describe("a poll of the Issues of GClunies/lander", async () => {
   const responses = await recording("github-GClunies-lander-issues");
   const views = { before: githubBefore(responses), labeled: githubEdited(responses, 15, { labels: { nodes: [{ id: "LA_lander", name: "lander" }] } }) };
@@ -44,7 +36,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
   const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":') && view !== "now" ? views[view] : responses[request])));
   const db = openDatabase(":memory:");
   let now = 1;
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), () => now);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => now);
   await poll();
 
   test("writes each Issue, its Project, and its native blocked-by links", () => {
@@ -139,7 +131,7 @@ test("a PR whose work row the cleanup of a failed start removes while telemetry 
     if (request === "GET /repos/GClunies/lander/pulls/50") forgetAgent(db, 1);
     return request.startsWith('POST /graphql {"owner":') ? before : responses[request];
   }));
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), () => 1);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => 1);
   await poll();
   startAgent(db, "#14");
   await poll();
@@ -173,7 +165,7 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
   const db = openDatabase(":memory:");
   const warnings: string[] = [];
   let now = 1;
-  const poll = () => pollIssues(db, { github: github.github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], ({ error }) => warnings.push(error.message), () => now);
+  const poll = () => pollIssues(db, { github: github.github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], sourceMarks(), ({ error }) => warnings.push(error.message), () => now);
   await poll();
 
   test("writes the same rows through the Linear SDK, with a blocked-by link for each blocking relation and none for another relation", () => {
@@ -228,8 +220,6 @@ describe("a poll of the Issues of the Linear team DATA", async () => {
 });
 
 const githubNodes = z.object({ data: z.object({ nodes: z.array(z.record(z.string(), z.unknown())) }) });
-/** The IDs of a read by ID, from the request. */
-const askedIds = (request: string) => z.object({ ids: z.array(z.string()) }).parse(JSON.parse(request.slice("POST /graphql ".length))).ids;
 const rowColumns = "SELECT issue.key, issue.title, issue.body, issue.url, issue.state, issue.labels, project.title AS project FROM issue LEFT JOIN issue_project ON issue_project.issue_id = issue.id AND issue_project.position = 0 LEFT JOIN project ON project.id = issue_project.project_id";
 const givenNode = z.object({
   number: z.number(),
@@ -254,28 +244,6 @@ function rowOfNode(node: unknown) {
   };
 }
 
-/** A GitHub Issue as GitHub gives it, with no label, assignee, milestone, Project, or PR. */
-function githubNode(repo: string, number: number, fields: Record<string, unknown> = {}) {
-  return {
-    id: `I_${repo.replace("/", "_")}_${number}`,
-    number,
-    title: `Issue ${number} of ${repo}`,
-    body: "",
-    url: `https://github.com/${repo}/issues/${number}`,
-    state: "OPEN",
-    updatedAt: "2026-12-17T00:00:00Z",
-    repository: { nameWithOwner: repo },
-    labels: { nodes: [] },
-    assignees: { nodes: [] },
-    milestone: null,
-    projectItems: { nodes: [] },
-    blockedBy: { nodes: [] },
-    parent: null,
-    closedByPullRequestsReferences: { nodes: [] },
-    ...fields,
-  };
-}
-const openRead = (nodes: unknown[]) => ({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
 const idReads = (github: ReturnType<typeof fakeGitHub>) => github.requests.filter(({ request }) => request.startsWith('POST /graphql {"ids":')).length;
 
 describe("a read by ID of the GitHub Issues that left the open read of GClunies/lander", async () => {
@@ -301,7 +269,7 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
   }));
   const db = openDatabase(":memory:");
   let now = 1;
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), () => now);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => now);
   await poll();
   startAgent(db, "#4");
   startAgent(db, "#7");
@@ -357,7 +325,7 @@ test("when the read by ID fails, each Issue that left the open read closes, and 
   }));
   const db = openDatabase(":memory:");
   const failures: FailedRead[] = [];
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (failure) => failures.push(failure), () => 2);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), (failure) => failures.push(failure), () => 2);
   await poll();
   const count = signals(db).length;
   view = "now";
@@ -389,7 +357,7 @@ test("in a Repo with two sources, a source whose open read fails changes none of
   }));
   const db = openDatabase(":memory:");
   const failures: FailedRead[] = [];
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander", "acme/other"], linear: [] }], (failure) => failures.push(failure), () => 1);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander", "acme/other"], linear: [] }], sourceMarks(), (failure) => failures.push(failure), () => 1);
   await poll();
   const landerRows = () => db.query("SELECT * FROM issue WHERE url LIKE 'https://github.com/GClunies/lander/%' ORDER BY id").all();
   const lander = landerRows();
@@ -417,7 +385,7 @@ test("the open Issues of a GitHub repository that a Repo of the config no longer
     return request === `POST /graphql {"ids":["${old.id}"]}` ? { data: { nodes: [old] } } : undefined;
   });
   const db = openDatabase(":memory:");
-  const poll = (sources: string[]) => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: sources, linear: [] }], ({ error }) => github.warnings.push(error.message), () => 1);
+  const poll = (sources: string[]) => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: sources, linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => 1);
   await poll(["acme/old"]);
   const count = signals(db).length;
   await poll([]);
@@ -439,7 +407,7 @@ test("an Issue of a Repo that the config no longer names blocks nothing, and the
   });
   const db = openDatabase(":memory:");
   const lander = { name: "lander", github: ["acme/a"], linear: [] };
-  const poll = (repos: (typeof lander)[]) => pollIssues(db, { github: github.github, linear: noLinear }, repos, ({ error }) => github.warnings.push(error.message), () => 1);
+  const poll = (repos: (typeof lander)[]) => pollIssues(db, { github: github.github, linear: noLinear }, repos, sourceMarks(), ({ error }) => github.warnings.push(error.message), () => 1);
   await poll([lander, { name: "other", github: ["acme/b"], linear: [] }]);
   expect(signals(db)).toContain("#2 blocks #1");
   const count = signals(db).length;
@@ -474,7 +442,7 @@ describe("a read by ID of the Linear Issues that left the open read of the team 
   const db = openDatabase(":memory:");
   const warnings: string[] = [];
   let at = 1;
-  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], ({ error }) => warnings.push(error.message), () => at);
+  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], sourceMarks(), ({ error }) => warnings.push(error.message), () => at);
   await poll();
   view = now;
   at = 2;

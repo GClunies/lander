@@ -47,7 +47,7 @@ test("the header names a newer release that telemetry tells, and u installs it, 
     const log = join(home, ".local", "share", "lander", "telemetry.log");
     const starts = () => readFileSync(log, "utf8").split("\n").filter((line) => line.startsWith("Telemetry runs"));
     for (const end = Date.now() + 5000; starts().length === 0 && Date.now() < end; ) await Bun.sleep(100);
-    expect(starts()).toEqual(["Telemetry runs. It polls GitHub and Linear every 60 seconds."]);
+    expect(starts()).toEqual(["Telemetry runs. It polls the Issues and PRs of GitHub and Linear every 30 seconds, and the review queue and the options every 5 minutes."]);
   } finally {
     await screen.end();
     telemetryOf(home, "stop", installed);

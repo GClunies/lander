@@ -143,6 +143,56 @@ test("the failed reads of a poll that a GitHub rate limit stops do not count, an
   expect(lines).toEqual([failed.error.message, `stopped after 1 more poll: ${failed.error.message}`]);
 });
 
+test("a failed read of the slow rounds that repeats in each of its rounds writes one line and keeps failing, while many polls end between them", () => {
+  const lines: string[] = [];
+  const failing: (readonly FailingRead[])[] = [];
+  const warnings = pollWarnings((line) => lines.push(line), (reads) => failing.push(reads), () => 0);
+  const failed = options("Linear answered 401.");
+  for (const fails of [true, true, true, false]) {
+    if (fails) warnings.slow.failed(failed);
+    for (let poll = 0; poll < 10; poll += 1) warnings.endPoll();
+    warnings.slow.endPoll();
+  }
+  expect(lines).toEqual([failed.error.message, `stopped after 2 more reads: ${failed.error.message}`]);
+  expect(failing).toEqual([[{ tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 0 }], []]);
+});
+
+test("the reads that keep failing are those of the polls and of the slow rounds together, and change only when one of them changes", () => {
+  const failing: (readonly FailingRead[])[] = [];
+  const warnings = pollWarnings(() => undefined, (reads) => failing.push(reads), () => 0);
+  const issues: FailedRead = { tracker: "github", source: "acme/data", read: "Issues", error: new GitHubError("POST /graphql", "GitHub answered 502.", "unavailable") };
+  const failedOptions = options("Linear answered 401.");
+  const poll = (fails: boolean) => {
+    if (fails) warnings.failed(issues);
+    warnings.endPoll();
+  };
+  const read = (fails: boolean) => {
+    if (fails) warnings.slow.failed(failedOptions);
+    warnings.slow.endPoll();
+  };
+  poll(true);
+  poll(true);
+  read(true);
+  poll(true);
+  read(true);
+  poll(true);
+  read(false);
+  const issuesFailing: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", kind: "unavailable", since: 0 };
+  const optionsFailing: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 0 };
+  expect(failing).toEqual([[issuesFailing], [issuesFailing, optionsFailing], [issuesFailing]]);
+});
+
+test("a warning with a key repeats while its text changes, and its stop line gives the first message of the run", () => {
+  const lines: string[] = [];
+  const warnings = pollWarnings((line) => lines.push(line), () => undefined, () => 0);
+  for (const seconds of [41, 45, 50]) {
+    warnings.warn(`The poll took ${seconds} seconds.`, "slow poll");
+    warnings.endPoll();
+  }
+  warnings.endPoll();
+  expect(lines).toEqual(["The poll took 41 seconds.", "stopped after 2 more polls: The poll took 41 seconds."]);
+});
+
 const failingOptions: FailingRead = { tracker: "linear", source: "PD", read: "options", problem: "Linear answered 401.", kind: "signIn", since: 1_000 };
 const failingIssues: FailingRead = { tracker: "github", source: "acme/data", read: "Issues", problem: "GitHub answered 502.", kind: "unavailable", since: 2_000 };
 /** A resume by telemetry that moved an agent to a new tab. */

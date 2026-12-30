@@ -10,7 +10,7 @@ import { addCreate, addEdit, type NewIssue, readWrites } from "../../../src/core
 import { readWork } from "../../../src/core/work.ts";
 import { GitHubError, RateLimited, Refused } from "../../../src/telemetry/github.ts";
 import { pollWarnings } from "../../../src/telemetry/process/background.ts";
-import { pollIssues, recordIssue } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, recordIssue, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { sendWrites, type Writer } from "../../../src/telemetry/tracker/send.ts";
 import { connectWriters } from "../../../src/telemetry/tracker/write.ts";
 import { scratchFolder } from "../../scratch.ts";
@@ -406,7 +406,7 @@ async function moveWorld(teams: string[], priority = false) {
   const config = await configOf(teams);
   const warnings: string[] = [];
   const github = fakeGitHub(() => undefined).github;
-  const poll = () => pollIssues(db, { github, linear: linear.linear }, config.repos, ({ error }) => warnings.push(error.message), () => 1);
+  const poll = () => pollIssues(db, { github, linear: linear.linear }, config.repos, sourceMarks(), ({ error }) => warnings.push(error.message), () => 1);
   await poll();
   db.run("INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'DATA', 'team', NULL, 'team-data', 'Data'), ('linear', 'OPS', 'team', NULL, 'team-ops', 'Operations')");
   const id = db.query<{ id: number }, []>("SELECT id FROM issue WHERE key = 'DATA-155'").get()?.id ?? 0;

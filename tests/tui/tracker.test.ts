@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openUserDatabase } from "../../src/core/database.ts";
-import { pollIssues } from "../../src/telemetry/tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../../src/telemetry/tracker/issues.ts";
 import { githubBefore } from "../telemetry/tracker/before.ts";
 import { fakeGitHub, recording } from "../telemetry/fake-github.ts";
 import { noLinear } from "../telemetry/tracker/fake-linear.ts";
@@ -22,7 +22,7 @@ test(
     const home = scratchFolder("lander-home-");
     await configureRepos(home, { lander: "rungs = []\n" });
     const db = openUserDatabase(home);
-    const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), Date.now);
+    const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), Date.now);
     await poll();
 
     // 41 lines give each of the 17 Issues a line above the preview and the rule.

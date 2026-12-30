@@ -32,10 +32,37 @@ type Gone = { id: number; repo_id: number; source: string; source_id: string; ke
 /** What a poll does with a row that no open read gives: write the Issue as the Tracker gives it, close the row with this signal, or nothing. */
 type Verdict = { write: Written } | { close: { source_id: string; fact: string } } | null;
 /**
- * The open reads of one poll of a Tracker: the ID of the Repo of each source whose read gave its Issues, each source
- * whose read failed, and the ID of each Repo with a source whose read failed. A source is in lower case.
+ * The open reads of one poll of a Tracker: the ID of the Repo of each source whose read gave its Issues, each source whose read failed, so
+ * the poll keeps its rows as they are, each source whose mark did not change, so its stored open rows are its open Issues, and the ID of
+ * each Repo with a source whose read failed. A source is in lower case.
  */
-type Reads = { read: Map<string, number>; failed: Set<string>; unread: Set<number> };
+type Reads = { read: Map<string, number>; kept: Set<string>; stored: ReadonlySet<string>; unread: Set<number> };
+
+/**
+ * The time after which a poll reads a source in full also when its mark did not change, so a change that moves no Issue in the list of
+ * the source, for example the Status of a Project item, a deleted Issue, or a transfer, reaches the board in at most 5 minutes.
+ */
+const fullReadPeriod = 300_000;
+
+/**
+ * The sources that the last poll followed, the sorted JSON array of the `markKey` of each source of each Repo, and the mark of the
+ * newest change of each source that a poll read in full with no failed read (`Tracker.newest`), with the time of the read of the mark,
+ * by `markKey`. Only the memory of the telemetry process holds them, so the first poll of a run reads each source in full.
+ */
+export type SourceMarks = { followed: string; readonly marks: Map<string, { mark: string; read_at: number }> };
+
+/** The marks of no source, for the first poll of a run. */
+export function sourceMarks(): SourceMarks {
+  return { followed: "", marks: new Map() };
+}
+
+/** A source with the mark that this poll read for it, or null, the time of that read, and whether the poll keeps its rows as they are. */
+type Checked = Source & { mark: string | null; read_at: number; unchanged: boolean };
+
+/** The key of a source in `SourceMarks`. The Repo is part of it, so a source that moves to another Repo of the config is read in full. */
+function markKey(tracker: TrackerName, { source, repo_id }: Source): string {
+  return `${tracker}:${repo_id}:${source.toLowerCase()}`;
+}
 
 /**
  * The part of the ID of a signal that names the new values of a row: the time of the change in the Tracker, and a
@@ -209,10 +236,12 @@ async function linkPullRequests(poll: Reading, tracker: TrackerName, issues: Tra
 
 /**
  * What to do with a row that no open read of this poll gives, from the answer of the read by ID, or undefined when that
- * read failed. The answer ties the row to a source: an Issue in a source whose open read failed changes nothing, the
- * Issue with the same ID in a source whose open read gave its Issues is written as the Tracker gives it, closed, and an
- * Issue with another ID or in a source that the config does not name closes the row. A row with no answer has no
- * source, so it closes only when each source of its Repo gave its open Issues. A closed row changes only by a write.
+ * read failed. The answer ties the row to a source: an Issue in a source whose open read failed changes nothing, and so
+ * does the Issue with the same ID in a source whose mark did not change, because the next full read of that source
+ * decides. The Issue with the same ID in a source whose open read gave its Issues is written as the Tracker gives it,
+ * closed, and an Issue with another ID, also in a source whose mark did not change, or in a source that the config does
+ * not name closes the row. A row with no answer has no source, so it closes only when each source of its Repo gave its
+ * open Issues or had the same mark. A closed row changes only by a write.
  */
 function closeGone(poll: Writing, tracker: TrackerName, row: Gone, answer: Current | undefined, reads: Reads): Verdict {
   const id = `issue:${tracker}:${row.source_id}`;
@@ -226,7 +255,7 @@ function closeGone(poll: Writing, tracker: TrackerName, row: Gone, answer: Curre
   }
   const { issue, hidden } = answer;
   const source = issue.source.toLowerCase();
-  if (reads.failed.has(source)) return null;
+  if (reads.kept.has(source) || (reads.stored.has(source) && issue.source_id === row.source_id)) return null;
   const repo_id = reads.read.get(source);
   if (issue.source_id === row.source_id && repo_id !== undefined) {
     // The Tracker can give the Issue as open when it opened again after the open read.
@@ -245,15 +274,16 @@ function closeGone(poll: Writing, tracker: TrackerName, row: Gone, answer: Curre
 /**
  * Reads the open Issues of each source of the Tracker, and reads again by ID each row of the Tracker in a Repo of the
  * config, `repoIds`, that the open reads no longer give, so that it closes. A row whose Repo names no source of the
- * Tracker is read too, so the rows of a source that left the config close.
+ * Tracker is read too, so the rows of a source that left the config close. The rows of a source of `unchanged` count as
+ * seen, so none of them is read or closes.
  */
-async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], repoIds: number[]): Promise<void> {
-  const reads: Reads = { read: new Map(), failed: new Set(), unread: new Set() };
+async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], unchanged: ReadonlySet<string>, repoIds: number[]): Promise<void> {
+  const reads: Reads = { read: new Map(), kept: new Set(), stored: unchanged, unread: new Set() };
   const open: Written[] = [];
   for (const { source, repo_id } of sources) {
     const issues = await attempt(poll, [{ tracker: tracker.name, source, read: "Issues" }], () => tracker.open(source));
     if (issues === undefined) {
-      reads.failed.add(source.toLowerCase());
+      reads.kept.add(source.toLowerCase());
       reads.unread.add(repo_id);
     } else {
       reads.read.set(source.toLowerCase(), repo_id);
@@ -269,7 +299,7 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], r
       "SELECT issue.id, issue.repo_id, issue.source, issue.source_id, issue.key, issue.url, issue.state, work.id AS work_id FROM issue LEFT JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? AND issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR work.id IS NOT NULL) ORDER BY issue.id",
     )
     .all(tracker.name, configured)
-    .filter(({ source_id, state, work_id }) => !seen.has(source_id) && (state === "open" || (work_id !== null && !isFinal(stage(readWorkRows(poll.db, work_id))))));
+    .filter(({ source, source_id, state, work_id }) => !seen.has(source_id) && !unchanged.has(source.toLowerCase()) && (state === "open" || (work_id !== null && !isFinal(stage(readWorkRows(poll.db, work_id))))));
   // The read by ID reads the rows of each source at once, so a failure is a failed read of the Issues of each of them.
   const goneReads = [...new Set(gone.map((row) => row.source))].map((source) => ({ tracker: tracker.name, source, read: "Issues" as const }));
   const answers = gone.length === 0 ? new Map<string, Current>() : await attempt(poll, goneReads, () => tracker.current(gone.map((row) => row.source_id)));
@@ -300,15 +330,16 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], r
  * shows what its agent posted there, for example the account of its approach. An edit of a comment changes the body of its row. A comment
  * is a text of the agent of the Issue by the rule of `agentOfText`, and it gives no signal. The write reads the `work` rows again in its
  * transaction, so it writes no comment of an Issue whose `work` row the cleanup of a failed start removed during the read (`ARCH-TELEMETRY-002`).
- * One read covers each source of those Issues, so a failure is a failed read of the comments of each of them.
+ * One read covers each source of those Issues, so a failure is a failed read of the comments of each of them. An Issue of a source of
+ * `unchanged` has no new comment, because a new comment changes the mark of its source.
  */
-async function writeComments(poll: Reading, tracker: Tracker): Promise<void> {
+async function writeComments(poll: Reading, tracker: Tracker, unchanged: ReadonlySet<string>): Promise<void> {
   const issues = poll.db
     .query<{ source_id: string; source: string; work_id: number }, [string]>(
       "SELECT issue.source_id, issue.source, work.id AS work_id FROM issue JOIN work ON work.issue_id = issue.id WHERE issue.tracker = ? ORDER BY issue.id",
     )
     .all(tracker.name)
-    .filter(({ work_id }) => !isFinal(stage(readWorkRows(poll.db, work_id))));
+    .filter(({ source, work_id }) => !unchanged.has(source.toLowerCase()) && !isFinal(stage(readWorkRows(poll.db, work_id))));
   if (issues.length === 0) return;
   const reads = [...new Set(issues.map(({ source }) => source))].map((source) => ({ tracker: tracker.name, source, read: "comments" as const }));
   const comments = await attempt(poll, reads, () => tracker.comments(issues.map(({ source_id }) => source_id)));
@@ -351,27 +382,80 @@ async function pollProjects(poll: Reading, tracker: Tracker, repoIds: number[]):
 }
 
 /**
+ * Reads the mark of each source of the Tracker in turn. A source is unchanged when its mark is the one of `marks` and the poll read it
+ * in full less than `fullReadPeriod` ago. A GitHubError or a LinearRequestError of the read gives no mark, so the poll reads the source
+ * in full, and that read reports its own failure. RateLimited stops the poll.
+ */
+async function checkSources(tracker: Tracker, sources: Source[], marks: SourceMarks, now: () => number): Promise<Checked[]> {
+  const checked: Checked[] = [];
+  for (const source of sources) {
+    const read_at = now();
+    const mark = await tracker.newest(source.source).catch((error: unknown) => {
+      if (error instanceof GitHubError || error instanceof LinearRequestError) return null;
+      throw error;
+    });
+    const kept = marks.marks.get(markKey(tracker.name, source));
+    checked.push({ ...source, mark, read_at, unchanged: mark !== null && kept?.mark === mark && read_at - kept.read_at < fullReadPeriod });
+  }
+  return checked;
+}
+
+/**
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and then the Projects of the board by ID, and writes the
  * Repos, the Projects with their text, the Issues with their labels, the blocked-by links, the parent of each Issue, the PRs of each Issue
  * that has an agent, and the comments of each Issue whose agent runs. Each row that changed, except a comment, gets one signal, so a poll
- * that sees no change writes nothing. A GitHubError or a LinearRequestError of a read goes to `failed`, and RateLimited of GitHub stops the poll.
+ * that sees no change writes nothing. A source whose mark did not change since a full read of it less than 5 minutes ago keeps its rows,
+ * with no read of its Issues or its comments, and the Projects of a Tracker are read only when the poll reads a source of it in full. The
+ * poll keeps in `marks` the mark of each source that it read in full with no failed read, forgets the mark of each source with a failed
+ * read, and forgets each mark before any request when the followed sources differ from those of the last poll. A GitHubError or a LinearRequestError of a read goes to `failed`, and RateLimited of GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,
   clients: { github: GitHub; linear: Linear },
   repos: Pick<Config["repos"][number], "name" | "github" | "linear">[],
+  marks: SourceMarks,
   failed: (failure: FailedRead) => void,
   now: () => number,
 ): Promise<void> {
-  const poll: Reading = { db, github: clients.github, failed, now };
   const rows = repos.map((repo) => ({ repo, id: writeRepo(db, repo.name) }));
   const repoIds = rows.map(({ id }) => id);
-  for (const tracker of [githubIssues(clients.github), linearIssues(clients.linear)]) {
-    const sources = rows.flatMap(({ repo, id }) => repo[tracker.name].map((source) => ({ source, repo_id: id })));
+  const trackers = [githubIssues(clients.github), linearIssues(clients.linear)].map((tracker) => ({
+    tracker,
+    sources: rows.flatMap(({ repo, id }) => repo[tracker.name].map((source) => ({ source, repo_id: id }))),
+  }));
+  // A new or a removed source or Repo changes the blockers and the parents of each Issue, and a source that comes back has rows that a
+  // poll closed, so each source is read in full. The check comes before any request, so a RateLimited later in the poll keeps it.
+  const followed = JSON.stringify(trackers.flatMap(({ tracker, sources }) => sources.map((source) => markKey(tracker.name, source))).sort());
+  if (followed !== marks.followed) {
+    marks.marks.clear();
+    marks.followed = followed;
+  }
+  for (const { tracker, sources } of trackers) {
+    // Each source of the Tracker that a read of this poll fails for, so the next poll reads it in full again.
+    const failing = new Set<string>();
+    const poll: Reading = {
+      db,
+      github: clients.github,
+      now,
+      failed: (failure) => {
+        if (failure.tracker === tracker.name) failing.add(failure.source.toLowerCase());
+        failed(failure);
+      },
+    };
+    const checked = await checkSources(tracker, sources, marks, now);
+    const full = checked.filter((source) => !source.unchanged);
+    const unchanged = new Set(checked.filter((source) => source.unchanged).map(({ source }) => source.toLowerCase()));
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
-    await pollTracker(poll, tracker, sources, repoIds);
-    await pollProjects(poll, tracker, repoIds);
-    await writeComments(poll, tracker);
+    await pollTracker(poll, tracker, full, unchanged, repoIds);
+    if (full.length > 0) await pollProjects(poll, tracker, repoIds);
+    await writeComments(poll, tracker, unchanged);
+    // The mark was read before the full read, so a change during the full read moves the mark again, and the next poll reads the source.
+    // A failed read of the mark keeps the mark of the last full read, which still holds when the next mark is the same.
+    for (const { mark, read_at, ...source } of full) {
+      const key = markKey(tracker.name, source);
+      if (failing.has(source.source.toLowerCase())) marks.marks.delete(key);
+      else if (mark !== null) marks.marks.set(key, { mark, read_at });
+    }
   }
 }
 

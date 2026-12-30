@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { forgetAgent } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { readAgentTexts, readIssueDetail } from "../../../src/core/work.ts";
-import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, linearBefore } from "./before.ts";
 import { fakeGitHub, githubComments, recording } from "../fake-github.ts";
 import { fakeLinear, linearComments, noLinear } from "./fake-linear.ts";
@@ -42,7 +42,7 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
     }),
   );
   const db = openDatabase(":memory:");
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], github.failed, () => 1);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), github.failed, () => 1);
   await poll();
   // One Project agent with the Issues #15 and #16. Its first poll reads no comment yet.
   startAgent(db, 1, at("10:00"), ["#15", "#16"]);
@@ -140,7 +140,7 @@ describe("the comments of an Issue of an agent of the Linear team DATA", async (
   afterAll(() => linear.stop());
   const db = openDatabase(":memory:");
   const warnings: string[] = [];
-  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], ({ error }) => warnings.push(error.message), () => 1);
+  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], sourceMarks(), ({ error }) => warnings.push(error.message), () => 1);
   await poll();
   startAgent(db, 1, at("10:00"), ["DATA-154"]);
   const comment = (id: string, body: string, time: string, by: { user?: { name: string; isMe: boolean } | null; botActor?: { name: string | null } | null }) => ({

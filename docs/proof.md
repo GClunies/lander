@@ -715,7 +715,7 @@ Open the board in a second Rex tab of the same session. Run `echo $REX_BLOCK` fi
 | 6 | Nothing. | #C shows `◐ started`, then the same stages as #A, up to `✓ no QA rungs`. | The merge of the PR of #A writes the signal `#C is ready, because no Issue blocks it now`, and telemetry delivers it to the mission. |
 | 7 | Nothing. | The lines show no agent state, because each payload is in a final stage. The Project line still shows `0/3 landed`, because `no QA rungs` is not `landed`. | Each payload is merged in a Repo with no QA rungs. |
 
-The board reads the database again after each commit of telemetry, and telemetry polls every 60 seconds. So a stage that lasts less than one poll, for example `mergeable` with no required review, can show for a short time only.
+The board reads the database again after each commit of telemetry, and telemetry polls the Issues and PRs every 30 seconds. So a stage that lasts less than one poll, for example `mergeable` with no required review, can show for a short time only.
 
 ### The record
 

@@ -71,6 +71,11 @@ export type TrackerComment = { source_id: string; author: string; author_kind: "
 /** The reads of one Tracker. The name of the Tracker is also its key in each Repo of the config. */
 export type Tracker = {
   name: TrackerName;
+  /**
+   * A mark of the newest change of a source, which changes with each change that moves an Issue or a PR of the source in its list, for
+   * example a new Issue, a comment, a label, an assignee, or a close, or null when the Tracker has no mark that its rate limit does not count.
+   */
+  newest(source: string): Promise<string | null>;
   /** The open Issues of a source: a GitHub repository, or a Linear team. */
   open(source: string): Promise<TrackerIssue[]>;
   /** The answer for each of these IDs, by the ID. */

@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { openDatabase } from "../../../src/core/database.ts";
 import { type IssueRef, type ProjectValues, readIssueValues } from "../../../src/core/sync/values.ts";
 import type { FailedRead } from "../../../src/telemetry/process/background.ts";
-import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
 import { githubEdited, linearEdited } from "./before.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
@@ -40,7 +40,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
   const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":"GClunies","name":"lander","after":') && view !== undefined ? view : responses[request])));
   const db = openDatabase(":memory:");
   let now = 1;
-  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], ({ error }) => github.warnings.push(error.message), () => now);
+  const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => now);
   await poll();
 
   test("a poll writes each field as GitHub gives it, with the Status of each Project item", () => {
@@ -116,7 +116,7 @@ describe("a change of the summary or the body of a Project in its Tracker", asyn
     { name: "lander", github: ["GClunies/lander"], linear: [] },
     { name: "data", github: [], linear: ["DATA"] },
   ];
-  const poll = () => pollIssues(db, { github: github.github, linear: linear.linear }, repos, ({ error }) => warnings.push(error.message), () => 1);
+  const poll = () => pollIssues(db, { github: github.github, linear: linear.linear }, repos, sourceMarks(), ({ error }) => warnings.push(error.message), () => 1);
   const projectOf = (tracker: string) => db.query<{ source_id: string; title: string }, [string]>("SELECT source_id, title FROM project WHERE tracker = ? ORDER BY id LIMIT 1").get(tracker);
   const textOf = (sourceId: string) => db.query<ProjectValues, [string]>("SELECT summary, body FROM project WHERE source_id = ?").get(sourceId);
   const signalCount = () => db.query<{ n: number }, []>("SELECT count(*) AS n FROM signal").get()?.n ?? 0;
@@ -152,7 +152,7 @@ test("when the read of the Projects of the board fails, it is a failed read of t
   const github = fakeGitHub((request, query) => (query.includes("shortDescription") ? undefined : projects(request, query)));
   const db = openDatabase(":memory:");
   const failures: FailedRead[] = [];
-  await pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], (failure) => failures.push(failure), () => 2);
+  await pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), (failure) => failures.push(failure), () => 2);
   expect(failures.map(failureOf)).toMatchObject([{ tracker: "github", source: "GClunies/lander", read: "Projects" }]);
   expect(failures[0]?.error.message).toStartWith('POST /graphql {"ids":');
 });
@@ -180,7 +180,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
   const db = openDatabase(":memory:");
   const warnings: string[] = [];
   let now = 1;
-  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], ({ error }) => warnings.push(error.message), () => now);
+  const poll = () => pollIssues(db, { github: fakeGitHub(() => undefined).github, linear: linear.linear }, [{ name: "data", github: [], linear: ["DATA"] }], sourceMarks(), ({ error }) => warnings.push(error.message), () => now);
   await poll();
 
   test("a poll writes each field as Linear gives it, with the workflow state as the status", () => {
