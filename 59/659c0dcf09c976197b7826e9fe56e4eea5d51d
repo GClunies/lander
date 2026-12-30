@@ -1,0 +1,29 @@
+src/core/review-queue.ts
+  s_43a839d6c32717::t_d5aa6523686087 187
+tests/core/database/old-migration.test.ts
+  s_43a839d6c32717::t_f13b8fc9633021 14,31,51,145,170-276
+tests/core/database/migration.test.ts
+  s_43a839d6c32717::t_ea3862ebc631da 423
+  s_43a839d6c32717::t_3cb8fca20c594d 413
+  s_43a839d6c32717::t_c213cc52b5eb86 410-412
+  s_43a839d6c32717::t_35a9d5f14e97e1 414-416,420-422
+  s_43a839d6c32717::t_25623c28c92d3c 424-426
+src/core/stage.ts
+  s_43a839d6c32717::t_d5aa6523686087 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "59659c0dcf09c976197b7826e9fe56e4eea5d51d",
+  "prompts": {},
+  "sessions": {
+    "s_43a839d6c32717": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "f52c8932fd69",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
