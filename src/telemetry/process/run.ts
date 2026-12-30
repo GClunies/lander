@@ -11,41 +11,55 @@ import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
 import { endAbandonedAgents } from "../end.ts";
 import { superviseAgents } from "../supervise.ts";
-import { pollIssues } from "../tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../tracker/issues.ts";
 import { connectLinear, linearToken } from "../tracker/linear.ts";
 import { connectOptionReads, pollOptions } from "../tracker/options.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../tracker/write.ts";
 import { type FailedRead, logOf, pollWarnings, trimLog } from "./background.ts";
 import { version } from "./build.ts";
 import { followReleases } from "./release.ts";
+import { schedule } from "./schedule.ts";
 import { claim, noRexNotice } from "./socket.ts";
 import { exitOnStop } from "./stop.ts";
 
-/** The time between two polls. GitHub asks for a poll on a fixed schedule, only as often as the work needs. */
-const interval = 60_000;
+/**
+ * The time from the start of one poll of the Issues and PRs to the start of the next. A change then reaches the board in at most the
+ * schedule and one poll, with no sleep after a long poll. GitHub asks for a poll on a fixed schedule, only as often as the work needs,
+ * and a poll every 30 seconds uses a small part of the rate limits of GitHub and Linear.
+ */
+const pollPeriod = 30_000;
+
+/** The time from the start of one read of the review queue and the options to the start of the next. They took about 60 seconds of each poll, and a new PR to review or a new label can wait some minutes. */
+const readPeriod = 300_000;
 
 /** The longest time that a stop waits for the deliveries and the resumes that run. A delivery takes some seconds. */
 const stopLimit = 30_000;
 
 /**
- * The `lander telemetry` process. It polls GitHub and Linear until it stops, writes each fact and each signal to the database:
- * first the Issues of each Repo of the config with their PRs, then the values that a user can pick for each source of the config, then the PRs of the branch of each request, then the facts
- * of each PR, then, when no read of Issues or PRs failed, it ends each agent whose Issues closed or were deleted with no PR of the agent, and then the rungs of each merged Issue or request. Then it derives the writes of the stage, the `status` of each rung where
- * a merge commit got live on its Issue and the close of each landed Issue, and sends each pending write.
+ * The `lander telemetry` process. It polls GitHub and Linear until it stops, and writes each fact and each signal to the database, on
+ * two schedules that run beside each other, so a long read of one never delays the other. Every 30 seconds from the start of one poll to the
+ * start of the next, or at once after a longer poll, the poll of the Issues and PRs reads the Issues of each Repo of the config with their
+ * PRs, of a GitHub repository only when the mark of its newest change moved or 5 minutes passed since its last full read, then the PRs of the branch of each request, then the facts of each PR, then, when no read of Issues or PRs failed, it ends each
+ * agent whose Issues closed or were deleted with no PR of the agent, and then the rungs of each merged Issue or request. Then it derives
+ * the writes of the stage, the `status` of each rung where a merge commit got live on its Issue and the close of each landed Issue, and
+ * sends each pending write. Every 5 minutes on its own schedule, the read of the review queue and the options reads the open PRs of each
+ * GitHub repository of the config and the values that a user can pick for each source of the config.
  * It delivers each new signal to its agent, and it reads the agents again and sends the pending writes after each poll and after each
  * commit of another process, for example an agent start or a write of the user on the board. A send that settles a move of a Linear Issue
- * ends the wait for the next poll, so the poll writes the moved Issue at once. Before each poll, it reads `config.toml` again when the file changed, so a Repo that
- * the setup adds gets polled with no restart. One process runs for each database file: it listens on the socket `telemetry.sock` next
- * to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the board starts writes there.
- * After each poll, after each commit of another process, and after each tab that it closes, it closes each empty Rex session of a Repo of
- * the config, one check at a time.
- * Each warning of the process, of a poll, of the agents, of the config, or of the check for a release, goes through one `pollWarnings`, so a warning that repeats is
- * written once, and once more when it stops. Each failed read of GitHub or Linear of a poll goes there too, and the socket tells each
- * connection the reads that keep failing and the agents whose resume by the process ended. It finds rex one time at its start, and tells
- * each connection whether it found it. When it found no rex, it writes one warning for it, and watches and resumes no agent. Beside the
- * polls, the check of `followReleases` reads the latest release of Lander with no sign-in every `release_check_minutes` of the config that
- * the polls read last, and the socket tells each connection the newer release; a source build makes no check.
- * On SIGTERM or SIGINT, it starts no new poll, no new delivery, and no new resume, kills each command of a rung that runs, tells each
+ * ends the wait for the next poll, so the poll writes the moved Issue at once. Before each poll, it reads `config.toml` again when the
+ * file changed, so a Repo that the setup adds gets polled with no restart. One process runs for each database file: it listens on the
+ * socket `telemetry.sock` next to the file. Before each poll, it keeps `telemetry.log` under its limit, because the telemetry that the
+ * board starts writes there. After each poll, after each commit of another process, and after each tab that it closes, it closes each
+ * empty Rex session of a Repo of the config, one check at a time.
+ * Each warning of the process, of a round, of the agents, of the config, or of the check for a release, goes through one `pollWarnings`,
+ * by the rounds of its schedule, so a warning that repeats is written once, and once more when it stops. A round that takes longer than
+ * its schedule warns with its duration and its slowest step. Each failed read of GitHub or Linear of a round goes there too, and the
+ * socket tells each connection the reads that keep failing and the agents whose resume by the process ended. It finds rex one time at its
+ * start, and tells each connection whether it found it. When it found no rex, it writes one warning for it, and watches and resumes no
+ * agent. Beside the polls, the check of `followReleases` reads the latest release of Lander with no sign-in every
+ * `release_check_minutes` of the config that the polls read last, and the socket tells each connection the newer release; a source build
+ * makes no check.
+ * On SIGTERM or SIGINT, it starts no new round, no new delivery, and no new resume, kills each command of a rung that runs, tells each
  * connection to the socket what it waits for, and exits when each step that runs ends.
  * When a newer build of Lander migrates the database, it writes the error and exits at once with 1.
  */
@@ -61,7 +75,8 @@ export async function runTelemetry(start: Control): Promise<void> {
   const linear = connectLinear(linearToken, Date.now);
   const writers = connectWriters(github, linear);
   const optionReads = connectOptionReads(github, linear);
-  const { warn, failed, endPoll, retryPoll, check } = pollWarnings((message) => console.warn(`warning: ${message}`), claimed.failing, Date.now);
+  const warnings = pollWarnings((message) => console.warn(`warning: ${message}`), claimed.failing, Date.now);
+  const { warn, failed, slow, check } = warnings;
   if (!found) warn(`${noRexNotice} ${rexSearch}`);
   const configNow = await followConfig(userConfigFile(start.home), (error) => warn(`${error.message} Telemetry keeps the config before the change.`));
   let config = await configNow();
@@ -90,19 +105,63 @@ export async function runTelemetry(start: Control): Promise<void> {
     claimed.stops(pending);
     return ended;
   }, stopLimit);
-  console.log(`Telemetry runs. It polls GitHub and Linear every ${interval / 1000} seconds.`);
+  console.log(`Telemetry runs. It polls the Issues and PRs of GitHub and Linear every ${pollPeriod / 1000} seconds, and the review queue and the options every ${readPeriod / 60_000} minutes.`);
   void followReleases(version, connectGitHub(null, fetch, Date.now), () => config.release_check_minutes, claimed.release, check);
   const poll = { db, github, warn, now: Date.now };
   // The read of the Issues and the sends take turns, so an older read of an Issue never commits after a send confirmed a newer value.
   const turns = inTurn();
-  // A settled move asks for the next poll at once, and ends the wait when the loop waits for it.
-  let moved = false;
-  let wake: () => void = () => undefined;
+  const marks = sourceMarks();
+  // The two schedules run beside each other, so the read of the review queue never delays a poll. Their writes cannot overlap: each one
+  // is one synchronous transaction, and the read writes only rows that the poll does not read.
+  const schedules = { now: Date.now, sleep: Bun.sleep, signal: stop.signal };
+  // A settled move asks for the next poll at once, so the poll writes the moved Issue at once.
   const sendWrites = oneAtATime(async () => {
-    if (await turns(() => writeTrackers(poll, writers, config))) {
-      moved = true;
-      wake();
-    }
+    if (await turns(() => writeTrackers(poll, writers, config))) polls.wake();
+  });
+  const polls = schedule({
+    ...schedules,
+    name: "The poll of the Issues and PRs",
+    period: pollPeriod,
+    rounds: warnings,
+    round: async (step) => {
+      try {
+        await step("trimLog", () => trimLog(logOf(db.filename)));
+        await step("followConfig", async () => {
+          const next = await configNow();
+          if (next === config) return;
+          config = next;
+          agents.configure(config);
+        });
+        let readFailed = false;
+        const failedRead = (failure: FailedRead) => {
+          readFailed ||= failure.read === "Issues" || failure.read === "PRs";
+          failed(failure);
+        };
+        await step("pollIssues", () => turns(() => pollIssues(db, { github, linear }, config.repos, marks, failedRead, Date.now)));
+        await step("linkBranchPullRequests", () => linkBranchPullRequests(db, github, config.repos, failedRead, Date.now));
+        await step("pollPullRequests", () => pollPullRequests(db, github, failedRead, Date.now));
+        // After the reads of the PRs, so a PR that the agent opened in this poll keeps the agent.
+        await step("endAbandonedAgents", () => endAbandonedAgents({ ...start, config }, readFailed, close, notify, warn));
+        await step("pollRungs", () => pollRungs(db, github, config, failed, Date.now, stop.signal));
+        await step("sendWrites", sendWrites);
+      } catch (error) {
+        // A rate limit stops the poll: the close still runs, during the wait, and the schedule warns of the limit at once.
+        if (error instanceof RateLimited) void closeEmpty();
+        throw error;
+      }
+      await step("closeEmpty", closeEmpty);
+      await step("reconcile", () => agents.reconcile());
+    },
+  });
+  const reads = schedule({
+    ...schedules,
+    name: "The read of the review queue and the options",
+    period: readPeriod,
+    rounds: slow,
+    round: async (step) => {
+      await step("pollReviewQueue", () => pollReviewQueue(db, github, config.review_queue, config.repos, slow.failed));
+      await step("pollOptions", () => pollOptions(db, optionReads, config.repos, slow.failed));
+    },
   });
   agents.reconcile();
   watchDatabase(
@@ -118,47 +177,5 @@ export async function runTelemetry(start: Control): Promise<void> {
       process.exit(1);
     },
   );
-  while (!stop.signal.aborted) {
-    try {
-      trimLog(logOf(db.filename));
-      const next = await configNow();
-      if (next !== config) {
-        config = next;
-        agents.configure(config);
-      }
-      moved = false;
-      let readFailed = false;
-      const failedRead = (failure: FailedRead) => {
-        readFailed ||= failure.read === "Issues" || failure.read === "PRs";
-        failed(failure);
-      };
-      await turns(() => pollIssues(db, { github, linear }, config.repos, failedRead, Date.now));
-      await pollOptions(db, optionReads, config.repos, failed);
-      await linkBranchPullRequests(db, github, config.repos, failedRead, Date.now);
-      await pollPullRequests(db, github, failedRead, Date.now);
-      // After the reads of the PRs, so a PR that the agent opened in this poll keeps the agent.
-      await endAbandonedAgents({ ...start, config }, readFailed, close, notify, warn);
-      await pollReviewQueue(db, github, config.review_queue, config.repos, failed);
-      await pollRungs(db, github, config, failed, Date.now, stop.signal);
-      await sendWrites();
-      await closeEmpty();
-      endPoll();
-      agents.reconcile();
-      if (!moved) {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, interval);
-          wake = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-        });
-      }
-    } catch (error) {
-      if (!(error instanceof RateLimited)) throw error;
-      warn(error.message);
-      await closeEmpty();
-      retryPoll();
-      await Bun.sleep(error.until - Date.now());
-    }
-  }
+  await Promise.all([polls.run(), reads.run()]);
 }

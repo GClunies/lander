@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { openDatabase } from "../../../src/core/database.ts";
 import { readIssueValues, readOptions, readTeams } from "../../../src/core/sync/values.ts";
 import { addEdit } from "../../../src/core/sync/write.ts";
-import { pollIssues } from "../../../src/telemetry/tracker/issues.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { connectOptionReads, pollOptions } from "../../../src/telemetry/tracker/options.ts";
 import type { FailedRead } from "../../../src/telemetry/process/background.ts";
 import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
@@ -51,7 +51,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   });
 
   test("a board edit can pick a label that telemetry read", async () => {
-    await pollIssues(db, { github: github.github, linear: noLinear }, repos, ({ error }) => github.warnings.push(error.message), () => 1);
+    await pollIssues(db, { github: github.github, linear: noLinear }, repos, sourceMarks(), ({ error }) => github.warnings.push(error.message), () => 1);
     const issue = db.query<{ id: number }, []>("SELECT id FROM issue WHERE key = '#15'").get()?.id ?? 0;
     const bug = readOptions(db, "github", "GClunies/lander").find(({ name }) => name === "bug");
     expect(addEdit(db, readIssueValues(db, issue), { field: "labels", kind: "add", value: { id: String(bug?.id), name: "bug" } }, 2)).toBeGreaterThan(0);

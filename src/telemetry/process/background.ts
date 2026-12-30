@@ -27,69 +27,35 @@ export function trimLog(log: string): void {
 /** A read of a poll that failed: its Tracker, its source, and what it reads, as `FailingRead` names them, and the error of the read. */
 export type FailedRead = Pick<FailingRead, "tracker" | "source" | "read"> & { readonly error: GitHubError | LinearRequestError };
 
-/**
- * Coalesces the warnings of telemetry by poll, so a failure that each poll repeats writes no line per poll to the log. `warn` gives a
- * message to `write` at once, unless the poll before gave the same message. `endPoll` ends a poll: for each message that later polls
- * repeated and that this poll did not give, it writes one line with the number of polls that repeated it. A warning between two polls,
- * for example of a delivery to an agent, counts in the poll after it.
- *
- * `failed` warns with the message of the error of a read, and keeps the read, unless a rate limit of Linear stopped it: a rate limit is a
- * wait, and not a failure. At `endPoll`, the reads that keep failing are each read, by its Tracker, its source in any case, and what it
- * reads, that failed in this poll and in the poll before, with the first line of the problem and the kind of its first failure in this
- * poll, and the time of `now` at the first failure of the run. So a read whose kind changes keeps the time of its run, and gives the newest
- * kind. `onFailing` gets them when they changed. `retryPoll` starts a poll again that a GitHub rate limit stopped: its warnings keep
- * counting in the poll, and its failed reads do not, because the poll reads each one again.
- *
- * `check` takes the warnings of the check for a newer release, which reads beside the polls at a time of its own, so its warnings count
- * by its reads and not by polls: its `warn` gives a message to `write` unless the read before gave the same message, and its `worked`,
- * as a new message does, ends the run of failures with one line with the number of reads that repeated the message.
- */
-export function pollWarnings(
-  write: (message: string) => void,
-  onFailing: (failing: readonly FailingRead[]) => void,
-  now: () => number,
-): {
-  readonly warn: (message: string) => void;
+/** The warnings and the failed reads of the rounds of one schedule of telemetry, as `pollWarnings` coalesces them. */
+export type Rounds = {
+  readonly warn: (message: string, key?: string) => void;
   readonly failed: (failure: FailedRead) => void;
   readonly endPoll: () => void;
   readonly retryPoll: () => void;
-  readonly check: { readonly warn: (message: string) => void; readonly worked: () => void };
-} {
-  /** The number of polls after its first that repeated each message, for the poll before and for the poll that runs. */
-  let before = new Map<string, number>();
-  let current = new Map<string, number>();
-  /** The time of the first failure of the run of failures of each read that failed in the poll before. */
+};
+
+/**
+ * Coalesces the warnings and the failed reads of the rounds of one schedule, the poll of the Issues and PRs or the read of the review
+ * queue and the options, by its own rounds. `unit` names a round in the stop line. `onEnd` gets the reads that keep failing after each
+ * complete round.
+ */
+function roundsOf(write: (message: string) => void, now: () => number, unit: string, onEnd: (failing: readonly FailingRead[]) => void): Rounds {
+  /** The first message of the run of each key and the number of rounds after its first that repeated the key, for the round before and for the round that runs. */
+  let before = new Map<string, { message: string; repeats: number }>();
+  let current = new Map<string, { message: string; repeats: number }>();
+  /** The time of the first failure of the run of failures of each read that failed in the round before. */
   let runs = new Map<string, number>();
-  /** The first failure of each read in the poll that runs, with its time. */
+  /** The first failure of each read in the round that runs, with its time. */
   let failures = new Map<string, Omit<FailingRead, "since"> & { at: number }>();
-  /** The reads that keep failing that `onFailing` got last. */
-  let failing: readonly FailingRead[] = [];
-  const warn = (message: string) => {
-    if (current.has(message)) return;
-    const repeats = before.get(message);
-    current.set(message, repeats === undefined ? 0 : repeats + 1);
-    if (repeats === undefined) write(message);
-  };
-  /** The message of the run of failures of the check, and the number of reads after its first that repeated it. */
-  let checkRun: { message: string; repeats: number } | undefined;
-  const checkWorked = () => {
-    if (checkRun !== undefined && checkRun.repeats > 0) write(`stopped after ${checkRun.repeats} more ${checkRun.repeats === 1 ? "read" : "reads"}: ${checkRun.message}`);
-    checkRun = undefined;
+  const warn = (message: string, key = message) => {
+    if (current.has(key)) return;
+    const run = before.get(key);
+    current.set(key, run === undefined ? { message, repeats: 0 } : { message: run.message, repeats: run.repeats + 1 });
+    if (run === undefined) write(message);
   };
   return {
     warn,
-    check: {
-      warn(message) {
-        if (checkRun?.message === message) {
-          checkRun.repeats += 1;
-          return;
-        }
-        checkWorked();
-        checkRun = { message, repeats: 0 };
-        write(message);
-      },
-      worked: checkWorked,
-    },
     failed({ tracker, source, read, error }) {
       warn(error.message);
       if (error instanceof LinearRateLimited) return;
@@ -101,8 +67,8 @@ export function pollWarnings(
       failures = new Map();
     },
     endPoll() {
-      for (const [message, repeats] of before) {
-        if (repeats > 0 && !current.has(message)) write(`stopped after ${repeats} more ${repeats === 1 ? "poll" : "polls"}: ${message}`);
+      for (const [key, { message, repeats }] of before) {
+        if (repeats > 0 && !current.has(key)) write(`stopped after ${repeats} more ${repeats === 1 ? unit : `${unit}s`}: ${message}`);
       }
       before = current;
       current = new Map();
@@ -115,9 +81,78 @@ export function pollWarnings(
       }
       runs = next;
       failures = new Map();
-      if (Bun.deepEquals(lasting, failing)) return;
-      failing = lasting;
-      onFailing(failing);
+      onEnd(lasting);
+    },
+  };
+}
+
+/**
+ * Coalesces the warnings of telemetry by the rounds of its schedules, so a failure that each round repeats writes no line per round to
+ * the log. The top-level rounds are the polls of the Issues and PRs, and `slow` holds the rounds of the read of the review queue and the
+ * options, which count by their own rounds, because they run on a slower schedule of their own.
+ *
+ * In each set of rounds, `warn` gives a message to `write` at once, unless the round before gave a warning with the same key, the
+ * message itself when `key` is not given. So a warning whose text changes in each round, for example the duration of a slow poll, can
+ * still repeat. `endPoll` ends a round: for each key that later rounds repeated and that this round did not give, it writes one line
+ * with the number of rounds that repeated it and the first message of the run. A warning between two polls, for example of a delivery to
+ * an agent, counts in the poll after it.
+ *
+ * `failed` warns with the message of the error of a read, and keeps the read, unless a rate limit of Linear stopped it: a rate limit is a
+ * wait, and not a failure. At `endPoll`, the reads that keep failing in its set are each read, by its Tracker, its source in any case,
+ * and what it reads, that failed in this round and in the round before, with the first line of the problem and the kind of its first
+ * failure in this round, and the time of `now` at the first failure of the run. So a read whose kind changes keeps the time of its run,
+ * and gives the newest kind. `onFailing` gets the reads that keep failing of both sets together when they changed. `retryPoll` starts a
+ * round again that a GitHub rate limit stopped: its warnings keep counting in the round, and its failed reads do not, because the round
+ * reads each one again.
+ *
+ * `check` takes the warnings of the check for a newer release, which reads beside the polls at a time of its own, so its warnings count
+ * by its reads and not by polls: its `warn` gives a message to `write` unless the read before gave the same message, and its `worked`,
+ * as a new message does, ends the run of failures with one line with the number of reads that repeated the message.
+ */
+export function pollWarnings(
+  write: (message: string) => void,
+  onFailing: (failing: readonly FailingRead[]) => void,
+  now: () => number,
+): Rounds & {
+  readonly slow: Rounds;
+  readonly check: { readonly warn: (message: string) => void; readonly worked: () => void };
+} {
+  /** The reads that keep failing of the polls, of the slow rounds, and of both, as `onFailing` got them last. */
+  let pollFailing: readonly FailingRead[] = [];
+  let slowFailing: readonly FailingRead[] = [];
+  let failing: readonly FailingRead[] = [];
+  const tell = () => {
+    const both = [...pollFailing, ...slowFailing];
+    if (Bun.deepEquals(both, failing)) return;
+    failing = both;
+    onFailing(failing);
+  };
+  /** The message of the run of failures of the check, and the number of reads after its first that repeated it. */
+  let checkRun: { message: string; repeats: number } | undefined;
+  const checkWorked = () => {
+    if (checkRun !== undefined && checkRun.repeats > 0) write(`stopped after ${checkRun.repeats} more ${checkRun.repeats === 1 ? "read" : "reads"}: ${checkRun.message}`);
+    checkRun = undefined;
+  };
+  return {
+    ...roundsOf(write, now, "poll", (reads) => {
+      pollFailing = reads;
+      tell();
+    }),
+    slow: roundsOf(write, now, "read", (reads) => {
+      slowFailing = reads;
+      tell();
+    }),
+    check: {
+      warn(message) {
+        if (checkRun?.message === message) {
+          checkRun.repeats += 1;
+          return;
+        }
+        checkWorked();
+        checkRun = { message, repeats: 0 };
+        write(message);
+      },
+      worked: checkWorked,
     },
   };
 }

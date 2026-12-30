@@ -20,7 +20,7 @@ async function copy(change?: (folder: string) => void): Promise<string> {
 /** Adds a comment to one source file of a copy, so its binary has the code of this repo and another build. */
 const changeOneSource = (folder: string) => appendFileSync(join(folder, "src", "cli", "main.ts"), "\n// A change of one source file.\n");
 
-const started = "Telemetry runs. It polls GitHub and Linear every 60 seconds.";
+const started = "Telemetry runs. It polls the Issues and PRs of GitHub and Linear every 30 seconds, and the review queue and the options every 5 minutes.";
 /** True when the board shows no Repo, and its header has no line of telemetry. */
 const emptyBoard = (lines: string[]) => lines[3]?.includes("No Repos yet.") === true;
 

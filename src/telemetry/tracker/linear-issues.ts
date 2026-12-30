@@ -175,6 +175,8 @@ function current(node: z.output<typeof currentIssue> | undefined): Current {
 export function linearIssues(linear: Linear): Tracker {
   return {
     name: "linear",
+    // Linear has a budget of its own, 12,500 requests an hour, so each poll reads each team in full.
+    newest: () => Promise.resolve(null),
     async open(team) {
       const nodes = await allPages(async (after) => (await linear.graphql(openQuery, { team, closed: closedStates, after }, issues)).issues);
       return nodes.map(fromLinear);
