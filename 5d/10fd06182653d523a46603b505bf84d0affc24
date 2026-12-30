@@ -1,0 +1,37 @@
+tests/telemetry/process/schedule.test.ts
+  s_8fccea82b6a654::t_9cb81d2a0c4127 12-84
+  s_8fccea82b6a654::t_df8f4a991e1a64 9-11
+  s_8fccea82b6a654::t_f88307c4c0af2e 85-87
+src/telemetry/process/schedule.ts
+  s_8fccea82b6a654::t_1d3e0f801c5e55 4-5,53,82-86
+  s_8fccea82b6a654::t_eb7a5ca9913fa2 11-45,73
+  s_8fccea82b6a654::t_218adc6a20de2b 1-3
+  s_8fccea82b6a654::t_dfc84c2f0e5a72 6-10
+  s_8fccea82b6a654::t_079873c1b81d6e 46-48,50-52
+  s_8fccea82b6a654::t_b37ba42d86ae30 54-56,70-72
+  s_8fccea82b6a654::t_1c98a8dfaa17dc 74-76,79-81
+  s_8fccea82b6a654::t_7c4ba7d7334686 87-89
+src/telemetry/process/run.ts
+  s_8fccea82b6a654::t_eb7a5ca9913fa2 40-46,49-62,78-79,108,113-115
+  s_8fccea82b6a654::t_dddafc2e9db71d 127-152
+  s_8fccea82b6a654::t_9cb83cf9914ecc 39
+  s_8fccea82b6a654::t_191653dd3144be 116-117
+  s_8fccea82b6a654::t_60fe9a2039bb09 124-126
+  s_8fccea82b6a654::t_988d2cff99545c 153-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d10fd06182653d523a46603b505bf84d0affc24",
+  "prompts": {},
+  "sessions": {
+    "s_8fccea82b6a654": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "4ce54d538861",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
