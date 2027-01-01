@@ -8,10 +8,11 @@ import { outcomeMarks, type Part, plain } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 
 /**
- * A text field of an Issue or a Project as Lander last read it: `stored` holds the stored text as its base and as its text, with the draft
- * of the field, the Tracker of the target, and the name of the target, for example `#14` or `the Project "Billing"`.
+ * A text field of an Issue or a Project as Lander last read it: `label` names it in the detail pane, and `stored` holds the stored text as
+ * its base and as its text, with the draft of the field, the Tracker of the target, and the name of the target, for example `#14` or
+ * `the Project "Billing"`.
  */
-export type TextField = { stored: DraftText; draft: Draft | undefined; tracker: TrackerName; name: string };
+export type TextField = { label: string; stored: DraftText; draft: Draft | undefined; tracker: TrackerName; name: string };
 
 /** A text field with a draft. */
 export type Drafted = TextField & { draft: Draft };
@@ -19,12 +20,15 @@ export type Drafted = TextField & { draft: Draft };
 export type IssueTexts = { title: TextField; body: TextField };
 export type ProjectTexts = { summary: TextField; body: TextField };
 
+/** The label of each text of an Issue in its detail pane. */
+export const textLabels = { title: "Title", body: "Description" } as const;
+
 /** The title and the body of the Issue as Lander last read them, each with its draft. */
 export function issueTexts(db: Database, id: number): IssueTexts {
   const target = { kind: "issue", id } as const;
   const { tracker, key, values } = readIssueValues(db, id);
   const drafts = readDrafts(db, target);
-  const text = (field: "title" | "body"): TextField => ({ stored: { target, field, base: values[field], text: values[field] }, draft: drafts.find((draft) => draft.field === field), tracker, name: key });
+  const text = (field: "title" | "body"): TextField => ({ label: textLabels[field], stored: { target, field, base: values[field], text: values[field] }, draft: drafts.find((draft) => draft.field === field), tracker, name: key });
   return { title: text("title"), body: text("body") };
 }
 
@@ -33,7 +37,7 @@ export function projectTexts(db: Database, id: number): ProjectTexts {
   const target = { kind: "project", id } as const;
   const { tracker, title, values } = readProjectValues(db, id);
   const drafts = readDrafts(db, target);
-  const text = (field: "summary" | "body"): TextField => ({ stored: { target, field, base: values[field], text: values[field] }, draft: drafts.find((draft) => draft.field === field), tracker, name: `the Project "${title}"` });
+  const text = (field: "summary" | "body"): TextField => ({ label: field, stored: { target, field, base: values[field], text: values[field] }, draft: drafts.find((draft) => draft.field === field), tracker, name: `the Project "${title}"` });
   return { summary: text("summary"), body: text("body") };
 }
 

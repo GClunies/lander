@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { landerTheme } from "../../../../src/board/theme/theme.ts";
 import { openUserDatabase } from "../../../../src/core/database.ts";
 import { openScreen } from "../../screen.ts";
+import { row, titleRule } from "../scene.tsx";
 import { bothRepos, bottom, cols, list, listBottom, minute, ownerLine, rows, seededHome, shownList, trimmed, wheel } from "./seed.ts";
 
 /**
@@ -96,35 +97,28 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => l[15]?.startsWith("   team") === true && l[28]?.startsWith("   2h") === true));
-    // The fields of the Linear Issue come first, with the first selected.
-    expect(issue.slice(3, 29)).toEqual([
-      " › Project     Billing",
-      "   title       Show the invoice total",
-      "   status      none",
-      "   phase       none",
-      "   body        The invoice page shows the total of each line.",
-      "   labels      none",
-      "   blocked by  none",
-      "   assignees   none",
-      "   milestone   none",
-      "   priority    none",
-      "   estimate    none",
-      "   due date    none",
-      "   team        DATA",
+    const issue = trimmed(await screen.waitFor((l) => l[5]?.startsWith("› Show the invoice total") === true));
+    // The key and the PR come first, then the title, which is selected, the fields of the Linear Issue, its signals, and its description.
+    expect(issue.slice(3, 22)).toEqual([
+      "  DATA-3 · data · Linear · PR 103 open",
       "",
-      " DATA-3 · data",
-      " https://linear.app/acme/issue/DATA-3",
+      "› Show the invoice total",
+      titleRule,
       "",
-      " stage    ◑ CI failed",
-      " reason   check `test` failed",
-      " agent    agent 1",
-      " PRs      PR 103 open  https://github.com/acme/data/pull/103",
-      " age      5m",
+      row("  Status     none", "  Phase      none"),
+      row("  Project    Billing", "  Labels     none"),
+      row("  Priority   none", "  Assignees  none"),
+      row("  Estimate   none", "  Milestone  none"),
+      row("  Blockers   none", "  Due date   none"),
+      "  Team       DATA",
       "",
-      " Signals",
+      "  Signals",
       "   5m  check `test` failed on PR 103",
       "   2h  PR 103 opened",
+      "",
+      "  Description",
+      "  The invoice page shows the total of each line.",
+      "  It rounds each total to cents.",
     ]);
     expect(issue[rows - 1]).toBe(bottom("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));
 
@@ -367,17 +361,17 @@ test(
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjjj\r");
-    await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true);
+    await screen.waitFor((l) => l[3]?.startsWith("  DATA-9 · data") === true && l[last]?.startsWith("  Step 10.") === true);
     screen.press("j");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith("   title") === true))[last]).toBe(" Body");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true)).slice(3, 5)).toEqual(["", "› Fix the typo in the footer"]);
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   phase       none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(titleRule);
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 1.") === true))[3]).toBe("   status      none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[3]).toBe("› Fix the typo in the footer");
     screen.press(wheel("down", 10).repeat(2));
-    await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true);
+    await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true);
     screen.press(wheel("up", 10));
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   phase       none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(titleRule);
   },
   { timeout: 20_000 },
 );

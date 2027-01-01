@@ -13,7 +13,7 @@ function contrast(first: string, second: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-const textTokens = ["text", "muted", "faint", "accent", "good", "warn", "bad"] as const;
+const textTokens = ["text", "muted", "faint", "accent", "good", "warn", "bad", "orange", "purple"] as const;
 const surfaces = ["bg", "raised", "line"] as const;
 
 /** Each text color with each surface where its contrast is under 4.5:1. */
@@ -73,10 +73,11 @@ test("Rose Pine Moon gives its background, its text, and each ANSI color that is
   expect(unreadable(theme)).toEqual([]);
 });
 
-test("each readable ANSI color gives its own text color: 4 the accent, 2 good, 3 warn, 1 bad, and 8 faint", () => {
+test("each readable ANSI color gives its own text color: 4 the accent, 2 good, 3 warn, 1 bad, 5 purple, and 8 faint, and orange is between 1 and 3", () => {
   const palette = ["#3a3a3a", "#ff7a7a", "#7aff8a", "#ffe07a", "#7ab8ff", "#e07aff", "#7affee", "#dddddd", "#b0b0b0", "#ff9a9a", "#9aff9a", "#fff09a", "#9ad0ff", "#f09aff", "#9afff0", "#ffffff"];
   const theme = derived({ defaultBackground: "#101418", defaultForeground: "#f0f0f0", palette });
-  expect(theme).toMatchObject({ accent: palette[4], good: palette[2], warn: palette[3], bad: palette[1], faint: palette[8] });
+  expect(theme).toMatchObject({ accent: palette[4], good: palette[2], warn: palette[3], bad: palette[1], purple: palette[5], faint: palette[8] });
+  expect(theme.orange).toBe("#ffb080");
 });
 
 test("a light terminal theme gives a light board with each text color readable", () => {

@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import type { TelemetryState, TelemetryWatch } from "../../../src/telemetry/process/background.ts";
-import { board, github, height, inside, select, type Shown, width } from "./scene.tsx";
+import { board, github, height, inside, select, type Shown, titleRule, width } from "./scene.tsx";
 
 /**
  * Links of #14 that another process writes, as telemetry does: #15 blocks #14, #14 blocks #16, #17 is a sub-issue of #14, #14 is a
@@ -132,12 +132,14 @@ test("x on an Issue with no link asks in the rule with the effect in its Tracker
   // x in the detail pane of an Issue asks too.
   select(shown, 6);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("https://github.com/acme/data/issues/15")));
+  await waitFor((lines) => lines.includes("  #15 · data · GitHub"));
   setup.mockInput.pressKey("x");
   const github = await waitFor((lines) => joined(lines).includes("Delete #15"));
   expect(joined(github)).toContain("Delete #15 Invoices? GitHub deletes #15 for good, and only an admin of acme/data can delete it.");
   setup.mockInput.pressKey("y");
-  await waitFor((lines) => joined(lines).includes("Pending: delete #15. Telemetry sends it."));
+  const asked = await waitFor((lines) => joined(lines).includes("Pending: delete #15. Telemetry sends it."));
+  // The delete changes no field, so it marks none, and the title shows its outcome.
+  expect(asked.slice(5, 8)).toEqual(["› Invoices", titleRule, ""]);
   const [write] = readWrites(db, "pending");
   expect(write).toMatchObject({ issue_id: 2, field: "issue", kind: "delete", value: { rewire: [] } });
 
@@ -145,6 +147,7 @@ test("x on an Issue with no link asks in the rule with the effect in its Tracker
   telemetry.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = ? WHERE id = ?", [Date.now(), "GitHub refused the delete: Only an admin of acme/data can delete an Issue.", write?.id ?? 0]);
   const failed = await waitFor((lines) => joined(lines).includes("Failed:"));
   expect(joined(failed)).toContain("Failed: delete #15. GitHub refused the delete: Only an admin of acme/data can delete an Issue.");
+  expect(failed.slice(5, 10)).toEqual(["› Invoices", titleRule, "  ✕ failed  delete", "  GitHub refused the delete: Only an admin of acme/data can delete an Issue.", ""]);
   telemetry.close();
 }, 20_000);
 
@@ -241,7 +244,7 @@ test("x in the detail pane deletes the Issue or the Project of the pane, also wh
   setup.mockInput.pressEscape();
   select(shown, 6);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes("https://github.com/acme/data/issues/15")));
+  await waitFor((lines) => lines.includes("  #15 · data · GitHub"));
   const telemetry = openDatabase(userDatabaseFile(home));
   telemetry.run("UPDATE issue SET state = 'closed' WHERE id = 2");
   telemetry.close();

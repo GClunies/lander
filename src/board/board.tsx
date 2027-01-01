@@ -162,7 +162,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   );
   const detail = createMemo(() => {
     const shown = shownDetail();
-    return shown === undefined ? [] : detailSections(db, shown.target, field()?.open, data().work, inputs(), data().now, { width: size().width, height: popupHeight() });
+    return shown === undefined ? [] : detailSections(db, shown.target, field()?.open, data().work, data().now, { width: size().width, height: popupHeight() });
   });
 
   const selected = () => items()[index()];

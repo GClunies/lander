@@ -14,9 +14,9 @@ export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; f
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: IssuePane["target"] | Extract<Opened, { kind: "project" }> | { kind: "texts"; id: number } };
 
-/** The detail pane of the Issue, with its Projects selected, the first field of each Tracker, or of the Project. */
+/** The detail pane of the Issue, with its title selected, the first field of each Tracker, or of the Project. */
 export function paneOf(opened: Opened): Extract<Pane, { kind: "detail" }> {
-  return { kind: "detail", target: opened.kind === "issue" ? { ...opened, field: "projects" } : opened };
+  return { kind: "detail", target: opened.kind === "issue" ? { ...opened, field: "title" } : opened };
 }
 /** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
 export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;

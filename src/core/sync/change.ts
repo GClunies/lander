@@ -41,8 +41,7 @@ export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
 /**
  * The kinds of change that the user can make, from the board or the CLI, to each field of an Issue of each Tracker. A GitHub Issue has
  * many Projects and many assignees, and a Linear Issue has one of each. An Issue opens and closes by its status, and only GitHub takes
- * the state too, from the CLI. Only telemetry closes a Linear Issue when it lands. The order of the keys is the order of the fields at the
- * top of the detail pane of an Issue, which has no field for the state.
+ * the state too, from the CLI. Only telemetry closes a Linear Issue when it lands.
  */
 export const editable = {
   github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },

@@ -3,10 +3,7 @@ import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
 import { readDrafts, saveDraft, storeDraft } from "../../../src/core/sync/draft.ts";
 import { readProjectValues } from "../../../src/core/sync/values.ts";
 import { addEdit, readWrites } from "../../../src/core/sync/write.ts";
-import { board, github, height, inside, select, type Shown, width } from "./scene.tsx";
-
-/** The rule on the last line of the board, with the key hints at the right. */
-const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
+import { board, github, height, inside, keys, select, selectedCell, type Shown, titleRule } from "./scene.tsx";
 
 /** A connection of another process, as telemetry writes with its own. */
 function telemetryOf({ home }: Shown) {
@@ -128,12 +125,12 @@ test("r in the detail pane resends a kept draft after a yes to overwrite the cha
   select(shown, github);
   setup.mockInput.pressKey("R");
   setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines.some((line) => line === " Drafts"));
-  const drafts = pane.indexOf(" Drafts");
+  const pane = await waitFor((lines) => lines.includes("  Drafts"));
+  const drafts = pane.indexOf("  Drafts");
   expect(pane.slice(drafts, drafts + 3)).toEqual([
-    " Drafts",
-    " body     kept      The body on GitHub changed. The body changed in GitHub since you started.",
-    "          r resend my text  v revert to the text of GitHub",
+    "  Drafts",
+    "  Description  kept      The body on GitHub changed. The body changed in GitHub since you started.",
+    "               r resend my text  v revert to the text of GitHub",
   ]);
 
   // r asks first, because the body changed in GitHub, and another key keeps the draft as it is.
@@ -148,7 +145,7 @@ test("r in the detail pane resends a kept draft after a yes to overwrite the cha
   setup.mockInput.pressKey("r");
   await waitFor((lines) => lines[height - 1] === asked(question, "no"));
   setup.mockInput.pressKey("y");
-  const saving = await waitFor((lines) => lines.some((line) => line === " body     saving"));
+  const saving = await waitFor((lines) => lines.includes("  Description  saving"));
   expect(saving[height - 1]).toContain("Pending: body on #14. Telemetry sends it.");
   const resent = readWrites(db, { issue: 1 }).at(-1);
   expect(resent).toMatchObject({ field: "body", base: "Write one agent row for each Issue.", value: "Write one agent row, with its tab.", outcome: null });
@@ -163,22 +160,22 @@ test("r in the detail pane resends a kept draft after a yes to overwrite the cha
   const failed = telemetryOf(shown);
   failed.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = 'GitHub refused the body: Resource not accessible by integration.' WHERE id = ?", [Date.now(), resent?.id ?? -1]);
   failed.close();
-  await waitFor((lines) => lines.some((line) => line.startsWith(" body     kept")));
+  await waitFor((lines) => lines.some((line) => line.startsWith("  Description  kept")));
   setup.mockInput.pressKey("r");
-  await waitFor((lines) => lines.some((line) => line === " body     saving"));
+  await waitFor((lines) => lines.includes("  Description  saving"));
   expect(readWrites(db, { issue: 1 }).at(-1)).toMatchObject({ base: "Write one agent row for each Issue.", value: "Write one agent row, with its tab.", outcome: null });
   const again = telemetryOf(shown);
   again.run("UPDATE write SET settled_at = ?, outcome = 'failed', reason = 'GitHub is down.' WHERE id = ?", [Date.now(), readWrites(again, { issue: 1 }).at(-1)?.id ?? -1]);
   again.close();
-  await waitFor((lines) => lines.some((line) => line.startsWith(" body     kept")));
+  await waitFor((lines) => lines.some((line) => line.startsWith("  Description  kept")));
   setup.mockInput.pressKey("v");
   await waitFor((lines) => lines[height - 1] === asked("Discard your text?", "no"));
   setup.mockInput.pressKey("y");
-  const reverted = await waitFor((lines) => !lines.some((line) => line === " Drafts"));
+  const reverted = await waitFor((lines) => !lines.includes("  Drafts"));
   expect(reverted[height - 1]).toContain("Lander discarded your text of the body of #14.");
   expect(draftOf()).toEqual([]);
-  // The body row shows the text of GitHub.
-  expect(reverted).toContain("   body        Write one agent row for each Issue.");
+  // The description shows the text of GitHub.
+  expect(reverted).toContain("  Write one agent row for each Issue.");
 }, 20_000);
 
 test("with two drafts, r and v ask for the field first, and each answer acts on the draft of that field", async () => {
@@ -192,22 +189,22 @@ test("with two drafts, r and v ask for the field first, and each answer acts on 
   select(shown, github);
   setup.mockInput.pressKey("R");
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line === " title    not saved"));
+  await waitFor((lines) => lines.some((line) => line === "  Title        not saved"));
   setup.mockInput.pressKey("v");
   await waitFor((lines) => lines[height - 1] === keys("Revert which text?  t title  b body  other key cancel"));
   setup.mockInput.pressKey("t");
   await waitFor((lines) => lines[height - 1] === asked("Discard your text?", "no"));
   setup.mockInput.pressKey("y");
-  await waitFor((lines) => !lines.some((line) => line === " title    not saved"));
+  await waitFor((lines) => !lines.some((line) => line === "  Title        not saved"));
   expect(readDrafts(db, issue).map(({ field }) => field)).toEqual(["body"]);
 
   storeDraft(db, { target: issue, field: "title", base: "One agent for one Issue", text: "One agent!" }, Date.now());
   setup.mockInput.pressKey("R");
-  await waitFor((lines) => lines.some((line) => line === " title    not saved"));
+  await waitFor((lines) => lines.some((line) => line === "  Title        not saved"));
   setup.mockInput.pressKey("r");
   await waitFor((lines) => lines[height - 1] === keys("Resend which text?  t title  b body  other key cancel"));
   setup.mockInput.pressKey("b");
-  await waitFor((lines) => lines.some((line) => line === " body     saving"));
+  await waitFor((lines) => lines.includes("  Description  saving"));
   expect(readWrites(db, { issue: 1 }).map(({ field, base, value }) => ({ field, base, value }))).toEqual([{ field: "body", base: "Write one agent row.", value: "Mine." }]);
 }, 20_000);
 
@@ -217,9 +214,8 @@ test("each change of the title stores the draft, a save links it to its write, a
   const draftOf = () => readDrafts(db, issue).map(({ field, base, text, write }) => ({ field, base, text, write: write?.id ?? null }));
   select(shown, github);
   setup.mockInput.pressEnter();
-  setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.includes(" › title       One agent for one Issue▏"));
+  await waitFor((lines) => selectedCell(lines) === "› One agent for one Issue▏");
   // Opening the field stores nothing: only a change does.
   expect(draftOf()).toEqual([]);
   await setup.mockInput.typeText("!");
@@ -241,7 +237,7 @@ test("each change of the title stores the draft, a save links it to its write, a
   // The write closed the field and kept it selected, so e opens it again. It starts from the draft, and a change stores it with the base
   // that the draft started from.
   setup.mockInput.pressKey("e");
-  await waitFor((lines) => lines.includes(" › title       One agent for one Issue!▏"));
+  await waitFor((lines) => selectedCell(lines) === "› One agent for one Issue!▏");
   await setup.mockInput.typeText("?");
   await waitFor(() => draftOf()[0]?.text === "One agent for one Issue!?");
   expect(draftOf()).toEqual([{ field: "title", base: "One agent for one Issue", text: "One agent for one Issue!?", write: null }]);
@@ -251,7 +247,14 @@ test("each change of the title stores the draft, a save links it to its write, a
   await waitFor(() => draftOf()[0]?.text === "");
   setup.mockInput.pressEnter();
   const refused = await waitFor((lines) => lines.some((line) => line.includes("The title of an Issue cannot be empty.")));
-  const row = refused.indexOf(" › title       ▏");
-  expect(refused.slice(row, row + 2)).toEqual([" › title       ▏", "               The title of an Issue cannot be empty."]);
+  // The reason of the failed save stays, under the reason of the refused one.
+  expect(refused.slice(5, 11)).toEqual([
+    "› ▏",
+    titleRule,
+    "  The title of an Issue cannot be empty.",
+    '  ✕ failed  title "One agent for one Issue!"',
+    "  GitHub refused the title: Resource not accessible by integration.",
+    "",
+  ]);
   expect(draftOf()).toEqual([{ field: "title", base: "One agent for one Issue", text: "", write: null }]);
 }, 20_000);

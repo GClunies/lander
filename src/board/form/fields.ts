@@ -1,39 +1,64 @@
 import type { TrackerName } from "../../core/config/user-file.ts";
 import type { Named, StoredIssue, Team, TrackerOption } from "../../core/sync/values.ts";
 import { type Change, editable, priorities } from "../../core/sync/change.ts";
-import { estimatesOff, type Write } from "../../core/sync/write.ts";
-import { type IssueTexts, openText } from "./draft.ts";
+import { estimatesOff, type Write, writeText } from "../../core/sync/write.ts";
+import { type IssueTexts, openText, textLabels } from "./draft.ts";
 import { type Act, type Candidate, type Choice, type Form, formLines, type Step, tail } from "./edit.ts";
-import { broken, capital, fit, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
+import { broken, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
+import { phaseParts } from "../theme/phase.ts";
 
 /** A field of an Issue that the board edits. The state is not one, because a pick of the status opens or closes the Issue. */
 export type Field = Exclude<keyof (typeof editable)["github"] | keyof (typeof editable)["linear"], "state">;
 
-/** A row at the top of the detail pane of an Issue: a field that the board edits, or the phase, which follows the status and takes no edit. */
-export type FieldRow = Field | "phase";
+/** A field of an Issue that the detail pane shows: one that the board edits, or the phase, which follows the status and takes no edit. */
+type Shown = Field | "phase";
+/** A field in the two columns between the title and the body. */
+type Cell = Exclude<Shown, "title" | "body">;
 
-/** The fields of an Issue of the Tracker that the board edits, in the order of their rows. The selection of the detail pane moves over them. */
+/** The rows of the two columns of an Issue of each Tracker. */
+const columns: Record<TrackerName, readonly (readonly [left: Cell | undefined, right: Cell | undefined])[]> = {
+  github: [
+    ["status", "phase"],
+    ["projects", "labels"],
+    ["blockers", "assignees"],
+    [undefined, "milestone"],
+  ],
+  linear: [
+    ["status", "phase"],
+    ["projects", "labels"],
+    ["priority", "assignees"],
+    ["estimate", "milestone"],
+    ["blockers", "due_date"],
+    ["team", undefined],
+  ],
+};
+
+/** The fields of the row that the board edits. */
+const editedIn = (row: readonly (Cell | undefined)[]) => row.filter((field): field is Exclude<Cell, "phase"> => field !== undefined && field !== "phase");
+
+/** The fields of an Issue of the Tracker that the board edits, in reading order: the title, each row of the two columns, and the body. */
 export function fieldsOf(tracker: TrackerName): Field[] {
-  return (Object.keys(editable[tracker]) as (Field | "state")[]).filter((field) => field !== "state");
+  return ["title", ...columns[tracker].flatMap(editedIn), "body"];
 }
 
-/** The rows at the top of the detail pane of an Issue of the Tracker: each field that the board edits, with the phase under the status. */
-function rowsOf(tracker: TrackerName): FieldRow[] {
-  return fieldsOf(tracker).flatMap((field): FieldRow[] => (field === "status" ? [field, "phase"] : [field]));
-}
+const labels: Record<Exclude<Shown, "projects">, string> = {
+  ...textLabels,
+  status: "Status",
+  phase: "Phase",
+  labels: "Labels",
+  blockers: "Blockers",
+  assignees: "Assignees",
+  milestone: "Milestone",
+  priority: "Priority",
+  estimate: "Estimate",
+  due_date: "Due date",
+  team: "Team",
+};
 
-/** The label of the field on its row. A GitHub Issue has many Projects, and a Linear Issue one. */
-function labelOf(tracker: TrackerName, field: FieldRow): string {
-  switch (field) {
-    case "projects":
-      return tracker === "github" ? "Projects" : "Project";
-    case "blockers":
-      return "blocked by";
-    case "due_date":
-      return "due date";
-    default:
-      return field;
-  }
+/** The label of the field. A GitHub Issue has many Projects, and a Linear Issue one. */
+function labelOf(tracker: TrackerName, field: Shown): string {
+  if (field === "projects") return tracker === "github" ? "Projects" : "Project";
+  return labels[field];
 }
 
 const none: Part = { text: "none", color: "faint" };
@@ -49,17 +74,15 @@ function listParts(names: string[]): Part[] {
   return names.flatMap((name, at): Part[] => [...(at === 0 ? [] : [{ text: " " }]), { text: plain(at === names.length - 1 ? name : `${name},`), whole: true }]);
 }
 
-/** The current value of a row. The body shows its first line that is not blank. */
-function valueParts({ source, values }: StoredIssue, field: FieldRow): Part[] {
+/** The current value of a field. The body has none here, because the pane shows it whole as Markdown. */
+function valueParts({ source, values }: StoredIssue, field: Cell | "title"): Part[] {
   switch (field) {
     case "title":
-      return oneParts(values.title);
-    case "body":
-      return oneParts(values.body.split(/\r?\n/).find((text) => text.trim() !== "")?.trim() ?? "");
+      return [{ text: plain(values.title), color: "accent", bold: true }];
     case "status":
       return oneParts(values.status[0].option?.name ?? "");
     case "phase":
-      return oneParts(capital(values.phase ?? ""));
+      return values.phase === null ? [none] : phaseParts(values.phase);
     case "labels":
       return listParts(values.labels);
     case "projects":
@@ -191,44 +214,112 @@ export function fieldStep(issue: StoredIssue, field: Field, reads: FieldReads): 
   }
 }
 
-/** Whether the write is pending and changes the value of the row. The status row shows no Status of a GitHub Project, so a write of one gives it no mark. */
-function pendsOn(row: FieldRow, write: Write): boolean {
-  return write.outcome === null && write.field === row && (write.field !== "status" || write.value.project === null);
+/** The field of the pane that the write changes, or undefined for a write that changes none, such as a delete. */
+function fieldOf(write: Write): Field | undefined {
+  switch (write.field) {
+    case "state":
+      return "status";
+    case "issue":
+    case "parent":
+    case "project":
+    case "summary":
+      return undefined;
+    default:
+      return write.field;
+  }
+}
+
+/** What the write changes, as a key: one element of a list, the status in one place, which the state follows, or the whole field. */
+function targetOf(write: Write): string {
+  if (write.kind === "add" || write.kind === "remove") return `${write.field}:${write.value.id}`;
+  if (write.field === "state") return "status:";
+  if (write.field !== "status") return write.field;
+  const { project } = write.value;
+  return `status:${project === "each" ? project : (project?.id ?? "")}`;
+}
+
+type Unsaved = Write & { outcome: "skipped" | "failed"; reason: string };
+
+/** The writes that were skipped or failed, with the oldest first, as `writes` is, each until a newer write changes the same target. */
+function unsaved(writes: Write[]): Unsaved[] {
+  return writes.filter((write, at): write is Unsaved => (write.outcome === "skipped" || write.outcome === "failed") && !writes.slice(at + 1).some((newer) => targetOf(newer) === targetOf(write)));
+}
+
+/** Whether the write is pending and marks the field. The status shows no Status of a GitHub Project, so a write of one gives it no mark. */
+function pendsOn(field: Shown, write: Write): boolean {
+  return write.outcome === null && fieldOf(write) === field && (write.field !== "status" || write.value.project === null);
 }
 
 /** The most lines of the list of an open field under its row: its filter and a page of its choices. */
 const listHeight = 10;
+/** The width of the marker of the selected field. */
+const markerWidth = 2;
+/** The cells from the left edge of a column to its values: the marker, and the labels with two spaces. */
+const valueColumn = markerWidth + 11;
+
+/** Lines of the detail pane that show together, with the fields that the user selects in them, and the outcomes of the lost writes of these fields under them. */
+export type Block = { fields: Field[]; lines: Line[]; outcomes: Line[] };
 
 /**
- * The lines of the field rows of the Issue, one block for each row, `size` cells wide, in a pane `height` lines high. Each row shows the
- * marker of the selected field, the label, and the value, with the mark of a pending write of the field at its end. The title and the
- * body show one line cut to fit, and each other value wraps under the column of the values. While the selected field is `open`, its row
- * shows the end of the typed text with the cursor in place of the value, or its list shows under the row, and the reason of a refused
- * write shows under both, each at the column of the values. The block of an open list is shorter than the pane, so its selected choice shows.
+ * The blocks of the fields of the Issue, `size` cells wide, in a pane `height` lines high: the title as the heading of the pane, each row of
+ * the two columns, and the heading of the body. The selected field has a marker and the band. Each value wraps in its column and ends with
+ * the mark of a pending write of its field. While the selected field is `open`, the end of the typed text with the cursor takes the place
+ * of its value, or its list shows under its row, and the reason of a refused write shows under both, from the column of its value to the
+ * right edge. The writes of a field that were skipped or failed, each with its reason, are apart from the lines, so the lines of an open
+ * list are fewer than the pane holds, and its selected choice shows. The title has each such write that changes no field of the pane.
  */
-export function fieldLines(issue: StoredIssue, writes: Write[], selected: Field, open: Form | undefined, size: number, height: number): { field: FieldRow; lines: Line[] }[] {
-  const fields = rowsOf(issue.tracker);
-  const width = Math.max(...fields.map((field) => labelOf(issue.tracker, field).length));
-  const column = 3 + width + 2;
-  const room = size - column;
-  const pad: Part = { text: " ".repeat(column) };
-  const indented = (shown: Line) => line([pad, ...shown.parts], size, shown.band);
+export function fieldBlocks(issue: StoredIssue, writes: Write[], selected: Field, open: Form | undefined, size: number, height: number): { title: Block; rows: Block[]; body: Block } {
+  const lost = unsaved(writes);
   const [glyph] = outcomeParts("pending");
-  return fields.map((field) => {
-    const chosen = field === selected;
-    const marker: Part = chosen ? { text: "› ", color: "accent", bold: true } : { text: "  " };
-    const head: Part[] = [{ text: " " }, marker, { text: labelOf(issue.tracker, field).padEnd(width), color: "muted", bold: chosen }, { text: "  " }];
-    const step = chosen ? open?.step : undefined;
-    const pending: Part[] = writes.some((write) => pendsOn(field, write)) ? [{ ...glyph, text: `  ${glyph.text}`, whole: true }] : [];
-    const cut = room - widthOf(pending);
-    const value = step?.kind === "text" ? [{ text: tail(`${plain(step.text)}▏`, cut) }] : valueParts(issue, field);
-    const [first = none] = value;
-    const cutLine = [{ ...first, text: fit(first.text, Math.min(Bun.stringWidth(first.text), cut)) }, ...pending];
-    const [top = [], ...more] = step?.kind === "text" || field === "title" || field === "body" ? [cutLine] : wrapParts([...value, ...pending], room);
-    const rows = [line([...head, ...top], size, chosen), ...more.map((parts) => line([pad, ...parts], size, chosen))];
-    const error = chosen && open !== undefined && open.error !== "" ? broken(open.error, room).map((text) => indented(line([{ text, color: "bad" }], room))) : [];
+  const marker = (field: Shown): Part => (field === selected ? { text: "› ", color: "accent", bold: true } : { text: " ".repeat(markerWidth) });
+  const pending = (field: Shown): Part[] => (writes.some((write) => pendsOn(field, write)) ? [{ ...glyph, text: `  ${glyph.text}`, whole: true }] : []);
+  const value = (field: Cell | "title", room: number): Part[][] => {
+    const mark = pending(field);
+    const step = field === selected ? open?.step : undefined;
+    return step?.kind === "text" ? [[{ text: tail(`${plain(step.text)}▏`, room - widthOf(mark)) }, ...mark]] : wrapParts([...valueParts(issue, field), ...mark], room);
+  };
+  const outcomes = (field: Shown, room: number): Part[][] =>
+    lost
+      .filter((write) => (fieldOf(write) ?? "title") === field)
+      .flatMap((write) => [...wrapParts([...outcomeParts(write.outcome), { text: `  ${plain(writeText(write))}` }], room), ...broken(write.reason, room).map((text): Part[] => [{ text, color: "muted" }])]);
+  /** The lines of the open field under the `above` lines of its block: its list, and the reason of a refused write. */
+  const opened = (column: number, above: number): Line[] => {
+    if (open === undefined) return [];
+    const room = size - column;
+    const indented = ({ parts, band }: Line) => line([{ text: " ".repeat(column) }, ...parts.map((part) => ({ ...part, band }))], size);
+    const error = open.error === "" ? [] : broken(open.error, room).map((text) => line([{ text, color: "bad" }], room));
     // OpenTUI 0.9.17 scrolls no box as high as the pane into view, so the block of an open list leaves one line of the pane.
-    const list = step?.kind === "list" && open !== undefined ? formLines({ ...open, error: "" }, room, Math.min(listHeight, height - 1 - rows.length - error.length)).map(indented) : [];
-    return { field, lines: [...rows, ...list, ...error] };
+    const list = open.step.kind === "list" ? formLines({ ...open, error: "" }, room, Math.min(listHeight, height - 1 - above - error.length)) : [];
+    return [...list, ...error].map(indented);
+  };
+  const full = (field: Field, lines: Part[][]) => lines.map((parts, at) => line([at === 0 ? marker(field) : { text: " ".repeat(markerWidth) }, ...parts], size, field === selected));
+  const fullOutcomes = (field: Field) => outcomes(field, size - markerWidth - 1).map((parts) => line([{ text: " ".repeat(markerWidth) }, ...parts], size));
+
+  /** The lines of a field in its column, `width` cells wide. */
+  const cell = (field: Cell | undefined, width: number): Part[][] => {
+    if (field === undefined) return [];
+    const room = width - valueColumn - 1;
+    const label: Part = { text: labelOf(issue.tracker, field).padEnd(valueColumn - markerWidth), color: "muted", bold: field === selected };
+    const pad: Part = { text: " ".repeat(valueColumn) };
+    const lines = value(field, room).map((parts, at) => line([...(at === 0 ? [marker(field), label] : [pad]), ...parts], width).parts);
+    return lines.map((parts) => parts.map((part) => ({ ...part, band: field === selected })));
+  };
+  const cellOutcomes = (field: Cell | undefined, width: number): Part[][] => (field === undefined ? [] : outcomes(field, width - valueColumn - 1).map((parts) => line([{ text: " ".repeat(valueColumn) }, ...parts], width).parts));
+  const left = Math.floor(size / 2);
+  /** The lines of the left cell beside the lines of the right cell. */
+  const beside = (one: Part[][], other: Part[][]) => Array.from({ length: Math.max(one.length, other.length) }, (_, at) => line([...(one[at] ?? [{ text: " ".repeat(left) }]), ...(other[at] ?? [])], size));
+  const rows = columns[issue.tracker].map((row): Block => {
+    const lines = beside(cell(row[0], left), cell(row[1], size - left));
+    const fields: Field[] = editedIn(row);
+    const under = fields.includes(selected) ? opened(row[0] === selected ? valueColumn : left + valueColumn, lines.length) : [];
+    return { fields, lines: [...lines, ...under], outcomes: beside(cellOutcomes(row[0], left), cellOutcomes(row[1], size - left)) };
   });
+
+  const rule = line([{ text: " ".repeat(markerWidth) }, { text: "━".repeat(Math.max(0, size - markerWidth - 1)), color: "accent" }], size);
+  const title = [...full("title", value("title", size - markerWidth - 1)), rule];
+  return {
+    title: { fields: ["title"], lines: selected === "title" ? [...title, ...opened(markerWidth, title.length)] : title, outcomes: fullOutcomes("title") },
+    rows,
+    body: { fields: ["body"], lines: full("body", [[{ text: textLabels.body, color: "accent", bold: true }, ...pending("body")]]), outcomes: fullOutcomes("body") },
+  };
 }

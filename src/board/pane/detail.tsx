@@ -2,22 +2,24 @@ import { type ScrollAcceleration, type ScrollBoxRenderable, type StyleDefinition
 import { useRenderer } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, Index, on, onCleanup, Show, useContext } from "solid-js";
 import type { Form } from "../form/edit.ts";
-import type { Field, FieldRow } from "../form/fields.ts";
+import type { Field } from "../form/fields.ts";
 import type { Section } from "./panes.ts";
 import { Colors, Row } from "../rows.tsx";
-import { markdownStyles, type Theme } from "../theme/theme.ts";
+import { markdownStyles, type Theme, type Token } from "../theme/theme.ts";
 
 /**
  * The style of each part of a Markdown text: the Markdown colors of the theme, and the names that only the Markdown of OpenTUI gives, such as
  * the level of a heading and the markers that it hides, with more names of the highlights of fenced code. OpenTUI looks up a heading by
- * its level, and falls back only to `markup`, so each level gets the heading style. A header cell of a table takes `markup.heading` in
- * place of the style of its text, so it shows bold as GitHub shows it, and an italic in a header cell shows bold too.
+ * its level, and falls back only to `markup`, so each level gets the heading style, in the color `heading`. A header cell of a table takes
+ * `markup.heading` in place of the style of its text, so it shows bold as GitHub shows it, and an italic in a header cell shows bold too.
  */
-function stylesOf(theme: Theme): Record<string, StyleDefinitionInput> {
+function stylesOf(theme: Theme, heading: Token): Record<string, StyleDefinitionInput> {
   const shared = markdownStyles(theme);
+  const headings = { ...shared["markup.heading"], fg: theme[heading] };
   return {
     ...shared,
-    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`markup.heading.${level}`, shared["markup.heading"]])),
+    "markup.heading": headings,
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`markup.heading.${level}`, headings])),
     "markup.link.label": { fg: theme.accent },
     "markup.raw.block": { fg: theme.text },
     conceal: { fg: theme.faint },
@@ -38,16 +40,16 @@ const noOwnWheel: ScrollAcceleration = { tick: () => 0, reset: () => {} };
 const textOf = (section: Section) => (section.kind === "markdown" ? section.text : undefined);
 /** The lines of a section of lines, or undefined for a Markdown section. */
 const linesOf = (section: Section) => (section.kind === "markdown" ? undefined : section.lines);
-/** The ID of the box of the row `field` of an Issue. */
-const fieldBox = (field: FieldRow) => `field:${field}`;
-/** The ID of the box of the section of a field. */
-const idOf = (section: Section) => (section.kind === "field" ? { id: fieldBox(section.field) } : {});
+/** The ID of the box of the block of the fields. */
+const blockBox = (fields: Field[]) => `fields:${fields.join("+")}`;
+/** The ID of the box of a section of fields. */
+const idOf = (section: Section) => (section.kind === "fields" ? { id: blockBox(section.fields) } : {});
 
 /**
  * The detail pane: each section as rows or as Markdown, in a scrollbox that holds the scroll of the pane, from its top when it opens.
  * `ref` gives the scrollbox, which the keys and the wheel of the board scroll. `field` is the selected field of an Issue with its open
- * field: after each change of either, the pane scrolls the least so that the field shows, with its list and its reason. `visible` false hides the pane and keeps its scroll, while the help or the editor takes its place. The style of the Markdown
- * follows the theme of the board.
+ * field: after each change of either, the pane scrolls the least so that the block of the field shows, with its list and its reason. `visible` false hides the
+ * pane and keeps its scroll, while the help or the editor takes its place. The style of the Markdown follows the theme of the board.
  */
 export function DetailPane(props: { sections: Section[]; field: { name: Field; open: Form | undefined } | undefined; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
   let box: ScrollBoxRenderable | undefined;
@@ -55,14 +57,17 @@ export function DetailPane(props: { sections: Section[]; field: { name: Field; o
     on(
       () => props.field,
       (field) => {
-        if (field !== undefined) box?.scrollChildIntoView(fieldBox(field.name), { align: "nearest" });
+        const block = props.sections.find((section) => section.kind === "fields" && field !== undefined && section.fields.includes(field.name));
+        if (block?.kind === "fields") box?.scrollChildIntoView(blockBox(block.fields), { align: "nearest" });
       },
       { defer: true },
     ),
   );
   const renderer = useRenderer();
   const theme = useContext(Colors);
-  const style = createMemo(() => SyntaxStyle.fromStyles(stylesOf(theme()), renderer.nativeScene));
+  // The texts of one pane have one color of their headings.
+  const heading = createMemo(() => props.sections.find((section) => section.kind === "markdown")?.heading ?? "text");
+  const style = createMemo(() => SyntaxStyle.fromStyles(stylesOf(theme(), heading()), renderer.nativeScene));
   // An effect runs after the Markdown takes the new style, so the style that it drew with goes only then.
   createEffect((old?: SyntaxStyle) => {
     old?.destroy();

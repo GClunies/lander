@@ -25,11 +25,11 @@ async function homeWith(body: string): Promise<string> {
 async function openIssue(screen: Screen): Promise<void> {
   await screen.waitFor((l) => l.some((line) => line.includes("DATA-1")));
   screen.press("jjj\r");
-  await screen.waitFor((l) => l[4]?.trimEnd() === "   title       Email the invoice");
+  await screen.waitFor((l) => l[5]?.trimEnd() === "› Email the invoice");
 }
 
 test(
-  "the detail pane renders the body of an Issue as Markdown in the colors of the theme, with no Markdown marker as typed",
+  "the detail pane renders the description of an Issue as Markdown in the colors of the theme, with no Markdown marker as typed",
   async () => {
     const body = [
       "## Send the invoice",
@@ -55,12 +55,12 @@ test(
     await using screen = await openScreen(await homeWith(body), { cols, rows });
     await openIssue(screen);
     const frame = trimmed(await screen.waitFor((l) => l.some((line) => line.trimEnd() === "  const sent = true;")));
-    const at = frame.indexOf(" Body");
+    const at = frame.indexOf("  Description");
     // The table fills the width of the pane, in two columns of 48 and 46 cells.
     const border = (left: string, cross: string, right: string) => `  ${left}${"─".repeat(48)}${cross}${"─".repeat(46)}${right}`;
     const cells = (name: string, due: string) => `  │${name.padEnd(48)}│${due.padEnd(46)}│`;
     expect(frame.slice(at, at + 21)).toEqual([
-      " Body",
+      "  Description",
       "  Send the invoice",
       "",
       "  Email the invoice to each customer, as the link (https://example.com) says.",
@@ -82,8 +82,8 @@ test(
       "  const sent = true;",
       "",
     ]);
-    // The heading has the color accent of the built-in theme, and the highlight of the fenced code gives its keyword the color bad.
-    expect(screen.colorsAt(2, at + 1).fg).toBe(landerTheme.accent);
+    // The heading of the section has the color accent of the built-in theme, a heading in the text has the color text, and the highlight of the fenced code gives its keyword the color bad.
+    expect([screen.colorsAt(2, at).fg, screen.colorsAt(2, at + 1).fg]).toEqual([landerTheme.accent, landerTheme.text]);
     await screen.waitFor(() => screen.colorsAt(2, at + 19).fg === landerTheme.bad);
   },
   { timeout: 20_000 },

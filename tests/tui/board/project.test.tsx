@@ -4,6 +4,7 @@ import { Board } from "../../../src/board/board.tsx";
 import { readAgents } from "../../../src/core/agent.ts";
 import { billing, noTelemetry } from "../../telemetry/scene.ts";
 import { ownerLine } from "./list/seed.ts";
+import { row } from "./scene.tsx";
 
 const width = 100;
 const height = 18;
@@ -117,14 +118,14 @@ test("shift+enter in the detail pane of a blocked Issue asks the yes that names 
   await waitFor((lines) => lines[8]?.includes("#23") === true);
   for (const key of "jjjjj") setup.mockInput.pressKey(key);
   setup.mockInput.pressEnter();
-  const title = "   title       Invoice email";
-  await waitFor((lines) => lines[4] === title);
+  const title = "› Invoice email";
+  await waitFor((lines) => lines[5] === title);
   setup.mockInput.pressEnter({ shift: true });
   const question = keys("#23 is blocked by #21. Start an agent for #23 anyway?  y yes  other key no");
-  expect((await waitFor((lines) => lines[height - 1] === question))[4]).toBe(title);
+  expect((await waitFor((lines) => lines[height - 1] === question))[5]).toBe(title);
 
   setup.mockInput.pressKey("y");
-  expect((await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.")))[4]).toBe(title);
+  expect((await waitFor((lines) => lines[height - 1] === notice("Agent 1 runs for #23.")))[5]).toBe(title);
   expect(starts).toHaveLength(1);
   setup.renderer.destroy();
 });
@@ -134,11 +135,11 @@ test("shift+enter in the detail pane starts nothing for the line that takes the 
   await waitFor((lines) => lines[7]?.includes("#22") === true);
   for (const key of "jjjj") setup.mockInput.pressKey(key);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[4] === "   title       Invoice export");
+  await waitFor((lines) => lines[5] === "› Invoice export");
   // A closed Issue with no agent leaves the list, so the selection goes to the line at its place: the blocked #23. The pane keeps the fields of #22.
   db.run("UPDATE issue SET state = 'closed', phase = 'completed' WHERE id = 22");
   setup.mockInput.pressKey("R");
-  await waitFor((lines) => lines.includes("   phase       Completed"));
+  await waitFor((lines) => lines.includes(row("  Status     none", "  Phase      ✓ Completed")));
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
   expect(setup.captureCharFrame().split("\n")[height - 1]?.trimEnd()).toBe(keys("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));

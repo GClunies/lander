@@ -11,6 +11,7 @@ import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../../telemetry/fake-github.ts";
 import { scene, startAgent, withSession, noTelemetry } from "../../telemetry/scene.ts";
 import { ownerLine } from "./list/seed.ts";
+import { row } from "./scene.tsx";
 
 const width = 100;
 
@@ -98,9 +99,9 @@ test("the detail pane of an Issue shows no comment of its agent, and t there goe
   await waitFor((lines) => lines[6]?.includes("needs you") === true);
   db.run("INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at) SELECT 'IC_plan', issue_id, agent_id, 'me', 'person', 'Retry only the failed batch.', ? FROM work", [Date.now()]);
   setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines.includes(" Signals"));
-  const age = pane.findIndex((text) => text.startsWith(" age "));
-  expect(pane.slice(age + 1, age + 3)).toEqual(["", " Signals"]);
+  const pane = await waitFor((lines) => lines.includes("  Signals"));
+  const signals = pane.indexOf("  Signals");
+  expect(pane.slice(signals - 2, signals + 4)).toEqual([row("", "  Milestone  none"), "", "  Signals", "  none", "", "  Description"]);
   expect(pane.join("\n")).not.toContain("Retry only the failed batch.");
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
@@ -115,12 +116,12 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
-  const fields = " › Projects    none";
-  await waitFor((lines) => lines[3] === fields);
+  const title = "› One agent for one Issue";
+  await waitFor((lines) => lines[5] === title);
   setup.mockInput.pressEnter({ shift: true });
-  // The stage of the pane is started once the board reads the agent of #14.
-  const started = await waitFor((lines) => lines[23] === notice("Agent 1 runs for #14.") && lines[16] === " stage    ◐ started");
-  expect(started.slice(3, 5)).toEqual([fields, "   title       One agent for one Issue"]);
+  // The header counts #14 as started once the board reads its agent.
+  const started = await waitFor((lines) => lines[23] === notice("Agent 1 runs for #14.") && lines[1] === " 1 Issue  ◐ 1 started");
+  expect(started.slice(3, 6)).toEqual(["  #14 · data · GitHub", "", title]);
 
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();

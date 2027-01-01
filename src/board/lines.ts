@@ -13,9 +13,10 @@ import { type Item, agentIdOf, ownerName, requestRow } from "./tree.ts";
 
 /**
  * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
- * or a key hint that starts with its space stays on the line of the glyph or the key before it.
+ * or a key hint that starts with its space stays on the line of the glyph or the key before it. `href` is the URL that a click on the part
+ * opens. `band` marks the selected field where it takes only a part of its line.
  */
-export type Part = { text: string; color?: Token; bold?: boolean; whole?: boolean };
+export type Part = { text: string; color?: Token; bold?: boolean; whole?: boolean; href?: string; band?: boolean };
 /** One line of the screen, as wide as the screen. `band` marks the selected line and the lines of the preview. */
 export type Line = { parts: Part[]; band: boolean };
 
@@ -151,8 +152,8 @@ export function wrap(text: string, size: number): string[] {
 }
 
 /**
- * The lines of the parts, broken at spaces to the width, each part with its color. A line breaks at no space of a `whole` part. A line
- * starts with no space, and a word wider than the line stays whole for `line` to cut.
+ * The lines of the parts, broken at spaces to the width, each part with its color. A line breaks at no space of a `whole` part that fits in
+ * a line. A line starts with no space, and a word wider than the line breaks at the edge.
  */
 export function wrapParts(parts: Part[], size: number): Part[][] {
   // Each word is the pieces between two spaces where a line can break, with the spaces before it. Right after a piece, `gap` is
@@ -160,8 +161,9 @@ export function wrapParts(parts: Part[], size: number): Part[][] {
   const words: { gap: string; pieces: Part[] }[] = [];
   let gap: string | undefined = "";
   for (const part of parts) {
-    for (const text of part.whole ? [part.text] : (part.text.match(/ +|[^ ]+/g) ?? [])) {
-      const space = !part.whole && text.startsWith(" ");
+    const whole = part.whole === true && Bun.stringWidth(part.text) <= size;
+    for (const text of whole ? [part.text] : (part.text.match(/ +|[^ ]+/g) ?? [])) {
+      const space = !whole && text.startsWith(" ");
       if (space) gap = (gap ?? "") + text;
       else if (gap === undefined) words.at(-1)?.pieces.push({ ...part, text });
       else words.push({ gap, pieces: [{ ...part, text }] });
@@ -173,24 +175,31 @@ export function wrapParts(parts: Part[], size: number): Part[][] {
   let width = 0;
   const add = (part: Part) => {
     const last = current[current.length - 1];
-    if (last !== undefined && last.color === part.color && last.bold === part.bold) current[current.length - 1] = { ...last, text: last.text + part.text };
+    if (last !== undefined && last.color === part.color && last.bold === part.bold && last.href === part.href) current[current.length - 1] = { ...last, text: last.text + part.text };
     else current.push(part);
     width += Bun.stringWidth(part.text);
   };
+  const newLine = () => {
+    current = [];
+    lines.push(current);
+    width = 0;
+  };
   for (const { gap: before, pieces } of words) {
-    if (width > 0 && width + before.length + widthOf(pieces) > size) {
-      current = [];
-      lines.push(current);
-      width = 0;
-    } else if (width > 0 && before !== "") add({ text: before });
-    for (const piece of pieces) add(piece);
+    if (width > 0 && width + before.length + widthOf(pieces) > size) newLine();
+    else if (width > 0 && before !== "") add({ text: before });
+    for (const piece of pieces) {
+      for (const text of width + Bun.stringWidth(piece.text) <= size ? [piece.text] : piece.text) {
+        if (width > 0 && width + Bun.stringWidth(text) > size) newLine();
+        add({ ...piece, text });
+      }
+    }
   }
   return lines;
 }
 
 /** The lines of the text, broken at spaces, and inside a word that is wider than the line. */
 export function broken(text: string, size: number): string[] {
-  return wrap(text, size).flatMap((part) => part.match(new RegExp(`.{1,${Math.max(1, size)}}`, "gu")) ?? [""]);
+  return text.split(/\r?\n/).flatMap((paragraph) => wrapParts([{ text: plain(paragraph) }], size).map((parts) => parts.map((part) => part.text).join("")));
 }
 
 /** The age of a time, for example "now", "5m", "3h", or "2d". */

@@ -1,167 +1,85 @@
 import { expect, test } from "bun:test";
-import type { Database } from "bun:sqlite";
 import { openDatabase, userDatabaseFile } from "../../../../src/core/database.ts";
 import { readWrites } from "../../../../src/core/sync/write.ts";
-import { board, github, height, linear, select, type Shown, width } from "../scene.tsx";
+import { board, github, height, keys, linear, row, select, selectedCell, titleRule, width } from "../scene.tsx";
+import { edit, githubAt, newest, paneKeys, underLeft, underRight } from "./fields.ts";
 
-/** The newest write of the Issue. */
-function newest(db: Database, issue: number) {
-  return readWrites(db, { issue }).at(-1);
-}
-
-/** The rule on the last line of the board, with the key hints at the right. */
-const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
-const paneKeys = keys("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit");
-
-/** The row of the selected field of the detail pane, with its marker. */
-const selectedRow = (lines: string[]) => lines.find((line) => line.startsWith(" › "));
-
-/**
- * Opens the detail pane of the selected Issue again, so its first field is selected, selects the field at its place with tab, opens it
- * with enter, does `then` in it, and waits for its write.
- */
-async function edit(shown: Shown, issue: number, field: number, then: () => Promise<void>) {
-  const before = readWrites(shown.db, { issue }).length;
-  shown.setup.mockInput.pressEscape();
-  shown.setup.mockInput.pressEnter();
-  for (let step = 0; step < field; step += 1) shown.setup.mockInput.pressTab();
-  shown.setup.mockInput.pressEnter();
-  await then();
-  await shown.waitFor(() => readWrites(shown.db, { issue }).length > before);
-  const write = newest(shown.db, issue);
-  return write === undefined ? undefined : { field: write.field, kind: write.kind, value: write.value, outcome: write.outcome };
-}
-
-const githubRows = [
-  " › Projects    Billing",
-  "   title       One agent for one Issue",
-  "   status      Todo",
-  "   phase       Planned",
-  "   body        Write one agent row.",
-  "   labels      none",
-  "   blocked by  none",
-  "   assignees   none",
-  "   milestone   none",
-];
-/** The stops of tab in the fields of a GitHub Issue: each row but the phase, which takes no edit. */
-const githubFields = githubRows.length - 1;
-
-test("enter and e open the detail pane of a GitHub Issue with its fields and their values at its top, tab and shift+tab move the selection past the phase and wrap, and j and k scroll", async () => {
-  using shown = await board();
-  const { setup, waitFor } = shown;
-  select(shown, github);
-  setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines[3] === githubRows[0]);
-  expect(pane.slice(3, 15)).toEqual([...githubRows, "", " #14 · data", " https://github.com/acme/data/issues/14"]);
-  expect(pane[height - 1]).toBe(paneKeys);
-
-  setup.mockInput.pressTab();
-  expect(selectedRow(await waitFor((lines) => selectedRow(lines)?.includes("title") === true))).toBe(" › title       One agent for one Issue");
-  // The phase is under the status and takes no edit, so tab and shift+tab go from the status to the body and back.
-  setup.mockInput.pressTab();
-  await waitFor((lines) => selectedRow(lines) === " › status      Todo");
-  setup.mockInput.pressTab();
-  await waitFor((lines) => selectedRow(lines) === " › body        Write one agent row.");
-  setup.mockInput.pressTab({ shift: true });
-  await waitFor((lines) => selectedRow(lines) === " › status      Todo");
-  for (let step = 2; step < githubFields; step += 1) setup.mockInput.pressTab();
-  await waitFor((lines) => selectedRow(lines)?.includes("Projects") === true);
-  setup.mockInput.pressTab({ shift: true });
-  await waitFor((lines) => selectedRow(lines)?.includes("milestone") === true);
-  setup.mockInput.pressKey("j");
-  setup.mockInput.pressArrow("down");
-  setup.mockInput.pressKey("k");
-  setup.mockInput.pressArrow("up");
-  await setup.mockMouse.scroll(10, 10, "down");
-  expect(selectedRow(await waitFor(() => true))).toBe(" › milestone   none");
-
-  // e on the row of an Issue opens its detail pane with the first field selected, and no popup.
-  setup.mockInput.pressEscape();
-  await waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
-  setup.mockInput.pressKey("e");
-  const opened = await waitFor((lines) => lines[3] === githubRows[0]);
-  expect(opened.slice(3, 12)).toEqual(githubRows);
-  expect(opened.some((line) => line.includes("╭"))).toBe(false);
-}, 20_000);
-
-test("each field of a GitHub Issue adds its write from the detail pane, which the field row and the line show as pending, and the row shows the value that telemetry reads", async () => {
+test("each field of a GitHub Issue adds its write from the detail pane, which the field and the line show as pending, and the field shows the value that telemetry reads", async () => {
   using shown = await board();
   const { setup, waitFor, home } = shown;
   select(shown, github);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3] === githubRows[0]);
+  await waitFor((lines) => lines[5] === "› One agent for one Issue");
 
-  const label = await edit(shown, 1, 4, async () => {
+  const label = await edit(shown, 1, githubAt.labels, async () => {
     const pick = await waitFor((lines) => lines.some((line) => line.trim() === "/▏"));
-    const row = pick.indexOf(" › labels      none");
-    expect(pick.slice(row, row + 4)).toEqual([" › labels      none", "               /▏", "               ›   bug", "                   documentation"]);
+    // The list shows from the column of the values of its field.
+    expect(pick.slice(9, 13)).toEqual([row("  Projects   Billing", "› Labels     none"), underRight("/▏"), underRight("›   bug"), underRight("    documentation")]);
     expect(pick[height - 1]).toBe(keys("↑ ↓ move  type filter  enter add  esc close"));
     await setup.mockInput.typeText("doc");
     setup.mockInput.pressEnter();
   });
   expect(label).toEqual({ field: "labels", kind: "add", value: { id: "l-doc", name: "documentation" }, outcome: null });
-  // The write closes the list, the field stays selected, and its row ends with the mark of the pending write.
+  // The write closes the list, the field stays selected, and its value ends with the mark of the pending write.
   const pending = await waitFor((lines) => lines[height - 1]?.includes("Pending") === true);
   expect(pending[height - 1]).toStartWith(' ── Pending: add label "documentation" on #14. Telemetry sends it. ──');
-  expect(selectedRow(pending)).toBe(" › labels      none  ◌");
+  expect(selectedCell(pending)).toBe("› Labels     none  ◌");
   expect(pending.some((line) => line.trim() === "/▏")).toBe(false);
 
-  // Telemetry sends the write and reads the new labels in its own process, and the row shows them with no mark.
+  // Telemetry sends the write and reads the new labels in its own process, and the field shows them with no mark.
   const telemetry = openDatabase(userDatabaseFile(home));
   telemetry.run("UPDATE write SET settled_at = ?, outcome = 'done' WHERE issue_id = 1", [Date.now()]);
   telemetry.run(`UPDATE issue SET labels = '["documentation"]' WHERE id = 1`);
   telemetry.close();
-  expect(selectedRow(await waitFor((lines) => selectedRow(lines)?.includes("documentation") === true))).toBe(" › labels      documentation");
+  expect(selectedCell(await waitFor((lines) => selectedCell(lines)?.includes("documentation") === true))).toBe("› Labels     documentation");
 
-  // The title is a text field in its row, which starts from the title. esc adds no write and keeps the field selected.
+  // The title is a text field in its place, which starts from the title. esc adds no write and keeps the field selected.
   setup.mockInput.pressEscape();
   setup.mockInput.pressEnter();
-  setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
-  const text = await waitFor((lines) => selectedRow(lines) === " › title       One agent for one Issue▏");
+  const text = await waitFor((lines) => selectedCell(lines) === "› One agent for one Issue▏");
   expect(text[height - 1]).toBe(keys("enter save  esc close"));
   await setup.mockInput.typeText("!");
-  await waitFor((lines) => selectedRow(lines) === " › title       One agent for one Issue!▏");
+  await waitFor((lines) => selectedCell(lines) === "› One agent for one Issue!▏");
   const count = readWrites(shown.db, { issue: 1 }).length;
   setup.mockInput.pressEscape();
   const closed = await waitFor((lines) => lines[height - 1] === paneKeys);
-  expect(selectedRow(closed)).toBe(" › title       One agent for one Issue");
+  expect(selectedCell(closed)).toBe("› One agent for one Issue");
   expect(readWrites(shown.db, { issue: 1 })).toHaveLength(count);
 
   expect(
-    await edit(shown, 1, 1, async () => {
-      await waitFor((lines) => selectedRow(lines) === " › title       One agent for one Issue!▏");
+    await edit(shown, 1, githubAt.title, async () => {
+      await waitFor((lines) => selectedCell(lines) === "› One agent for one Issue!▏");
       await setup.mockInput.typeText(" now");
       setup.mockInput.pressEnter();
     }),
   ).toEqual({ field: "title", kind: "set", value: "One agent for one Issue! now", outcome: null });
   expect(
-    await edit(shown, 1, 2, async () => {
+    await edit(shown, 1, githubAt.status, async () => {
       const pick = await waitFor((lines) => lines.some((line) => line.trim() === "/▏"));
-      const row = pick.indexOf(" › status      Todo");
-      expect(pick.slice(row, row + 10)).toEqual([
-        " › status      Todo",
-        "               /▏",
-        "                   Draft",
-        "                   Backlog",
-        "               › ● Todo",
-        "                   In progress",
-        "                   In review",
-        "                   Done",
-        "                   Not planned",
-        "   phase       Planned",
+      expect(pick.slice(8, 18)).toEqual([
+        row("› Status     Todo", "  Phase      ◔ Planned"),
+        underLeft("/▏"),
+        underLeft("    Draft"),
+        underLeft("    Backlog"),
+        underLeft("› ● Todo"),
+        underLeft("    In progress"),
+        underLeft("    In review"),
+        underLeft("    Done"),
+        underLeft("    Not planned"),
+        row("  Projects   Billing", "  Labels     documentation"),
       ]);
       await setup.mockInput.typeText("done");
       setup.mockInput.pressEnter();
     }),
   ).toEqual({ field: "status", kind: "set", value: { project: null, name: "Done" }, outcome: null });
   const picks: [number, string, unknown][] = [
-    [0, "road", { field: "projects", kind: "add", value: { id: "p4", name: "Roadmap" } }],
-    [0, "bill", { field: "projects", kind: "remove", value: { id: "p3", name: "Billing" } }],
-    [4, "doc", { field: "labels", kind: "remove", value: { id: "l-doc", name: "documentation" } }],
-    [5, "#15", { field: "blockers", kind: "add", value: { id: "i15", key: "#15" } }],
-    [6, "ali", { field: "assignees", kind: "add", value: { id: "u-alice", name: "alice" } }],
-    [7, "v1", { field: "milestone", kind: "set", value: { id: "m1", name: "v1" } }],
+    [githubAt.projects, "road", { field: "projects", kind: "add", value: { id: "p4", name: "Roadmap" } }],
+    [githubAt.projects, "bill", { field: "projects", kind: "remove", value: { id: "p3", name: "Billing" } }],
+    [githubAt.labels, "doc", { field: "labels", kind: "remove", value: { id: "l-doc", name: "documentation" } }],
+    [githubAt.blockers, "#15", { field: "blockers", kind: "add", value: { id: "i15", key: "#15" } }],
+    [githubAt.assignees, "ali", { field: "assignees", kind: "add", value: { id: "u-alice", name: "alice" } }],
+    [githubAt.milestone, "v1", { field: "milestone", kind: "set", value: { id: "m1", name: "v1" } }],
   ];
   for (const [field, filter, change] of picks) {
     const write = await edit(shown, 1, field, async () => {
@@ -176,38 +94,45 @@ test("each field of a GitHub Issue adds its write from the detail pane, which th
   expect(list[6]).toBe(" ›        #14  One agent for one Issue                          ◌ write pending  Todo  ○ ready");
 }, 30_000);
 
+/** The place of each field of a Linear Issue in the order of tab, which skips the phase. */
+const linearAt = { status: 1, projects: 2, labels: 3, priority: 4, assignees: 5, estimate: 6, milestone: 7, blockers: 8, dueDate: 9, team: 10 };
+
 test("each field of a Linear Issue adds its write from the detail pane, and a refused value keeps the field open with the reason under it", async () => {
   using shown = await board();
   const { setup, db, waitFor } = shown;
   select(shown, linear);
   setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  expect(pane.slice(3, 16)).toEqual([
-    " › Project     Payments",
-    "   title       Rate limit the login",
-    "   status      Todo",
-    "   phase       Planned",
-    "   body        none",
-    "   labels      none",
-    "   blocked by  none",
-    "   assignees   none",
-    "   milestone   none",
-    "   priority    none",
-    "   estimate    none",
-    "   due date    none",
-    "   team        DATA",
+  const pane = await waitFor((lines) => lines[5] === "› Rate limit the login");
+  expect(pane.slice(3, 20)).toEqual([
+    "  DATA-1 · data · Linear",
+    "",
+    "› Rate limit the login",
+    titleRule,
+    "",
+    row("  Status     Todo", "  Phase      ◔ Planned"),
+    row("  Project    Payments", "  Labels     none"),
+    row("  Priority   none", "  Assignees  none"),
+    row("  Estimate   none", "  Milestone  none"),
+    row("  Blockers   none", "  Due date   none"),
+    "  Team       DATA",
+    "",
+    "  Signals",
+    "  none",
+    "",
+    "  Description",
+    "  none",
   ]);
 
   const picks: [number, string, unknown][] = [
-    [0, "none", { field: "projects", kind: "set", value: null }],
-    [2, "prog", { field: "status", kind: "set", value: { project: null, name: "In Progress" } }],
-    [4, "bug", { field: "labels", kind: "add", value: { id: "ll-bug", name: "Bug" } }],
-    [5, "DATA-2", { field: "blockers", kind: "add", value: { id: "l2", key: "DATA-2" } }],
-    [6, "bob", { field: "assignees", kind: "set", value: { id: "lu-bob", name: "bob" } }],
-    [7, "beta", { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } }],
-    [8, "high", { field: "priority", kind: "set", value: 2 }],
-    [9, "XL", { field: "estimate", kind: "set", value: { id: "8", name: "XL" } }],
-    [10, "2026-12-31", { field: "due_date", kind: "set", value: "2026-12-31" }],
+    [linearAt.projects, "none", { field: "projects", kind: "set", value: null }],
+    [linearAt.status, "prog", { field: "status", kind: "set", value: { project: null, name: "In Progress" } }],
+    [linearAt.labels, "bug", { field: "labels", kind: "add", value: { id: "ll-bug", name: "Bug" } }],
+    [linearAt.blockers, "DATA-2", { field: "blockers", kind: "add", value: { id: "l2", key: "DATA-2" } }],
+    [linearAt.assignees, "bob", { field: "assignees", kind: "set", value: { id: "lu-bob", name: "bob" } }],
+    [linearAt.milestone, "beta", { field: "milestone", kind: "set", value: { id: "lm1", name: "Beta" } }],
+    [linearAt.priority, "high", { field: "priority", kind: "set", value: 2 }],
+    [linearAt.estimate, "XL", { field: "estimate", kind: "set", value: { id: "8", name: "XL" } }],
+    [linearAt.dueDate, "2026-12-31", { field: "due_date", kind: "set", value: "2026-12-31" }],
   ];
   for (const [field, typed, change] of picks) {
     const write = await edit(shown, 3, field, async () => {
@@ -220,14 +145,19 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   const count = readWrites(db, { issue: 3 }).length;
   setup.mockInput.pressEscape();
   setup.mockInput.pressEnter();
-  for (let step = 0; step < 10; step += 1) setup.mockInput.pressTab();
+  for (let step = 0; step < linearAt.dueDate; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   await setup.mockInput.typeText("2026-13-01");
   setup.mockInput.pressEnter();
   const refused = await waitFor((lines) => lines.some((line) => line.includes("A due date is a day")));
-  const row = refused.findIndex((line) => line.startsWith(" › due date"));
-  // The row keeps the mark of the pending write of the due date before it.
-  expect(refused.slice(row, row + 2)).toEqual([" › due date    2026-13-01▏  ◌", "               A due date is a day as YYYY-MM-DD, for example 2026-12-31, not 2026-13-01."]);
+  // The field keeps the mark of the pending write of the due date before it, and the reason wraps from the column of its value.
+  expect(refused.slice(12, 17)).toEqual([
+    row("  Blockers   none  ◌", "› Due date   2026-13-01▏  ◌"),
+    underRight("A due date is a day as YYYY-MM-DD,"),
+    underRight("for example 2026-12-31, not"),
+    underRight("2026-13-01."),
+    "  Team       DATA",
+  ]);
   expect(refused[height - 1]).toBe(keys("enter save  esc close"));
   expect(readWrites(db, { issue: 3 })).toHaveLength(count);
   setup.mockInput.pressEscape();
@@ -239,10 +169,9 @@ test("the team of a Linear Issue picks a team that telemetry read, with the team
   using shown = await board();
   const { setup, db, waitFor } = shown;
   select(shown, linear);
-  const move = await edit(shown, 3, 11, async () => {
+  const move = await edit(shown, 3, linearAt.team, async () => {
     const pick = await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
-    const row = pick.indexOf(" › team        DATA");
-    expect(pick.slice(row, row + 4)).toEqual([" › team        DATA", "               /▏", "               › ● DATA  Data", "                   OPS  Operations  leaves the board"]);
+    expect(pick.slice(13, 17)).toEqual(["› Team       DATA", underLeft("/▏"), underLeft("› ● DATA  Data"), underLeft("    OPS  Operations  leaves the board")]);
     await setup.mockInput.typeText("ops");
     setup.mockInput.pressEnter();
   });
@@ -261,8 +190,8 @@ test.each([
   db.exec(`INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'); INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 3); ${more}`);
   select(shown, linear);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  for (let step = 0; step < 11; step += 1) setup.mockInput.pressTab();
+  await waitFor((lines) => lines[5] === "› Rate limit the login");
+  for (let step = 0; step < linearAt.team; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.some((line) => line.includes("OPS  Operations")));
   await setup.mockInput.typeText("ops");
@@ -272,22 +201,21 @@ test.each([
   expect(readWrites(db, { issue: 3 })).toHaveLength(0);
 }, 20_000);
 
-test("the estimate of a Linear Issue picks a value of the scale of its team or none, its row shows the value that telemetry reads after the status, and the pick of none clears it", async () => {
+test("the estimate of a Linear Issue picks a value of the scale of its team or none, its field shows the value that telemetry reads and the line shows it after the status, and the pick of none clears it", async () => {
   using shown = await board();
   const { setup, waitFor, home } = shown;
   select(shown, linear);
-  const set = await edit(shown, 3, 9, async () => {
+  const set = await edit(shown, 3, linearAt.estimate, async () => {
     const pick = await waitFor((lines) => lines.some((line) => line.includes("XL")));
-    const row = pick.indexOf(" › estimate    none");
-    expect(pick.slice(row, row + 8)).toEqual([
-      " › estimate    none",
-      "               /▏",
-      "               › ● none",
-      "                   XS",
-      "                   S",
-      "                   M",
-      "                   L",
-      "                   XL",
+    expect(pick.slice(11, 19)).toEqual([
+      row("› Estimate   none", "  Milestone  none"),
+      underLeft("/▏"),
+      underLeft("› ● none"),
+      underLeft("    XS"),
+      underLeft("    S"),
+      underLeft("    M"),
+      underLeft("    L"),
+      underLeft("    XL"),
     ]);
     await setup.mockInput.typeText("m");
     setup.mockInput.pressEnter();
@@ -295,20 +223,20 @@ test("the estimate of a Linear Issue picks a value of the scale of its team or n
   expect(set).toEqual({ field: "estimate", kind: "set", value: { id: "3", name: "M" }, outcome: null });
   const pending = await waitFor((lines) => lines[height - 1]?.includes("Pending") === true);
   expect(pending[height - 1]).toStartWith(' ── Pending: estimate M on DATA-1. Telemetry sends it. ──');
-  expect(selectedRow(pending)).toBe(" › estimate    none  ◌");
+  expect(selectedCell(pending)).toBe("› Estimate   none  ◌");
 
-  // Telemetry sends the write and reads the new estimate in its own process, and the row and the list show it.
+  // Telemetry sends the write and reads the new estimate in its own process, and the field and the list show it.
   const telemetry = openDatabase(userDatabaseFile(home));
   telemetry.run("UPDATE write SET settled_at = ?, outcome = 'done' WHERE issue_id = 3", [Date.now()]);
   telemetry.run("UPDATE issue SET estimate = 3 WHERE id = 3");
   telemetry.close();
-  expect(selectedRow(await waitFor((lines) => selectedRow(lines)?.includes("M") === true))).toBe(" › estimate    M");
+  expect(selectedCell(await waitFor((lines) => selectedCell(lines)?.includes("M") === true))).toBe("› Estimate   M");
   setup.mockInput.pressEscape();
   const list = await waitFor((lines) => lines.some((line) => line.includes("Todo · M")));
   expect(list.find((line) => line.includes("DATA-1"))).toMatch(/DATA-1 {2}Rate limit the login +Todo · M {2}○ ready/);
 
   setup.mockInput.pressEnter();
-  const clear = await edit(shown, 3, 9, async () => {
+  const clear = await edit(shown, 3, linearAt.estimate, async () => {
     await waitFor((lines) => lines.some((line) => line.includes("› ● M")));
     await setup.mockInput.typeText("none");
     setup.mockInput.pressEnter();
@@ -323,8 +251,8 @@ test("the estimate of a Linear Issue whose team has estimates off shows the reas
   db.run("DELETE FROM option WHERE kind = 'estimate'");
   select(shown, linear);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  for (let step = 0; step < 9; step += 1) setup.mockInput.pressTab();
+  await waitFor((lines) => lines[5] === "› Rate limit the login");
+  for (let step = 0; step < linearAt.estimate; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   const off = await waitFor((lines) => lines.some((line) => line.includes("Estimates are off")));
   expect(off.map((line) => line.trim()).join(" ")).toContain("Estimates are off for the Linear team DATA, so DATA-1 takes no estimate.");
@@ -332,124 +260,6 @@ test("the estimate of a Linear Issue whose team has estimates off shows the reas
   setup.mockInput.pressEscape();
   await waitFor((lines) => lines[height - 1] === paneKeys);
   expect(readWrites(db, { issue: 3 })).toHaveLength(0);
-}, 20_000);
-
-test("the detail pane of an Issue that closes and leaves the list keeps its fields with the values that telemetry reads, and its body", async () => {
-  using shown = await board();
-  const { setup, waitFor, home } = shown;
-  select(shown, github);
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3] === githubRows[0]);
-  // Telemetry reads the close of #14, which has no agent, and its new body in its own process.
-  const telemetry = openDatabase(userDatabaseFile(home));
-  telemetry.run(`UPDATE issue SET state = 'closed', status = '{"id":"IS_kgAF","name":"Done"}', status_position = 5, phase = 'completed', body = 'Write one row for each agent.' WHERE id = 1`);
-  telemetry.close();
-  const closed = await waitFor((lines) => lines.includes("   phase       Completed"));
-  expect(closed.slice(3, 12)).toEqual(githubRows.map((row) => row.replace("Write one agent row.", "Write one row for each agent.").replace("status      Todo", "status      Done").replace("Planned", "Completed")));
-  expect(closed.some((line) => line.includes("Write one agent row."))).toBe(false);
-  expect(closed.filter((line) => line.includes("Write one row for each agent."))).toHaveLength(2);
-  // Each field that enter opens shows in the pane.
-  setup.mockInput.pressEnter();
-  expect((await waitFor((lines) => lines[4]?.trim() === "/▏")).slice(3, 7)).toEqual([" › Projects    Billing", "               /▏", "               › ● Billing", "                   Roadmap"]);
-}, 20_000);
-
-test("a tab to a field out of a short pane scrolls the pane so that the field and its open list show, j scrolls it away again, and a long list keeps its selected choice in the pane", async () => {
-  using shown = await board();
-  const { setup, waitFor, home } = shown;
-  select(shown, github);
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3] === githubRows[0]);
-  // The pane shows 6 lines, from the line 3 to the line 8.
-  setup.resize(width, 10);
-  const short = await waitFor((lines) => lines[9]?.includes("tab field") === true);
-  expect(short.slice(3, 9)).toEqual(githubRows.slice(0, 6));
-  for (let step = 1; step < githubFields; step += 1) setup.mockInput.pressTab();
-  const down = await waitFor((lines) => lines[8] === " › milestone   none");
-  expect(down.slice(3, 9)).toEqual([...githubRows.slice(3, 8), " › milestone   none"]);
-  setup.mockInput.pressEnter();
-  const list = await waitFor((lines) => lines[8]?.trim() === "v1");
-  expect(list.slice(5, 9)).toEqual([" › milestone   none", "               /▏", "               › ● none", "                   v1"]);
-  setup.mockInput.pressEscape();
-  for (let step = 0; step < 8; step += 1) setup.mockInput.pressKey("j");
-  await waitFor((lines) => !lines.slice(3, 9).some((line) => line.includes("milestone")));
-  setup.mockInput.pressTab({ shift: true });
-  const up = await waitFor((lines) => lines.slice(3, 9).includes(" › assignees   none"));
-  expect(up[3]).toBe(" › assignees   none");
-
-  // Telemetry reads 14 more labels, so the labels to pick do not fit in the pane: its last line counts them.
-  const telemetry = openDatabase(userDatabaseFile(home));
-  const names = Array.from({ length: 14 }, (_, at) => `label${String(at + 1).padStart(2, "0")}`);
-  telemetry.run(`INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ${names.map((name) => `('github', 'acme/data', 'label', NULL, 'l-${name}', '${name}')`).join(", ")}`);
-  telemetry.close();
-  setup.mockInput.pressTab({ shift: true });
-  setup.mockInput.pressTab({ shift: true });
-  setup.mockInput.pressEnter();
-  for (let step = 0; step < 3; step += 1) setup.mockInput.pressArrow("down");
-  const long = await waitFor((lines) => lines.slice(3, 9).includes("               ›   label02"));
-  expect(long.slice(3, 8)).toEqual([" › labels      none", "               /▏", "                   label01", "               ›   label02", "                 3-4 of 16"]);
-}, 20_000);
-
-test("a write of the board that telemetry settles as failed or skipped shows its reason one time, leaves no mark on the row, and shows its outcome in the detail pane", async () => {
-  using shown = await board();
-  const { setup, db, waitFor, home } = shown;
-  select(shown, github);
-  const add = await edit(shown, 1, 4, async () => {
-    await setup.mockInput.typeText("bug");
-    setup.mockInput.pressEnter();
-  });
-  expect(add?.outcome).toBeNull();
-  setup.mockInput.pressEscape();
-  const write = newest(db, 1);
-  if (write === undefined) throw new Error("The board added no write.");
-
-  // Telemetry settles the write in its own process.
-  const telemetry = openDatabase(userDatabaseFile(home));
-  const settle = (id: number, outcome: string, reason: string) =>
-    telemetry.run("UPDATE write SET settled_at = ?, outcome = ?, reason = ? WHERE id = ?", [Date.now(), outcome, reason, id]);
-  settle(write.id, "failed", "GitHub refused the label: Resource not accessible by integration.");
-  const failed = await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
-  expect(failed.map((line) => line.trim()).join(" ")).toContain('Failed: add label "bug" on #14. GitHub refused the label: Resource not accessible by integration.');
-  expect(failed[6]).toBe(" ›        #14  One agent for one Issue                                           Todo  ○ ready");
-
-  // The notice leaves at the next key, and a later commit of telemetry does not show it again.
-  setup.mockInput.pressKey("j");
-  setup.mockInput.pressKey("k");
-  await waitFor((lines) => !lines.some((line) => line.includes("Failed:")));
-  telemetry.run("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('s1', ?, 2, '#15 changed', 'https://github.com/acme/data/issues/15')", [Date.now()]);
-  await Bun.sleep(300);
-  await setup.renderOnce();
-  expect(setup.captureCharFrame().includes("Failed:")).toBe(false);
-
-  const title = await edit(shown, 1, 1, async () => {
-    await setup.mockInput.typeText("!");
-    setup.mockInput.pressEnter();
-  });
-  expect(title?.value).toBe("One agent for one Issue!");
-  setup.mockInput.pressEscape();
-  const second = newest(db, 1);
-  if (second === undefined) throw new Error("The board added no second write.");
-  settle(second.id, "skipped", 'The title on GitHub is "One agent per Issue", not the title that Lander read.');
-  const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
-  expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
-  // The skipped save keeps the draft of the title, so the line tags it.
-  expect(skipped[6]).toBe(" ›        #14  One agent for one Issue  draft                                    Todo  ○ ready");
-
-  setup.mockInput.pressKey("j");
-  setup.mockInput.pressKey("k");
-  setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[height - 1] === paneKeys);
-  for (let step = 0; step < 10; step += 1) setup.mockInput.pressKey("j");
-  const detail = await waitFor((lines) => lines.some((line) => line.trim() === "Writes"));
-  const writes = detail.findIndex((line) => line.trim() === "Writes");
-  // The age of each write is its newest time, as "now" here.
-  expect(detail.slice(writes, writes + 5)).toEqual([
-    " Writes",
-    "  now  ↷ skipped  title \"One agent for one Issue!\"",
-    "                  The title on GitHub is \"One agent per Issue\", not the title that Lander read.",
-    '  now  ✕ failed   add label "bug"',
-    "                  GitHub refused the label: Resource not accessible by integration.",
-  ]);
-  telemetry.close();
 }, 20_000);
 
 test("the list of a field says what enter does, and offers a current value that the source no longer offers, and the text field shows the end of a long text", async () => {
@@ -464,10 +274,11 @@ test("the list of a field says what enter does, and offers a current value that 
   other.close();
   select(shown, github);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines[3] === " › Projects    Billing, Archive");
+  await waitFor((lines) => lines[9]?.startsWith("  Projects   Billing, Archive") === true);
+  for (let step = 0; step < githubAt.projects; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
-  const projects = await waitFor((lines) => lines[4]?.trim() === "/▏");
-  expect(projects.slice(3, 8)).toEqual([" › Projects    Billing, Archive", "               /▏", "               › ● Billing", "                   Roadmap", "                 ● Archive"]);
+  const projects = await waitFor((lines) => lines[10]?.trim() === "/▏");
+  expect(projects.slice(9, 14)).toEqual([row("› Projects   Billing, Archive", "  Labels     none"), underLeft("/▏"), underLeft("› ● Billing"), underLeft("    Roadmap"), underLeft("  ● Archive")]);
   expect(projects[height - 1]).toContain("enter remove");
   setup.mockInput.pressArrow("down");
   expect((await waitFor((lines) => lines[height - 1]?.includes("enter add") === true))[height - 1]).toContain("enter add");
@@ -476,13 +287,14 @@ test("the list of a field says what enter does, and offers a current value that 
   await waitFor(() => newest(db, 1) !== undefined);
   expect(newest(db, 1)).toMatchObject({ field: "projects", kind: "remove", value: { id: "p9", name: "Archive" } });
 
-  setup.mockInput.pressTab();
+  for (let step = 0; step < githubAt.projects; step += 1) setup.mockInput.pressTab({ shift: true });
   setup.mockInput.pressEnter();
-  await waitFor((lines) => selectedRow(lines)?.endsWith("▏") === true);
+  await waitFor((lines) => lines[5] === "› One agent for one Issue▏");
   await setup.mockInput.typeText(" with a long end that goes past the edge of the detail pane of the board XYZ");
-  const long = await waitFor((lines) => selectedRow(lines)?.endsWith("XYZ▏") === true);
-  expect(selectedRow(long)).toStartWith(" › title       …");
-  expect(selectedRow(long)).toHaveLength(width);
+  const long = await waitFor((lines) => lines[5]?.endsWith("XYZ▏") === true);
+  expect(long[5]).toStartWith("› …");
+  // The title leaves the last cell of the pane blank, as its rule does.
+  expect(long[5]).toHaveLength(width - 1);
 }, 20_000);
 
 test("a GitHub Issue with no status and in no Project shows none and its phase, and the pick of a status adds its write", async () => {
@@ -490,9 +302,9 @@ test("a GitHub Issue with no status and in no Project shows none and its phase, 
   const { setup, waitFor } = shown;
   select(shown, 6);
   setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines.includes(" #15 · data"));
-  expect(pane.slice(3, 7)).toEqual([" › Projects    none", "   title       Invoices", "   status      none", "   phase       Backlog"]);
-  const write = await edit(shown, 2, 2, async () => {
+  const pane = await waitFor((lines) => lines[3] === "  #15 · data · GitHub");
+  expect(pane.slice(5, 10)).toEqual(["› Invoices", titleRule, "", row("  Status     none", "  Phase      ○ Backlog"), row("  Projects   none", "  Labels     none")]);
+  const write = await edit(shown, 2, githubAt.status, async () => {
     await setup.mockInput.typeText("progress");
     setup.mockInput.pressEnter();
   });

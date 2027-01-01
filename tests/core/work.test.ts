@@ -265,8 +265,10 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
   ]);
 });
 
-test("the detail of an Issue has its PRs and its signals, newest first, and no signal of another Issue", () => {
+test("the detail of an Issue has its Repo and its URL, and its PRs and its signals, newest first, and no signal of another Issue", () => {
   expect(readIssueDetail(seeded(), 1)).toEqual({
+    repo: "lander",
+    url: "https://github.com/GClunies/lander/issues/9",
     pullRequests: [
       { number: 13, url: "https://github.com/GClunies/lander/pull/13", state: "open" },
       { number: 12, url: "https://github.com/GClunies/lander/pull/12", state: "closed" },
