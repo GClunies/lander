@@ -1,10 +1,12 @@
 src/board/list.ts
   s_9ffde911244f72::t_313f6f7e93cc8d 249,290,337
   s_9ffde911244f72::t_e22a66e6f4987e 7,10-11,13-21,23-24,26-40,44-77,80-82,86-90,92-101,103-106,108-112,114-124,127-136,159-160,162,167,169-171,192-194,203,205,216,225-227,232-233,237-238,241-248,265,268,271,288-289,305,308,322,328-336,338,341-342
+  s_9ffde911244f72::t_aa85356978d49c 4-5
 src/cli/status.ts
   s_9ffde911244f72::t_7d7be1522609c2 50-51
 src/board/README.md
   s_9ffde911244f72::t_3cc45ac5ce646d 10
+  s_9ffde911244f72::t_aa85356978d49c 3
 src/board/tree.ts
   s_9ffde911244f72::t_2c39f9e5049de2 5-6,13,16,20,22-23,27-31,88-89,92-97,110,114-121,124-129,133-141,144,163,181
 tests/board/owners.test.ts
@@ -12,11 +14,13 @@ tests/board/owners.test.ts
   s_9ffde911244f72::t_d0a341e6418727 48,51-52,57,62,65,70,72,74-76,78,87,92,103-106,108,114,139-140,142,145,147,155,164
 docs/architecture-intent/board.md
   s_9ffde911244f72::t_1d54a30c102b71 7
+  s_9ffde911244f72::t_aa85356978d49c 14-15
 src/core/work.ts
   s_9ffde911244f72::t_313f6f7e93cc8d 49,65,112-114,119,121,123-124,131-132,134
   s_9ffde911244f72::t_fc890456555243 8-9,24-25,27-34,50-51,57,66,94-95,100,115,122,130,133
 src/board/header/header.ts
   s_9ffde911244f72::t_3cc45ac5ce646d 1-5,8-104,106-107,109-135
+  s_9ffde911244f72::t_aa85356978d49c 6-7,105,108
 scripts/architecture-allowlist.json
   s_9ffde911244f72::t_3cc45ac5ce646d 5-6
 tests/board/issue.ts
@@ -30,6 +34,7 @@ src/board/keys.ts
 src/board/lines.ts
   s_9ffde911244f72::t_f365e13c28e2cf 9,27,244-245,247-261,287-291,341,376-377
   s_9ffde911244f72::t_3cc45ac5ce646d 270
+  s_9ffde911244f72::t_aa85356978d49c 16,20
 tests/board/panes.test.ts
   s_9ffde911244f72::t_a88fc192d6f2b8 42
 docs/product-intent/agent.md
@@ -37,6 +42,7 @@ docs/product-intent/agent.md
   s_9ffde911244f72::t_313f6f7e93cc8d 29
 README.md
   s_9ffde911244f72::t_1d54a30c102b71 233-243,264,273,302-303,313
+  s_9ffde911244f72::t_aa85356978d49c 244
 src/board/board.tsx
   s_9ffde911244f72::t_1ce5dc6ea6fa81 17
   s_9ffde911244f72::t_3cc45ac5ce646d 18,29
@@ -47,6 +53,7 @@ docs/product-intent/cli.md
 docs/product-intent/board.md
   s_9ffde911244f72::t_313f6f7e93cc8d 27,35,62
   s_9ffde911244f72::t_1d54a30c102b71 5-6,8,25,36
+  s_9ffde911244f72::t_aa85356978d49c 4,7,9,20,34,75-76
 tests/board/columns.test.ts
   s_9ffde911244f72::t_3cc45ac5ce646d 3
   s_9ffde911244f72::t_70a13b7de5df1f 1-2,4,6,8-80,82,84-139,142-145,148-162,164-198,200-211,217-251
@@ -68,8 +75,21 @@ tests/board/notices.test.ts
 tests/board/theme.test.ts
   s_9ffde911244f72::t_37432fa2d1c506 99-101
   s_9ffde911244f72::t_98f4ae4c10481e 98
+  s_9ffde911244f72::t_aa85356978d49c 85-86
 src/board/header/newer.tsx
   s_9ffde911244f72::t_3cc45ac5ce646d 3-10
+tests/tui/board/form/write.test.tsx
+  s_9ffde911244f72::t_aa85356978d49c 204
+tests/tui/board/list/board.test.ts
+  s_9ffde911244f72::t_aa85356978d49c 90,93
+tests/tui/board/agent.test.tsx
+  s_9ffde911244f72::t_aa85356978d49c 122,124-128
+src/board/theme/phase.ts
+  s_9ffde911244f72::t_aa85356978d49c 6
+tests/tui/board/form/pane.test.tsx
+  s_9ffde911244f72::t_aa85356978d49c 164,187
+src/board/rows.tsx
+  s_9ffde911244f72::t_aa85356978d49c 18
 ---
 {
   "schema_version": "authorship/3.0.0",
