@@ -6,7 +6,7 @@ import { type CreateWrite, type IssueLinks, type NewIssue, type ProjectLinks, re
 import { type Named, type ProjectValues, readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
 import { GitHubError, RateLimited, Refused } from "../github.ts";
 import type { Poll } from "../pull-request/pull-request.ts";
-import { recordIssue, writeProject } from "./issues.ts";
+import { recordIssue, writeProject } from "./issue-rows.ts";
 import { LinearRefused, LinearRequestError } from "./linear.ts";
 import type { Tracker, TrackerIssue } from "./tracker.ts";
 import { done, type EditWrite, fieldVerdict, type FieldWrite, setOutcome, type Settled, statusVerdict, type StatusWrite, type TextWrite, type Verdict } from "./verdict.ts";
@@ -20,17 +20,17 @@ export type FieldChange = Exclude<Change, { field: "status" | "title" | "body" }
 /** A change of a text of an Issue or of a Project, by its ID in the Tracker: the title or the body of an Issue, or the summary or the body of a Project. */
 export type TextChange = ({ kind: "issue"; field: "title" | "body" } | { kind: "project"; field: keyof ProjectValues }) & { id: string; value: string };
 
-/** A place of the status of an Issue: the item of a GitHub Issue in one open Project, or a Linear Issue in its team. */
+/** A place of the status of an Issue: the Issue itself, in its GitHub repository or its Linear team, or the item of a GitHub Issue in one open Project. */
 export type StatusPlace = {
-  /** The GitHub Project of the item, or null for a Linear Issue. */
+  /** The GitHub Project of the item, or null for the Issue itself. */
   project: Named | null;
-  /** The place in a reason, for example `the GitHub Project "Lander"` or `the Linear team DATA`. */
+  /** The place in a reason, for example `the GitHub repository acme/data`, `the GitHub Project "Lander"`, or `the Linear team DATA`. */
   name: string;
   /** The status of the place now, or null when it has none. */
   option: Named | null;
-  /** The statuses that the place has, in the order of the Tracker. */
+  /** The statuses that Lander can set in the place, in the order of the Tracker. */
   options: Named[];
-  /** The IDs of the statuses that close the Issue, and the first done state, which the close of a landed Issue sets. None for a GitHub Project. */
+  /** The IDs of the statuses that close the Issue, and the first done state, which the close of a landed Linear Issue sets. None on GitHub, where the close is a change of the state. */
   closing: { ids: string[]; first: Named | null };
   set(option: Named): Promise<void>;
 };
@@ -60,7 +60,7 @@ export type Writer = {
   send(issue: TrackerIssue, change: FieldChange): Promise<void>;
   /** Sets the text, and gives the text that the Tracker stored, from the answer of the mutation. Linear can store a rewrite of the text. */
   setText(change: TextChange): Promise<string>;
-  /** The places of the status of the Issue. */
+  /** The places of the status of the Issue, the Issue itself first. */
   statuses(issue: TrackerIssue): Promise<StatusPlace[]>;
   /**
    * The IDs of the Issues of the source that an earlier send of the create may have made, the likeliest first: the Issue with the ID of

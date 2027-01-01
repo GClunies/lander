@@ -1,6 +1,7 @@
 import type { useKeyboard } from "@opentui/solid";
 import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
 import { type Act, type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
+import type { Field } from "./form/fields.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
 import type { Token } from "./theme/theme.ts";
 import type { Item, Opened } from "./tree.ts";
@@ -8,14 +9,14 @@ import type { Item, Opened } from "./tree.ts";
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
-/** The detail pane of an Issue, with the index of its selected field in the fields of its Tracker. */
-export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; field: number } };
+/** The detail pane of an Issue, with its selected field. */
+export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; field: Field } };
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: IssuePane["target"] | Extract<Opened, { kind: "project" }> | { kind: "texts"; id: number } };
 
-/** The detail pane of the Issue, with its first field selected, or of the Project. */
+/** The detail pane of the Issue, with its Projects selected, the first field of each Tracker, or of the Project. */
 export function paneOf(opened: Opened): Extract<Pane, { kind: "detail" }> {
-  return { kind: "detail", target: opened.kind === "issue" ? { ...opened, field: 0 } : opened };
+  return { kind: "detail", target: opened.kind === "issue" ? { ...opened, field: "projects" } : opened };
 }
 /** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
 export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;

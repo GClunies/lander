@@ -990,3 +990,61 @@ DROP TABLE project_review;
 DROP TABLE project_review_claim;
 
 PRAGMA user_version = 33;
+
+CREATE TABLE issue_new (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repo (id),
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source TEXT NOT NULL COLLATE NOCASE,
+  source_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  url TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'closed')),
+  status TEXT CHECK (status IS NULL OR (json_valid(status) AND json_type(status, '$.id') IS 'text' AND json_type(status, '$.name') IS 'text')),
+  status_position REAL CHECK (status_position IS NULL OR status IS NOT NULL),
+  phase TEXT CHECK (phase IN ('triage', 'backlog', 'planned', 'started', 'completed', 'cancelled', 'duplicate')),
+  labels TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array'),
+  parent_id INTEGER REFERENCES issue (id),
+  assignees TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(assignees) AND json_type(assignees) = 'array' AND (tracker = 'github' OR json_array_length(assignees) <= 1)),
+  milestone TEXT CHECK (milestone IS NULL OR (json_valid(milestone) AND json_type(milestone, '$.id') IS 'text' AND json_type(milestone, '$.name') IS 'text')),
+  priority INTEGER CHECK (priority BETWEEN 0 AND 4),
+  estimate INTEGER CHECK (estimate >= 0),
+  due_date TEXT CHECK (due_date IS date(due_date)),
+  CHECK (tracker = 'linear' OR (priority IS NULL AND estimate IS NULL AND due_date IS NULL)),
+  UNIQUE (tracker, source_id)
+) STRICT;
+
+INSERT INTO issue_new (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, labels, parent_id, assignees, milestone, priority, estimate, due_date)
+  SELECT id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, labels, parent_id, assignees, milestone, priority, estimate, due_date FROM issue;
+
+DROP TABLE issue;
+
+ALTER TABLE issue_new RENAME TO issue;
+
+CREATE TABLE option_new (
+  id INTEGER PRIMARY KEY,
+  tracker TEXT NOT NULL CHECK (tracker IN ('github', 'linear')),
+  source TEXT NOT NULL COLLATE NOCASE,
+  kind TEXT NOT NULL CHECK (kind IN ('label', 'person', 'milestone', 'project', 'status', 'estimate', 'team')),
+  parent TEXT,
+  source_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  CHECK (parent IS NOT NULL OR tracker = 'github' OR kind <> 'milestone'),
+  CHECK (parent IS NULL OR (tracker = 'github' AND kind = 'status') OR (tracker = 'linear' AND kind = 'milestone')),
+  CHECK (kind NOT IN ('estimate', 'team') OR tracker = 'linear')
+) STRICT;
+
+INSERT INTO option_new (id, tracker, source, kind, parent, source_id, name) SELECT id, tracker, source, kind, parent, source_id, name FROM option;
+
+DROP TABLE option;
+
+ALTER TABLE option_new RENAME TO option;
+
+CREATE UNIQUE INDEX option_value ON option (tracker, source, kind, coalesce(parent, ''), source_id);
+
+UPDATE write SET value = json_set(value, '$.project', 'each')
+  WHERE field = 'status' AND json_type(value, '$.project') IS 'null' AND issue_id IN (SELECT id FROM issue WHERE tracker = 'github');
+
+PRAGMA user_version = 34;

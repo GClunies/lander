@@ -21,7 +21,7 @@ const openReadOf = (responses: Recording, variable: string) =>
 export function githubBefore(responses: Recording) {
   const open = githubOpen.parse(openReadOf(responses, "owner"));
   const closed = z.object({ data: z.object({ nodes }) }).parse(responseOf(responses, "ids")).data.nodes;
-  open.data.repository.issues.nodes.push(...closed.map((node) => ({ ...node, state: "OPEN" })));
+  open.data.repository.issues.nodes.push(...closed.map((node) => ({ ...node, state: "OPEN", status: null })));
   return open;
 }
 

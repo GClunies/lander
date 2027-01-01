@@ -23,7 +23,7 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
   const owner = { kind: "owner", id: "owner:acme", owner: "acme", repos: 2, count: 4, total: 4, done: 1, open: true } as const;
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, total: 4, done: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, total: 3, plan: null, open: true } as const;
-  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: 0 } } } as const;
+  const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "projects" } } } as const;
   const projectPane = { ...list, mode: { kind: "detail", target: { kind: "project", id: 1, repo: "data" } } } as const;
   const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
   const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail, projectPane];

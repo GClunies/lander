@@ -15,16 +15,17 @@ function seeded() {
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (1, 'github', 'p1', 'Billing', 'u'), (2, 'linear', 'lp1', 'Import', 'u');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels, assignees, milestone, workflow_state, priority, due_date, estimate) VALUES
-      (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', 'All rows.', 'u14', 'open', '["bug"]', '[{"id":"u1","name":"mona"}]', NULL, NULL, NULL, NULL, NULL),
-      (2, 1, 'linear', 'DATA', 'lin-7', 'DATA-7', 'Import', '', 'u7', 'open', '[]', '[]', NULL, '{"id":"ws1","name":"Todo"}', 3, NULL, 3),
-      (3, 1, 'linear', 'DATA', 'lin-8', 'DATA-8', 'Parse', '', 'u8', 'open', '[]', '[]', NULL, NULL, 0, NULL, NULL),
-      (4, 1, 'linear', 'WEB', 'lin-9', 'WEB-9', 'Page', '', 'u9', 'open', '[]', '[]', NULL, NULL, 0, NULL, NULL);
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels, assignees, milestone, status, phase, priority, due_date, estimate) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', 'All rows.', 'u14', 'open', '["bug"]', '[{"id":"u1","name":"mona"}]', NULL, '{"id":"is1","name":"Todo"}', 'planned', NULL, NULL, NULL),
+      (2, 1, 'linear', 'DATA', 'lin-7', 'DATA-7', 'Import', '', 'u7', 'open', '[]', '[]', NULL, '{"id":"ws1","name":"Todo"}', 'planned', 3, NULL, 3),
+      (3, 1, 'linear', 'DATA', 'lin-8', 'DATA-8', 'Parse', '', 'u8', 'open', '[]', '[]', NULL, NULL, NULL, 0, NULL, NULL),
+      (4, 1, 'linear', 'WEB', 'lin-9', 'WEB-9', 'Page', '', 'u9', 'open', '[]', '[]', NULL, NULL, NULL, 0, NULL, NULL);
     INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (1, 1, 0, '{"id":"st1","name":"Todo"}'), (2, 2, 0, NULL);
     INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES
       ('github', 'acme/data', 'label', NULL, 'l1', 'bug'), ('github', 'acme/data', 'label', NULL, 'l2', 'docs'),
       ('github', 'acme/data', 'person', NULL, 'u1', 'mona'), ('github', 'acme/data', 'person', NULL, 'u2', 'hubot'),
       ('github', 'acme/data', 'project', NULL, 'p1', 'Billing'), ('github', 'acme/data', 'project', NULL, 'p2', 'Roadmap'),
+      ('github', 'acme/data', 'status', NULL, 'is1', 'Todo'), ('github', 'acme/data', 'status', NULL, 'is2', 'Done'),
       ('github', 'acme/data', 'status', 'p1', 'st1', 'Todo'), ('github', 'acme/data', 'status', 'p1', 'st2', 'QA'),
       ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
       ('linear', 'DATA', 'status', NULL, 'ws1', 'Todo'), ('linear', 'DATA', 'status', NULL, 'ws2', 'In Progress'),
@@ -36,7 +37,7 @@ function seeded() {
   return db;
 }
 
-test("an issue row holds a Linear priority, due date, and workflow state only for Linear, and one assignee at most for Linear", () => {
+test("an issue row holds a priority, an estimate, and a due date only for Linear, one assignee at most for Linear, and a status with its place and one of the phases for both", () => {
   const db = openDatabase(":memory:");
   db.exec("INSERT INTO repo (id, name) VALUES (1, 'data')");
   const insert = (tracker: string, columns: Record<string, string | number>) =>
@@ -45,10 +46,15 @@ test("an issue row holds a Linear priority, due date, and workflow state only fo
       [tracker, crypto.randomUUID(), ...Object.values(columns)],
     );
   const refused = expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" });
-  insert("linear", { priority: 2, due_date: "2026-12-31", workflow_state: '{"id":"s1","name":"Todo"}', assignees: '[{"id":"u1","name":"Mona"}]' });
-  insert("github", { assignees: '[{"id":"u1","name":"mona"},{"id":"u2","name":"hubot"}]', milestone: '{"id":"m1","name":"v1"}' });
+  const status = '{"id":"s1","name":"Todo"}';
+  insert("linear", { priority: 2, estimate: 3, due_date: "2026-12-31", status, status_position: 1.5, phase: "triage", assignees: '[{"id":"u1","name":"Mona"}]' });
+  insert("github", { status, status_position: 2, phase: "planned", assignees: '[{"id":"u1","name":"mona"},{"id":"u2","name":"hubot"}]', milestone: '{"id":"m1","name":"v1"}' });
   expect(() => insert("github", { priority: 2 })).toThrow(refused);
+  expect(() => insert("github", { estimate: 3 })).toThrow(refused);
   expect(() => insert("github", { due_date: "2026-12-31" })).toThrow(refused);
+  expect(() => insert("github", { status: '"Todo"' })).toThrow(refused);
+  expect(() => insert("github", { status_position: 2 })).toThrow(refused);
+  expect(() => insert("linear", { phase: "review" })).toThrow(refused);
   expect(() => insert("linear", { priority: 5 })).toThrow(refused);
   expect(() => insert("linear", { due_date: "2026-02-30" })).toThrow(refused);
   expect(() => insert("linear", { due_date: "soon" })).toThrow(refused);
@@ -121,7 +127,7 @@ test("a write row is pending, done, or skipped or failed with a reason, a create
   expect(() => insert({ ...summary, project_id: null })).toThrow(refused);
 });
 
-test("an option names its Project only for a GitHub status and a Linear milestone, and a source has each value once", () => {
+test("an option names its Project for a Status of a GitHub Project and for each Linear milestone only, and a source has each value once", () => {
   const db = openDatabase(":memory:");
   const insert = (tracker: string, kind: string, parent: string | null, id = "o1") =>
     db.run("INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES (?, 'acme/data', ?, ?, ?, 'n')", [tracker, kind, parent, id]);
@@ -130,7 +136,8 @@ test("an option names its Project only for a GitHub status and a Linear mileston
   insert("github", "milestone", null);
   insert("linear", "milestone", "p1");
   insert("linear", "status", null);
-  expect(() => insert("github", "status", null, "o2")).toThrow(refused);
+  insert("github", "status", null);
+  expect(() => insert("linear", "status", "p1", "o2")).toThrow(refused);
   expect(() => insert("linear", "milestone", null, "o2")).toThrow(refused);
   expect(() => insert("github", "label", "p1", "o2")).toThrow(refused);
   expect(() => insert("github", "milestone", null)).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE" }));
@@ -153,7 +160,11 @@ test("the stored values of an Issue give each field of its Tracker, and the opti
       title: "Export",
       body: "All rows.",
       state: "open",
-      status: [{ project: { id: "p1", name: "Billing" }, option: { id: "st1", name: "Todo" } }],
+      status: [
+        { project: null, option: { id: "is1", name: "Todo" } },
+        { project: { id: "p1", name: "Billing" }, option: { id: "st1", name: "Todo" } },
+      ],
+      phase: "planned",
       labels: ["bug"],
       projects: [{ id: "p1", name: "Billing" }],
       blockers: [],
@@ -176,6 +187,7 @@ test("each field of each Tracker takes a write of the user, pending, with the st
     { field: "title", kind: "set", value: "Export the rows" },
     { field: "body", kind: "set", value: "Every row." },
     { field: "state", kind: "set", value: "closed" },
+    { field: "status", kind: "set", value: { project: null, name: "Done" } },
     { field: "status", kind: "set", value: { project: { id: "p1", name: "Billing" }, name: "QA" } },
     { field: "labels", kind: "add", value: { id: "l2", name: "docs" } },
     { field: "labels", kind: "remove", value: { id: "l1", name: "bug" } },
@@ -201,7 +213,7 @@ test("each field of each Tracker takes a write of the user, pending, with the st
   const writes = readWrites(db, { ids });
   expect(writes.map(({ field, kind, value, outcome }) => ({ field, kind, value, outcome }))).toEqual([...github, ...linear].map((change) => ({ ...change, outcome: null })));
   expect(writes.every(({ source_id, repo_id }) => source_id.startsWith("edit:") && repo_id === 1)).toBe(true);
-  expect(writes.find((write) => write.field === "status" && write.tracker === "github")?.base).toEqual([{ project: { id: "p1", name: "Billing" }, option: { id: "st1", name: "Todo" } }]);
+  expect(writes.find((write) => write.field === "status" && write.tracker === "github")?.base).toEqual(readIssueValues(db, 1).values.status);
   expect(writes.find((write) => write.field === "priority")).toMatchObject({ tracker: "linear", source: "DATA", base: 3, made_at: 11 });
   expect(writes.find((write) => write.field === "team")).toMatchObject({ base: "DATA", value: "OPS" });
   expect(writes.find((write) => write.field === "estimate")?.base).toEqual({ id: "3", name: "3" });
@@ -227,7 +239,9 @@ test("a change that the Tracker of the Issue does not take, a value that is not 
     [1, { field: "status", kind: "set", value: { project: { id: "p1", name: "Billing" }, name: "Done" } }, 'There is no status "Done" in the GitHub Project "Billing".'],
     [1, { field: "status", kind: "set", value: { project: { id: "p1", name: "Billing" }, name: "Todo" } }, '#14 has the status "Todo" already.'],
     [1, { field: "status", kind: "set", value: { project: { id: "p2", name: "Roadmap" }, name: "QA" } }, '#14 is in no GitHub Project "Roadmap".'],
-    [1, { field: "status", kind: "set", value: { project: null, name: "QA" } }, "A status of #14 is in one GitHub Project. Name the Project."],
+    [1, { field: "status", kind: "set", value: { project: null, name: "QA" } }, 'There is no status "QA" in the GitHub repository acme/data.'],
+    [1, { field: "status", kind: "set", value: { project: null, name: "Todo" } }, '#14 has the status "Todo" already.'],
+    [1, { field: "status", kind: "set", value: { project: "each", name: "QA" } }, "A status of #14 is its own, or is in one GitHub Project. Name the Project."],
     [2, { field: "status", kind: "set", value: { project: null, name: "QA" } }, 'There is no status "QA" in the Linear team DATA.'],
     [1, { field: "labels", kind: "add", value: { id: "l1", name: "bug" } }, '#14 has the label "bug" already.'],
     [1, { field: "labels", kind: "add", value: { id: "l9", name: "wontfix" } }, 'There is no label "wontfix" in the GitHub repository acme/data. Telemetry reads the values to pick on each poll.'],
@@ -293,9 +307,19 @@ test("a create gives a Linear Issue its UUID from the start and a GitHub Issue n
   expect(db.query("SELECT count(*) AS count FROM write").get()).toEqual({ count: 2 });
 });
 
+test("a status of a GitHub Issue that no poll read since migration 34 is refused, because the write would have no status as its base", () => {
+  const db = openDatabase(":memory:");
+  db.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'Import', '', 'u', 'open');
+    INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('github', 'acme/data', 'status', NULL, 'is1', 'Todo');
+  `);
+  expect(() => addEdit(db, readIssueValues(db, 1), { field: "status", kind: "set", value: { project: null, name: "Todo" } }, 1)).toThrow("Lander has not read the status of #14 yet. Try again after the next poll.");
+});
+
 test("a write that telemetry derives is added one time for its source ID, with no check, and leaves the pending writes when it settles", () => {
   const db = seeded();
-  const status: Change = { field: "status", kind: "set", value: { project: null, name: "In QA (staging)" } };
+  const status: Change = { field: "status", kind: "set", value: { project: "each", name: "In QA (staging)" } };
   deriveWrite(db, 1, "status:github:i14:1:m1", status, 30);
   deriveWrite(db, 1, "status:github:i14:1:m1", status, 31);
   const [write] = readWrites(db, { issue: 1 });

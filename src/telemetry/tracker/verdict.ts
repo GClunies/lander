@@ -1,5 +1,5 @@
 import type { Named } from "../../core/sync/values.ts";
-import { priorities, trackerWords } from "../../core/sync/change.ts";
+import { priorities, type StatusChange, trackerWords } from "../../core/sync/change.ts";
 import type { Write } from "../../core/sync/write.ts";
 import type { StatusPlace, Writer } from "./send.ts";
 import type { TrackerIssue } from "./tracker.ts";
@@ -114,16 +114,21 @@ function has(place: StatusPlace, name: string | null): boolean {
   return name === null ? place.closing.ids.includes(place.option?.id ?? "") : place.option?.name === name;
 }
 
+/** Whether a status change with the Project is for the place: null is the Issue itself, and `each` is each Project of the Issue. */
+function isFor(project: StatusChange["project"], place: StatusPlace): boolean {
+  return project === "each" ? place.project !== null : project?.id === place.project?.id;
+}
+
 /**
- * The verdict of a status write. A status with a Project goes to the item in that Project, and a status with no Project goes to each
- * place that has an option with the name, as the status of a rung, or to the first done state for the name null, as the close of a
- * landed Linear Issue. When a place whose status is not a base would get the status, the write is skipped and goes to no place, so
- * one write has one outcome. Else each place that needs the status gets it, and the write is done when no place needs it.
+ * The verdict of a status write. The write goes to each place that `isFor` gives and that has an option with the name. The name null is
+ * the first done state, as the close of a landed Linear Issue. When a place whose status is not a base would get the status, the write is
+ * skipped and goes to no place, so one write has one outcome. Else each place that needs the status gets it, and the write is done when no
+ * place needs it.
  */
 export function statusVerdict(places: StatusPlace[], key: string, write: StatusWrite, earlier: readonly Write[]): Verdict {
   const { project, name } = write.value;
-  const where = project === null ? places : places.filter((place) => place.project?.id === project.id);
-  if (where.length === 0) return { outcome: "skipped", reason: project === null ? `${key} is in no open Project, so it has no status.` : `${key} is no longer in the open Project "${project.name}".` };
+  const where = places.filter((place) => isFor(project, place));
+  if (where.length === 0) return { outcome: "skipped", reason: project === "each" ? `${key} is in no open Project, so no Project got the status.` : `${key} is no longer in the open Project "${project?.name}".` };
   const optionOf = (place: StatusPlace) => (name === null ? (place.closing.first ?? undefined) : place.options.find((each) => each.name === name));
   if (!where.some((place) => has(place, name) || optionOf(place) !== undefined)) {
     return { outcome: "failed", reason: `There is no ${name === null ? "done state" : `status "${name}"`} in ${where.map((place) => place.name).join(", ")}.` };
@@ -135,7 +140,7 @@ export function statusVerdict(places: StatusPlace[], key: string, write: StatusW
   const statusWrites = earlier.filter((each): each is StatusWrite => each.field === "status");
   const kept = targets.filter(({ place }) => {
     const stored = write.base.find((each) => (each.project?.id ?? null) === (place.project?.id ?? null))?.option ?? null;
-    const before = sentBefore(statusWrites, write, (each) => each.value.project === null || each.value.project.id === place.project?.id);
+    const before = sentBefore(statusWrites, write, (each) => isFor(each.value.project, place));
     return (place.option?.id ?? null) !== (stored?.id ?? null) && (before === undefined || !has(place, before.value.name));
   });
   if (kept.length > 0) {

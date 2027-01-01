@@ -2,6 +2,7 @@ import { type ScrollAcceleration, type ScrollBoxRenderable, type StyleDefinition
 import { useRenderer } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, Index, on, onCleanup, Show, useContext } from "solid-js";
 import type { Form } from "../form/edit.ts";
+import type { Field, FieldRow } from "../form/fields.ts";
 import type { Section } from "./panes.ts";
 import { Colors, Row } from "../rows.tsx";
 import { markdownStyles, type Theme } from "../theme/theme.ts";
@@ -37,10 +38,10 @@ const noOwnWheel: ScrollAcceleration = { tick: () => 0, reset: () => {} };
 const textOf = (section: Section) => (section.kind === "markdown" ? section.text : undefined);
 /** The lines of a section of lines, or undefined for a Markdown section. */
 const linesOf = (section: Section) => (section.kind === "markdown" ? undefined : section.lines);
-/** The ID of the box of the field `at` of an Issue. */
-const fieldBox = (at: number) => `field:${at}`;
+/** The ID of the box of the row `field` of an Issue. */
+const fieldBox = (field: FieldRow) => `field:${field}`;
 /** The ID of the box of the section of a field. */
-const idOf = (section: Section) => (section.kind === "field" ? { id: fieldBox(section.at) } : {});
+const idOf = (section: Section) => (section.kind === "field" ? { id: fieldBox(section.field) } : {});
 
 /**
  * The detail pane: each section as rows or as Markdown, in a scrollbox that holds the scroll of the pane, from its top when it opens.
@@ -48,13 +49,13 @@ const idOf = (section: Section) => (section.kind === "field" ? { id: fieldBox(se
  * field: after each change of either, the pane scrolls the least so that the field shows, with its list and its reason. `visible` false hides the pane and keeps its scroll, while the help or the editor takes its place. The style of the Markdown
  * follows the theme of the board.
  */
-export function DetailPane(props: { sections: Section[]; field: { at: number; open: Form | undefined } | undefined; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
+export function DetailPane(props: { sections: Section[]; field: { name: Field; open: Form | undefined } | undefined; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
   let box: ScrollBoxRenderable | undefined;
   createEffect(
     on(
       () => props.field,
       (field) => {
-        if (field !== undefined) box?.scrollChildIntoView(fieldBox(field.at), { align: "nearest" });
+        if (field !== undefined) box?.scrollChildIntoView(fieldBox(field.name), { align: "nearest" });
       },
       { defer: true },
     ),

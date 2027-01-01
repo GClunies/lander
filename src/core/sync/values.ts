@@ -9,8 +9,15 @@ export type Named = { id: string; name: string };
 export type IssueRef = { id: string; key: string };
 
 /**
- * The status of an Issue in one place: the option of the Status field of its item in one GitHub Project, or the workflow state of a
- * Linear Issue, which has no Project here. The option is null when the item has no Status, or when Lander has not read the state yet.
+ * The phase of an Issue: the type that the Tracker stores with its status, which is the type of a Linear workflow state or the category of a
+ * GitHub issue status. It is not the stage, and no stage reads it.
+ */
+export type Phase = "triage" | "backlog" | "planned" | "started" | "completed" | "cancelled" | "duplicate";
+
+/**
+ * The status of an Issue in one place: its own status, the GitHub issue status or the Linear workflow state, with no Project, or the
+ * option of the Status field of its item in one GitHub Project. The option is null when the place has no status, or when Lander has not
+ * read it yet.
  */
 type Status = { project: Named | null; option: Named | null };
 
@@ -19,8 +26,10 @@ export type IssueValues = {
   title: string;
   body: string;
   state: "open" | "closed";
-  /** GitHub: one for each Project of the Issue, in the order of `projects`. Linear: one, the workflow state. */
-  status: Status[];
+  /** First the status of the Issue itself, with no Project, and then, on GitHub, one for each Project of the Issue, in the order of `projects`. */
+  status: [Status, ...Status[]];
+  /** Null for an Issue that Lander has not read since migration 34. No write changes it, because it follows the status. */
+  phase: Phase | null;
   /** The names of the labels. */
   labels: string[];
   /** The Projects of the Issue, in the order of the Tracker. The board shows the Issue under the first one. A Linear Issue has at most one. */
@@ -70,23 +79,23 @@ export function readProjectValues(db: Database, projectId: number): StoredProjec
 }
 
 /**
- * The kinds of value that a user can pick for a write. A `status` is the option of the Status field of a GitHub Project, or a Linear
- * workflow state. An `estimate` is a value of the estimate scale of a Linear team, with the number that Linear stores as its ID.
+ * The kinds of value that a user can pick for a write. A `status` is a GitHub issue status, the option of the Status field of a GitHub
+ * Project, or a Linear workflow state. An `estimate` is a value of the estimate scale of a Linear team, with the number that Linear stores as its ID.
  */
 export type OptionKind = "label" | "person" | "milestone" | "project" | "status" | "estimate";
 
 /**
  * A value that a user can pick for an Issue of a source, as telemetry last read it. `parent` is the ID in the Tracker of the Project of a
- * GitHub status option or of a Linear project milestone, and null for each other option.
+ * Status option of a GitHub Project or of a Linear project milestone, and null for each other option.
  */
 export type TrackerOption = Named & { kind: OptionKind; parent: string | null };
 
 type IssueRow = Omit<StoredIssue, "values"> &
-  Pick<IssueValues, "title" | "body" | "state" | "priority" | "due_date"> & {
+  Pick<IssueValues, "title" | "body" | "state" | "phase" | "priority" | "due_date"> & {
     labels: string;
     assignees: string;
     milestone: string | null;
-    workflow_state: string | null;
+    status: string | null;
     estimate: string | null;
   };
 
@@ -106,7 +115,7 @@ function named(json: string | null): Named | null {
 export function readIssueValues(db: Database, issueId: number): StoredIssue {
   const row = db
     .query<IssueRow, [number]>(
-      `SELECT id, repo_id, tracker, source, source_id, key, title, body, state, labels, assignees, milestone, workflow_state, priority, due_date,
+      `SELECT id, repo_id, tracker, source, source_id, key, title, body, state, labels, assignees, milestone, status, phase, priority, due_date,
         CASE WHEN estimate IS NULL THEN NULL ELSE json_object('id', CAST(estimate AS TEXT), 'name', ${estimateLabel}) END AS estimate FROM issue WHERE id = ?`,
     )
     .get(issueId);
@@ -117,7 +126,7 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
     )
     .all(issueId);
   const projects = items.map(({ id, name }) => ({ id, name }));
-  const { id, repo_id, tracker, source, source_id, key, title, body, state, priority, due_date } = row;
+  const { id, repo_id, tracker, source, source_id, key, title, body, state, phase, priority, due_date } = row;
   return {
     id,
     repo_id,
@@ -129,7 +138,8 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
       title,
       body,
       state,
-      status: tracker === "github" ? items.map(({ id, name, option }) => ({ project: { id, name }, option: named(option) })) : [{ project: null, option: named(row.workflow_state) }],
+      status: [{ project: null, option: named(row.status) }, ...(tracker === "github" ? items.map(({ id, name, option }) => ({ project: { id, name }, option: named(option) })) : [])],
+      phase,
       labels: JSON.parse(row.labels),
       projects,
       blockers: db

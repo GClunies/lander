@@ -28,6 +28,11 @@ const closes = {
   linear: { field: "status", kind: "set", value: { project: null, name: null } },
 } as const satisfies Record<TrackerName, Change>;
 
+/** The change to a status by its name: on GitHub in each Project of the Issue, and not its issue status, and in Linear its workflow state. */
+function toStatus(tracker: TrackerName, name: string): Change {
+  return { field: "status", kind: "set", value: { project: tracker === "github" ? "each" : null, name } };
+}
+
 /** An Issue of an agent, with the ID of the Issue in its Tracker. */
 type WorkIssue = { work_id: number; issue_id: number; tracker: TrackerName; source_id: string; state: "open" | "closed" };
 
@@ -35,7 +40,7 @@ type WorkIssue = { work_id: number; issue_id: number; tracker: TrackerName; sour
  * The writes that the stage of the Issue asks of its Tracker, each with the source ID that names it. A landed Issue that is open
  * closes, and a landed GitHub Issue gets the status "Done" when Lander set the status of a rung on it (`ARCH-TRACKER-008`). A merge
  * commit that is live on a rung with a `status` sets the status, one time for the commit and the rung, so a fix PR whose merge commit
- * climbs again sets it again. A status with no Project goes to each place of the Issue that has it.
+ * climbs again sets it again.
  */
 function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage): { source_id: string; change: Change }[] {
   if (current.kind === "landed") {
@@ -43,13 +48,13 @@ function writesOf(db: Database, config: Config, issue: WorkIssue, current: Stage
     const statusDone = db.query<{ id: number }, [number]>("SELECT id FROM write WHERE issue_id = ? AND source_id GLOB 'status:*' AND outcome = 'done'").get(issue.issue_id) !== null;
     return [
       ...(issue.state === "open" ? [{ source_id: `closed:${issue.tracker}:${issue.source_id}`, change: closes[issue.tracker] }] : []),
-      ...(landed !== undefined && statusDone ? [{ source_id: `landed_status:${issue.tracker}:${issue.source_id}`, change: { field: "status", kind: "set", value: { project: null, name: landed } } as const }] : []),
+      ...(landed !== undefined && statusDone ? [{ source_id: `landed_status:${issue.tracker}:${issue.source_id}`, change: toStatus(issue.tracker, landed) }] : []),
     ];
   }
   if (current.kind !== "qa") return [];
   const status = settingsOf(db, config, current.climb)?.rung.status;
   if (status === undefined) return [];
-  return [{ source_id: `status:${issue.tracker}:${issue.source_id}:${current.climb.rung.id}:${current.climb.commit}`, change: { field: "status", kind: "set", value: { project: null, name: status } } }];
+  return [{ source_id: `status:${issue.tracker}:${issue.source_id}:${current.climb.rung.id}:${current.climb.commit}`, change: toStatus(issue.tracker, status) }];
 }
 
 /**

@@ -100,7 +100,24 @@ You can also change one key of `config.toml` on the board. Press `,` to open the
 
 ## Statuses in Linear and GitHub Projects
 
-The automations of Linear and of GitHub Projects move an Issue through the phases up to the merge. After the merge, only Lander knows when the merge commit is live on a rung. Give a rung a `status` in `.lander.toml`, and Lander sets that status on the Issue when the merge commit is live on the rung:
+Each Issue has a status and a phase, and Lander shows both in the detail pane of the Issue. The status is the built-in issue status of a GitHub Issue, or the workflow state of a Linear Issue. The phase is the type that GitHub or Linear stores with the status:
+
+| Phase | Linear type | GitHub category |
+|---|---|---|
+| Triage | `triage` | none |
+| Backlog | `backlog` | `backlog` |
+| Planned | `unstarted` | `planned` |
+| Started | `started` | `started` |
+| Completed | `completed` | `completed` |
+| Cancelled | `canceled` | `not_planned` |
+| Duplicate | `duplicate` | `duplicate` |
+
+- A Linear team can give its statuses any name, because the phase does not come from the name. A review status and a QA status are both in the phase Started.
+- An open GitHub Issue with no status is in Backlog, and a closed one is in Completed.
+- To change the status, edit the field `status` in the detail pane, or run `lander issue edit <issue> --status <status>`. On a GitHub Issue, "Done" closes the Issue, and "Todo" opens it again. To set "Duplicate", use GitHub, because GitHub needs the other Issue for it.
+- To change the Status of a GitHub Issue in one GitHub Project, run `lander issue edit <issue> --status <status> --status-project <project>`.
+
+The automations of Linear and of GitHub Projects move an Issue through its statuses up to the merge. After the merge, only Lander knows when the merge commit is live on a rung. Give a rung a `status` in `.lander.toml`, and Lander sets that status on the Issue when the merge commit is live on the rung:
 
 ```toml
 [[rungs]]
@@ -111,10 +128,10 @@ status = "In QA (staging)"
 ```
 
 - For a Linear Issue, the status is the workflow state of its team with the same name.
-- For a GitHub Issue, the status is the option of the Status field with the same name, in each open Project of the Issue that has the option. An Issue in no open Project gets no status.
+- For a GitHub Issue, the status is the option of the Status field with the same name, in each open Project of the Issue that has the option. An Issue in no open Project gets no status of a rung. Lander does not set the built-in status of the Issue for a rung.
 - The name must be the same, also in upper case and lower case. `lander doctor` reports each `status` that the Linear team of the Repo does not have, or that no open GitHub Project linked to the repository has.
 - Lander sets the status one time for each merge commit and rung. If a person moves the card after that, the card stays there. After a QA failure, the merge commit of the fix PR climbs again, and Lander sets each status again.
-- Lander reads an Issue only as open or closed. A status that Lander or a person sets never moves an Issue.
+- The stage of an Issue is not its status or its phase. Lander computes the stage and reads neither of them for it. A status that Lander or a person sets changes the work in Lander only when it closes or opens the Issue.
 - A rung with no `status` writes nothing to the Issue. Lander closes the Issue when it is landed.
 - When a GitHub Issue is landed, and a rung of its Repo has a `status`, Lander sets the status "Done" on the Issue one time, also when the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
 
@@ -135,7 +152,7 @@ Turn on these built-in workflows of a GitHub Project, in the Workflows menu of t
 - "Item added to project", for example to "Todo".
 - "Pull request linked to issue", "Code changes requested", and "Code review approved", for example to "In Progress" and "In Review".
 - "Item closed", to "Done". GitHub closes an Issue when its PR merges to the default branch, so the card shows "Done" from the merge until the merge commit is live on a rung with a `status`. Lander sets the `status` of each rung on the closed Issue, and it sets "Done" when the Issue is landed.
-- "Sync with issue status", if you use the statuses of GitHub Issues. With this sync, a `status` of a rung with the same name as a status of an Issue changes the status of the Issue, for example "Done" closes the Issue. Give each rung a name of its own as its `status`, for example "In QA (staging)".
+- "Sync with issue status", if you want the Status of a Project item to follow the built-in status of its Issue. The sync works in both directions ([GitHub docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses#syncing-statuses-with-projects)): a `status` of a rung with the same name as a built-in status, in any case, also changes the status of the Issue, for example "Done" closes the Issue. Give each rung a name of its own as its `status`, for example "In QA (staging)".
 
 ## Start Lander
 

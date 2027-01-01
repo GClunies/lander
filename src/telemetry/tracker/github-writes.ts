@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
+import { planningStatus, settable } from "./phases.ts";
 import { type FieldChange, type StatusPlace, type TrackerLink, type Writer, WriteRefused } from "./send.ts";
 import { statusField } from "./statuses.ts";
-import { allPages, pageInfo, type TrackerIssue } from "./tracker.ts";
+import { allPages, clockMargin, pageInfo, type TrackerIssue } from "./tracker.ts";
 
 // The mutations come from https://docs.github.com/en/graphql/reference/mutations. None of them takes an expected value or a version.
 
@@ -29,7 +30,8 @@ const mutations = {
   deleteIssue: "mutation ($id: ID!) { deleteIssue(input: { issueId: $id }) { clientMutationId } }",
   deleteProject: "mutation ($id: ID!) { deleteProjectV2(input: { projectId: $id }) { clientMutationId } }",
   removeItem: "mutation ($project: ID!, $item: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $item }) { clientMutationId } }",
-  setStatus:
+  setStatus: mutation("ID!", "setIssueStatus(input: { issueId: $id, statusId: $value })"),
+  setProjectStatus:
     "mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { clientMutationId } }",
   create:
     "mutation ($repository: ID!, $title: String!, $body: String, $assignees: [ID!], $labels: [ID!], $milestone: ID, $projects: [ID!]) { createIssue(input: { repositoryId: $repository, title: $title, body: $body, assigneeIds: $assignees, labelIds: $labels, milestoneId: $milestone, projectV2Ids: $projects }) { issue { id } } }",
@@ -57,12 +59,13 @@ const answered = z.record(z.string(), z.object({ clientMutationId: z.null() }));
 const textAnswered = z.object({ set: z.object({ node: z.object({ text: z.string().nullable() }) }) });
 const created = z.object({ createIssue: z.object({ issue: z.object({ id: z.string() }) }) });
 
-/** The items of the Issue in its Projects, as many as `lander doctor` reads of a repository, with the Status field of each Project and the Status of each item. */
-const projectItems = `query ($id: ID!) { node(id: $id) { ... on Issue { projectItems(first: 20, includeArchived: false) { nodes {
+/** The issue statuses of the repository of the Issue, and the items of the Issue in its Projects, as many as `lander doctor` reads of a repository, with the Status field of each Project and the Status of each item. */
+const statusPlaces = `query ($id: ID!) { node(id: $id) { ... on Issue { repository { planningStatuses(first: 100) { nodes { ${planningStatus.query} } } } projectItems(first: 20, includeArchived: false) { nodes {
   id project { id title closed ${statusField.query} }
   fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId name } } } } } } }`;
-const items = z.object({
+const places = z.object({
   node: z.object({
+    repository: z.object({ planningStatuses: z.object({ nodes: z.array(planningStatus.shape) }) }),
     projectItems: z.object({
       nodes: z.array(
         z.object({
@@ -108,9 +111,6 @@ const newestIssues = z.object({
   repository: z.object({ issues: z.object({ pageInfo, nodes: z.array(z.object({ id: z.string(), createdAt: z.iso.datetime(), title: z.string(), body: z.string() })) }) }),
 });
 
-/** How long before the send time of a create a GitHub Issue of the create can be, because the clock of this Mac and the clock of GitHub differ. */
-const clockMargin = 10 * 60_000;
-
 /** The mutation of a change of the Issue as GitHub gives it now, with its `$value`, or with no value for a mutation that takes only the Issue. */
 function requestOf(issue: TrackerIssue, change: FieldChange): { query: string; value?: string | null } {
   const adds = change.kind === "add";
@@ -142,7 +142,6 @@ function requestOf(issue: TrackerIssue, change: FieldChange): { query: string; v
 /** The writes of Lander to GitHub Issues. A source is a GitHub repository as "owner/name". */
 export function githubWriter(github: GitHub): Writer {
   const mutate = (query: string, variables: Record<string, string | null>) => github.graphql(query, variables, answered);
-  const itemsOf = async (issue: TrackerIssue) => (await github.graphql(projectItems, { id: issue.source_id }, items, { nullWhenNotFound: true })).node.projectItems.nodes;
 
   /** Sends the change. A removed Project removes each item of the Issue in the Project. */
   async function send(issue: TrackerIssue, change: FieldChange): Promise<void> {
@@ -165,7 +164,16 @@ export function githubWriter(github: GitHub): Writer {
       return (await github.graphql(query, { id: change.id, value: change.value }, textAnswered)).set.node.text ?? "";
     },
     async statuses(issue) {
-      return (await itemsOf(issue)).flatMap(({ id: item, project, fieldValueByName: value }): StatusPlace[] => {
+      const { repository, projectItems } = (await github.graphql(statusPlaces, { id: issue.source_id }, places, { nullWhenNotFound: true })).node;
+      const own: StatusPlace = {
+        project: null,
+        name: `the GitHub repository ${issue.source}`,
+        option: issue.status,
+        options: settable(repository.planningStatuses.nodes),
+        closing: { ids: [], first: null },
+        set: async (option) => void (await mutate(mutations.setStatus, { id: issue.source_id, value: option.id })),
+      };
+      const items = projectItems.nodes.flatMap(({ id: item, project, fieldValueByName: value }): StatusPlace[] => {
         const { field } = project;
         if (project.closed || field === null) return [];
         return [
@@ -175,10 +183,11 @@ export function githubWriter(github: GitHub): Writer {
             option: value !== null && "optionId" in value ? { id: value.optionId, name: value.name } : null,
             options: field.options,
             closing: { ids: [], first: null },
-            set: async (option) => void (await github.graphql(mutations.setStatus, { project: project.id, item, field: field.id, option: option.id }, answered)),
+            set: async (option) => void (await mutate(mutations.setProjectStatus, { project: project.id, item, field: field.id, option: option.id })),
           },
         ];
       });
+      return [own, ...items];
     },
     async made(source, value, sentAt) {
       // Telemetry records the ID that GitHub gives as soon as the create returns.

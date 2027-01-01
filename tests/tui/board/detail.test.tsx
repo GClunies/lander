@@ -77,10 +77,10 @@ test("the detail pane keeps its scroll under the help and under the editor, whic
   await waitFor((lines) => lines[3] === " › Projects    Billing");
   // The body is the field that enter opens in the editor.
   for (let step = 0; step < 3; step += 1) setup.mockInput.pressTab();
-  await waitFor((lines) => lines[6] === " › body        Write one agent row.");
+  await waitFor((lines) => lines[7] === " › body        Write one agent row.");
   setup.mockInput.pressKey("j");
   await setup.mockMouse.scroll(10, 0, "down");
-  const scrolled = await waitFor((lines) => lines[3] === "   status      Billing: Todo");
+  const scrolled = await waitFor((lines) => lines[3] === "   status      Todo");
   setup.mockInput.pressKey("?");
   await waitFor((lines) => lines[3] === " Keys");
   setup.mockInput.pressKey("x");

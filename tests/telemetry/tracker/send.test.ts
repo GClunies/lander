@@ -10,7 +10,8 @@ import { addCreate, addEdit, type NewIssue, readWrites } from "../../../src/core
 import { readWork } from "../../../src/core/work.ts";
 import { GitHubError, RateLimited, Refused } from "../../../src/telemetry/github.ts";
 import { pollWarnings } from "../../../src/telemetry/process/background.ts";
-import { pollIssues, recordIssue, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
+import { recordIssue } from "../../../src/telemetry/tracker/issue-rows.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { sendWrites, type Writer } from "../../../src/telemetry/tracker/send.ts";
 import { connectWriters } from "../../../src/telemetry/tracker/write.ts";
 import { scratchFolder } from "../../scratch.ts";
@@ -62,7 +63,7 @@ test("each field of a GitHub Issue goes out with one mutation, and its write is 
   // Telemetry wrote each Issue as the read gave it, so the next write of a field has the new value as its base.
   const { values } = readIssueValues(db, idOf("#14"));
   expect(values).toMatchObject({ title: "Export all", body: "Each row.", labels: ["docs"], assignees: [{ id: "u2", name: "hubot" }], milestone: { id: "m1", name: "v1" }, blockers: [{ id: "i15", key: "#15" }] });
-  expect(values.status).toEqual([{ project: { id: "p1", name: "Billing" }, option: { id: "st2", name: "QA" } }]);
+  expect(values.status).toEqual([{ project: null, option: null }, { project: { id: "p1", name: "Billing" }, option: { id: "st2", name: "QA" } }]);
   expect(readIssueValues(db, idOf("#15")).values).toMatchObject({ state: "closed", projects: [{ id: "p2", name: "Roadmap" }] });
   await send();
   expect(sent).toHaveLength(changes.length);

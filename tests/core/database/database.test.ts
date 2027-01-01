@@ -39,7 +39,7 @@ test("the migrations create the tables of the Brief, the promotion link, the Git
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
-test("each column that holds the ID of another row is a foreign key, and no column holds a stage or a status, apart from the stage name of a history row", () => {
+test("each column that holds the ID of another row is a foreign key, and no column holds a stage or a status, apart from the status of an Issue in its Tracker and the stage name of a history row", () => {
   const db = openDatabase(":memory:");
   const columns = tables(db).flatMap(({ name }) => {
     const foreign = new Set(db.query<{ from: string }, [string]>("SELECT \"from\" FROM pragma_foreign_key_list(?)").all(name).map((f) => f.from));
@@ -49,8 +49,9 @@ test("each column that holds the ID of another row is a foreign key, and no colu
       .map((column) => ({ column: `${name}.${column.name}`, reference: column.name.endsWith("_id") && column.name !== "source_id", foreign: foreign.has(column.name) }));
   });
   expect(columns.filter((c) => c.reference !== c.foreign)).toEqual([]);
-  // ARCH-DATA-MODEL-003: a history row holds the name of a stage that was, and no code reads it to decide a stage.
-  expect(columns.filter((c) => /\.(stage|status)$/.test(c.column)).map(({ column }) => column)).toEqual(["agent_state.stage"]);
+  // ARCH-DATA-MODEL-003: the status of an Issue is a value of its Tracker, which no other row gives, and a history row holds the name of a
+  // stage that was. No code reads either to decide a stage.
+  expect(columns.filter((c) => /\.(stage|status)$/.test(c.column)).map(({ column }) => column).toSorted()).toEqual(["agent_state.stage", "issue.status"]);
 });
 
 test("the database refuses a row that names a row that does not exist", () => {
@@ -65,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 33 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
   second.close();
 });
 

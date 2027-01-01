@@ -26,7 +26,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   const poll = () => pollOptions(db, reads, repos, (failure) => failures.push(failure));
   await poll();
 
-  test("writes the labels, the people to assign, each open Project, and the Status options of each, in the order of GitHub", () => {
+  test("writes the labels, the people to assign, each open Project, the issue statuses of the repository without Duplicate, and the Status options of each Project, in the order of GitHub", () => {
     const lander = "PVT_kwHOAbpLvs4BvSHm";
     expect(readOptions(db, "github", "gclunies/lander")).toEqual([
       ...["bug", "accessibility", "documentation", "duplicate", "enhancement", "good first issue", "help wanted", "invalid", "question", "wontfix"].map((name) => ({
@@ -37,6 +37,13 @@ describe("a poll of the options of GClunies/lander", async () => {
       })),
       { kind: "person" as const, parent: null, id: "MDQ6VXNlcjI4OTg2MzAy", name: "GClunies" },
       { kind: "project" as const, parent: null, id: lander, name: "Lander" },
+      { kind: "status" as const, parent: null, id: "IS_kgAA", name: "Draft" },
+      { kind: "status" as const, parent: null, id: "IS_kgAC", name: "Backlog" },
+      { kind: "status" as const, parent: null, id: "IS_kgAD", name: "Todo" },
+      { kind: "status" as const, parent: null, id: "IS_kgAE", name: "In progress" },
+      { kind: "status" as const, parent: null, id: "IS_kgAI", name: "In review" },
+      { kind: "status" as const, parent: null, id: "IS_kgAF", name: "Done" },
+      { kind: "status" as const, parent: null, id: "IS_kgAG", name: "Not planned" },
       { kind: "status" as const, parent: lander, id: "f75ad846", name: "Todo" },
       { kind: "status" as const, parent: lander, id: "47fc9ee4", name: "In Progress" },
       { kind: "status" as const, parent: lander, id: "98236657", name: "Done" },

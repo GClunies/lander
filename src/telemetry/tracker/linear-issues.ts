@@ -1,16 +1,14 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
+import { closedStates, linearPhases, linearType } from "./phases.ts";
 import { allPages, type Current, inHundreds, pageInfo, type PullRequestRef, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
 // The Issues of Linear, with their workflow state, labels, assignee, project milestone, priority, estimate, and due date, the blocking
 // relations and the parent of Linear, the Project of each Issue, the GitHub PRs that Linear attaches to each Issue, and the
 // comments of an Issue. The fields come from the schema of the Linear SDK.
 
-/** The types of the workflow states of a closed Linear Issue. */
-export const closedStates = ["completed", "canceled", "duplicate"];
-
 const issueFields = `id identifier title description url updatedAt priority estimate dueDate
-  state { id name type }
+  state { id name type position }
   team { key }
   labels(first: 100) { nodes { id name } }
   assignee { id name }
@@ -22,6 +20,13 @@ const issueFields = `id identifier title description url updatedAt priority esti
 
 const openQuery = `query ($team: String!, $closed: [String!]!, $after: String) {
   issues(first: 100, after: $after, filter: { team: { key: { eq: $team } }, state: { type: { nin: $closed } } }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ${issueFields} }
+  }
+}`;
+
+const closedQuery = `query ($since: DateTimeOrDuration!, $team: String!, $closed: [String!]!, $after: String) {
+  issues(first: 100, after: $after, filter: { team: { key: { eq: $team } }, state: { type: { in: $closed } }, updatedAt: { gte: $since } }) {
     pageInfo { hasNextPage endCursor }
     nodes { ${issueFields} }
   }
@@ -76,7 +81,7 @@ const issue = z.object({
   /** The schema gives a Float, and the update takes an Int, so each estimate is a whole number. */
   estimate: z.number().int().min(0).nullable(),
   dueDate: z.iso.date().nullable(),
-  state: named.extend({ type: z.enum(["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"]) }),
+  state: named.extend({ type: linearType, position: z.number() }),
   team: z.object({ key: z.string() }),
   labels: z.object({ nodes: z.array(named) }),
   assignee: named.nullable(),
@@ -157,7 +162,8 @@ function fromLinear(node: z.output<typeof issue>): TrackerIssue {
     parent: node.parent?.id ?? null,
     assignees: node.assignee === null ? [] : [node.assignee],
     milestone: node.projectMilestone,
-    workflow_state: { id: node.state.id, name: node.state.name },
+    status: { id: node.state.id, name: node.state.name, position: node.state.position },
+    phase: linearPhases[node.state.type],
     priority: node.priority,
     due_date: node.dueDate,
     estimate: node.estimate,
@@ -179,6 +185,11 @@ export function linearIssues(linear: Linear): Tracker {
     newest: () => Promise.resolve(null),
     async open(team) {
       const nodes = await allPages(async (after) => (await linear.graphql(openQuery, { team, closed: closedStates, after }, issues)).issues);
+      return nodes.map(fromLinear);
+    },
+    async closed(team, since) {
+      const variables = { since: new Date(since).toISOString(), team, closed: closedStates };
+      const nodes = await allPages(async (after) => (await linear.graphql(closedQuery, { ...variables, after }, issues)).issues);
       return nodes.map(fromLinear);
     },
     current(ids) {

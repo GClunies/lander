@@ -93,7 +93,7 @@ function firstProject(column: string): string {
 export const shownProject = firstProject("project_id");
 
 /** The SQL of the status of the row `issue`, which `IssueWork` describes. */
-const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.workflow_state, '$.name') || coalesce(' · ' || ${estimateLabel}, '') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
+const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.status, '$.name') || coalesce(' · ' || ${estimateLabel}, '') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
 
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {

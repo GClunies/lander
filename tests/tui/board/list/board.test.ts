@@ -12,8 +12,8 @@ async function trackedHome(): Promise<string> {
   const home = await seededHome(Date.now());
   const db = openUserDatabase(home);
   db.exec(`
-    UPDATE issue SET workflow_state = '{"id":"w2","name":"In Review"}' WHERE id = 2;
-    UPDATE issue SET workflow_state = '{"id":"w1","name":"Triage"}' WHERE id = 3;
+    UPDATE issue SET status = '{"id":"w2","name":"In Review"}' WHERE id = 2;
+    UPDATE issue SET status = '{"id":"w1","name":"Triage"}' WHERE id = 3;
     UPDATE issue SET title = 'Triage the Issues' WHERE id = 7;
     UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 6;
     UPDATE issue_project SET status_option = '{"id":"o2","name":"Todo"}' WHERE issue_id = 7;
@@ -96,12 +96,13 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
-    const issue = trimmed(await screen.waitFor((l) => l[14]?.startsWith("   team") === true && l[27]?.startsWith("   2h") === true));
+    const issue = trimmed(await screen.waitFor((l) => l[15]?.startsWith("   team") === true && l[28]?.startsWith("   2h") === true));
     // The fields of the Linear Issue come first, with the first selected.
     expect(issue.slice(3, 29)).toEqual([
       " › Project     Billing",
       "   title       Show the invoice total",
       "   status      none",
+      "   phase       none",
       "   body        The invoice page shows the total of each line.",
       "   labels      none",
       "   blocked by  none",
@@ -124,7 +125,6 @@ test(
       " Signals",
       "   5m  check `test` failed on PR 103",
       "   2h  PR 103 opened",
-      "",
     ]);
     expect(issue[rows - 1]).toBe(bottom("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));
 
@@ -367,15 +367,17 @@ test(
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjjj\r");
-    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true))[last]).toBe(" Body");
+    await screen.waitFor((l) => l[3]?.startsWith(" › Project") === true);
+    screen.press("j");
+    expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith("   title") === true))[last]).toBe(" Body");
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   status      none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   phase       none");
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 1.") === true))[3]).toBe("   title       Fix the typo in the footer");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 1.") === true))[3]).toBe("   status      none");
     screen.press(wheel("down", 10).repeat(2));
     await screen.waitFor((l) => l[last]?.startsWith("  Step 3.") === true);
     screen.press(wheel("up", 10));
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   status      none");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 2.") === true))[3]).toBe("   phase       none");
   },
   { timeout: 20_000 },
 );

@@ -6,6 +6,7 @@ import { readOptions, type Team, type TrackerOption } from "../../core/sync/valu
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
 import type { FailedRead } from "../process/background.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
+import { linearType, planningStatus, settable } from "./phases.ts";
 import { statusField } from "./statuses.ts";
 import { allPages, pageInfo } from "./tracker.ts";
 
@@ -25,6 +26,7 @@ const githubConnections = {
   labels: { args: "first: 100", fields: "id name" },
   assignableUsers: { args: "first: 100", fields: "id login" },
   milestones: { args: "first: 100, states: [OPEN]", fields: "id title" },
+  planningStatuses: { args: "first: 100", fields: planningStatus.query },
   projectsV2: { args: "first: 20", fields: `id title closed ${statusField.query}` },
 };
 type GitHubConnection = keyof typeof githubConnections;
@@ -45,16 +47,20 @@ const githubNodes = {
   labels: named,
   assignableUsers: z.object({ id: z.string(), login: z.string() }),
   milestones: z.object({ id: z.string(), title: z.string() }),
+  planningStatuses: planningStatus.shape,
   /** GitHub answers NOT_FOUND, and gives null, for the field of a Project with no field Status. */
   projectsV2: z.object({ id: z.string(), title: z.string(), closed: z.boolean(), field: statusField.shape.nullable() }),
 };
 
 const githubOptions = z.object({
-  repository: z.object({ labels: page(githubNodes.labels), assignableUsers: page(githubNodes.assignableUsers), milestones: page(githubNodes.milestones), projectsV2: page(githubNodes.projectsV2) }),
+  repository: z.object({
+    labels: page(githubNodes.labels),
+    assignableUsers: page(githubNodes.assignableUsers),
+    milestones: page(githubNodes.milestones),
+    planningStatuses: page(githubNodes.planningStatuses),
+    projectsV2: page(githubNodes.projectsV2),
+  }),
 });
-
-/** The order of the types of workflow state in Linear, from the start of the work to its end. */
-const stateTypes = ["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"] as const;
 
 /** The Projects that the team can reach. The Projects and the parents of the milestones come from this one filter. */
 const teamProjects = "{ accessibleTeams: { some: { key: { eq: $team } } } }";
@@ -78,7 +84,7 @@ const linearNodes = {
   members: named,
   projects: named,
   projectMilestones: named.extend({ project: z.object({ id: z.string() }) }),
-  states: named.extend({ type: z.enum(stateTypes), position: z.number() }),
+  states: named.extend({ type: linearType, position: z.number() }),
 };
 
 /** The estimate settings of a team, which are fields of the team and no connection, so they add no complexity. */
@@ -168,10 +174,10 @@ type OptionReads = Record<TrackerName, (source: string) => Promise<TrackerOption
 
 /**
  * The options of a source of each Tracker, in the order of the Tracker. A GitHub repository gives its labels, the people that can be
- * assigned, its open milestones, its open linked Projects, and the Status options of each. A Linear team gives its labels with the
- * labels of the workspace, its active members, the Projects that it can reach, the milestones of each, its workflow states, and the values
- * of its estimate scale. The teams
- * of the Linear workspace are each team that a Linear Issue can move to.
+ * assigned, its open milestones, its open linked Projects, its issue statuses as `settable` gives them, and the Status options of each
+ * Project. A Linear team gives its labels with the labels of the workspace, its active members, the Projects that it can reach, the
+ * milestones of each, its workflow states, and the values of its estimate scale. The teams of the Linear workspace are each team that a
+ * Linear Issue can move to.
  */
 export function connectOptionReads(github: GitHub, linear: Linear): OptionReads {
   return {
@@ -188,6 +194,7 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
         ...(await allNodes(repository.assignableUsers, next("assignableUsers", githubNodes.assignableUsers))).map(({ id, login }) => option("person", { id, name: login })),
         ...(await allNodes(repository.milestones, next("milestones", githubNodes.milestones))).map(({ id, title }) => option("milestone", { id, name: title })),
         ...projects.map(({ id, title }) => option("project", { id, name: title })),
+        ...settable(await allNodes(repository.planningStatuses, next("planningStatuses", githubNodes.planningStatuses))).map((status) => option("status", status)),
         ...projects.flatMap(({ id, field }) => (field?.options ?? []).map((status): TrackerOption => ({ kind: "status", parent: id, ...status }))),
       ];
     },
@@ -202,7 +209,7 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
       const members = await allNodes(ofTeam.members, next("members", linearNodes.members));
       const projects = await allNodes(first.projects, next("projects", linearNodes.projects));
       const milestones = await allNodes(first.projectMilestones, next("projectMilestones", linearNodes.projectMilestones));
-      const ordered = (await allNodes(ofTeam.states, next("states", linearNodes.states))).toSorted((a, b) => stateTypes.indexOf(a.type) - stateTypes.indexOf(b.type) || a.position - b.position);
+      const ordered = (await allNodes(ofTeam.states, next("states", linearNodes.states))).toSorted((a, b) => linearType.options.indexOf(a.type) - linearType.options.indexOf(b.type) || a.position - b.position);
       return [
         ...labels.map((label) => option("label", label)),
         ...members.map((member) => option("person", member)),

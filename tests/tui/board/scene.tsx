@@ -9,7 +9,7 @@ export const width = 100;
 export const height = 30;
 
 /**
- * The rows of the scene and more: #14 in the GitHub Project Billing with the status Todo, #15 with no Project, the Linear Issue DATA-1 in
+ * The rows of the scene and more: #14 in the GitHub Project Billing with the status Todo, #15 with no Project and no status, the Linear Issue DATA-1 in
  * the Project Payments, DATA-2, the values that telemetry read for each source to pick, with the T-shirt estimate scale of DATA, and the
  * Linear teams DATA and OPS, of which only DATA is in a Repo.
  */
@@ -17,10 +17,10 @@ const seed = `
   INSERT INTO project (id, tracker, source_id, title, url) VALUES
     (1, 'github', 'p3', 'Billing', 'https://github.com/orgs/acme/projects/3'),
     (2, 'linear', 'lp1', 'Payments', 'https://linear.app/acme/project/payments');
-  INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, priority) VALUES
-    (2, 1, 'github', 'acme/data', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open', NULL, NULL),
-    (3, 1, 'linear', 'DATA', 'l1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open', '{"id":"w1","name":"Todo"}', 0),
-    (4, 1, 'linear', 'DATA', 'l2', 'DATA-2', 'Retry the export job', '', 'https://linear.app/acme/issue/DATA-2', 'open', '{"id":"w1","name":"Todo"}', 0);
+  INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase, priority) VALUES
+    (2, 1, 'github', 'acme/data', 'i15', '#15', 'Invoices', '', 'https://github.com/acme/data/issues/15', 'open', NULL, NULL, 'backlog', NULL),
+    (3, 1, 'linear', 'DATA', 'l1', 'DATA-1', 'Rate limit the login', '', 'https://linear.app/acme/issue/DATA-1', 'open', '{"id":"w1","name":"Todo"}', 1, 'planned', 0),
+    (4, 1, 'linear', 'DATA', 'l2', 'DATA-2', 'Retry the export job', '', 'https://linear.app/acme/issue/DATA-2', 'open', '{"id":"w1","name":"Todo"}', 1, 'planned', 0);
   INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (1, 1, 0, '{"id":"s1","name":"Todo"}'), (3, 2, 0, NULL);
   INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES
     ('github', 'acme/data', 'label', NULL, 'l-bug', 'bug'),
@@ -29,6 +29,13 @@ const seed = `
     ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
     ('github', 'acme/data', 'project', NULL, 'p3', 'Billing'),
     ('github', 'acme/data', 'project', NULL, 'p4', 'Roadmap'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAA', 'Draft'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAC', 'Backlog'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAD', 'Todo'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAE', 'In progress'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAI', 'In review'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAF', 'Done'),
+    ('github', 'acme/data', 'status', NULL, 'IS_kgAG', 'Not planned'),
     ('github', 'acme/data', 'status', 'p3', 's1', 'Todo'),
     ('github', 'acme/data', 'status', 'p3', 's2', 'Done'),
     ('linear', 'DATA', 'label', NULL, 'll-bug', 'Bug'),
@@ -60,8 +67,8 @@ export async function board(options: { width?: number; height?: number; telemetr
   const db = openUserDatabase(world.home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
-      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'Write one agent row.', 'https://github.com/acme/data/issues/14', 'open');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', 'Write one agent row.', 'https://github.com/acme/data/issues/14', 'open', '{"id":"IS_kgAD","name":"Todo"}', 2, 'planned');
     ${seed}
   `);
   const tabs = { focus: async () => undefined, close: async () => undefined };

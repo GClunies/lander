@@ -8,7 +8,7 @@ import { pollRungs } from "../../src/telemetry/rungs.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { pollIssues, sourceMarks } from "../../src/telemetry/tracker/issues.ts";
 import { connectWriters, writeTrackers } from "../../src/telemetry/tracker/write.ts";
-import { fakeGitHub, githubComments } from "./fake-github.ts";
+import { fakeGitHub, githubComments, issueRepository, planningStatuses } from "./fake-github.ts";
 import { epochDays, metricsOf, noStop, row, scene, startAgent } from "./scene.ts";
 import { noLinear } from "./tracker/fake-linear.ts";
 import { withProjects } from "./tracker/fake-projects.ts";
@@ -75,8 +75,9 @@ function issueNode(state: "OPEN" | "CLOSED", pulls: number[], status: string | n
     body: "## Acceptance criteria\n\n- [ ] A start writes one agent row.",
     url: issueUrl,
     state,
+    status: null,
     updatedAt: "2026-12-10T12:00:00Z",
-    repository: { nameWithOwner: "acme/data" },
+    repository: issueRepository("acme/data"),
     labels: { nodes: [] },
     assignees: { nodes: [] },
     milestone: null,
@@ -122,7 +123,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     }
     if (query.includes("fieldValueByName") && request === 'POST /graphql {"id":"i14"}') {
       const project = { id: "PVT_1", title: "Board", closed: false, field: { id: "PVTSSF_1", options: statusOptions } };
-      return { data: { node: { projectItems: { nodes: [{ id: "PVTI_1", project, fieldValueByName: statusValue(world.issue.status) }] } } } };
+      return { data: { node: { repository: { planningStatuses: { nodes: planningStatuses } }, projectItems: { nodes: [{ id: "PVTI_1", project, fieldValueByName: statusValue(world.issue.status) }] } } } };
     }
     const compare = /^GET \/repos\/acme\/data\/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/.exec(request);
     if (compare !== null) {

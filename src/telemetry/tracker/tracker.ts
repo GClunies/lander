@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import type { Named, ProjectValues } from "../../core/sync/values.ts";
+import type { Named, Phase, ProjectValues } from "../../core/sync/values.ts";
 
 /** A PR that a Tracker links to an Issue by typed data: the closing reference of GitHub, or the attachment of Linear. */
 export type PullRequestRef = { github_repo: string; number: number };
@@ -42,8 +42,13 @@ export type TrackerIssue = {
   assignees: Named[];
   /** The GitHub milestone, or the Linear project milestone. */
   milestone: Named | null;
-  /** The Linear workflow state. */
-  workflow_state: Named | null;
+  /**
+   * The GitHub issue status or the Linear workflow state, with its place in the order of its Tracker: its index in the
+   * `planningStatuses` of its GitHub repository, or its `position` in its Linear team, which orders only the states of one type. Null for
+   * a GitHub Issue with no status.
+   */
+  status: (Named & { position: number }) | null;
+  phase: Phase;
   /** The Linear priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
   priority: number | null;
   /** The Linear due date, as `YYYY-MM-DD`. */
@@ -78,6 +83,8 @@ export type Tracker = {
   newest(source: string): Promise<string | null>;
   /** The open Issues of a source: a GitHub repository, or a Linear team. */
   open(source: string): Promise<TrackerIssue[]>;
+  /** The closed Issues of a source that changed at or after `since`, in milliseconds since the Unix epoch. */
+  closed(source: string, since: number): Promise<TrackerIssue[]>;
   /** The answer for each of these IDs, by the ID. */
   current(ids: string[]): Promise<Map<string, Current>>;
   /** The newest 100 comments of the Issue with each of these IDs, by the ID. A deleted Issue gives no comments. */
@@ -85,6 +92,9 @@ export type Tracker = {
   /** The answer for each of these IDs of Projects, by the ID: the Project, or null when the Tracker has none, or has it in the Linear trash. */
   projects(ids: string[]): Promise<Map<string, TrackerProjectText | null>>;
 };
+
+/** How much the clock of this Mac and the clock of a Tracker can differ. A read of what changed since a time of this Mac starts so much earlier. */
+export const clockMargin = 10 * 60_000;
 
 /** The page info of a connection of the GraphQL APIs of GitHub and Linear. */
 export const pageInfo = z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() });

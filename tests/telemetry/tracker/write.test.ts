@@ -1,13 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import { GitHubError } from "../../../src/telemetry/github.ts";
-import { recordIssue } from "../../../src/telemetry/tracker/issues.ts";
+import { recordIssue } from "../../../src/telemetry/tracker/issue-rows.ts";
 import { type FieldChange, WriteRefused } from "../../../src/telemetry/tracker/send.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../../../src/telemetry/tracker/write.ts";
-import { fakeGitHub } from "../fake-github.ts";
+import { fakeGitHub, planningStatuses } from "../fake-github.ts";
 import { scene } from "../scene.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
-import { syncWorld, trackerIssue } from "./model.ts";
+import { inStatus, syncWorld, trackerIssue } from "./model.ts";
 
 /**
  * The Repo data of the scene, with dev as its one rung, and the Issues of the sync world: #14, DATA-7, #15, and DATA-8, each with an agent.
@@ -87,7 +87,7 @@ test("Lander sets the status of the rung one time on each Issue whose merge comm
   expect(writes()).toEqual([
     { source_id: "status:github:i14:1:m1", outcome: "done", reason: null },
     { source_id: "status:linear:lin-7:1:m2", outcome: "failed", reason: 'There is no status "In QA (dev)" in the Linear team DATA.' },
-    { source_id: "status:github:i15:1:m3", outcome: "skipped", reason: "#15 is in no open Project, so it has no status." },
+    { source_id: "status:github:i15:1:m3", outcome: "skipped", reason: "#15 is in no open Project, so no Project got the status." },
     { source_id: "status:linear:lin-8:1:m4", outcome: "failed", reason: 'There is no status "In QA (dev)" in the Linear team DATA.' },
   ]);
   expect(warnings).toEqual(['The write 2 failed: There is no status "In QA (dev)" in the Linear team DATA.', 'The write 4 failed: There is no status "In QA (dev)" in the Linear team DATA.']);
@@ -96,6 +96,19 @@ test("Lander sets the status of the rung one time on each Issue whose merge comm
   read("github", "i14");
   await write();
   expect(sent).toHaveLength(1);
+});
+
+test("the status of a rung that is also the name of an issue status of GitHub goes only to the Projects of the Issue, and an Issue in no Project gets none", async () => {
+  const { db, sent, write, writes, github } = await writing("In progress");
+  db.run("DELETE FROM qa_run");
+  github.statuses.p1?.push({ id: "st4", name: "In progress" });
+  await write();
+  expect(sent).toEqual(["github #14 status Billing In progress"]);
+  expect(writes().filter(({ source_id }) => source_id?.startsWith("status:github"))).toEqual([
+    { source_id: "status:github:i14:1:m1", outcome: "done", reason: null },
+    { source_id: "status:github:i15:1:m3", outcome: "skipped", reason: "#15 is in no open Project, so no Project got the status." },
+  ]);
+  expect(github.world.get("i14")?.status).toBeNull();
 });
 
 test("the status of a rung that a person changed in the Tracker after the last read of Lander is skipped, and Lander keeps the status of the person", async () => {
@@ -139,13 +152,13 @@ test("the close of a landed Linear Issue that a person moved to another workflow
   db.run("DELETE FROM qa_run WHERE work_id = 1");
   const data7 = linear.world.get("lin-7");
   if (data7 === undefined) throw new Error("The world has DATA-7.");
-  data7.workflow_state = { id: "ws2", name: "In Progress" };
+  Object.assign(data7, inStatus("linear", "In Progress"));
   await write();
   expect(sent).toEqual([]);
   expect(writes()).toEqual([
     { source_id: "closed:linear:lin-7", outcome: "skipped", reason: 'The status of DATA-7 in the Linear team DATA changed to "In Progress" after Lander read it, so Lander kept it.' },
   ]);
-  expect(data7).toMatchObject({ state: "open", workflow_state: { id: "ws2", name: "In Progress" } });
+  expect(data7).toMatchObject({ state: "open", status: { id: "ws2", name: "In Progress" } });
 });
 
 test("when an Issue lands, Lander sets the status Done one time on each GitHub Issue that got the status of a rung, and on no Linear Issue", async () => {
@@ -265,10 +278,14 @@ test("each change of a GitHub Issue goes out as its mutation, with the IDs of th
   ]);
 });
 
-/** The items of the GitHub Issue GClunies/lander#98 in its Projects, as GitHub gave them on 2026-12-17, and an item in a closed Project that the test adds. */
+/**
+ * The items of the GitHub Issue GClunies/lander#98 in its Projects, as GitHub gave them on 2026-12-17, with an item in a closed Project that
+ * the test adds, and the issue statuses of its repository.
+ */
 const lander98 = {
   data: {
     node: {
+      repository: { planningStatuses: { nodes: planningStatuses } },
       projectItems: {
         nodes: [
           {
@@ -297,18 +314,29 @@ const lander98 = {
 
 /** The items of #98 with one more item in a Project that has no field Status, for which GitHub gives null and a NOT_FOUND error. */
 const lander98WithNoStatus = {
-  data: { node: { projectItems: { nodes: [...lander98.data.node.projectItems.nodes, { id: "PVTI_plain", project: { id: "PVT_plain", title: "Plain", closed: false, field: null }, fieldValueByName: null }] } } },
+  data: { node: { ...lander98.data.node, projectItems: { nodes: [...lander98.data.node.projectItems.nodes, { id: "PVTI_plain", project: { id: "PVT_plain", title: "Plain", closed: false, field: null }, fieldValueByName: null }] } } },
   errors: [{ type: "NOT_FOUND", path: ["node", "projectItems", "nodes", 2, "project", "field"], message: "Could not resolve to a Unions::ProjectV2FieldConfiguration with the name Status." }],
 };
 
-test("the places of the status of a GitHub Issue are its items in open Projects with a field Status, and a status goes to the Status field of its item", async () => {
+test("the places of the status of a GitHub Issue are the Issue itself, with each issue status that GitHub lets Lander set, and its items in open Projects with a field Status, and a status goes to its place", async () => {
+  const mutations: string[] = [];
   const { github, requests } = fakeGitHub((request, query) => {
     if (request === 'POST /graphql {"id":"I_98"}') return lander98WithNoStatus;
-    if (query.startsWith("mutation")) return { data: { updateProjectV2ItemFieldValue: { clientMutationId: null } } };
+    if (query.startsWith("mutation")) {
+      mutations.push(operation(query));
+      return { data: { [operation(query)]: { clientMutationId: null } } };
+    }
     return undefined;
   });
-  const places = await connectWriters(github, noLinear).github.statuses(trackerIssue("github", { source_id: "I_98", key: "#98" }));
+  const places = await connectWriters(github, noLinear).github.statuses(trackerIssue("github", { source_id: "I_98", key: "#98", ...inStatus("github", "Done") }));
   expect(places).toMatchObject([
+    {
+      project: null,
+      name: "the GitHub repository acme/data",
+      option: { id: "IS_kgAF", name: "Done" },
+      options: ["Draft", "Backlog", "Todo", "In progress", "In review", "Done", "Not planned"].map((name) => ({ name })),
+      closing: { ids: [], first: null },
+    },
     {
       project: { id: "PVT_kwHOAbpLvs4BvSHm", name: "Lander" },
       name: 'the GitHub Project "Lander"',
@@ -320,7 +348,10 @@ test("the places of the status of a GitHub Issue are its items in open Projects 
       ],
     },
   ]);
-  await places[0]?.set({ id: "47fc9ee4", name: "In Progress" });
+  await places[0]?.set({ id: "IS_kgAD", name: "Todo" });
+  expect(mutations).toEqual(["setIssueStatus"]);
+  expect(requests.at(-1)?.request).toBe('POST /graphql {"id":"I_98","value":"IS_kgAD"}');
+  await places[1]?.set({ id: "47fc9ee4", name: "In Progress" });
   expect(requests.at(-1)?.request).toBe('POST /graphql {"project":"PVT_kwHOAbpLvs4BvSHm","item":"PVTI_lAHOAbpLvs4BvSHmzhQ43Dk","field":"PVTSSF_lAHOAbpLvs4BvSHmzhtS7Bs","option":"47fc9ee4"}');
 });
 
