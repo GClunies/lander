@@ -155,10 +155,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     () => {
       const current = mode();
       const pane = detailOf(current);
-      return pane?.target.kind === "issue" ? { at: pane.target.field, open: current.kind === "field" ? current.form : undefined } : undefined;
+      return pane?.target.kind === "issue" ? { name: pane.target.field, open: current.kind === "field" ? current.form : undefined } : undefined;
     },
     undefined,
-    { equals: (a, b) => a?.at === b?.at && a?.open === b?.open },
+    { equals: (a, b) => a?.name === b?.name && a?.open === b?.open },
   );
   const detail = createMemo(() => {
     const shown = shownDetail();

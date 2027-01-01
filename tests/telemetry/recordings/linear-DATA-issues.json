@@ -20,7 +20,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
               "name": "Done",
-              "type": "completed"
+              "type": "completed",
+              "position": 3
             },
             "team": {
               "key": "DATA"
@@ -91,7 +92,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000125",
               "name": "Canceled",
-              "type": "canceled"
+              "type": "canceled",
+              "position": 4
             },
             "team": {
               "key": "DATA"
@@ -162,7 +164,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
               "name": "Done",
-              "type": "completed"
+              "type": "completed",
+              "position": 3
             },
             "team": {
               "key": "DATA"
@@ -224,7 +227,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
               "name": "Done",
-              "type": "completed"
+              "type": "completed",
+              "position": 3
             },
             "team": {
               "key": "DATA"
@@ -286,7 +290,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
               "name": "Done",
-              "type": "completed"
+              "type": "completed",
+              "position": 3
             },
             "team": {
               "key": "DATA"
@@ -367,7 +372,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000124",
               "name": "Done",
-              "type": "completed"
+              "type": "completed",
+              "position": 3
             },
             "team": {
               "key": "DATA"
@@ -447,7 +453,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -498,7 +505,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
               "name": "Triage",
-              "type": "triage"
+              "type": "triage",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -530,7 +538,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -567,7 +576,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -604,7 +614,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -646,7 +657,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -688,7 +700,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -725,7 +738,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -769,7 +783,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -806,7 +821,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -860,7 +876,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -897,7 +914,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
               "name": "Triage",
-              "type": "triage"
+              "type": "triage",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -929,7 +947,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -971,7 +990,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1015,7 +1035,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -1064,7 +1085,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1101,7 +1123,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1157,7 +1180,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
               "name": "Triage",
-              "type": "triage"
+              "type": "triage",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1189,7 +1213,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000120",
               "name": "Triage",
-              "type": "triage"
+              "type": "triage",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1233,7 +1258,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1270,7 +1296,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -1314,7 +1341,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -1364,7 +1392,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -1414,7 +1443,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -1474,7 +1504,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -1540,7 +1571,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1587,7 +1619,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1634,7 +1667,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1681,7 +1715,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1718,7 +1753,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -1768,7 +1804,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1818,7 +1855,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -1855,7 +1893,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -1929,7 +1968,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2004,7 +2044,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -2077,7 +2118,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2114,7 +2156,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -2164,7 +2207,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2233,7 +2277,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2289,7 +2334,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2331,7 +2377,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -2490,7 +2537,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -2559,7 +2607,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -2624,7 +2673,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2684,7 +2734,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -2728,7 +2779,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -2824,7 +2876,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -2868,7 +2921,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -2949,7 +3003,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -3054,7 +3109,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -3143,7 +3199,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -3211,7 +3268,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000123",
               "name": "In Progress",
-              "type": "started"
+              "type": "started",
+              "position": 2
             },
             "team": {
               "key": "DATA"
@@ -3267,7 +3325,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -3339,7 +3398,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -3388,7 +3448,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"
@@ -3437,7 +3498,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000122",
               "name": "Todo",
-              "type": "unstarted"
+              "type": "unstarted",
+              "position": 1
             },
             "team": {
               "key": "DATA"
@@ -3504,7 +3566,8 @@
             "state": {
               "id": "00000000-0000-4000-8000-000000000121",
               "name": "Backlog",
-              "type": "backlog"
+              "type": "backlog",
+              "position": 0
             },
             "team": {
               "key": "DATA"

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import { issueRepository } from "../../fake-github.ts";
 
 // What the tests of a poll of the Issues give and read: the answers of a fake GitHub, the work row of an agent, the signals, and the
 // number of changes of the database.
@@ -16,7 +17,7 @@ export function startAgent(db: Database, key: string): void {
 /** The IDs of a read by ID, from the request. */
 export const askedIds = (request: string) => z.object({ ids: z.array(z.string()) }).parse(JSON.parse(request.slice("POST /graphql ".length))).ids;
 
-/** A GitHub Issue as GitHub gives it, with no label, assignee, milestone, Project, or PR. */
+/** A GitHub Issue as GitHub gives it, with no status, label, assignee, milestone, Project, or PR. */
 export function githubNode(repo: string, number: number, fields: Record<string, unknown> = {}) {
   return {
     id: `I_${repo.replace("/", "_")}_${number}`,
@@ -25,8 +26,9 @@ export function githubNode(repo: string, number: number, fields: Record<string, 
     body: "",
     url: `https://github.com/${repo}/issues/${number}`,
     state: "OPEN",
+    status: null,
     updatedAt: "2026-12-17T00:00:00Z",
-    repository: { nameWithOwner: repo },
+    repository: issueRepository(repo),
     labels: { nodes: [] },
     assignees: { nodes: [] },
     milestone: null,

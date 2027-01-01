@@ -114,7 +114,7 @@ export function writeText(write: Write): string {
       return `state ${write.value}`;
     case "status":
       if (write.value.name === null) return "state closed";
-      return `status "${write.value.name}"${write.value.project === null ? "" : ` in ${write.value.project.name}`}`;
+      return `status "${write.value.name}"${write.value.project === null ? "" : ` in ${write.value.project === "each" ? "each Project" : write.value.project.name}`}`;
     case "labels":
       return `${write.kind} label ${quoted(write.value)}`;
     case "projects":
@@ -173,10 +173,12 @@ function milestoneParent(tracker: TrackerName, projects: Named[]): string | null
   return tracker === "linear" ? (projects[0]?.id ?? null) : null;
 }
 
-/** The reason that the status change does not fit the Issue, or undefined when it does. */
+/** The reason that the status change does not fit the Issue, or undefined when it does. Only telemetry sets the status of each Project. */
 function statusRefusal({ tracker, key, values }: StoredIssue, options: TrackerOption[], place: string, { project, name }: StatusChange): string | undefined {
-  if (project === null && tracker === "github") return `A status of ${key} is in one GitHub Project. Name the Project.`;
+  if (project === "each") return `A status of ${key} is its own, or is in one GitHub Project. Name the Project.`;
   if (project !== null && tracker === "linear") return `A Linear Issue has its status in no Project.`;
+  // A write made now would have no status as its base, so the send would take the status of the Issue for a change of a person.
+  if (project === null && tracker === "github" && values.phase === null) return `Lander has not read the status of ${key} yet. Try again after the next poll.`;
   const status = values.status.find((each) => each.project?.id === project?.id);
   if (status === undefined) return `${key} is in no GitHub Project "${project?.name}".`;
   if (status.option?.name === name) return `${key} has the status "${name}" already.`;

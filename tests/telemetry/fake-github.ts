@@ -34,6 +34,24 @@ export function githubComments(request: string, comments: Record<string, unknown
   return ids === undefined ? undefined : { data: { nodes: ids.map((id) => ({ comments: { nodes: comments[id] ?? [] } })) } };
 }
 
+/** The issue statuses of a repository, in its order, as GitHub gave them for GClunies/lander on 2027-01-01. */
+export const planningStatuses = [
+  { id: "IS_kgAA", name: "Draft", category: { key: "backlog" } },
+  { id: "IS_kgAC", name: "Backlog", category: { key: "backlog" } },
+  { id: "IS_kgAD", name: "Todo", category: { key: "planned" } },
+  { id: "IS_kgAE", name: "In progress", category: { key: "started" } },
+  { id: "IS_kgAI", name: "In review", category: { key: "started" } },
+  { id: "IS_kgAF", name: "Done", category: { key: "completed" } },
+  { id: "IS_kgAG", name: "Not planned", category: { key: "not_planned" } },
+  { id: "IS_kgAH", name: "Duplicate", category: { key: "duplicate" } },
+] as const;
+
+/** The issue status with the name, as GitHub gives it with an Issue. */
+export const planningStatus = (name: (typeof planningStatuses)[number]["name"]) => planningStatuses.find((status) => status.name === name);
+
+/** The repository of an Issue, as GitHub gives it with the Issue: its name, and the IDs of its issue statuses in order. */
+export const issueRepository = (nameWithOwner: string) => ({ nameWithOwner, planningStatuses: { nodes: planningStatuses.map(({ id }) => ({ id })) } });
+
 /** A database with one request of a Repo with the given rungs, and one change PR of that request. */
 export function seed(githubRepo: string, number: number, rungs: RungName[] = []): Database {
   const db = openDatabase(":memory:");

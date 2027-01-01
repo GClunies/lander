@@ -5,12 +5,12 @@ import type { IssueRef, Named, OptionKind } from "./values.ts";
 // name them in a write and in a reason.
 
 /**
- * A status to set: the exact name of the option. `project` is the GitHub Project of the item. With no Project, the status is the workflow
- * state of a Linear Issue, or the option with the name in each item of a GitHub Issue in an open Project whose Status field has it, as
- * the status of a rung. The name null is the first done state of the team of a Linear Issue, which closes it when it lands, so the
- * close keeps the workflow state as its base.
+ * A status to set: the exact name of the option. With no Project, it is the status of the Issue itself: its GitHub issue status, or its
+ * Linear workflow state. A Project is the GitHub Project of an item, and `each` is each item of a GitHub Issue in an open Project whose
+ * Status field has the option, as the status of a rung. The name null is the first done state of the team of a Linear Issue, which closes
+ * it when it lands, so the close keeps the workflow state as its base.
  */
-export type StatusChange = { project: Named | null; name: string | null };
+export type StatusChange = { project: Named | "each" | null; name: string | null };
 
 /** The kinds of change of each field, with the value of each. `add` and `remove` change one element of a list. */
 export type Changes = {
@@ -40,8 +40,9 @@ export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
 
 /**
  * The kinds of change that the user can make, from the board or the CLI, to each field of an Issue of each Tracker. A GitHub Issue has
- * many Projects and many assignees, and a Linear Issue has one of each. A Linear Issue opens and closes by its status, and only
- * telemetry closes it when it lands. The order of the keys is the order of the fields at the top of the detail pane of an Issue.
+ * many Projects and many assignees, and a Linear Issue has one of each. An Issue opens and closes by its status, and only GitHub takes
+ * the state too, from the CLI. Only telemetry closes a Linear Issue when it lands. The order of the keys is the order of the fields at the
+ * top of the detail pane of an Issue, which has no field for the state.
  */
 export const editable = {
   github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },

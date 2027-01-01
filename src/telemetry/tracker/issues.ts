@@ -2,31 +2,23 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { followedId, readWorkRows } from "../../core/rows.ts";
-import { deletedIssueSignal, recordSignal, type Signal } from "../../core/signal.ts";
+import { deletedIssueSignal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
-import type { Named } from "../../core/sync/values.ts";
 import { shownIssue, shownProject } from "../../core/work.ts";
 import { type GitHub, GitHubError } from "../github.ts";
 import { githubIssues } from "./github-issues.ts";
+import { signal, version, writeClosedStatus, writeIssues, writeProject, type Writing, type Written } from "./issue-rows.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import type { FailedRead } from "../process/background.ts";
 import { agentOfText } from "../pull-request/facts.ts";
 import { linkPullRequest, type Poll } from "../pull-request/pull-request.ts";
-import type { Current, Tracker, TrackerComment, TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";
+import { clockMargin, type Current, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
-/** What a write of a row needs: the database, and the clock of the signals. A poll and a send of a write both have them. */
-type Writing = Pick<Poll, "db" | "now">;
 /** What a poll of the Issues needs: the database, the GitHub client, the clock, and the way to report a read that failed. */
 type Reading = Omit<Poll, "warn"> & { failed: (failure: FailedRead) => void };
 /** A source of Issues, a GitHub repository or a Linear team, with the ID of the row of its Repo. */
 type Source = { source: string; repo_id: number };
-const issueColumns = ["repo_id", "source", "key", "title", "body", "url", "state", "labels", "assignees", "milestone", "workflow_state", "priority", "due_date", "estimate"] as const;
-/** The row of an Issue. `labels` is the JSON array of the names of its labels, and each other value of a Tracker with its ID is JSON. */
-type IssueRow = { id: number } & Record<(typeof issueColumns)[number], string | number | null>;
-
-/** An Issue that a poll writes, with the ID of the row of its Repo, and the fact of its signal when the row is new or its state changes. */
-type Written = { issue: TrackerIssue; repo_id: number; stateFact: string };
 /** A row that a poll reads again by ID: it was open, or it has a work row whose stage is not final. */
 type Gone = { id: number; repo_id: number; source: string; source_id: string; key: string; url: string; state: "open" | "closed" };
 /** What a poll does with a row that no open read gives: write the Issue as the Tracker gives it, close the row with this signal, or nothing. */
@@ -46,164 +38,31 @@ const fullReadPeriod = 300_000;
 
 /**
  * The sources that the last poll followed, the sorted JSON array of the `markKey` of each source of each Repo, and the mark of the
- * newest change of each source that a poll read in full with no failed read (`Tracker.newest`), with the time of the read of the mark,
- * by `markKey`. Only the memory of the telemetry process holds them, so the first poll of a run reads each source in full.
+ * newest change of each source that a poll read in full with no failed read (`Tracker.newest`), or null when the Tracker gave none, with
+ * the time of that full read, by `markKey`. Only the memory of the telemetry process holds them, so the first poll of a run reads each
+ * source in full.
  */
-export type SourceMarks = { followed: string; readonly marks: Map<string, { mark: string; read_at: number }> };
+export type SourceMarks = { followed: string; readonly marks: Map<string, { mark: string | null; read_at: number }> };
 
 /** The marks of no source, for the first poll of a run. */
 export function sourceMarks(): SourceMarks {
   return { followed: "", marks: new Map() };
 }
 
-/** A source with the mark that this poll read for it, or null, the time of that read, and whether the poll keeps its rows as they are. */
-type Checked = Source & { mark: string | null; read_at: number; unchanged: boolean };
+/**
+ * A source with the mark to keep for it after a full read, or null, the time of this check, the time of its last full read with no failed
+ * read, or null when this run has none, and whether the poll keeps its rows as they are.
+ */
+type Checked = Source & { mark: string | null; read_at: number; last_read_at: number | null; unchanged: boolean };
 
 /** The key of a source in `SourceMarks`. The Repo is part of it, so a source that moves to another Repo of the config is read in full. */
 function markKey(tracker: TrackerName, { source, repo_id }: Source): string {
   return `${tracker}:${repo_id}:${source.toLowerCase()}`;
 }
 
-/**
- * The part of the ID of a signal that names the new values of a row: the time of the change in the Tracker, and a
- * digest of the values, because a Tracker can change a value, for example the Project of an Issue, with no new time.
- */
-function version(updatedAt: string, values: Record<string, string | number | null>): string {
-  return `${updatedAt}:${Bun.hash(JSON.stringify(values)).toString(36)}`;
-}
-
-/** Inserts a row, or updates the row `id`, and gives the ID of the row. The names of `values` are columns of the table. */
-function save(db: Database, table: "project" | "issue", id: number | null, values: Record<string, string | number | null>): number {
-  const columns = Object.keys(values);
-  if (id === null) {
-    return Number(db.query(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map((column) => `$${column}`).join(", ")})`).run(values).lastInsertRowid);
-  }
-  db.query(`UPDATE ${table} SET ${columns.map((column) => `${column} = $${column}`).join(", ")} WHERE id = $id`).run({ ...values, id });
-  return id;
-}
-
 function writeRepo(db: Database, name: string): number {
   const old = db.query<{ id: number }, [string]>("SELECT id FROM repo WHERE name = ?").get(name);
   return old?.id ?? Number(db.run("INSERT INTO repo (name) VALUES (?)", [name]).lastInsertRowid);
-}
-
-/** Writes the signal of a change of a Tracker, in the transaction of the write of its row. */
-function signal(poll: Writing, change: Omit<Signal, "observed_at" | "pull_request_id">): void {
-  recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: null });
-}
-
-/** The JSON of a value of a Tracker with its ID, or null. */
-function json(value: Named | null): string | null {
-  return value === null ? null : JSON.stringify(value);
-}
-
-/**
- * Writes a Project, in the transaction of the caller, and gives the ID of its row: its title and its URL from a read of its Issues, and its
- * summary and its body too from the read of Projects by ID. A new or a changed Project gets a signal.
- */
-export function writeProject(poll: Writing, tracker: TrackerName, project: TrackerProject | TrackerProjectText): number {
-  const old = poll.db
-    .query<{ id: number } & Record<string, string>, [string, string]>("SELECT id, title, url, summary, body FROM project WHERE tracker = ? AND source_id = ?")
-    .get(tracker, project.source_id);
-  const values: Record<string, string> = { title: project.title, url: project.url, ...("summary" in project ? { summary: project.summary, body: project.body } : {}) };
-  if (old !== null && Object.entries(values).every(([column, value]) => old[column] === value)) return old.id;
-  const id = save(poll.db, "project", old?.id ?? null, { ...values, tracker, source_id: project.source_id });
-  signal(poll, {
-    source_id: `project:${tracker}:${project.source_id}:${version(project.updated_at, values)}`,
-    issue_id: null,
-    fact: old === null ? `found the Project ${project.title}` : `the Project ${project.title} changed`,
-    url: project.url,
-  });
-  return id;
-}
-
-/**
- * Writes an Issue and its Projects, each with the Status of its item, in the order of the Tracker, and gives the ID of the row of the
- * Issue. A new or a changed Issue gets a signal.
- */
-function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, stateFact }: Written): number {
-  const row = {
-    repo_id,
-    source: issue.source,
-    key: issue.key,
-    title: issue.title,
-    body: issue.body,
-    url: issue.url,
-    state: issue.state,
-    labels: JSON.stringify(issue.labels.map(({ name }) => name)),
-    assignees: JSON.stringify(issue.assignees),
-    milestone: json(issue.milestone),
-    workflow_state: json(issue.workflow_state),
-    priority: issue.priority,
-    due_date: issue.due_date,
-    estimate: issue.estimate,
-  };
-  const links = issue.projects.map((project) => ({ project_id: writeProject(poll, tracker, project), status_option: json(project.status) }));
-  const old = poll.db.query<IssueRow, [string, string]>(`SELECT id, ${issueColumns.join(", ")} FROM issue WHERE tracker = ? AND source_id = ?`).get(tracker, issue.source_id);
-  const oldLinks = old === null ? [] : poll.db.query<(typeof links)[number], [number]>("SELECT project_id, status_option FROM issue_project WHERE issue_id = ? ORDER BY position").all(old.id);
-  const projects = JSON.stringify(links);
-  const linksChanged = JSON.stringify(oldLinks) !== projects;
-  if (old !== null && !linksChanged && issueColumns.every((column) => old[column] === row[column])) return old.id;
-  const id = save(poll.db, "issue", old?.id ?? null, { ...row, tracker, source_id: issue.source_id });
-  if (linksChanged) {
-    poll.db.run("DELETE FROM issue_project WHERE issue_id = ?", [id]);
-    const insert = poll.db.query<never, [number, number, number, string | null]>("INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (?, ?, ?, ?)");
-    links.forEach((link, position) => insert.run(id, link.project_id, position, link.status_option));
-  }
-  signal(poll, {
-    source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, { ...row, projects })}`,
-    issue_id: id,
-    fact: old === null || old.state !== row.state ? stateFact : `${issue.key} changed`,
-    url: issue.url,
-  });
-  return id;
-}
-
-/** An Issue that a link names, with the ID of its row. */
-type Linked = { id: number; key: string; source_id: string };
-
-/** The row of the Issue of the Tracker with the ID in a Repo of `repoIds`, the JSON array of the IDs of the Repos of the config, or null. */
-function rowIn(poll: Writing, tracker: TrackerName, sourceId: string, repoIds: string): Linked | null {
-  return poll.db
-    .query<Linked, [string, string, string]>("SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))")
-    .get(tracker, sourceId, repoIds);
-}
-
-/**
- * Writes the blocked-by links of an Issue to each of its blockers that has a row in a Repo of the config, `repoIds`. A
- * blocker with no row is in no source of the config, or it closed before telemetry saw it, and a blocker in a Repo that
- * the config does not name is not on the board, so it blocks nothing. A new link and a removed link get a signal.
- */
-function writeBlockers(poll: Writing, tracker: TrackerName, issue: TrackerIssue, id: number, repoIds: string): void {
-  const wanted = [...new Set(issue.blockers)].flatMap((blocker) => rowIn(poll, tracker, blocker, repoIds) ?? []);
-  const linked = poll.db
-    .query<Linked, [number]>("SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?")
-    .all(id);
-  const link = (blocker: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
-  for (const blocker of wanted.filter((row) => !linked.some((other) => other.id === row.id))) {
-    poll.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (?, ?)", [id, blocker.id]);
-    link(blocker, "added", `${blocker.key} blocks ${issue.key}`);
-  }
-  for (const blocker of linked.filter((row) => !wanted.some((other) => other.id === row.id))) {
-    poll.db.run("DELETE FROM blocked_by WHERE issue_id = ? AND blocker_id = ?", [id, blocker.id]);
-    link(blocker, "removed", `${blocker.key} no longer blocks ${issue.key}`);
-  }
-}
-
-/**
- * Writes the parent of an Issue when the parent has a row in a Repo of the config, `repoIds`, and else no parent, as `writeBlockers`
- * writes a blocker. A new parent and a removed parent get a signal.
- */
-function writeParent(poll: Writing, tracker: TrackerName, issue: TrackerIssue, id: number, repoIds: string): void {
-  const parent = issue.parent === null ? null : rowIn(poll, tracker, issue.parent, repoIds);
-  const old = poll.db.query<Linked, [number]>("SELECT parent.id, parent.key, parent.source_id FROM issue JOIN issue AS parent ON parent.id = issue.parent_id WHERE issue.id = ?").get(id);
-  if ((old?.id ?? null) === (parent?.id ?? null)) return;
-  poll.db.run("UPDATE issue SET parent_id = ? WHERE id = ?", [parent?.id ?? null, id]);
-  const link = (row: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
-  if (old !== null) link(old, "removed", `${issue.key} is no longer a sub-issue of ${old.key}`);
-  if (parent !== null) link(parent, "added", `${issue.key} is a sub-issue of ${parent.key}`);
 }
 
 /**
@@ -315,14 +174,39 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], u
         signal(poll, { ...verdict.close, issue_id: row.id, url: row.url });
       }
     }
-    const issues = writes.map((write) => ({ issue: write.issue, id: writeIssue(poll, tracker.name, write) }));
-    for (const { issue, id } of issues) {
-      writeBlockers(poll, tracker.name, issue, id, configured);
-      writeParent(poll, tracker.name, issue, id, configured);
-    }
-    return issues;
+    writeIssues(poll, tracker.name, writes, repoIds);
+    return writes;
   }).immediate();
   await linkPullRequests(poll, tracker.name, written.map(({ issue }) => issue));
+}
+
+/**
+ * Brings the status and the phase of the closed rows of the sources, which this poll reads in full, to what the Tracker gives now, also
+ * of a row that no agent works on, and changes nothing else. A source that no poll of this run read in full yet has each closed row read
+ * by ID, because Lander cannot know what changed while telemetry did not run. Each other source gives its closed Issues that changed since
+ * its last full read, so the cost does not grow with the closed Issues. It gives no signal, because the work of a closed Issue that a poll
+ * still follows is read in `pollTracker`.
+ */
+async function refreshClosed(poll: Reading, tracker: Tracker, sources: Checked[]): Promise<void> {
+  const failedRead = (source: string) => ({ tracker: tracker.name, source, read: "Issues" as const });
+  const found = new Map<string, TrackerIssue>();
+  for (const { source, last_read_at } of sources) {
+    if (last_read_at === null) continue;
+    const issues = await attempt(poll, [failedRead(source)], () => tracker.closed(source, last_read_at - clockMargin));
+    for (const issue of issues ?? []) found.set(issue.source_id, issue);
+  }
+  const unread = poll.db
+    .query<{ source: string; source_id: string }, [string, string]>("SELECT source, source_id FROM issue WHERE tracker = ? AND state = 'closed' AND source IN (SELECT value FROM json_each(?)) ORDER BY id")
+    .all(tracker.name, JSON.stringify(sources.filter(({ last_read_at }) => last_read_at === null).map(({ source }) => source)));
+  if (unread.length > 0) {
+    const reads = [...new Set(unread.map(({ source }) => source))].map(failedRead);
+    const answers = await attempt(poll, reads, () => tracker.current(unread.map(({ source_id }) => source_id)));
+    for (const [id, answer] of answers ?? []) if (answer !== null) found.set(id, answer.issue);
+  }
+  if (found.size === 0) return;
+  poll.db.transaction(() => {
+    for (const [id, issue] of found) writeClosedStatus(poll.db, tracker.name, id, issue);
+  }).immediate();
 }
 
 /**
@@ -384,7 +268,8 @@ async function pollProjects(poll: Reading, tracker: Tracker, repoIds: number[]):
 /**
  * Reads the mark of each source of the Tracker in turn. A source is unchanged when its mark is the one of `marks` and the poll read it
  * in full less than `fullReadPeriod` ago. A GitHubError or a LinearRequestError of the read gives no mark, so the poll reads the source
- * in full, and that read reports its own failure. RateLimited stops the poll.
+ * in full and keeps the mark of `marks`, which still holds when the next mark is the same, and that read reports its own failure.
+ * RateLimited stops the poll.
  */
 async function checkSources(tracker: Tracker, sources: Source[], marks: SourceMarks, now: () => number): Promise<Checked[]> {
   const checked: Checked[] = [];
@@ -395,7 +280,8 @@ async function checkSources(tracker: Tracker, sources: Source[], marks: SourceMa
       throw error;
     });
     const kept = marks.marks.get(markKey(tracker.name, source));
-    checked.push({ ...source, mark, read_at, unchanged: mark !== null && kept?.mark === mark && read_at - kept.read_at < fullReadPeriod });
+    const unchanged = mark !== null && kept?.mark === mark && read_at - kept.read_at < fullReadPeriod;
+    checked.push({ ...source, mark: mark ?? kept?.mark ?? null, read_at, last_read_at: kept?.read_at ?? null, unchanged });
   }
   return checked;
 }
@@ -404,10 +290,12 @@ async function checkSources(tracker: Tracker, sources: Source[], marks: SourceMa
  * Reads the open Issues of each GitHub repository and each Linear team of each Repo, and then the Projects of the board by ID, and writes the
  * Repos, the Projects with their text, the Issues with their labels, the blocked-by links, the parent of each Issue, the PRs of each Issue
  * that has an agent, and the comments of each Issue whose agent runs. Each row that changed, except a comment, gets one signal, so a poll
- * that sees no change writes nothing. A source whose mark did not change since a full read of it less than 5 minutes ago keeps its rows,
- * with no read of its Issues or its comments, and the Projects of a Tracker are read only when the poll reads a source of it in full. The
- * poll keeps in `marks` the mark of each source that it read in full with no failed read, forgets the mark of each source with a failed
- * read, and forgets each mark before any request when the followed sources differ from those of the last poll. A GitHubError or a LinearRequestError of a read goes to `failed`, and RateLimited of GitHub stops the poll.
+ * that sees no change writes nothing. The closed Issues keep the status and the phase of their Tracker, as `refreshClosed` states. A source
+ * whose mark did not change since a full read of it less than 5 minutes ago keeps its rows, with no read of its Issues or its comments, and
+ * the Projects of a Tracker are read only when the poll reads a source of it in full. The poll keeps in `marks` the mark of each source that
+ * it read in full with no failed read, forgets the mark of each source with a failed read, and forgets each mark before any request when the
+ * followed sources differ from those of the last poll. A GitHubError or a LinearRequestError of a read goes to `failed`, and RateLimited of
+ * GitHub stops the poll.
  */
 export async function pollIssues(
   db: Database,
@@ -447,27 +335,14 @@ export async function pollIssues(
     const unchanged = new Set(checked.filter((source) => source.unchanged).map(({ source }) => source.toLowerCase()));
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
     await pollTracker(poll, tracker, full, unchanged, repoIds);
+    await refreshClosed(poll, tracker, full);
     if (full.length > 0) await pollProjects(poll, tracker, repoIds);
     await writeComments(poll, tracker, unchanged);
     // The mark was read before the full read, so a change during the full read moves the mark again, and the next poll reads the source.
-    // A failed read of the mark keeps the mark of the last full read, which still holds when the next mark is the same.
     for (const { mark, read_at, ...source } of full) {
       const key = markKey(tracker.name, source);
       if (failing.has(source.source.toLowerCase())) marks.marks.delete(key);
-      else if (mark !== null) marks.marks.set(key, { mark, read_at });
+      else marks.marks.set(key, { mark, read_at });
     }
   }
-}
-
-/**
- * Writes one Issue as a read by ID gives it, with its Projects, its blocked-by links, and its parent among the Issues of the Repos
- * `repoIds`, in the transaction of the caller, and gives the ID of its row. A new or a changed Issue gets a signal. Telemetry writes the
- * Issue that a write changed or made, so the next write of the same field has the new value as its base.
- */
-export function recordIssue(poll: Poll, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[]): number {
-  const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` });
-  const configured = JSON.stringify(repoIds);
-  writeBlockers(poll, tracker, issue, id, configured);
-  writeParent(poll, tracker, issue, id, configured);
-  return id;
 }

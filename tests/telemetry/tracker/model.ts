@@ -1,25 +1,50 @@
 import type { Database } from "bun:sqlite";
 import type { TrackerName } from "../../../src/core/config/user-file.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import type { Named } from "../../../src/core/sync/values.ts";
+import type { Named, Phase } from "../../../src/core/sync/values.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import type { Poll } from "../../../src/telemetry/pull-request/pull-request.ts";
-import { recordIssue, writeProject } from "../../../src/telemetry/tracker/issues.ts";
+import { recordIssue, writeProject } from "../../../src/telemetry/tracker/issue-rows.ts";
 import { type FieldChange, sendWrites, type StatusPlace, type TrackerLink, type Writer, type Writers } from "../../../src/telemetry/tracker/send.ts";
+import { githubPhases } from "../../../src/telemetry/tracker/phases.ts";
 import type { TrackerIssue, TrackerProjectText } from "../../../src/telemetry/tracker/tracker.ts";
-import { fakeGitHub } from "../fake-github.ts";
+import { fakeGitHub, planningStatuses } from "../fake-github.ts";
 
 // A made-up GitHub and Linear that keep each Issue in memory, behind the `Writer` of each Tracker, and a database with the Repo data
 // that holds these Issues as a poll wrote them.
 
-/** An Issue of the Tracker with no value but the ones given. */
+/** A status that an Issue itself can have, with the phase that its Tracker stores with it. */
+type OwnStatus = Named & { phase: Phase };
+const ownStatuses = {
+  github: planningStatuses.map(({ id, name, category }): OwnStatus => ({ id, name, phase: githubPhases[category.key] })),
+  linear: [
+    { id: "ws1", name: "Todo", phase: "planned" },
+    { id: "ws2", name: "In Progress", phase: "started" },
+    { id: "ws9", name: "Done", phase: "completed" },
+  ],
+} satisfies Record<TrackerName, OwnStatus[]>;
+const closedPhases: readonly Phase[] = ["completed", "cancelled", "duplicate"];
+
+/** The state, the status, and the phase that the status of the name gives an Issue: the status decides the state, in GitHub as in Linear. */
+export function inStatus(tracker: TrackerName, name: string): Pick<TrackerIssue, "state" | "status" | "phase"> {
+  const position = ownStatuses[tracker].findIndex((each) => each.name === name);
+  const status = ownStatuses[tracker][position];
+  if (status === undefined) throw new Error(`The made-up ${tracker} has no status ${name}.`);
+  return { state: closedPhases.includes(status.phase) ? "closed" : "open", status: { id: status.id, name, position }, phase: status.phase };
+}
+
+/**
+ * An Issue of the Tracker with no value but the ones given. Each Linear Issue has a workflow state, and a GitHub Issue from before the
+ * issue statuses has none.
+ */
 export function trackerIssue(tracker: TrackerName, issue: Pick<TrackerIssue, "source_id" | "key"> & Partial<TrackerIssue>): TrackerIssue {
+  const closed = issue.state === "closed";
   return {
     source: tracker === "github" ? "acme/data" : "DATA",
     title: "",
     body: "",
     url: `https://example.com/${issue.key}`,
-    state: "open",
+    ...(tracker === "linear" ? inStatus("linear", closed ? "Done" : "Todo") : { state: "open", status: null, phase: closed ? "completed" : "backlog" }),
     updated_at: "2026-12-01T00:00:00Z",
     labels: [],
     projects: [],
@@ -27,7 +52,6 @@ export function trackerIssue(tracker: TrackerName, issue: Pick<TrackerIssue, "so
     parent: null,
     assignees: [],
     milestone: null,
-    workflow_state: null,
     priority: tracker === "linear" ? 0 : null,
     due_date: null,
     estimate: null,
@@ -50,8 +74,7 @@ export function linearMarkdown(text: string): string {
 }
 
 /**
- * A made-up Tracker with these Issues and Projects. `statuses` holds the statuses of each GitHub Project by its ID, or of the Linear team
- * under "team". `sent` gets one line for each mutation. With `lag`, the read right after the next mutation still gives the Issue or the
+ * A made-up Tracker with these Issues and Projects. `statuses` holds the statuses of each GitHub Project by its ID. `sent` gets one line for each mutation. With `lag`, the read right after the next mutation still gives the Issue or the
  * Project before it. Linear rewrites the Markdown of each body that a mutation sets, as `linearMarkdown` does.
  */
 function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: TrackerProjectText[], statuses: Record<string, Named[]>, sent: string[]) {
@@ -84,7 +107,8 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: Track
         Object.assign(now, { [change.field]: change.value });
         break;
       case "state":
-        now.state = change.value;
+        // GitHub sets the status Done on a close, and Backlog when the Issue opens again.
+        Object.assign(now, inStatus("github", change.value === "closed" ? "Done" : "Backlog"));
         break;
       case "estimate":
         now.estimate = change.value === null ? null : Number(change.value.id);
@@ -155,26 +179,23 @@ function modelTracker(tracker: TrackerName, issues: TrackerIssue[], texts: Track
       return text;
     },
     async statuses(issue) {
-      const now = world.get(issue.source_id);
-      if (now === undefined) return [];
-      if (tracker === "linear") {
-        const set = async (option: Named) =>
-          mutated(now, `status ${option.name}`, (each) => {
-            each.workflow_state = option;
-            each.state = option.id === linearDone.id ? "closed" : "open";
-          });
-        return [{ project: null, name: "the Linear team DATA", option: now.workflow_state, options: statuses.team ?? [], closing: { ids: [linearDone.id], first: linearDone }, set }];
-      }
-      return now.projects.map(
+      const set = async ({ name }: Named) => mutated(issue, `status ${name}`, (now) => void Object.assign(now, inStatus(tracker, name)));
+      const own = { project: null, option: issue.status, options: ownStatuses[tracker].filter(({ phase }) => phase !== "duplicate"), set };
+      if (tracker === "linear") return [{ ...own, name: "the Linear team DATA", closing: { ids: [linearDone.id], first: linearDone } }];
+      const items = issue.projects.map(
         (item): StatusPlace => ({
           project: { id: item.source_id, name: item.title },
           name: `the GitHub Project "${item.title}"`,
           option: item.status,
           options: statuses[item.source_id] ?? [],
           closing: { ids: [], first: null },
-          set: async (option) => mutated(now, `status ${item.title} ${option.name}`, () => void (item.status = option)),
+          set: async (option) =>
+            mutated(issue, `status ${item.title} ${option.name}`, (now) => {
+              for (const each of now.projects) if (each.source_id === item.source_id) each.status = option;
+            }),
         }),
       );
+      return [{ ...own, name: `the GitHub repository ${issue.source}`, closing: { ids: [], first: null } }, ...items];
     },
     async made(_source, value) {
       return [...world.values()].filter((issue) => (value.id === null ? made.includes(issue.source_id) && issue.title === value.title : issue.source_id === value.id)).map(({ source_id }) => source_id);
@@ -265,17 +286,11 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
   const linear = modelTracker(
     "linear",
     [
-      trackerIssue("linear", { source_id: "lin-7", key: "DATA-7", title: "Import", workflow_state: { id: "ws1", name: "Todo" }, priority: 3, estimate: 3, projects: [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: null, status: null }] }),
+      trackerIssue("linear", { source_id: "lin-7", key: "DATA-7", title: "Import", priority: 3, estimate: 3, projects: [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", item_id: null, status: null }] }),
       trackerIssue("linear", { source_id: "lin-8", key: "DATA-8", title: "Parse" }),
     ],
     [{ source_id: "lp1", title: "Import", url: "u", updated_at: "2026-12-01T00:00:00Z", summary: "The imports.", body: "Each import of each day." }],
-    {
-      team: [
-        { id: "ws1", name: "Todo" },
-        { id: "ws2", name: "In Progress" },
-        linearDone,
-      ],
-    },
+    {},
     sent,
   );
   db.exec(`
@@ -285,6 +300,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
       ('github', 'acme/data', 'person', NULL, 'u1', 'mona'), ('github', 'acme/data', 'person', NULL, 'u2', 'hubot'),
       ('github', 'acme/data', 'project', NULL, 'p1', 'Billing'), ('github', 'acme/data', 'project', NULL, 'p2', 'Roadmap'),
       ('github', 'acme/data', 'status', 'p1', 'st1', 'Todo'), ('github', 'acme/data', 'status', 'p1', 'st2', 'QA'),
+      ${planningStatuses.slice(0, -1).map(({ id, name }) => `('github', 'acme/data', 'status', NULL, '${id}', '${name}'), `).join("")}
       ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
       ('linear', 'DATA', 'status', NULL, 'ws1', 'Todo'), ('linear', 'DATA', 'status', NULL, 'ws2', 'In Progress'),
       ('linear', 'DATA', 'person', NULL, 'lu1', 'Mona Lisa'), ('linear', 'DATA', 'label', NULL, 'll1', 'Bug'),

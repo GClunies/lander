@@ -136,9 +136,9 @@ test("shift+enter in the detail pane starts nothing for the line that takes the 
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines[4] === "   title       Invoice export");
   // A closed Issue with no agent leaves the list, so the selection goes to the line at its place: the blocked #23. The pane keeps the fields of #22.
-  db.run("UPDATE issue SET state = 'closed' WHERE id = 22");
+  db.run("UPDATE issue SET state = 'closed', phase = 'completed' WHERE id = 22");
   setup.mockInput.pressKey("R");
-  await waitFor((lines) => lines.includes("   state       closed"));
+  await waitFor((lines) => lines.includes("   phase       Completed"));
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
   expect(setup.captureCharFrame().split("\n")[height - 1]?.trimEnd()).toBe(keys("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));

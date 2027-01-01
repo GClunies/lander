@@ -26,13 +26,13 @@ async function world() {
       (1, 'github', 'p1', 'Billing', 'https://github.com/orgs/acme/projects/1'),
       (2, 'github', 'p2', 'Roadmap', 'https://github.com/orgs/acme/projects/2'),
       (3, 'linear', 'lp1', 'PDM', 'https://linear.app/acme/project/pdm');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels, assignees) VALUES
-      (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', 'Old body', 'https://github.com/acme/data/issues/14', 'open', '["bug"]', '[{"id":"u1","name":"mona"}]'),
-      (2, 1, 'github', 'acme/data', 'i12', '#12', 'Schema', '', 'https://github.com/acme/data/issues/12', 'open', '[]', '[]'),
-      (3, 1, 'github', 'acme/data', 'i13', '#13', 'Import', '', 'https://github.com/acme/data/issues/13', 'open', '[]', '[]');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, priority) VALUES
-      (4, 1, 'linear', 'PD', 'l655', 'PD-655', 'Model', '', 'https://linear.app/acme/issue/PD-655', 'open', '{"id":"ws1","name":"Backlog"}', 0),
-      (5, 1, 'linear', 'PD', 'l600', 'PD-600', 'Parcels', '', 'https://linear.app/acme/issue/PD-600', 'open', '{"id":"ws1","name":"Backlog"}', 0);
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase, labels, assignees) VALUES
+      (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', 'Old body', 'https://github.com/acme/data/issues/14', 'open', '{"id":"IS_kgAD","name":"Todo"}', 2, 'planned', '["bug"]', '[{"id":"u1","name":"mona"}]'),
+      (2, 1, 'github', 'acme/data', 'i12', '#12', 'Schema', '', 'https://github.com/acme/data/issues/12', 'open', NULL, NULL, 'backlog', '[]', '[]'),
+      (3, 1, 'github', 'acme/data', 'i13', '#13', 'Import', '', 'https://github.com/acme/data/issues/13', 'open', NULL, NULL, 'backlog', '[]', '[]');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase, priority) VALUES
+      (4, 1, 'linear', 'PD', 'l655', 'PD-655', 'Model', '', 'https://linear.app/acme/issue/PD-655', 'open', '{"id":"ws1","name":"Backlog"}', 0, 'backlog', 0),
+      (5, 1, 'linear', 'PD', 'l600', 'PD-600', 'Parcels', '', 'https://linear.app/acme/issue/PD-600', 'open', '{"id":"ws1","name":"Backlog"}', 0, 'backlog', 0);
     INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES
       (1, 1, 0, '{"id":"s1","name":"Todo"}'), (3, 1, 0, NULL), (3, 2, 1, NULL), (4, 3, 0, NULL);
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2);
@@ -41,6 +41,10 @@ async function world() {
       ('github', 'acme/data', 'person', NULL, 'u1', 'mona'), ('github', 'acme/data', 'person', NULL, 'u2', 'hubot'),
       ('github', 'acme/data', 'milestone', NULL, 'm1', 'v1'),
       ('github', 'acme/data', 'project', NULL, 'p1', 'Billing'), ('github', 'acme/data', 'project', NULL, 'p2', 'Roadmap'),
+      ('github', 'acme/data', 'status', NULL, 'IS_kgAA', 'Draft'), ('github', 'acme/data', 'status', NULL, 'IS_kgAC', 'Backlog'),
+      ('github', 'acme/data', 'status', NULL, 'IS_kgAD', 'Todo'), ('github', 'acme/data', 'status', NULL, 'IS_kgAE', 'In progress'),
+      ('github', 'acme/data', 'status', NULL, 'IS_kgAI', 'In review'), ('github', 'acme/data', 'status', NULL, 'IS_kgAF', 'Done'),
+      ('github', 'acme/data', 'status', NULL, 'IS_kgAG', 'Not planned'),
       ('github', 'acme/data', 'status', 'p1', 's1', 'Todo'), ('github', 'acme/data', 'status', 'p1', 's2', 'Done'),
       ('linear', 'PD', 'label', NULL, 'll1', 'bug'), ('linear', 'PD', 'person', NULL, 'lu1', 'ana'),
       ('linear', 'PD', 'milestone', 'lp1', 'lm1', 'M1'),
@@ -121,7 +125,7 @@ test("lander issue edit adds one write for each flag of a GitHub Issue, with its
   await using home = await world();
   const bodyFile = join(home.home, "body.md");
   await Bun.write(bodyFile, "New body\n");
-  const flags = ["--title", "Export v2", "--body-file", bodyFile, "--state", "closed", "--status", "Done", "--add-label", "docs", "--remove-label", "bug"];
+  const flags = ["--title", "Export v2", "--body-file", bodyFile, "--state", "closed", "--status", "Done", "--status-project", "Billing", "--add-label", "docs", "--remove-label", "bug"];
   const more = ["--add-project", "Roadmap", "--remove-project", "Billing", "--add-blocker", "#13", "--remove-blocker", "#12", "--add-assignee", "hubot", "--remove-assignee", "mona", "--milestone", "v1"];
   expect(await issue(home, ["edit", "https://github.com/acme/data/issues/14", ...flags, ...more])).toEqual({
     exitCode: 0,
@@ -149,7 +153,12 @@ test("lander issue edit adds one write for each flag of a GitHub Issue, with its
     { field: "title", kind: "set", base: "Export", value: "Export v2" },
     { field: "body", kind: "set", base: "Old body", value: "New body\n" },
     { field: "state", kind: "set", base: "open", value: "closed" },
-    { field: "status", kind: "set", base: [{ project: billing, option: { id: "s1", name: "Todo" } }], value: { project: billing, name: "Done" } },
+    {
+      field: "status",
+      kind: "set",
+      base: [{ project: null, option: { id: "IS_kgAD", name: "Todo" } }, { project: billing, option: { id: "s1", name: "Todo" } }],
+      value: { project: billing, name: "Done" },
+    },
     { field: "labels", kind: "add", base: ["bug"], value: { id: "l2", name: "docs" } },
     { field: "labels", kind: "remove", base: ["bug"], value: { id: "l1", name: "bug" } },
     { field: "projects", kind: "add", base: [billing], value: { id: "p2", name: "Roadmap" } },
@@ -159,6 +168,16 @@ test("lander issue edit adds one write for each flag of a GitHub Issue, with its
     { field: "assignees", kind: "add", base: [mona], value: { id: "u2", name: "hubot" } },
     { field: "assignees", kind: "remove", base: [mona], value: mona },
     { field: "milestone", kind: "set", base: null, value: { id: "m1", name: "v1" } },
+  ]);
+});
+
+test("lander issue edit --status sets the status of a GitHub Issue with no status, and with --status-project only its Status in that GitHub Project", async () => {
+  await using home = await world();
+  expect(await issue(home, ["edit", "#13", "--status", "Not planned"])).toEqual({ exitCode: 0, stdout: '#13 status "Not planned": done\n', stderr: "" });
+  expect(await issue(home, ["edit", "#13", "--status", "Done", "--status-project", "Billing"])).toEqual({ exitCode: 0, stdout: '#13 status "Done" in Billing: done\n', stderr: "" });
+  expect(writes(home.db).map(({ field, value }) => [field, value])).toEqual([
+    ["status", { project: null, name: "Not planned" }],
+    ["status", { project: { id: "p1", name: "Billing" }, name: "Done" }],
   ]);
 });
 
@@ -275,8 +294,10 @@ test.each<[string, string[]]>([
   ['#14 has the label "bug" already.', ["#14", "--title", "Export v2", "--add-label", "bug"]],
   ["No Issue of the GitHub repository acme/data has the key or the URL PD-600.", ["#14", "--add-blocker", "PD-600"]],
   ['#14 is in no GitHub Project "Roadmap".', ["#14", "--status", "Done", "--status-project", "Roadmap"]],
-  ["#13 is in 2 GitHub Projects: Billing, Roadmap. Name one with --status-project.", ["#13", "--status", "Done"]],
-  ["#12 is in no GitHub Project, so it has no status.", ["#12", "--status", "Done"]],
+  ['#14 is in no GitHub Project "Nowhere".', ["#14", "--status", "Done", "--status-project", "Nowhere"]],
+  // Duplicate is a status of GitHub that the list to pick leaves out.
+  ['There is no status "Duplicate" in the GitHub repository acme/data.', ["#14", "--status", "Duplicate"]],
+  ["The status of a GitHub Issue decides whether it is open or closed. Give --status or --state, not both.", ["#14", "--state", "closed", "--status", "Not planned"]],
   ["--status-project names the Project of --status, so give --status too.", ["#14", "--title", "Export v2", "--status-project", "Billing"]],
   ["--status-project is not for a Linear Issue, which has its status in no Project.", ["PD-655", "--status", "Backlog", "--status-project", "PDM"]],
   ["--priority takes none, urgent, high, medium, or low, not highest.", ["PD-655", "--priority", "highest"]],

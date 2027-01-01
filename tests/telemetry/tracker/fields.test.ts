@@ -4,7 +4,7 @@ import { openDatabase } from "../../../src/core/database.ts";
 import { type IssueRef, type ProjectValues, readIssueValues } from "../../../src/core/sync/values.ts";
 import type { FailedRead } from "../../../src/telemetry/process/background.ts";
 import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
-import { failureOf, fakeGitHub, recording } from "../fake-github.ts";
+import { failureOf, fakeGitHub, planningStatus, recording } from "../fake-github.ts";
 import { githubEdited, linearEdited } from "./before.ts";
 import { fakeLinear, noLinear } from "./fake-linear.ts";
 import { withProjects } from "./fake-projects.ts";
@@ -28,6 +28,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
   const edited = githubEdited(responses, 15, {
     title: "Board chat input, with history",
     body: "The new body.",
+    status: planningStatus("In progress"),
     labels: { nodes: [{ id: "LA_kwDOWNlZO88AAAADH4zGCA", name: "bug" }] },
     assignees: { nodes: [{ id: "MDQ6VXNlcjI4OTg2MzAy", login: "GClunies" }] },
     milestone: { id: "MI_v1", title: "v1" },
@@ -48,7 +49,11 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       title: "Board chat input",
       body: expect.any(String),
       state: "open",
-      status: [{ project: lander, option: { id: "98236657", name: "Done" } }],
+      status: [
+        { project: null, option: null },
+        { project: lander, option: { id: "98236657", name: "Done" } },
+      ],
+      phase: "backlog",
       labels: [],
       projects: [lander],
       blockers: [],
@@ -61,7 +66,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
     });
   });
 
-  test("the next poll shows a new title, body, Status, label, Project, blocker, parent, assignee, and milestone, with one signal of each change, and the poll after it writes nothing", async () => {
+  test("the next poll shows a new title, body, status, Status of a Project, label, Project, blocker, parent, assignee, and milestone, with one signal of each change, and the poll after it writes nothing", async () => {
     view = edited;
     now = 2;
     await poll();
@@ -70,9 +75,11 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       body: "The new body.",
       state: "open",
       status: [
+        { project: null, option: { id: "IS_kgAE", name: "In progress" } },
         { project: lander, option: { id: "47fc9ee4", name: "In Progress" } },
         { project: roadmap, option: null },
       ],
+      phase: "started",
       labels: ["bug"],
       projects: [lander, roadmap],
       blockers: [{ id: "I_kwDOWNlZO88AAAABnB8yNQ", key: "#16" }],
@@ -97,7 +104,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
     view = cleared;
     now = 3;
     await poll();
-    expect(valuesOf(db, "#15")).toMatchObject({ status: [], labels: [], projects: [], blockers: [], parent: null, assignees: [], milestone: null });
+    expect(valuesOf(db, "#15")).toMatchObject({ status: [{ project: null, option: null }], phase: "backlog", labels: [], projects: [], blockers: [], parent: null, assignees: [], milestone: null });
     expect(lastSignal(db)).toBe("#15 is no longer a sub-issue of #16");
     expect(db.query("SELECT count(*) AS n FROM issue_project JOIN issue ON issue.id = issue_project.issue_id WHERE issue.key = '#15'").get()).toEqual({ n: 0 });
     expect(github.warnings).toEqual([]);
@@ -164,7 +171,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
   const edited = linearEdited(responses, "DATA-132", {
     title: "Export the refunds",
     description: "The new body.",
-    state: { id: uuid(123), name: "In Progress", type: "started" },
+    state: { id: uuid(123), name: "In Progress", type: "started", position: 2 },
     labels: { nodes: [{ id: uuid(128), name: "Label 2" }] },
     project: { ...project9, url: "https://linear.app/acme/project/project-9", updatedAt: "2026-12-17T00:00:00.000Z" },
     assignee: { id: uuid(140), name: "Person 1" },
@@ -189,6 +196,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       body: "The body of the Issue.",
       state: "open",
       status: [{ project: null, option: { id: uuid(121), name: "Backlog" } }],
+      phase: "backlog",
       labels: ["Label 1", "Label 4", "Label 3"],
       projects: [{ id: uuid(101), name: "Project 2" }],
       blockers: [],
@@ -211,6 +219,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       body: "The new body.",
       state: "open",
       status: [{ project: null, option: { id: uuid(123), name: "In Progress" } }],
+      phase: "started",
       labels: ["Label 2"],
       projects: [project9],
       blockers: [],

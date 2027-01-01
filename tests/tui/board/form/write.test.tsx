@@ -35,16 +35,18 @@ async function edit(shown: Shown, issue: number, field: number, then: () => Prom
 const githubRows = [
   " › Projects    Billing",
   "   title       One agent for one Issue",
-  "   status      Billing: Todo",
+  "   status      Todo",
+  "   phase       Planned",
   "   body        Write one agent row.",
-  "   state       open",
   "   labels      none",
   "   blocked by  none",
   "   assignees   none",
   "   milestone   none",
 ];
+/** The stops of tab in the fields of a GitHub Issue: each row but the phase, which takes no edit. */
+const githubFields = githubRows.length - 1;
 
-test("enter and e open the detail pane of a GitHub Issue with its fields and their values at its top, tab and shift+tab move the selection and wrap, and j and k scroll", async () => {
+test("enter and e open the detail pane of a GitHub Issue with its fields and their values at its top, tab and shift+tab move the selection past the phase and wrap, and j and k scroll", async () => {
   using shown = await board();
   const { setup, waitFor } = shown;
   select(shown, github);
@@ -55,7 +57,14 @@ test("enter and e open the detail pane of a GitHub Issue with its fields and the
 
   setup.mockInput.pressTab();
   expect(selectedRow(await waitFor((lines) => selectedRow(lines)?.includes("title") === true))).toBe(" › title       One agent for one Issue");
-  for (let step = 1; step < githubRows.length; step += 1) setup.mockInput.pressTab();
+  // The phase is under the status and takes no edit, so tab and shift+tab go from the status to the body and back.
+  setup.mockInput.pressTab();
+  await waitFor((lines) => selectedRow(lines) === " › status      Todo");
+  setup.mockInput.pressTab();
+  await waitFor((lines) => selectedRow(lines) === " › body        Write one agent row.");
+  setup.mockInput.pressTab({ shift: true });
+  await waitFor((lines) => selectedRow(lines) === " › status      Todo");
+  for (let step = 2; step < githubFields; step += 1) setup.mockInput.pressTab();
   await waitFor((lines) => selectedRow(lines)?.includes("Projects") === true);
   setup.mockInput.pressTab({ shift: true });
   await waitFor((lines) => selectedRow(lines)?.includes("milestone") === true);
@@ -82,7 +91,7 @@ test("each field of a GitHub Issue adds its write from the detail pane, which th
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines[3] === githubRows[0]);
 
-  const label = await edit(shown, 1, 5, async () => {
+  const label = await edit(shown, 1, 4, async () => {
     const pick = await waitFor((lines) => lines.some((line) => line.trim() === "/▏"));
     const row = pick.indexOf(" › labels      none");
     expect(pick.slice(row, row + 4)).toEqual([" › labels      none", "               /▏", "               ›   bug", "                   documentation"]);
@@ -127,19 +136,32 @@ test("each field of a GitHub Issue adds its write from the detail pane, which th
     }),
   ).toEqual({ field: "title", kind: "set", value: "One agent for one Issue! now", outcome: null });
   expect(
-    await edit(shown, 1, 4, async () => {
-      setup.mockInput.pressArrow("down");
+    await edit(shown, 1, 2, async () => {
+      const pick = await waitFor((lines) => lines.some((line) => line.trim() === "/▏"));
+      const row = pick.indexOf(" › status      Todo");
+      expect(pick.slice(row, row + 10)).toEqual([
+        " › status      Todo",
+        "               /▏",
+        "                   Draft",
+        "                   Backlog",
+        "               › ● Todo",
+        "                   In progress",
+        "                   In review",
+        "                   Done",
+        "                   Not planned",
+        "   phase       Planned",
+      ]);
+      await setup.mockInput.typeText("done");
       setup.mockInput.pressEnter();
     }),
-  ).toEqual({ field: "state", kind: "set", value: "closed", outcome: null });
+  ).toEqual({ field: "status", kind: "set", value: { project: null, name: "Done" }, outcome: null });
   const picks: [number, string, unknown][] = [
     [0, "road", { field: "projects", kind: "add", value: { id: "p4", name: "Roadmap" } }],
     [0, "bill", { field: "projects", kind: "remove", value: { id: "p3", name: "Billing" } }],
-    [2, "done", { field: "status", kind: "set", value: { project: { id: "p3", name: "Billing" }, name: "Done" } }],
-    [5, "doc", { field: "labels", kind: "remove", value: { id: "l-doc", name: "documentation" } }],
-    [6, "#15", { field: "blockers", kind: "add", value: { id: "i15", key: "#15" } }],
-    [7, "ali", { field: "assignees", kind: "add", value: { id: "u-alice", name: "alice" } }],
-    [8, "v1", { field: "milestone", kind: "set", value: { id: "m1", name: "v1" } }],
+    [4, "doc", { field: "labels", kind: "remove", value: { id: "l-doc", name: "documentation" } }],
+    [5, "#15", { field: "blockers", kind: "add", value: { id: "i15", key: "#15" } }],
+    [6, "ali", { field: "assignees", kind: "add", value: { id: "u-alice", name: "alice" } }],
+    [7, "v1", { field: "milestone", kind: "set", value: { id: "m1", name: "v1" } }],
   ];
   for (const [field, filter, change] of picks) {
     const write = await edit(shown, 1, field, async () => {
@@ -160,10 +182,11 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   select(shown, linear);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines[3]?.startsWith(" › Project ") === true);
-  expect(pane.slice(3, 15)).toEqual([
+  expect(pane.slice(3, 16)).toEqual([
     " › Project     Payments",
     "   title       Rate limit the login",
     "   status      Todo",
+    "   phase       Planned",
     "   body        none",
     "   labels      none",
     "   blocked by  none",
@@ -319,10 +342,10 @@ test("the detail pane of an Issue that closes and leaves the list keeps its fiel
   await waitFor((lines) => lines[3] === githubRows[0]);
   // Telemetry reads the close of #14, which has no agent, and its new body in its own process.
   const telemetry = openDatabase(userDatabaseFile(home));
-  telemetry.run("UPDATE issue SET state = 'closed', body = 'Write one row for each agent.' WHERE id = 1");
+  telemetry.run(`UPDATE issue SET state = 'closed', status = '{"id":"IS_kgAF","name":"Done"}', status_position = 5, phase = 'completed', body = 'Write one row for each agent.' WHERE id = 1`);
   telemetry.close();
-  const closed = await waitFor((lines) => lines.includes("   state       closed"));
-  expect(closed.slice(3, 12)).toEqual(githubRows.map((row) => row.replace("Write one agent row.", "Write one row for each agent.").replace("state       open", "state       closed")));
+  const closed = await waitFor((lines) => lines.includes("   phase       Completed"));
+  expect(closed.slice(3, 12)).toEqual(githubRows.map((row) => row.replace("Write one agent row.", "Write one row for each agent.").replace("status      Todo", "status      Done").replace("Planned", "Completed")));
   expect(closed.some((line) => line.includes("Write one agent row."))).toBe(false);
   expect(closed.filter((line) => line.includes("Write one row for each agent."))).toHaveLength(2);
   // Each field that enter opens shows in the pane.
@@ -340,7 +363,7 @@ test("a tab to a field out of a short pane scrolls the pane so that the field an
   setup.resize(width, 10);
   const short = await waitFor((lines) => lines[9]?.includes("tab field") === true);
   expect(short.slice(3, 9)).toEqual(githubRows.slice(0, 6));
-  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
+  for (let step = 1; step < githubFields; step += 1) setup.mockInput.pressTab();
   const down = await waitFor((lines) => lines[8] === " › milestone   none");
   expect(down.slice(3, 9)).toEqual([...githubRows.slice(3, 8), " › milestone   none"]);
   setup.mockInput.pressEnter();
@@ -370,7 +393,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   using shown = await board();
   const { setup, db, waitFor, home } = shown;
   select(shown, github);
-  const add = await edit(shown, 1, 5, async () => {
+  const add = await edit(shown, 1, 4, async () => {
     await setup.mockInput.typeText("bug");
     setup.mockInput.pressEnter();
   });
@@ -429,7 +452,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   telemetry.close();
 }, 20_000);
 
-test("the list of a field says what enter does, offers a current value that the source no longer offers, and names why it is empty, and the text field shows the end of a long text", async () => {
+test("the list of a field says what enter does, and offers a current value that the source no longer offers, and the text field shows the end of a long text", async () => {
   using shown = await board();
   const { setup, db, waitFor, home } = shown;
   // #14 is also in the Project Archive, which the source no longer offers, for example because it closed.
@@ -460,20 +483,18 @@ test("the list of a field says what enter does, offers a current value that the 
   const long = await waitFor((lines) => selectedRow(lines)?.endsWith("XYZ▏") === true);
   expect(selectedRow(long)).toStartWith(" › title       …");
   expect(selectedRow(long)).toHaveLength(width);
-  setup.mockInput.pressEscape();
-  setup.mockInput.pressEscape();
-  await waitFor((lines) => lines[height - 1]?.includes("enter open") === true);
+}, 20_000);
 
-  // #15 is in no Project, so it has no status to pick.
+test("a GitHub Issue with no status and in no Project shows none and its phase, and the pick of a status adds its write", async () => {
+  using shown = await board();
+  const { setup, waitFor } = shown;
   select(shown, 6);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line.includes(" #15 · data")));
-  setup.mockInput.pressTab();
-  setup.mockInput.pressTab();
-  setup.mockInput.pressEnter();
-  const status = await waitFor((lines) => lines.some((line) => line.trim() === "/▏"));
-  const row = status.indexOf(" › status      none");
-  expect(status.slice(row, row + 3)).toEqual([" › status      none", "               /▏", "                 #15 is in no GitHub Project, so it has no status. Add a Project first."]);
-  setup.mockInput.pressEscape();
-  await waitFor((lines) => !lines.some((line) => line.includes("Add a Project first.")));
+  const pane = await waitFor((lines) => lines.includes(" #15 · data"));
+  expect(pane.slice(3, 7)).toEqual([" › Projects    none", "   title       Invoices", "   status      none", "   phase       Backlog"]);
+  const write = await edit(shown, 2, 2, async () => {
+    await setup.mockInput.typeText("progress");
+    setup.mockInput.pressEnter();
+  });
+  expect(write).toEqual({ field: "status", kind: "set", value: { project: null, name: "In progress" }, outcome: null });
 }, 20_000);

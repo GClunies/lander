@@ -13,7 +13,7 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          --title <title>
          --body-file <file>|-
          --state open|closed (GitHub)
-         --status <status> [--status-project <project>]
+         --status <status> [--status-project <GitHub Project>]
          --add-label <label>
          --remove-label <label>
          --add-project <project> (GitHub)
@@ -29,6 +29,7 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          --estimate <estimate>|none (Linear)
          --due <YYYY-MM-DD>|none (Linear)
          --team <team> (Linear)
+         --status sets the status of the Issue. With --status-project it sets the Status of the Issue in that GitHub Project.
          An add or a remove can repeat. lander issue new takes no --state, no --team, no --estimate, no remove, and no blocker.
        lander issue delete <issue> [--rewire | --keep-links] [--yes]
          An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.

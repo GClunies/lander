@@ -98,6 +98,11 @@ export function plain(text: string): string {
   return text.replace(/\p{Cc}+/gu, " ");
 }
 
+/** The word with a capital first letter. */
+export function capital(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** The count with its word, which takes an "s" for each count but one, for example "1 Repo" or "6 Repos". */
 export function counted(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Linear } from "./linear.ts";
-import { closedStates, linearIssues } from "./linear-issues.ts";
+import { linearIssues } from "./linear-issues.ts";
+import { closedStates } from "./phases.ts";
 import { type FieldChange, type TrackerLink, type Writer, WriteRefused } from "./send.ts";
 import { allPages, pageInfo, type TrackerIssue } from "./tracker.ts";
 

@@ -47,7 +47,7 @@ function unfit(flag: ChangeFlagName, tracker: TrackerName): Error {
 
 /**
  * Where the values of the changes resolve: the source of the Issue and its options, the words for the Issue in a reason, the values that
- * the Issue has now, the Project of its status, and the parent of its milestone, the Project of a Linear Issue.
+ * the Issue has now, the GitHub Project of `--status-project`, and the parent of its milestone, the Project of a Linear Issue.
  */
 type Context = {
   db: Database;
@@ -57,7 +57,7 @@ type Context = {
   who: string;
   options: TrackerOption[];
   current: { projects: Named[]; assignees: Named[]; milestone: Named | null };
-  statusProject: () => Named | null;
+  statusProject: Named | null;
   milestoneParent: string | null;
 };
 
@@ -98,7 +98,7 @@ async function changeOf(context: Context, { flag, value }: Given): Promise<Chang
       if (value !== "open" && value !== "closed") throw new Error(`--state takes open or closed, not ${value}.`);
       return { field: "state", kind: "set", value };
     case "status":
-      return { field: "status", kind: "set", value: { project: context.statusProject(), name: value } };
+      return { field: "status", kind: "set", value: { project: context.statusProject, name: value } };
     case "labels":
       return { field: "labels", kind: spec.kind, value: named(context, "label", null, value, []) };
     case "projects":
@@ -133,22 +133,12 @@ async function changeOf(context: Context, { flag, value }: Given): Promise<Chang
   }
 }
 
-/** The GitHub Project of a status of the Issue: the Project of `--status-project`, or its one Project. A Linear Issue has its status in no Project. */
-function statusProjectOf({ tracker, key, values }: StoredIssue, name: string | undefined): Named | null {
-  if (tracker === "linear") {
-    if (name !== undefined) throw new Error("--status-project is not for a Linear Issue, which has its status in no Project.");
-    return null;
-  }
-  const projects = values.status.flatMap(({ project }) => (project === null ? [] : [project]));
-  if (name !== undefined) {
-    const project = projects.find((each) => each.name === name);
-    if (project === undefined) throw new Error(`${key} is in no GitHub Project "${name}".`);
-    return project;
-  }
-  const [only, ...others] = projects;
-  if (only === undefined) throw new Error(`${key} is in no GitHub Project, so it has no status.`);
-  if (others.length > 0) throw new Error(`${key} is in ${projects.length} GitHub Projects: ${projects.map((project) => project.name).join(", ")}. Name one with --status-project.`);
-  return only;
+/** The GitHub Project of the Issue with the name of `--status-project`. An Issue that is not in it, and a Linear Issue, throw the reason. */
+function statusProjectOf({ tracker, key, values }: StoredIssue, name: string): Named {
+  if (tracker === "linear") throw new Error("--status-project is not for a Linear Issue, which has its status in no Project.");
+  const project = values.projects.find((each) => each.name === name);
+  if (project === undefined) throw new Error(`${key} is in no GitHub Project "${name}".`);
+  return project;
 }
 
 /**
@@ -158,7 +148,10 @@ function statusProjectOf({ tracker, key, values }: StoredIssue, name: string | u
 async function edit(control: Control, telemetry: TelemetryWatch, reference: string, flags: Flags): Promise<number> {
   const { db, config } = control;
   const issue = readIssueValues(db, findIssue(db, reference, config.repos).id);
-  if (flags.others.has("--status-project") && !flags.changes.some(({ flag }) => flag === "--status")) throw new Error("--status-project names the Project of --status, so give --status too.");
+  const statusProject = flags.others.get("--status-project");
+  if (statusProject !== undefined && !flags.changes.some(({ flag }) => flag === "--status")) throw new Error("--status-project names the Project of --status, so give --status too.");
+  if (issue.tracker === "github" && statusProject === undefined && flags.changes.some(({ flag }) => flag === "--state") && flags.changes.some(({ flag }) => flag === "--status"))
+    throw new Error("The status of a GitHub Issue decides whether it is open or closed. Give --status or --state, not both.");
   const context: Context = {
     db,
     repos: config.repos,
@@ -167,7 +160,7 @@ async function edit(control: Control, telemetry: TelemetryWatch, reference: stri
     who: issue.key,
     options: readOptions(db, issue.tracker, issue.source),
     current: issue.values,
-    statusProject: () => statusProjectOf(issue, flags.others.get("--status-project")),
+    statusProject: statusProject === undefined ? null : statusProjectOf(issue, statusProject),
     milestoneParent: issue.tracker === "linear" ? (issue.values.projects[0]?.id ?? null) : null,
   };
   const changes: Change[] = [];
@@ -263,7 +256,7 @@ async function createIn(control: Control, target: CreateTarget, flags: Flags, st
     who: "the new Issue",
     options: readOptions(db, target.tracker, target.source),
     current: { projects: [], assignees: [], milestone: null },
-    statusProject: () => null,
+    statusProject: null,
     milestoneParent: null,
   };
   let fields: Omit<NewIssue, "id"> = { title: "", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null };

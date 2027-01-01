@@ -13,6 +13,7 @@ import { type Drafted, draftsOf, draftState, issueTexts, projectForm, projectTex
 import { type Act, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { fieldsOf, fieldStep } from "./form/fields.ts";
 import { type Answer, answerOf, edited, type EditorAct, type IssuePane, type Key, type Mode, nameOf, type Notice, type Pane, paneOf } from "./keys.ts";
+import { capital } from "./lines.ts";
 import type { Item } from "./tree.ts";
 
 /** What the keys `e`, `enter` and `tab` on a field, `n`, `x`, `r`, and `v` need from the board: with the state of telemetry, and the room inside the popup for a scroll of its text. */
@@ -55,8 +56,6 @@ function attempt(add: () => number[]): number[] | string {
 type EditorPane = Extract<Mode, { kind: "editor" }>;
 /** A form over the pane: a popup, or the open field of an Issue in its detail pane. */
 type FormPane = Extract<Mode, { kind: "form" | "field" }>;
-
-const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
  * The keys `e`, `n`, `x`, `r`, and `v` of the board, and `tab` and `enter` on the fields of an Issue: the selected field of the detail pane
@@ -145,8 +144,9 @@ export function boardWrites(context: Context) {
   const moveField = (delta: number) => {
     const pane = issuePane();
     if (pane === undefined) return;
-    const count = fieldsOf(readIssueValues(db, pane.target.id).tracker).length;
-    context.setMode({ ...pane, target: { ...pane.target, field: (pane.target.field + delta + count) % count } });
+    const fields = fieldsOf(readIssueValues(db, pane.target.id).tracker);
+    const field = fields.at((fields.indexOf(pane.target.field) + delta) % fields.length);
+    if (field !== undefined) context.setMode({ ...pane, target: { ...pane.target, field } });
   };
 
   /** `enter` in the detail pane of an Issue: opens the text field or the list of the selected field in its row, or the editor on the body. */
@@ -154,9 +154,7 @@ export function boardWrites(context: Context) {
     const pane = issuePane();
     if (pane === undefined) return;
     const issue = readIssueValues(db, pane.target.id);
-    const field = fieldsOf(issue.tracker)[pane.target.field];
-    if (field === undefined) return;
-    const step = fieldStep(issue, field, {
+    const step = fieldStep(issue, pane.target.field, {
       options: readOptions(db, issue.tracker, issue.source),
       teams: () => readTeams(db, context.repos()),
       blockers: () => candidates(issue),

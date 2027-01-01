@@ -129,7 +129,7 @@ test("the status of an Issue is the name of its Linear workflow state with the l
   const db = seeded();
   db.exec(`
     INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p2', 'Roadmap', 'https://github.com/users/GClunies/projects/3');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, workflow_state, estimate) VALUES
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, estimate) VALUES
       (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}', NULL),
       (4, 1, 'github', 'GClunies/lander', 'i4', '#16', 'Board theme', '', 'https://github.com/GClunies/lander/issues/16', 'open', NULL, NULL),
       (5, 1, 'linear', 'DATA', 'i5', 'DATA-5', 'Size the export', '', 'https://linear.app/acme/issue/DATA-5', 'open', '{"id":"w2","name":"Todo"}', 3),

@@ -9,7 +9,7 @@ import { readWork } from "../../../../src/core/work.ts";
 import { pollIssues, sourceMarks } from "../../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, githubEdited, linearBefore } from "../before.ts";
 import type { FailedRead } from "../../../../src/telemetry/process/background.ts";
-import { failureOf, fakeGitHub, githubComments, recording } from "../../fake-github.ts";
+import { failureOf, fakeGitHub, githubComments, issueRepository, recording } from "../../fake-github.ts";
 import { fakeLinear, linearComments, noLinear } from "../fake-linear.ts";
 import { scratchFolder } from "../../../scratch.ts";
 import { withProjects } from "../fake-projects.ts";
@@ -257,7 +257,7 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
     const nodes = ids.map((id) => {
       if (id === deleted) return null;
       const node = recorded.find((other) => other.id === id);
-      return id === transferred ? { ...node, id: "I_kwDOAcmeOther12", number: 12, url: "https://github.com/acme/other/issues/12", repository: { nameWithOwner: "acme/other" } } : node;
+      return id === transferred ? { ...node, id: "I_kwDOAcmeOther12", number: 12, url: "https://github.com/acme/other/issues/12", repository: issueRepository("acme/other") } : node;
     });
     // The answer of GitHub for a deleted Issue: null in its place, and an error of the type NOT_FOUND.
     return { data: { nodes }, errors: [{ type: "NOT_FOUND", path: ["nodes", ids.indexOf(deleted)], message: `Could not resolve to a node with the global id of '${deleted}'.` }] };
@@ -265,6 +265,7 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
   let view: "before" | "now" = "before";
   const github = fakeGitHub(withProjects((request) => {
     if (request.startsWith('POST /graphql {"owner":') && view === "before") return before;
+    if (request.startsWith('POST /graphql {"since":')) return openRead([]);
     return request.startsWith('POST /graphql {"ids":') ? answers(request) : (githubComments(request) ?? responses[request]);
   }));
   const db = openDatabase(":memory:");
@@ -308,8 +309,8 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
     const reads = github.requests.filter(({ request }) => request.startsWith('POST /graphql {"ids":')).length;
     now = 3;
     await poll();
-    // One read of the Issues by ID, and one read of the Projects of the board by ID.
-    expect(github.requests.filter(({ request }) => request.startsWith('POST /graphql {"ids":'))).toHaveLength(reads + 2);
+    // One read of the Issues by ID, one read of all the closed rows, as in the first poll of a run, and one read of the Projects of the board by ID.
+    expect(github.requests.filter(({ request }) => request.startsWith('POST /graphql {"ids":'))).toHaveLength(reads + 3);
     expect(totalChanges(db)).toBe(changes);
     expect(github.warnings).toEqual([]);
   });
@@ -321,6 +322,7 @@ test("when the read by ID fails, each Issue that left the open read closes, and 
   let view: "before" | "now" = "before";
   const github = fakeGitHub(withProjects((request) => {
     if (request.startsWith('POST /graphql {"ids":')) return undefined;
+    if (request.startsWith('POST /graphql {"since":')) return openRead([]);
     return request.startsWith('POST /graphql {"owner":') && view === "before" ? before : responses[request];
   }));
   const db = openDatabase(":memory:");
@@ -331,7 +333,9 @@ test("when the read by ID fails, each Issue that left the open read closes, and 
   view = "now";
   await poll();
   expect(signals(db).slice(count)).toEqual(["#4", "#7", "#9", "#11", "#12", "#13", "#14", "#24"].map((key) => `${key} is no longer open`));
-  expect(failures.map(failureOf)).toMatchObject([{ tracker: "github", source: "GClunies/lander", read: "Issues" }]);
+  // The read of the Issues that left the open read fails, and so does the read of the closed rows in the first poll of a run.
+  const failure = { tracker: "github", source: "GClunies/lander", read: "Issues" };
+  expect(failures.map(failureOf)).toMatchObject([failure, failure]);
   expect(failures[0]?.error.message).toStartWith('POST /graphql {"ids":');
   const changes = totalChanges(db);
   await poll();

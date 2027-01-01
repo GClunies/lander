@@ -8,7 +8,7 @@ import { type IssueDetail, type IssueWork, type AgentText, readAgentTexts, readI
 import type { AgentState } from "../../telemetry/agent.ts";
 import { changedText, type Drafted, draftsOf, draftState, issueTexts, projectTexts } from "../form/draft.ts";
 import type { Form } from "../form/edit.ts";
-import { fieldLines } from "../form/fields.ts";
+import { fieldLines, type FieldRow } from "../form/fields.ts";
 import type { Pane } from "../keys.ts";
 import { type AgentInputs, agentParts, agentStateOf, ago, fit, type Hint, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
 import { byKey } from "../tree.ts";
@@ -66,10 +66,10 @@ function draftLines(drafts: Drafted[], more: Hint[], size: number): Line[] {
 }
 
 /**
- * A part of the detail pane: lines that show as rows, the lines of the field `at` of an Issue, which the pane scrolls into view when it is
+ * A part of the detail pane: lines that show as rows, the lines of the row `field` of an Issue, which the pane scrolls into view when it is
  * the selected field, or a text of the Tracker that shows as Markdown.
  */
-export type Section = { kind: "lines"; lines: Line[] } | { kind: "field"; at: number; lines: Line[] } | { kind: "markdown"; text: string };
+export type Section = { kind: "lines"; lines: Line[] } | { kind: "field"; field: FieldRow; lines: Line[] } | { kind: "markdown"; text: string };
 
 /**
  * The sections of a text of the Tracker under its heading `title`: the text as Markdown, as the Tracker holds it, or `none`. Each control
@@ -176,7 +176,7 @@ export function detailSections(db: Database, target: Extract<Pane, { kind: "deta
   if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, width) }];
   const stored = readIssueValues(db, id);
   const writes = readWrites(db, { issue: id });
-  const fields = fieldLines(stored, writes, target.field, open, width, size.height).map((lines, at): Section => ({ kind: "field", at, lines }));
+  const fields = fieldLines(stored, writes, target.field, open, width, size.height).map((row): Section => ({ kind: "field", ...row }));
   const issue = work.issues.find((i) => i.id === id);
   const tracked = issue === undefined ? [] : workLines(issue, work, readIssueDetail(db, id), agentStateOf(issue.agent_id, issue, inputs), now, width);
   return issueSections(fields, tracked, draftsOf(issueTexts(db, id)), writes, stored.values.body, now, width);

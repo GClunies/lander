@@ -5,10 +5,11 @@ import { addDelete, readDeleteSubject } from "../../../src/core/sync/delete.ts";
 import { readIssueValues } from "../../../src/core/sync/values.ts";
 import { addEdit, readWrites } from "../../../src/core/sync/write.ts";
 import { NotFound, Refused } from "../../../src/telemetry/github.ts";
-import { pollIssues, recordIssue, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
+import { recordIssue } from "../../../src/telemetry/tracker/issue-rows.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { LinearRefused } from "../../../src/telemetry/tracker/linear.ts";
 import type { TrackerIssue } from "../../../src/telemetry/tracker/tracker.ts";
-import { commentsAsked, fakeGitHub } from "../fake-github.ts";
+import { commentsAsked, fakeGitHub, issueRepository } from "../fake-github.ts";
 import { fakeLinear } from "./fake-linear.ts";
 import { syncWorld, trackerIssue } from "./model.ts";
 import { withProjects } from "./fake-projects.ts";
@@ -217,8 +218,10 @@ function githubNode(issue: TrackerIssue) {
     body: issue.body,
     url: issue.url,
     state: issue.state === "open" ? "OPEN" : "CLOSED",
+    // No Issue of the linked world has an issue status.
+    status: null,
     updatedAt: issue.updated_at,
-    repository: { nameWithOwner: issue.source },
+    repository: issueRepository(issue.source),
     labels: { nodes: issue.labels },
     assignees: { nodes: issue.assignees.map(({ id, name }) => ({ id, login: name })) },
     milestone: issue.milestone === null ? null : { id: issue.milestone.id, title: issue.milestone.name },
@@ -237,7 +240,6 @@ function githubNode(issue: TrackerIssue) {
 
 /** The node of a Linear Issue as Linear gives it to a read by ID, from the Issue of the made-up Tracker and the reason that it hides the Issue. */
 function linearNode(issue: TrackerIssue, hidden: "trashed" | "archived" | undefined) {
-  const state = issue.workflow_state ?? { id: "ws1", name: "Todo" };
   const [project] = issue.projects;
   return {
     id: issue.source_id,
@@ -249,7 +251,7 @@ function linearNode(issue: TrackerIssue, hidden: "trashed" | "archived" | undefi
     priority: issue.priority,
     estimate: issue.estimate,
     dueDate: issue.due_date,
-    state: { ...state, type: issue.state === "open" ? "unstarted" : "completed" },
+    state: { ...issue.status, type: issue.state === "open" ? "unstarted" : "completed" },
     team: { key: issue.source },
     labels: { nodes: issue.labels },
     assignee: issue.assignees[0] ?? null,

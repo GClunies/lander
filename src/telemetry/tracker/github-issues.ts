@@ -1,14 +1,16 @@
 import { z } from "zod";
 import { type GitHub, ownerAndName } from "../github.ts";
 import { author, authorOf } from "../shapes.ts";
+import { githubPhases, planningStatus } from "./phases.ts";
 import { allPages, inHundreds, pageInfo, type Tracker, type TrackerComment, type TrackerIssue } from "./tracker.ts";
 
-// The Issues of GitHub, with their labels, assignees, and milestone, the native blocked-by links and the parent of GitHub,
+// The Issues of GitHub, with their issue status, labels, assignees, and milestone, the native blocked-by links and the parent of GitHub,
 // each Project item of each Issue with its Status, the PRs that close each Issue, and the comments of an Issue. The fields come from
 // https://docs.github.com/en/graphql/reference/objects#issue.
 
 const issueFields = `id number title body url state updatedAt
-  repository { nameWithOwner }
+  status { ${planningStatus.query} }
+  repository { nameWithOwner planningStatuses(first: 100) { nodes { id } } }
   labels(first: 100) { nodes { id name } }
   assignees(first: 20) { nodes { id login } }
   milestone { id title }
@@ -18,10 +20,20 @@ const issueFields = `id number title body url state updatedAt
   closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number repository { nameWithOwner } } }`;
 
 // A page of 20 Issues: GitHub counts each nested connection of `issueFields` once for each Issue of the page, so a page of 20 costs
-// 1 point, and a page of 100 costs 5, which a poll of 11 repositories every 30 seconds would make 6,600 points an hour.
+// 1 point, and a page of 100 costs 6, which a poll of 11 repositories every 30 seconds would make 7,920 points an hour.
 const openQuery = `query ($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(first: 20, after: $after, states: [OPEN]) {
+      pageInfo { hasNextPage endCursor }
+      nodes { ${issueFields} }
+    }
+  }
+}`;
+
+/** The variable `since` comes first, so the warning of a failed read names this read and not the read of the open Issues. */
+const closedQuery = `query ($since: DateTime!, $owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 20, after: $after, states: [CLOSED], filterBy: { since: $since }) {
       pageInfo { hasNextPage endCursor }
       nodes { ${issueFields} }
     }
@@ -57,8 +69,10 @@ const issue = z.object({
   body: z.string(),
   url: z.string(),
   state: z.enum(["OPEN", "CLOSED"]),
+  /** Null for an Issue with no status, for example each Issue from before GitHub had issue statuses. */
+  status: planningStatus.shape.nullable(),
   updatedAt: time,
-  repository,
+  repository: repository.extend({ planningStatuses: z.object({ nodes: z.array(z.object({ id: z.string() })) }) }),
   labels: z.object({ nodes: z.array(named) }),
   assignees: z.object({ nodes: z.array(z.object({ id: z.string(), login: z.string() })) }),
   milestone: z.object({ id: z.string(), title: z.string() }).nullable(),
@@ -73,7 +87,8 @@ const issue = z.object({
 /** The Issue or PR of a repository with the newest update, or none for a repository with neither. GitHub lists each PR with the Issues. */
 const newestItem = z.array(z.object({ id: z.number(), updated_at: time })).max(1);
 
-const openIssues = z.object({
+/** A page of the Issues of a repository, open or closed. */
+const repositoryIssues = z.object({
   repository: z.object({
     issues: z.object({ pageInfo, nodes: z.array(issue) }),
   }),
@@ -97,9 +112,10 @@ const project = z.object({ id: z.string(), title: z.string(), url: z.string(), s
 const currentProjects = (count: number) => z.object({ nodes: z.array(project.nullable()).length(count) });
 
 function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
+  const { status, repository } = node;
   return {
     source_id: node.id,
-    source: node.repository.nameWithOwner,
+    source: repository.nameWithOwner,
     key: `#${node.number}`,
     title: node.title,
     body: node.body,
@@ -119,7 +135,8 @@ function fromGitHub(node: z.output<typeof issue>): TrackerIssue {
     parent: node.parent?.id ?? null,
     assignees: node.assignees.nodes.map(({ id, login }) => ({ id, name: login })),
     milestone: node.milestone === null ? null : { id: node.milestone.id, name: node.milestone.title },
-    workflow_state: null,
+    status: status === null ? null : { id: status.id, name: status.name, position: repository.planningStatuses.nodes.findIndex(({ id }) => id === status.id) },
+    phase: status !== null ? githubPhases[status.category.key] : node.state === "OPEN" ? "backlog" : "completed",
     priority: null,
     due_date: null,
     estimate: null,
@@ -138,7 +155,12 @@ export function githubIssues(github: GitHub): Tracker {
     },
     async open(source) {
       const { owner, name } = ownerAndName(source);
-      const nodes = await allPages(async (after) => (await github.graphql(openQuery, { owner, name, after }, openIssues)).repository.issues);
+      const nodes = await allPages(async (after) => (await github.graphql(openQuery, { owner, name, after }, repositoryIssues)).repository.issues);
+      return nodes.map(fromGitHub);
+    },
+    async closed(source, since) {
+      const variables = { since: new Date(since).toISOString(), ...ownerAndName(source) };
+      const nodes = await allPages(async (after) => (await github.graphql(closedQuery, { ...variables, after }, repositoryIssues)).repository.issues);
       return nodes.map(fromGitHub);
     },
     current(ids) {
