@@ -86,9 +86,10 @@ export type OptionKind = "label" | "person" | "milestone" | "project" | "status"
 
 /**
  * A value that a user can pick for an Issue of a source, as telemetry last read it. `parent` is the ID in the Tracker of the Project of a
- * Status option of a GitHub Project or of a Linear project milestone, and null for each other option.
+ * Status option of a GitHub Project or of a Linear project milestone, and null for each other option. `start` is only on the status that
+ * Lander sets on an Issue of the source when its agent starts, which at most one option is.
  */
-export type TrackerOption = Named & { kind: OptionKind; parent: string | null };
+export type TrackerOption = Named & { kind: OptionKind; parent: string | null; start?: true };
 
 type IssueRow = Omit<StoredIssue, "values"> &
   Pick<IssueValues, "title" | "body" | "state" | "phase" | "priority" | "due_date"> & {
@@ -158,8 +159,11 @@ export function readIssueValues(db: Database, issueId: number): StoredIssue {
 /** The options of the source of the Tracker, in the order of the Tracker. A Linear team is an option of the workspace, which `readTeams` gives. */
 export function readOptions(db: Database, tracker: TrackerName, source: string): TrackerOption[] {
   return db
-    .query<TrackerOption, [TrackerName, string]>("SELECT kind, parent, source_id AS id, name FROM option WHERE tracker = ? AND source = ? AND kind <> 'team' ORDER BY option.id")
-    .all(tracker, source);
+    .query<Omit<TrackerOption, "start"> & { start: 0 | 1 }, [TrackerName, string]>(
+      "SELECT kind, parent, source_id AS id, name, start FROM option WHERE tracker = ? AND source = ? AND kind <> 'team' ORDER BY option.id",
+    )
+    .all(tracker, source)
+    .map(({ start, ...option }) => (start === 1 ? { ...option, start: true } : option));
 }
 
 /** A Linear team that the sign-in of Linear can see: its key, its ID in Linear, its name, and the Repo of the config that names it, or null. */

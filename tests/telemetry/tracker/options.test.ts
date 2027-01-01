@@ -26,7 +26,7 @@ describe("a poll of the options of GClunies/lander", async () => {
   const poll = () => pollOptions(db, reads, repos, (failure) => failures.push(failure));
   await poll();
 
-  test("writes the labels, the people to assign, each open Project, the issue statuses of the repository without Duplicate, and the Status options of each Project, in the order of GitHub", () => {
+  test("writes the labels, the people to assign, each open Project, the issue statuses of the repository without Duplicate, with a mark on the first started one, and the Status options of each Project, in the order of GitHub", () => {
     const lander = "PVT_kwHOAbpLvs4BvSHm";
     expect(readOptions(db, "github", "gclunies/lander")).toEqual([
       ...["bug", "accessibility", "documentation", "duplicate", "enhancement", "good first issue", "help wanted", "invalid", "question", "wontfix"].map((name) => ({
@@ -40,7 +40,7 @@ describe("a poll of the options of GClunies/lander", async () => {
       { kind: "status" as const, parent: null, id: "IS_kgAA", name: "Draft" },
       { kind: "status" as const, parent: null, id: "IS_kgAC", name: "Backlog" },
       { kind: "status" as const, parent: null, id: "IS_kgAD", name: "Todo" },
-      { kind: "status" as const, parent: null, id: "IS_kgAE", name: "In progress" },
+      { kind: "status" as const, parent: null, id: "IS_kgAE", name: "In progress", start: true as const },
       { kind: "status" as const, parent: null, id: "IS_kgAI", name: "In review" },
       { kind: "status" as const, parent: null, id: "IS_kgAF", name: "Done" },
       { kind: "status" as const, parent: null, id: "IS_kgAG", name: "Not planned" },
@@ -107,8 +107,16 @@ describe("a poll of the options of the Linear team DATA", async () => {
   const request = (after?: string) => `POST /graphql ${JSON.stringify({ team: "DATA", after })}`;
   // The estimate settings of the real team DATA: a T-shirt scale, with no zero and no extended values.
   let estimation = { issueEstimationType: "tShirt", issueEstimationAllowZero: false, issueEstimationExtended: false };
+  const rule = (event: string, to: string | null, branch: string | null = null) => ({ event, targetBranch: branch === null ? null : { id: branch }, state: to === null ? null : { id: to } });
+  /** The rules of the second page, which is the last one. */
+  let rules = [rule("start", "doing")];
   // Each connection comes in two pages.
-  const team = () => ({ ...estimation, members: { pageInfo: more("M1"), nodes: [named("u1")] }, states: { pageInfo: more("S1"), nodes: [state("done", "completed", 0), state("review", "started", 2)] } });
+  const team = () => ({
+    ...estimation,
+    members: { pageInfo: more("M1"), nodes: [named("u1")] },
+    states: { pageInfo: more("S1"), nodes: [state("done", "completed", 0), state("review", "started", 2)] },
+    gitAutomationStates: { pageInfo: more("G1"), nodes: [rule("merge", "done"), rule("start", "review", "b1")] },
+  });
   let teams: unknown[] | undefined;
   const ofTeam = (nodes: unknown[]) => ({ data: { teams: { nodes: [{ connection: { pageInfo: last, nodes } }] } } });
   const ofRoot = (nodes: unknown[]) => ({ data: { connection: { pageInfo: last, nodes } } });
@@ -123,6 +131,7 @@ describe("a poll of the options of the Linear team DATA", async () => {
     }),
     [request("M1")]: () => ofTeam([named("u2")]),
     [request("S1")]: () => ofTeam([state("todo", "unstarted", 0), state("doing", "started", 1)]),
+    [request("G1")]: () => ofTeam(rules),
     [request("L1")]: () => ofRoot([named("l2")]),
     [request("P1")]: () => ofRoot([named("p2")]),
     [request("PM1")]: () => ofRoot([milestone("m2", "p2"), milestone("m3", "p1")]),
@@ -160,6 +169,17 @@ describe("a poll of the options of the Linear team DATA", async () => {
       ["status", null, "done"],
       ...["1", "2", "3", "5", "8"].map((id) => ["estimate", null, id]),
     ]);
+    expect(failures).toEqual([]);
+  });
+
+  test("marks the state of the rule of the team for a start, and not that of a rule of one branch, stores a change of only the rule on the next poll, and marks no state with no rule or a rule with no state", async () => {
+    const marked = () => readOptions(db, "linear", "DATA").flatMap(({ id, start }) => (start === undefined ? [] : [id]));
+    expect(marked()).toEqual(["doing"]);
+    for (const [next, start] of [[[rule("start", "todo")], ["todo"]], [[], []], [[rule("start", "todo")], ["todo"]], [[rule("start", null)], []], [[rule("start", "doing")], ["doing"]]] as const) {
+      rules = [...next];
+      await poll();
+      expect(marked()).toEqual([...start]);
+    }
     expect(failures).toEqual([]);
   });
 
@@ -221,8 +241,8 @@ describe("a poll of the options of the Linear team DATA", async () => {
 
   test("each request of the read is below the maximum complexity of Linear", () => {
     const sent = [...new Set(queries)];
-    // The first request, a page of each of the five connections, and the one query of each page of the teams.
-    expect(sent).toHaveLength(7);
+    // The first request, a page of each of the six connections, and the one query of each page of the teams.
+    expect(sent).toHaveLength(8);
     for (const query of sent) expect(linearComplexity(query)).toBeLessThan(10_000);
   });
 

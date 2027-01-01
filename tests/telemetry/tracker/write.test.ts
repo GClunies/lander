@@ -1,7 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { readWrites } from "../../../src/core/sync/write.ts";
 import { GitHubError } from "../../../src/telemetry/github.ts";
-import { recordIssue } from "../../../src/telemetry/tracker/issue-rows.ts";
 import { type FieldChange, WriteRefused } from "../../../src/telemetry/tracker/send.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../../../src/telemetry/tracker/write.ts";
 import { fakeGitHub, planningStatuses } from "../fake-github.ts";
@@ -30,15 +28,7 @@ async function writing(status = "") {
     INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
   `);
   const write = () => writeTrackers(world.poll, world.writers, control.config);
-  /** The source ID, the outcome, and the reason of each write. */
-  const writes = () => readWrites(db, { ids: db.query<{ id: number }, []>("SELECT id FROM write ORDER BY id").all().map(({ id }) => id) }).map(({ source_id, outcome, reason }) => ({ source_id, outcome, reason }));
-  /** A poll that reads the Issue as its Tracker has it now. */
-  const read = (tracker: "github" | "linear", id: string) => {
-    const issue = world[tracker].world.get(id);
-    if (issue === undefined) throw new Error(`The world has no Issue ${id}.`);
-    db.transaction(() => recordIssue(world.poll, tracker, issue, 1, [1]))();
-  };
-  return { ...world, write, writes, read };
+  return { ...world, write };
 }
 
 test("Lander closes each landed Issue that its Tracker did not close one time, and an Issue that the user opens again stays open", async () => {

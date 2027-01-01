@@ -387,7 +387,7 @@ export async function prepareAgent(control: Control, target: Target): Promise<Pr
         return await launch(control, repo, place, (settings, support, { branch }) => ({
           skill: settings.work_skill,
           prompt: firstPrompt(repo.name, branch, assignment, support.subagents, settings, repo.rungs, gateOf(control.config.gates, repo, "end_agent")),
-          subject: { kind: "work", work: newWorkOf(assignment) },
+          subject: { kind: "work", work: newWorkOf(assignment), project_id: assignment.kind === "project" ? assignment.project.id : null },
           tabName: tabOf(assignment),
         }));
       } finally {

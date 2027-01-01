@@ -117,7 +117,14 @@ Each Issue has a status and a phase, and Lander shows both in the detail pane of
 - To change the status, edit the field `status` in the detail pane, or run `lander issue edit <issue> --status <status>`. On a GitHub Issue, "Done" closes the Issue, and "Todo" opens it again. To set "Duplicate", use GitHub, because GitHub needs the other Issue for it.
 - To change the Status of a GitHub Issue in one GitHub Project, run `lander issue edit <issue> --status <status> --status-project <project>`.
 
-The automations of Linear and of GitHub Projects move an Issue through its statuses up to the merge. After the merge, only Lander knows when the merge commit is live on a rung. Give a rung a `status` in `.lander.toml`, and Lander sets that status on the Issue when the merge commit is live on the rung:
+When an agent starts on an Issue in Triage, Backlog, or Planned, Lander sets the status that says that the work started:
+
+- On a GitHub Issue, it is the first status in the phase Started, which is "In progress" by default.
+- On a Linear Issue, it is the status that the workflow settings of its team give for the start of work in Git. A team with no such setting gets no change.
+- An agent of a Project sets it on a blocked Issue only after the last blocker closes or merges.
+- Lander sets it one time for each start. If a person changes the status after the start, that status stays.
+
+From there, the automations of Linear and of GitHub Projects move the Issue through its statuses up to the merge. After the merge, only Lander knows when the merge commit is live on a rung. Give a rung a `status` in `.lander.toml`, and Lander sets that status on the Issue when the merge commit is live on the rung:
 
 ```toml
 [[rungs]]

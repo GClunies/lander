@@ -318,6 +318,7 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
   const writers: Writers = { github: github.writer, linear: linear.writer };
   const idOf = (key: string) => db.query<{ id: number }, [string]>("SELECT id FROM issue WHERE key = ?").get(key)?.id ?? 0;
   const projectIdOf = (sourceId: string) => db.query<{ id: number }, [string]>("SELECT id FROM project WHERE source_id = ?").get(sourceId)?.id ?? 0;
+  const allWrites = () => readWrites(db, { ids: db.query<{ id: number }, []>("SELECT id FROM write ORDER BY id").all().map(({ id }) => id) });
   return {
     db,
     poll,
@@ -331,7 +332,15 @@ export function syncWorld(db: Database = openDatabase(":memory:")) {
     /** One run of the sends, with `writers` as the test leaves them. */
     send: () => sendWrites(poll, writers, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }]),
     /** The outcome and the reason of each write, oldest first. */
-    outcomes: () => readWrites(db, { ids: db.query<{ id: number }, []>("SELECT id FROM write ORDER BY id").all().map(({ id }) => id) }).map(({ field, outcome, reason }) => ({ field, outcome, reason })),
+    outcomes: () => allWrites().map(({ field, outcome, reason }) => ({ field, outcome, reason })),
+    /** The source ID, the outcome, and the reason of each write, oldest first. */
+    writes: () => allWrites().map(({ source_id, outcome, reason }) => ({ source_id, outcome, reason })),
+    /** A poll that reads the Issue as its Tracker has it now. */
+    read: (tracker: TrackerName, id: string) => {
+      const issue = { github, linear }[tracker].world.get(id);
+      if (issue === undefined) throw new Error(`The world has no Issue ${id}.`);
+      db.transaction(() => recordIssue(poll, tracker, issue, 1, [1]))();
+    },
     tick: (ms = 1) => void (clock += ms),
   };
 }

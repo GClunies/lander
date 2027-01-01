@@ -87,7 +87,7 @@ test("the way to a lost agent with a tab and no session closes its tab and remov
   // The process of the start stopped before the harness gave a session, so no process writes the session or removes the rows.
   const folder = join(dataFolder(home), "worktrees", "data", "14") as AbsolutePath;
   const tab = { repo: "data", harness: control.config.agent.harness, block: "block:stopped", folder, started_at: 1_000, branch: "lander/14", tab_name: null };
-  const id = recordAgent(db, tab, { kind: "work", work: [{ issue_id: 1, request: null }] });
+  const id = recordAgent(db, tab, { kind: "work", work: [{ issue_id: 1, request: null }], project_id: null });
   const [row] = readAgents(db, control.config);
   if (row === undefined) throw new Error("No agent runs.");
   const focused: string[] = [];

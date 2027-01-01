@@ -112,7 +112,7 @@ export async function runTelemetry(start: Control): Promise<void> {
   const turns = inTurn();
   const marks = sourceMarks();
   // The two schedules run beside each other, so the read of the review queue never delays a poll. Their writes cannot overlap: each one
-  // is one synchronous transaction, and the read writes only rows that the poll does not read.
+  // is one synchronous transaction, and the poll takes the options as they are stored and never waits for them.
   const schedules = { now: Date.now, sleep: Bun.sleep, signal: stop.signal };
   // A settled move asks for the next poll at once, so the poll writes the moved Issue at once.
   const sendWrites = oneAtATime(async () => {
