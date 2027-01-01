@@ -244,9 +244,11 @@ const candidate = fc.record({
 });
 
 test("for any PRs, reviews by hand, and rules, the queue holds each asked or matching PR of another person with no review by hand, in the order of the first rule that matches", () => {
+  // Each run rolls back, so it starts from the empty database and the migrations run one time.
+  const db = openDatabase(":memory:");
   fc.assert(
     fc.property(fc.array(candidate, { maxLength: 12 }), fc.subarray(ruleOracle), fc.boolean(), (drawn, picked, only_matching) => {
-      const db = openDatabase(":memory:");
+      db.exec("BEGIN");
       const prs = drawn.map((pr, index) => ({ ...pr, number: index + 1 }));
       for (const pr of prs) {
         add(db, pr);
@@ -269,6 +271,6 @@ test("for any PRs, reviews by hand, and rules, the queue holds each asked or mat
         const before = queue[index - 1];
         if (before !== undefined && pr !== undefined) expect(rankOf(before) < rankOf(pr) || (rankOf(before) === rankOf(pr) && before.opened_at <= pr.opened_at)).toBe(true);
       }
-    }),
+    }).afterEach(() => db.exec("ROLLBACK")),
   );
 });
