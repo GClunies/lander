@@ -1058,3 +1058,12 @@ ALTER TABLE pull_request ADD COLUMN push_runs_read INTEGER DEFAULT 0 CHECK (push
 UPDATE pull_request SET push_runs_read = NULL WHERE state = 'merged';
 
 PRAGMA user_version = 35;
+
+-- The status of the Issue when its agent started, and the JSON null for an Issue with no status. A row from before this migration has SQL NULL, so no agent that runs at the upgrade sets a status.
+ALTER TABLE work ADD COLUMN start_status TEXT CHECK (start_status IS NULL OR (json_valid(start_status) AND (json_type(start_status) = 'null' OR (json_type(start_status, '$.id') IS 'text' AND json_type(start_status, '$.name') IS 'text'))));
+
+ALTER TABLE agent ADD COLUMN project_id INTEGER REFERENCES project (id);
+
+ALTER TABLE option ADD COLUMN start INTEGER NOT NULL DEFAULT 0 CHECK (start IN (0, 1) AND (start = 0 OR (kind = 'status' AND parent IS NULL)));
+
+PRAGMA user_version = 36;

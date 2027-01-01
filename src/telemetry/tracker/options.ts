@@ -6,7 +6,7 @@ import { readOptions, type Team, type TrackerOption } from "../../core/sync/valu
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
 import type { FailedRead } from "../process/background.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
-import { linearType, planningStatus, settable } from "./phases.ts";
+import { githubPhases, linearType, planningStatus, settable } from "./phases.ts";
 import { statusField } from "./statuses.ts";
 import { allPages, pageInfo } from "./tracker.ts";
 
@@ -76,6 +76,7 @@ const linearConnections = {
   projects: { ofTeam: false, args: `first: 250, filter: ${teamProjects}`, fields: "id name" },
   projectMilestones: { ofTeam: false, args: `first: 250, filter: { project: ${teamProjects} }`, fields: "id name project { id }" },
   states: { ofTeam: true, args: "first: 250", fields: "id name type position" },
+  gitAutomationStates: { ofTeam: true, args: "first: 250", fields: "event targetBranch { id } state { id }" },
 };
 type LinearConnection = keyof typeof linearConnections;
 
@@ -85,6 +86,8 @@ const linearNodes = {
   projects: named,
   projectMilestones: named.extend({ project: z.object({ id: z.string() }) }),
   states: named.extend({ type: linearType, position: z.number() }),
+  /** A rule of the Git automation of the team: the state that Linear gives an Issue at an event of its PR. A rule with a target branch is only for the PRs to that branch. */
+  gitAutomationStates: z.object({ event: z.string(), targetBranch: z.object({ id: z.string() }).nullable(), state: z.object({ id: z.string() }).nullable() }),
 };
 
 /** The estimate settings of a team, which are fields of the team and no connection, so they add no complexity. */
@@ -134,7 +137,7 @@ const linearQuery = `query ($team: String!) {
   ${linearSelections(false)}
 }`;
 
-const linearOptions = teamShape(z.object({ ...estimation, members: page(linearNodes.members), states: page(linearNodes.states) })).extend({
+const linearOptions = teamShape(z.object({ ...estimation, members: page(linearNodes.members), states: page(linearNodes.states), gitAutomationStates: page(linearNodes.gitAutomationStates) })).extend({
   issueLabels: page(linearNodes.issueLabels),
   projects: page(linearNodes.projects),
   projectMilestones: page(linearNodes.projectMilestones),
@@ -166,6 +169,11 @@ function option(kind: TrackerOption["kind"], { id, name }: { id: string; name: s
   return { kind, parent: null, id, name };
 }
 
+/** The options of the statuses that an Issue itself can have, with the mark on the status with the ID `start`, if the source has one that a start sets. */
+function statusOptions(statuses: { id: string; name: string }[], start: string | undefined): TrackerOption[] {
+  return statuses.map((status) => (status.id === start ? { ...option("status", status), start: true } : option("status", status)));
+}
+
 /** A Linear team as the read of the teams gives it. */
 type TrackerTeam = Omit<Team, "repo">;
 
@@ -177,7 +185,8 @@ type OptionReads = Record<TrackerName, (source: string) => Promise<TrackerOption
  * assigned, its open milestones, its open linked Projects, its issue statuses as `settable` gives them, and the Status options of each
  * Project. A Linear team gives its labels with the labels of the workspace, its active members, the Projects that it can reach, the
  * milestones of each, its workflow states, and the values of its estimate scale. The teams of the Linear workspace are each team that a
- * Linear Issue can move to.
+ * Linear Issue can move to. The status that a start sets is the first started issue status of a GitHub repository, and in a Linear team, the
+ * state of its Git automation for the event `start` with no target branch, so a team with no such rule has none.
  */
 export function connectOptionReads(github: GitHub, linear: Linear): OptionReads {
   return {
@@ -189,12 +198,13 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
         async (after: string) =>
           (await github.graphql(githubPage(name), { ...variables, after }, z.object({ repository: z.object({ connection: page(node) }) }), { nullWhenNotFound: true })).repository.connection;
       const projects = (await allNodes(repository.projectsV2, next("projectsV2", githubNodes.projectsV2))).filter(({ closed }) => !closed);
+      const statuses = await allNodes(repository.planningStatuses, next("planningStatuses", githubNodes.planningStatuses));
       return [
         ...(await allNodes(repository.labels, next("labels", githubNodes.labels))).map((label) => option("label", label)),
         ...(await allNodes(repository.assignableUsers, next("assignableUsers", githubNodes.assignableUsers))).map(({ id, login }) => option("person", { id, name: login })),
         ...(await allNodes(repository.milestones, next("milestones", githubNodes.milestones))).map(({ id, title }) => option("milestone", { id, name: title })),
         ...projects.map(({ id, title }) => option("project", { id, name: title })),
-        ...settable(await allNodes(repository.planningStatuses, next("planningStatuses", githubNodes.planningStatuses))).map((status) => option("status", status)),
+        ...statusOptions(settable(statuses), statuses.find(({ category }) => githubPhases[category.key] === "started")?.id),
         ...projects.flatMap(({ id, field }) => (field?.options ?? []).map((status): TrackerOption => ({ kind: "status", parent: id, ...status }))),
       ];
     },
@@ -210,12 +220,13 @@ export function connectOptionReads(github: GitHub, linear: Linear): OptionReads 
       const projects = await allNodes(first.projects, next("projects", linearNodes.projects));
       const milestones = await allNodes(first.projectMilestones, next("projectMilestones", linearNodes.projectMilestones));
       const ordered = (await allNodes(ofTeam.states, next("states", linearNodes.states))).toSorted((a, b) => linearType.options.indexOf(a.type) - linearType.options.indexOf(b.type) || a.position - b.position);
+      const rules = await allNodes(ofTeam.gitAutomationStates, next("gitAutomationStates", linearNodes.gitAutomationStates));
       return [
         ...labels.map((label) => option("label", label)),
         ...members.map((member) => option("person", member)),
         ...projects.map((project) => option("project", project)),
         ...milestones.map(({ id, name, project }): TrackerOption => ({ kind: "milestone", parent: project.id, id, name })),
-        ...ordered.map((state) => option("status", state)),
+        ...statusOptions(ordered, rules.find(({ event, targetBranch }) => event === "start" && targetBranch === null)?.state?.id),
         ...estimateOptions(ofTeam),
       ];
     },
@@ -268,10 +279,10 @@ export async function pollOptions(db: Database, reads: OptionReads, repos: Pick<
       db.transaction(() => {
         if (Bun.deepEquals(readOptions(db, tracker, source), options)) return;
         db.run("DELETE FROM option WHERE tracker = ? AND source = ? AND kind <> 'team'", [tracker, source]);
-        const insert = db.query<never, [TrackerName, string, string, string | null, string, string]>(
-          "INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES (?, ?, ?, ?, ?, ?)",
+        const insert = db.query<never, [TrackerName, string, string, string | null, string, string, number]>(
+          "INSERT INTO option (tracker, source, kind, parent, source_id, name, start) VALUES (?, ?, ?, ?, ?, ?, ?)",
         );
-        for (const { kind, parent, id, name } of options) insert.run(tracker, source, kind, parent, id, name);
+        for (const { kind, parent, id, name, start = false } of options) insert.run(tracker, source, kind, parent, id, name, Number(start));
       }).immediate();
     }
     if (tracker === "linear" && sources.size > 0) await pollTeams(db, reads, [...sources.values()], failed);

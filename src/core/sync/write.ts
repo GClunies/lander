@@ -74,7 +74,7 @@ type IssuePlace = { issue_id: number | null; repo_id: number; source: string };
  */
 export type Write = {
   id: number;
-  /** `edit:<UUID>`, `create:<UUID>`, and `delete:<UUID>` for a write of the user, and the source ID of the write that telemetry derives from the stage. */
+  /** `edit:<UUID>`, `create:<UUID>`, and `delete:<UUID>` for a write of the user, and the source ID of the write that telemetry derives from the start or the stage. */
   source_id: string;
   tracker: TrackerName;
   made_at: number;
@@ -443,9 +443,10 @@ export function addCreate(db: Database, repos: readonly Pick<Config["repos"][num
 }
 
 /**
- * Adds a write that telemetry derives from the stage of the Issue, with the source ID that names it, for example
- * `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>`. A second call with the same source ID changes nothing, so each
- * poll derives each write one time. It makes none of the checks of a write of the user, so the Tracker gives the outcome.
+ * Adds a write that telemetry derives from the start of the agent or the stage of the Issue, with the source ID that names it, for example
+ * `start_status:<tracker>:<ID of the Issue>:<ID of the agent>` or `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>`. A
+ * second call with the same source ID changes nothing, so each poll derives each write one time. It makes none of the checks of a write of
+ * the user, so the Tracker gives the outcome.
  */
 export function deriveWrite(db: Database, issueId: number, sourceId: string, change: Change, now: number): void {
   db.transaction(() => insertWrite(db, editRow(readIssueValues(db, issueId), sourceId, change), now)).immediate();

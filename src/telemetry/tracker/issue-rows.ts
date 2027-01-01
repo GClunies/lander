@@ -79,17 +79,18 @@ export function writeClosedStatus(db: Database, tracker: TrackerName, sourceId: 
 
 /**
  * Whether a change of the column of a stored row is no news to an agent: the place of the status and the phase, which only the board shows,
- * and the first status of a GitHub row that no poll read since migration 34, because that is no change of the Issue.
+ * the first status of a GitHub row that no poll read since migration 34, because that is no change of the Issue, and with `ownStatus`, the
+ * status that Lander set because the agent started.
  */
-function isQuiet(old: IssueRow, column: (typeof issueColumns)[number]): boolean {
-  return column === "status_position" || column === "phase" || (column === "status" && old.status === null && old.phase === null);
+function isQuiet(old: IssueRow, column: (typeof issueColumns)[number], ownStatus: boolean): boolean {
+  return column === "status_position" || column === "phase" || (column === "status" && (ownStatus || (old.status === null && old.phase === null)));
 }
 
 /**
  * Writes an Issue and its Projects, each with the Status of its item, in the order of the Tracker, and gives the ID of the row of the
  * Issue. A new or a changed Issue gets a signal, except for a change that `isQuiet` names.
  */
-function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, stateFact }: Written): number {
+function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, stateFact }: Written, ownStatus = false): number {
   const row = {
     repo_id,
     source: issue.source,
@@ -119,7 +120,7 @@ function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, state
     const insert = poll.db.query<never, [number, number, number, string | null]>("INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (?, ?, ?, ?)");
     links.forEach((link, position) => insert.run(id, link.project_id, position, link.status_option));
   }
-  if (old !== null && !linksChanged && changed.every((column) => isQuiet(old, column))) return id;
+  if (old !== null && !linksChanged && changed.every((column) => isQuiet(old, column, ownStatus))) return id;
   signal(poll, {
     source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, { ...row, projects })}`,
     issue_id: id,
@@ -194,10 +195,11 @@ export function writeIssues(poll: Writing, tracker: TrackerName, writes: Written
 
 /**
  * Writes one Issue as a read by ID gives it, as `writeIssues` does, and gives the ID of its row. Telemetry writes the Issue that a write
- * changed or made, so the next write of the same field has the new value as its base.
+ * changed or made, so the next write of the same field has the new value as its base. `ownStatus` says that Lander set the status of the
+ * Issue for the start of its agent, so a change of only the status gives no signal.
  */
-export function recordIssue(poll: Writing, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[]): number {
-  const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` });
+export function recordIssue(poll: Writing, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[], ownStatus = false): number {
+  const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` }, ownStatus);
   writeLinks(poll, tracker, issue, id, JSON.stringify(repoIds));
   return id;
 }

@@ -37,11 +37,12 @@ export type NewWork =
   | { issue_id: null; request: string; follow: (db: Database, workId: number, startedAt: number) => void };
 
 /**
- * What a new agent works on: its Issues or its request, or the PR of another person that it reviews. A review agent has no row of
- * `work`, because it opens no PR of its own.
+ * What a new agent works on: its Issues or its request, or the PR of another person that it reviews. `project_id` is the ID of the row of the
+ * Project that the start named, or null for a start on an Issue, a request, or a PR. A review agent has no row of `work`, because it opens
+ * no PR of its own.
  */
 export type Subject =
-  | { readonly kind: "work"; readonly work: readonly NewWork[] }
+  | { readonly kind: "work"; readonly work: readonly NewWork[]; readonly project_id: number | null }
   | { readonly kind: "review"; readonly github_repo: string; readonly number: number; readonly by_hand: boolean };
 
 /** The Issues of the Repos whose key or URL is the reference, for example "#14", "DATA-123", or the URL of the Issue. */
@@ -239,20 +240,23 @@ export function releaseTakeover(db: Database, pr: PullRequestName, pid: number):
 
 /**
  * Writes the agent with its tab and the rows of its subject in one transaction, and gives the ID of the agent. A Repo with no row gets
- * one. A `follow` of a row of `work` that throws writes no row. The agent has no session until `recordSession` writes it.
+ * one. The row of `work` of an Issue keeps the status that the Issue has now, which tells later whether the status changed since the start. A
+ * `follow` of a row of `work` that throws writes no row. The agent has no session until `recordSession` writes it.
  */
 export function recordAgent(db: Database, tab: NewTab, subject: Subject): number {
   return db.transaction(() => {
     db.query<never, [string]>("INSERT INTO repo (name) VALUES (?) ON CONFLICT (name) DO NOTHING").run(tab.repo);
     const { lastInsertRowid } = db
-      .query<never, NewTab>(
-        "INSERT INTO agent (repo_id, harness, block, folder, started_at, branch, tab_name) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $block, $folder, $started_at, $branch, $tab_name)",
+      .query<never, NewTab & { project_id: number | null }>(
+        "INSERT INTO agent (repo_id, harness, block, folder, started_at, branch, tab_name, project_id) VALUES ((SELECT id FROM repo WHERE name = $repo), $harness, $block, $folder, $started_at, $branch, $tab_name, $project_id)",
       )
-      .run(tab);
+      .run({ ...tab, project_id: subject.kind === "work" ? subject.project_id : null });
     const id = Number(lastInsertRowid);
     switch (subject.kind) {
       case "work": {
-        const insert = db.query<never, [number, number | null, string | null]>("INSERT INTO work (agent_id, issue_id, request) VALUES (?, ?, ?)");
+        const insert = db.query<never, [number, number | null, string | null]>(
+          "INSERT INTO work (agent_id, issue_id, request, start_status) VALUES (?1, ?2, ?3, (SELECT coalesce(status, 'null') FROM issue WHERE id = ?2))",
+        );
         for (const work of subject.work) {
           const workId = Number(insert.run(id, work.issue_id, work.request).lastInsertRowid);
           if ("follow" in work) work.follow(db, workId, tab.started_at);

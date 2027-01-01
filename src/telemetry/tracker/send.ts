@@ -79,6 +79,9 @@ export type Writer = {
 /** The reads and the mutations of each Tracker. Each test replaces them with a fake. */
 export type Writers = Record<TrackerName, Writer>;
 
+/** The first part of the source ID of each write that sets the started status of an Issue, which the start of its agent asks for. */
+export const startStatus = "start_status";
+
 /** The Tracker has no way to take the write, for example a status that no place of the Issue has. */
 export class WriteRefused extends Error {}
 
@@ -136,12 +139,13 @@ function markSent({ db, now }: Poll, write: Write): void {
 
 /**
  * The write of the Issue as a read of the run gives it, for `settle`, or of no row when the read gave no Issue, or gave it in another
- * source than its row, because it moved: only the poll writes a moved Issue, in the Repo of its new source, or closes its row.
+ * source than its row, because it moved: only the poll writes a moved Issue, in the Repo of its new source, or closes its row. `ownStatus`
+ * says that the status of the Issue is the one that Lander set for the start of its agent.
  */
-function recording(run: Run, write: Pick<CreateWrite, "issue_id" | "tracker" | "repo_id">, issue: TrackerIssue | null): () => number | null {
+function recording(run: Run, write: Pick<CreateWrite, "issue_id" | "tracker" | "repo_id">, issue: TrackerIssue | null, ownStatus = false): () => number | null {
   return () => {
     const moved = run.poll.db.query<{ id: number }, [number | null, string]>("SELECT id FROM issue WHERE id = ? AND source <> ?");
-    return issue === null || moved.get(write.issue_id, issue.source) !== null ? write.issue_id : recordIssue(run.poll, write.tracker, issue, write.repo_id, run.repoIds);
+    return issue === null || moved.get(write.issue_id, issue.source) !== null ? write.issue_id : recordIssue(run.poll, write.tracker, issue, write.repo_id, run.repoIds, ownStatus);
   };
 }
 
@@ -161,7 +165,7 @@ async function sendEdit(run: Run, write: FieldWrite | StatusWrite): Promise<bool
     ({ issue, verdict } = await look(writer, stored, write, earlier));
     if ("send" in verdict) return true;
   }
-  settle(run.poll, write, verdict, recording(run, write, issue));
+  settle(run.poll, write, verdict, recording(run, write, issue, verdict.outcome === "done" && write.source_id.startsWith(`${startStatus}:`)));
   return false;
 }
 

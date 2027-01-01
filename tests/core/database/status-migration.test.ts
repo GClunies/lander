@@ -39,12 +39,14 @@ test("a database of version 33 keeps each Issue row with its links and its histo
   `);
   const kept = (on: typeof first) => [
     on.query("SELECT id, repo_id, tracker, source, source_id, key, title, body, url, state, labels, assignees, milestone, priority, due_date, parent_id, estimate FROM issue ORDER BY id").all(),
-    ...["issue_project", "blocked_by", "work", "signal", "option"].map((table) => on.query(`SELECT * FROM ${table} ORDER BY rowid`).all()),
+    on.query("SELECT id, agent_id, issue_id, request FROM work ORDER BY id").all(),
+    on.query("SELECT id, tracker, source, kind, parent, source_id, name FROM option ORDER BY id").all(),
+    ...["issue_project", "blocked_by", "signal"].map((table) => on.query(`SELECT * FROM ${table} ORDER BY rowid`).all()),
   ];
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 36 });
   expect(kept(db)).toEqual(before);
   expect(db.query("SELECT id, status, status_position, phase FROM issue ORDER BY id").all()).toEqual([
     { id: 2, status: null, status_position: null, phase: null },
