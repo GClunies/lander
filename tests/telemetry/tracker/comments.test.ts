@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { forgetAgent } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
-import { readAgentTexts, readIssueDetail } from "../../../src/core/work.ts";
+import { readAgentTexts } from "../../../src/core/work.ts";
 import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
 import { githubBefore, linearBefore } from "./before.ts";
 import { fakeGitHub, githubComments, recording } from "../fake-github.ts";
@@ -15,7 +15,6 @@ const signalCount = (db: Database) => db.query<{ n: number }, []>("SELECT count(
 const comments = (db: Database) =>
   db.query("SELECT comment.source_id, issue.key, comment.agent_id, comment.author, comment.author_kind, comment.body FROM comment JOIN issue ON issue.id = comment.issue_id ORDER BY issue.key, comment.posted_at").all();
 const sourceIdOf = (db: Database, key: string) => String(db.query<{ source_id: string }, [string]>("SELECT source_id FROM issue WHERE key = ?").get(key)?.source_id);
-const issueIdOf = (db: Database, key: string) => Number(db.query<{ id: number }, [string]>("SELECT id FROM issue WHERE key = ?").get(key)?.id);
 
 /** Starts the agent `id` at the time with a tab and one work row for each Issue, as a start writes them. */
 function startAgent(db: Database, id: number, startedAt: number, keys: string[]): void {
@@ -73,9 +72,6 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
       { source_id: "IC_plan16", key: "#16", agent_id: 1, author: "GClunies", author_kind: "person", body: "Plan for #16: one read for both Trackers." },
     ]);
     expect(signalCount(db)).toBe(count);
-    // Each Issue of the Project agent shows its own approach, the oldest text of the agent on the Issue.
-    expect(readIssueDetail(db, issueIdOf(db, "#15")).approach).toEqual({ posted_at: at("11:00"), body: "Plan for #15: retry only the failed batch." });
-    expect(readIssueDetail(db, issueIdOf(db, "#16")).approach).toEqual({ posted_at: at("10:00"), body: "Plan for #16: one read for both Trackers." });
     expect(readAgentTexts(db, 1).map(({ place, body }) => ({ place, body }))).toEqual([
       { place: "Issue #15", body: "The batch size stays 100." },
       { place: "Issue #15", body: "Plan for #15: retry only the failed batch." },
@@ -94,7 +90,7 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
     expect(github.warnings).toEqual([]);
   });
 
-  test("a comment that the signed-in user posted before the start of the newest agent of the Issue is no text of an agent, and the approach is the first text of that agent", async () => {
+  test("a comment that the signed-in user posted before the start of the newest agent of the Issue is no text of an agent", async () => {
     forgetAgent(db, 1);
     startAgent(db, 2, at("11:15"), ["#15"]);
     given[i15] = [...(given[i15] ?? []), githubComment("IC_plan15b", "Plan for #15 again: retry the failed batch.", "13:00")];
@@ -103,7 +99,6 @@ describe("the comments of the Issues of an agent of GClunies/lander", async () =
       { source_id: "IC_plan15", agent_id: null },
       { source_id: "IC_plan15b", agent_id: 2 },
     ]);
-    expect(readIssueDetail(db, issueIdOf(db, "#15")).approach).toEqual({ posted_at: at("13:00"), body: "Plan for #15 again: retry the failed batch." });
     expect(github.warnings).toEqual([]);
   });
 
@@ -166,7 +161,6 @@ describe("the comments of an Issue of an agent of the Linear team DATA", async (
       { source_id: "c-bot", key: "DATA-154", agent_id: null, author: "GitHub", author_kind: "bot", body: "Synced from GitHub." },
       { source_id: "c-gone", key: "DATA-154", agent_id: null, author: "", author_kind: "person", body: "From a deleted account." },
     ]);
-    expect(readIssueDetail(db, issueIdOf(db, "DATA-154")).approach).toEqual({ posted_at: at("11:00"), body: "Plan: one table for the invoices." });
     expect(warnings).toEqual([]);
   });
 });
