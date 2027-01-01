@@ -206,22 +206,53 @@ function endCommand(assignment: Assignment): string {
 }
 
 /**
+ * The Issue that the agent names in `lander follow-up`: its Issue, or for a Project the Issue that the follow-up belongs to. A request and a
+ * PR that the agent took over have no detail pane that shows a follow-up, so they have none.
+ */
+function followUpIssue(assignment: Assignment): string | undefined {
+  switch (assignment.kind) {
+    case "issue":
+      return assignment.issue.url;
+    case "project":
+      return "<the URL of the Issue that it belongs to>";
+    case "pull_request":
+    case "request":
+      return undefined;
+  }
+}
+
+/**
  * What the agent does until done and at done: each turn that ends before done states what the work waits for and on whom, and at the done
- * fact the agent runs the after-merge steps of the agent instructions of the Repo, keeps nothing in its worktree that must outlive it, writes
- * its closing report, and ends with `lander end` under the gate `end_agent` of the Repo. With "ask", it asks the user in its tab first.
+ * fact the agent runs the after-merge steps of the agent instructions of the Repo, keeps nothing in its worktree that must outlive it, does
+ * each step that it can do itself, writes its closing report, adds what is still open as follow-ups, and ends with `lander end` under the
+ * gate `end_agent` of the Repo. With "ask", it asks the user in its tab before it adds them, because the user can ask for one of them in that
+ * chat. Work with no Issue has no follow-up, so its closing report
+ * names what is still open.
  */
 function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
   const each = assignment.kind === "project" ? "each of your Issues" : assignment.kind === "issue" ? "the Issue" : "the request";
   const command = `\`${endCommand(assignment)}\``;
+  const followUp = followUpIssue(assignment);
+  const open =
+    followUp === undefined
+      ? []
+      : [
+          `${gate === "auto" ? "Before you run it" : "After the yes and before you run it"}, add each thing that is still open as one follow-up, because Lander takes no follow-up after the end. Run \`lander follow-up ${followUp} --title <title> --body-file -\` one time for each, with the body on stdin. The body says what is open, and the title is the title of the Issue that the follow-up proposes. Each follow-up proposes work for Lander or an agent, never a step for the user. File no Issue for it unless the user asks.`,
+        ];
+  const named = followUp === undefined ? "" : " In the question, name each thing that is still open.";
   const end =
     gate === "auto"
       ? `The gate end_agent of this Repo is "auto". So right after the closing report, run ${command} with the closing report on stdin.`
-      : `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no. ${askRule} The user can go on in this chat first, for example to file a follow-up, and say yes later. Run ${command} with the closing report on stdin only after a yes.`;
+      : `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no.${named} ${askRule} The user can go on in this chat first, for example to ask you for one more step, and say yes later. Run ${command} with the closing report on stdin only after a yes.`;
   return [
     `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
-    "When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or Issue, because Lander removes the worktree and its branch after the end.",
-    "Then write a closing report in this tab: the first line is `Done`, then what landed, then what is left for the user, for example follow-ups and local steps, one line each. List each follow-up, and file no Issue for it unless the user asks.",
+    `When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or ${followUp === undefined ? "Issue" : "a follow-up"}, because Lander removes the worktree and its branch after the end.`,
+    "Then do each step that is left and that you can do yourself.",
+    ...(followUp === undefined
+      ? ["Then write a closing report in this tab: the first line is `Done`, then what landed, then what is still open, one line each. File no Issue for what is still open unless the user asks."]
+      : ["Then write a closing report in this tab: the first line is `Done`, then what landed."]),
     end,
+    ...open,
     "Lander refuses the end while some of the work is not done. After the end, when your turn ends, Lander closes this tab, removes your worktree, and deletes its branch, so do not do these yourself.",
   ];
 }

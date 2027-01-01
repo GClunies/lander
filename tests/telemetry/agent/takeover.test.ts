@@ -87,6 +87,9 @@ describe("the PR that a start for a PR names", () => {
     ]);
     // A PR has no acceptance criteria to owe, so its agent gets no rule that it owes each Issue.
     expect(starts[0]?.prompt).not.toContain("You owe each Issue");
+    // A PR has no Issue pane, so its closing report names what is still open, and no command adds a follow-up.
+    expect(starts[0]?.prompt).toContain("then what is still open, one line each.");
+    expect(starts[0]?.prompt).not.toContain("lander follow-up");
     expect(db.query("SELECT id, agent_id, issue_id, request FROM work").all()).toEqual([{ id: 1, agent_id: id, issue_id: null, request: "Acme/Data#7 Fix the migration race" }]);
     // The work row and the PR row have the name of the GitHub repository as the config gives it, as the PRs of the branch of an agent have.
     expect(db.query("SELECT id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha FROM pull_request").all()).toEqual([

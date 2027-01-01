@@ -115,9 +115,9 @@ Lander does these things:
 ### The end of an agent
 
 - An agent runs until it ends, also after its work is done. Lander gives it one done fact for each Issue or request that is landed, or merged in a Repo with no QA rungs, after each workflow run that its merge started passed.
-- At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo and writes a closing report in its tab: `Done`, what landed, and what is left for the user, one line each. Each turn that ends before done states what the work waits for and on whom.
+- At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo, and does each step that is left and that it can do itself. Then it writes a closing report in its tab: `Done` and what landed. Right before it ends, it adds each thing that is still open as a follow-up of its Issue with `lander follow-up`. A request, or a PR that an agent took over, has no detail pane, so its closing report also names what is still open. Each turn that ends before done states what the work waits for and on whom.
 - The gate `end_agent` is `ask` by default: the agent asks the user in its tab, and runs `lander end` with its report only after a yes. With `auto`, it runs `lander end` after the report.
-- After the end and the turn of the agent, telemetry closes its tab, removes its worktree, and deletes its local branch. The rows of the work stay, and the board shows the closing report.
+- After the end and the turn of the agent, telemetry closes its tab, removes its worktree, and deletes its local branch. The rows of the work stay. The detail pane of the Issue shows its follow-ups, and the texts of the agent show the closing report.
 
 ### Writing in the name of the user
 

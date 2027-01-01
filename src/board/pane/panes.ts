@@ -4,10 +4,12 @@ import { readIssueValues, readProjectValues, type StoredIssue, type StoredProjec
 import { trackerWords } from "../../core/sync/change.ts";
 import { readWrites, type Write, writeText } from "../../core/sync/write.ts";
 import { type AgentEnd, readAgentEnd } from "../../core/agent.ts";
+import { type FollowUp, readFollowUps } from "../../core/sync/follow-up.ts";
 import { type IssueDetail, type AgentText, readAgentTexts, readIssueDetail, type Work } from "../../core/work.ts";
 import { changedText, type Drafted, draftsOf, draftState, issueTexts, projectTexts } from "../form/draft.ts";
 import type { Form } from "../form/edit.ts";
-import { type Block, type Field, fieldBlocks } from "../form/fields.ts";
+import { type Block, fieldBlocks, type Stop } from "../form/fields.ts";
+import { followUpId, followUpItem, followUpLines } from "../form/follow-up.ts";
 import type { Pane } from "../keys.ts";
 import { ago, fit, type Hint, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
@@ -38,9 +40,9 @@ function writesLines(writes: Write[], now: number, size: number): Line[] {
 }
 
 /** The closing report of an agent that ended at done, with its age, under its heading, or none for an agent that runs or ended at the upgrade. */
-function reportLines(end: AgentEnd | undefined, now: number, look: Look, size: number): Line[] {
+function reportLines(end: AgentEnd | undefined, now: number, size: number): Line[] {
   if (end === undefined || end.report === null) return [];
-  return [blank(size), heading("Closing report", look, size), textLine(` ${ago(end.ended_at, now)}`, size, "faint"), ...wrap(end.report, size - 3).map((text) => textLine(` ${text}`, size))];
+  return [blank(size), heading("Closing report", plainLook, size), textLine(` ${ago(end.ended_at, now)}`, size, "faint"), ...wrap(end.report, size - 3).map((text) => textLine(` ${text}`, size))];
 }
 
 /**
@@ -69,7 +71,7 @@ function draftLines(drafts: Drafted[], more: Hint[], look: Look, size: number): 
 
 /**
  * A part of the detail pane: lines that show as rows, the lines of a block of fields of an Issue, which the pane scrolls into view when it
- * holds the selected field, or a text of the Tracker that shows as Markdown, with its headings in the color `heading`.
+ * holds the selected field or item, or a text of the Tracker that shows as Markdown, with its headings in the color `heading`.
  */
 export type Section = { kind: "lines"; lines: Line[] } | ({ kind: "fields" } & Pick<Block, "fields" | "lines">) | { kind: "markdown"; text: string; heading: Token };
 
@@ -98,24 +100,39 @@ function signalLines(signals: IssueDetail["signals"], now: number, size: number)
   return [blank(size), heading("Signals", issueLook, size), ...(shown.length === 0 ? [textLine(" none", size, "faint")] : shown)];
 }
 
-/** An Issue as the database holds it: its values, its PRs and its signals, and its writes and its drafts. */
-type IssueRows = { stored: StoredIssue; detail: IssueDetail; writes: Write[]; drafts: Drafted[] };
+/**
+ * The follow-ups of the Issue under their heading, or none. Each one is a block that the pane scrolls into view. OpenTUI 0.9.17 scrolls no
+ * box as high as the pane into view, so the start of a follow-up that is too high is apart from its block, and its actions show.
+ */
+function followUpSections(followUps: FollowUp[], stored: StoredIssue, repo: string, selected: Stop, { width, height }: { width: number; height: number }): Section[] {
+  if (followUps.length === 0) return [];
+  const blocks = followUps.flatMap((followUp, at): Section[] => {
+    const id = followUpId(followUp);
+    const shown = followUpLines(followUp, followUpItem(followUp, stored, repo), id === selected, width);
+    return [{ kind: "lines", lines: [...(at === 0 ? [] : [blank(width)]), ...shown.slice(0, 1 - height)] }, { kind: "fields", fields: [id], lines: shown.slice(1 - height) }];
+  });
+  return [{ kind: "lines", lines: [blank(width), heading("Follow-up", issueLook, width)] }, ...blocks];
+}
+
+/** An Issue as the database holds it: its values, its PRs and its signals, its follow-ups, and its writes and its drafts. */
+type IssueRows = { stored: StoredIssue; detail: IssueDetail; followUps: FollowUp[]; writes: Write[]; drafts: Drafted[] };
 
 /**
- * The detail pane of an Issue with its `selected` field and the `open` field: the line of its key, its title, its other fields in two
- * columns, the closing report of its agent, its signals, its drafts when it has any, and its body as Markdown. The line of the key is in
+ * The detail pane of an Issue with its `selected` field or item and the `open` field: the line of its key, its title, its other fields in two
+ * columns, its signals, the follow-ups of its agent, its drafts when it has any, and its body as Markdown. The line of the key is in
  * the block of the title, so the top of the pane shows when the title is the selected field.
  */
-export function issueSections({ stored, detail, writes, drafts }: IssueRows, selected: Field, open: Form | undefined, now: number, size: { width: number; height: number }): Section[] {
+export function issueSections({ stored, detail, followUps, writes, drafts }: IssueRows, selected: Stop, open: Form | undefined, now: number, size: { width: number; height: number }): Section[] {
   const { width } = size;
   const { title, rows, body } = fieldBlocks(stored, writes, selected, open, width, size.height);
-  const middle = [...reportLines(detail.end, now, issueLook, width), ...signalLines(detail.signals, now, width), ...draftLines(drafts, [], issueLook, width), blank(width)];
   const lines = (shown: Line[]): Section => ({ kind: "lines", lines: shown });
   const block = ({ fields, lines: shown, outcomes }: Block): Section[] => [{ kind: "fields", fields, lines: shown }, ...(outcomes.length === 0 ? [] : [lines(outcomes)])];
   return [
     ...block({ ...title, lines: [...keyLine(stored, detail, width), blank(width), ...title.lines], outcomes: [...title.outcomes, blank(width)] }),
     ...rows.flatMap(block),
-    lines(middle),
+    lines(signalLines(detail.signals, now, width)),
+    ...followUpSections(followUps, stored, detail.repo, selected, size),
+    lines([...draftLines(drafts, [], issueLook, width), blank(width)]),
     ...block(body),
     textSection(stored.values.body, "text", width),
   ];
@@ -129,7 +146,7 @@ export function textsLines(agentId: number, end: AgentEnd | undefined, texts: Ag
   ]);
   return [
     textLine(`Texts of agent ${agentId}, newest first`, size, "text", true),
-    ...reportLines(end, now, plainLook, size),
+    ...reportLines(end, now, size),
     blank(size),
     ...(shown.length === 0 ? [textLine("  none", size, "faint")] : shown),
   ];
@@ -171,7 +188,7 @@ function projectSections(project: StoredProject, work: Work, writes: Write[], dr
 
 /**
  * The sections of the detail pane of `target`, as the database holds them, in a pane `size.width` cells wide and `size.height` lines
- * high: an Issue with its selected field and the `open` field, a Project, or the last texts of an agent. An Issue needs no row of the
+ * high: an Issue with its selected field or item and the `open` field, a Project, or the last texts of an agent. An Issue needs no row of the
  * work, so its pane shows the same after the Issue left the work.
  */
 export function detailSections(db: Database, target: Extract<Pane, { kind: "detail" }>["target"], open: Form | undefined, work: Work, now: number, size: { width: number; height: number }): Section[] {
@@ -179,7 +196,7 @@ export function detailSections(db: Database, target: Extract<Pane, { kind: "deta
   const { width } = size;
   if (target.kind === "project") return projectSections(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, width);
   if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, width) }];
-  const rows = { stored: readIssueValues(db, id), detail: readIssueDetail(db, id), writes: readWrites(db, { issue: id }), drafts: draftsOf(issueTexts(db, id)) };
+  const rows = { stored: readIssueValues(db, id), detail: readIssueDetail(db, id), followUps: readFollowUps(db, id), writes: readWrites(db, { issue: id }), drafts: draftsOf(issueTexts(db, id)) };
   return issueSections(rows, target.field, open, now, size);
 }
 

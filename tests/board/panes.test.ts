@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Line } from "../../src/board/lines.ts";
 import { issueSections, keyLines, type Section, textsLines } from "../../src/board/pane/panes.ts";
+import type { Stop } from "../../src/board/form/fields.ts";
+import type { FollowUp } from "../../src/core/sync/follow-up.ts";
 import type { StoredIssue } from "../../src/core/sync/values.ts";
 import type { IssueDetail } from "../../src/core/work.ts";
 
@@ -33,10 +35,10 @@ const stored: StoredIssue = {
     estimate: null,
   },
 };
-const detail: IssueDetail = { repo: "data", url: "https://github.com/acme/data/issues/1", pullRequests: [], signals: [], end: undefined };
+const detail: IssueDetail = { repo: "data", url: "https://github.com/acme/data/issues/1", pullRequests: [], signals: [] };
 /** The sections of the pane of #1, `width` cells wide, with the changes of its values and of its detail. */
-const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: Partial<IssueDetail> = {}) =>
-  issueSections({ stored: { ...stored, values: { ...stored.values, ...values } }, detail: { ...detail, ...more }, writes: [], drafts: [] }, "title", undefined, now, { width, height: 40 });
+const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: Partial<IssueDetail> = {}, followUps: FollowUp[] = [], selected: Stop = "title") =>
+  issueSections({ stored: { ...stored, values: { ...stored.values, ...values } }, detail: { ...detail, ...more }, followUps, writes: [], drafts: [] }, selected, undefined, now, { width, height: 40 });
 
 const pull = (number: number, state: "open" | "merged") => ({ number, url: `https://github.com/acme/data/pull/${number}`, state });
 
@@ -88,13 +90,40 @@ test("the detail pane gives the body of an Issue as Markdown with its headings i
   expect(paneRows(empty).slice(-2)).toEqual(["  Description", "  none"]);
 });
 
-test("the detail pane of an Issue and the texts pane of its agent show the closing report of a done end with its age, and an end at the upgrade shows none", () => {
-  const report = "Done\nLanded: PR 12 merged, and QA passed on prod.\nLeft for you: nothing.";
+test("the texts pane of an agent shows the closing report of a done end with its age, and an end at the upgrade shows none", () => {
+  const report = "Done\nLanded: PR 12 merged, and QA passed on prod.";
   const end = { reason: "done", report, ended_at: now - 2 * 60_000, cleaned_at: now } as const;
-  const block = (lines: string[]) => lines.slice(lines.findIndex((line) => line.trim() === "Closing report"), lines.findIndex((line) => line.trim() === "Closing report") + 5);
-  const expected = ["  2m", "  Done", "  Landed: PR 12 merged, and QA passed on prod.", "  Left for you: nothing."];
-  expect(block(paneRows(pane(60, {}, { end })))).toEqual(["  Closing report", ...expected]);
-  expect(block(text(textsLines(7, end, [], now, 60)))).toEqual([" Closing report", ...expected]);
+  expect(text(textsLines(7, end, [], now, 60)).slice(2, 6)).toEqual([" Closing report", "  2m", "  Done", "  Landed: PR 12 merged, and QA passed on prod."]);
   const upgrade = { reason: "upgrade", report: null, ended_at: now, cleaned_at: null } as const;
-  expect(paneRows(pane(60, {}, { end: upgrade }))).not.toContain("  Closing report");
+  expect(text(textsLines(7, upgrade, [], now, 60))).not.toContain(" Closing report");
+});
+
+test("the detail pane of an Issue shows its follow-ups between its signals and its description, with the keys on the buttons of the selected one, the reason of a failed create, and one line with its result for a used one", () => {
+  const open = (id: number, failure: string | null): FollowUp => ({ id, title: "Name the export limit", body: "The guide does not name the limit of an export.", result: { kind: "open", failure } });
+  const used = (id: number, result: FollowUp["result"]): FollowUp => ({ id, title: "Retry", body: "The export does not retry after a timeout of the network, and it shows no reason.", result });
+  const followUps = [open(1, "HTTP 403: no access"), open(2, null), used(3, { kind: "created", key: "#57", url: "https://github.com/acme/data/issues/57" }), used(4, { kind: "pending" }), used(5, { kind: "dismissed" })];
+  const sections = pane(84, {}, {}, followUps, "follow-up:1");
+  const rows = paneRows(sections);
+  const proposed = '    → Proposed: create an Issue, "Name the export limit"';
+  expect(rows.slice(rows.indexOf("  Follow-up") - 2, rows.indexOf("  Description"))).toEqual([
+    "  none",
+    "",
+    "  Follow-up",
+    "› · The guide does not name the limit of an export.",
+    "    ✕ failed  HTTP 403: no access",
+    proposed,
+    "       enter Create the Issue    a Other actions",
+    "",
+    "  · The guide does not name the limit of an export.",
+    proposed,
+    "       Create the Issue    Other actions",
+    "",
+    "  · The export does not retry after a timeout of the network, and it shows …  → #57",
+    "",
+    "  · The export does not retry after a timeout of the network, and it sh…  ◌ pending",
+    "",
+    "  · The export does not retry after a timeout of the network, and it sh…  dismissed",
+    "",
+  ]);
+  expect(paneRows(pane(84))).not.toContain("  Follow-up");
 });

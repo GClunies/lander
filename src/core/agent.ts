@@ -65,7 +65,7 @@ export function findIssue(db: Database, reference: string, repos: ConfigRepos): 
 }
 
 /** The SQL of the condition that the row `agent` ended: an end record names it, from an end at done, by hand, or by telemetry, or from migration 26. */
-const ended = "EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)";
+export const ended = "EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id)";
 
 /** The SQL of the columns of an `AgentRow` of the row `agent`, joined to its `repo`. */
 const agentColumns = `agent.id, repo.name AS repo, agent.harness, agent.session, agent.block, agent.folder, agent.tab_name,
@@ -316,8 +316,11 @@ export function forgetAgent(db: Database, id: number): void {
   db.transaction(() => removeWithDependents(db, "agent", [id])).immediate();
 }
 
-/** The tables of the history of an agent, which an end that is not at done keeps with the row of the agent, so `lander metrics` counts the agent. */
-const history = ["agent_end", "agent_state", "agent_resume"];
+/**
+ * The tables that an end that is not at done keeps with the row of the agent: its history, so `lander metrics` counts the agent, and its
+ * follow-ups, which show after its end.
+ */
+const kept = ["agent_end", "agent_state", "agent_resume", "follow_up"];
 
 /** Why an agent ended: its Issue closed or was deleted in its Tracker, or the user ended it by hand. */
 type EndReason = "closed" | "deleted" | "by_hand";
@@ -383,7 +386,7 @@ export type EndResult = "ended" | "gone" | "moved";
 /**
  * Ends the agent of Issues in one transaction, after the close of its tab `block`: it writes one `agent_end` row for each of its Issues with
  * the reason, by hand or the way that the Issue left its Tracker, and the time when the Issue was done for an Issue in a final stage, and it
- * removes each row that names the agent, apart from its history, so an open Issue is ready or blocked again. The row of the agent stays
+ * removes each row that names the agent, apart from its history and its follow-ups, so an open Issue is ready or blocked again. The row of the agent stays
  * with its history, and its end rows make it an agent that ended. Writes nothing unless the result is `ended`.
  */
 export function endAgent(db: Database, id: number, block: string | null, byHand: boolean, now: number): EndResult {
@@ -400,7 +403,7 @@ export function endAgent(db: Database, id: number, block: string | null, byHand:
       for (const issue of agent.issues) {
         write.run({ $issue: issue.id, $agent: id, $now: now, $reason: byHand ? "by_hand" : (issue.gone ?? "by_hand"), $done: doneAt(db, issue.work_id) ?? null });
       }
-      removeDependents(db, "agent", [id], history);
+      removeDependents(db, "agent", [id], kept);
       return "ended";
     })
     .immediate();

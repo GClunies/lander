@@ -183,7 +183,7 @@ test(
 
     screen.press("?");
     const help = trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === " Keys"));
-    expect(help.slice(3, 19)).toEqual([
+    expect(help.slice(3, 20)).toEqual([
       " Keys",
       "   j ↓     move down, or scroll the detail pane or the help down",
       "   k ↑     move up, or scroll the detail pane or the help up",
@@ -191,8 +191,9 @@ test(
       "   l →     open the selected group",
       "   enter   open or close the selected owner or Repo, open the Project or Issue in the detail pane,",
       "           or edit the selected field there",
-      "   tab     select the next field of the Issue in the detail pane, and the first after the last",
-      "   ⇧tab    select the previous field of the Issue in the detail pane, and the last before the first",
+      "   a       open each action of the selected follow-up, and enter starts the proposed one",
+      "   tab     select the next field or follow-up in the detail pane, and the first after the last",
+      "   ⇧tab    select the previous field or follow-up in the detail pane, and the last before the first",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter the Issues by ID, title, status, and phase. enter keeps the filter, esc clears it",
       "   d       show or hide the closed Issues",
@@ -201,7 +202,7 @@ test(
       "   ?       show all keys",
       "   q       quit",
     ]);
-    screen.press("jjjj");
+    screen.press("jjjjj");
     const more = trimmed(await screen.waitFor((l) => l.some((line) => line.startsWith("   r       "))));
     expect(more.filter((line) => /^ {3}(e|E|n|x|r) /.test(line))).toEqual([
       "   E       end the agent of the selected Issue and close its tab, after a yes",
@@ -314,7 +315,7 @@ test(
       "   u       upgrade Lander to the release that the header names",
       "   wheel   move the selection with the scroll of the list, or scroll the detail",
       "           pane, the help, or the text of a popup",
-      "   click   select a line, and do what enter does on it",
+      "   click   select a line, and do what enter does on it, or press a button",
       " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
       hints,
     ]);
@@ -325,7 +326,7 @@ test(
     // The wheel scrolls the help as j and k do, and a turn past an end does not count.
     screen.press(wheel("down", 10).repeat(3));
     await screen.waitFor((l) => l[21]?.startsWith("   click ") === true);
-    screen.press(wheel("up", 10).repeat(20));
+    screen.press(wheel("up", 10).repeat(21));
     await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true);
     screen.press(wheel("down", 10));
     expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") !== true))[3]).toStartWith("   j ↓");

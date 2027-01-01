@@ -2,7 +2,8 @@ import { type ScrollAcceleration, type ScrollBoxRenderable, type StyleDefinition
 import { useRenderer } from "@opentui/solid";
 import { type Accessor, createEffect, createMemo, Index, on, onCleanup, Show, useContext } from "solid-js";
 import type { Form } from "../form/edit.ts";
-import type { Field } from "../form/fields.ts";
+import type { Button } from "../form/action.ts";
+import type { Stop } from "../form/fields.ts";
 import type { Section } from "./panes.ts";
 import { Colors, Row } from "../rows.tsx";
 import { markdownStyles, type Theme, type Token } from "../theme/theme.ts";
@@ -41,17 +42,17 @@ const textOf = (section: Section) => (section.kind === "markdown" ? section.text
 /** The lines of a section of lines, or undefined for a Markdown section. */
 const linesOf = (section: Section) => (section.kind === "markdown" ? undefined : section.lines);
 /** The ID of the box of the block of the fields. */
-const blockBox = (fields: Field[]) => `fields:${fields.join("+")}`;
+const blockBox = (fields: Stop[]) => `fields:${fields.join("+")}`;
 /** The ID of the box of a section of fields. */
 const idOf = (section: Section) => (section.kind === "fields" ? { id: blockBox(section.fields) } : {});
 
 /**
  * The detail pane: each section as rows or as Markdown, in a scrollbox that holds the scroll of the pane, from its top when it opens.
- * `ref` gives the scrollbox, which the keys and the wheel of the board scroll. `field` is the selected field of an Issue with its open
- * field: after each change of either, the pane scrolls the least so that the block of the field shows, with its list and its reason. `visible` false hides the
+ * `ref` gives the scrollbox, which the keys and the wheel of the board scroll. `onPress` gets each click on a
+ * row. `field` is the selected field or item of an Issue with its open field: after each change of either, the pane scrolls the least so that the block of the field shows, with its list and its reason. `visible` false hides the
  * pane and keeps its scroll, while the help or the editor takes its place. The style of the Markdown follows the theme of the board.
  */
-export function DetailPane(props: { sections: Section[]; field: { name: Field; open: Form | undefined } | undefined; visible: boolean; ref: (pane: ScrollBoxRenderable) => void }) {
+export function DetailPane(props: { sections: Section[]; field: { name: Stop; open: Form | undefined } | undefined; visible: boolean; onPress: (button: Button | undefined) => void; ref: (pane: ScrollBoxRenderable) => void }) {
   let box: ScrollBoxRenderable | undefined;
   createEffect(
     on(
@@ -87,7 +88,7 @@ export function DetailPane(props: { sections: Section[]; field: { name: Field; o
             when={textOf(section())}
             fallback={
               <box {...idOf(section())} flexDirection="column" flexShrink={0}>
-                <Index each={linesOf(section())}>{(line) => <Row line={line()} />}</Index>
+                <Index each={linesOf(section())}>{(line) => <Row line={line()} onPress={props.onPress} />}</Index>
               </box>
             }
           >

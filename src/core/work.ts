@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { type Config, repoNames } from "./config/load.ts";
 import { ownerOf } from "./config/user-file.ts";
-import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, undeliveredSignals } from "./agent.ts";
+import { type AgentRow, readAgents, undeliveredSignals } from "./agent.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
@@ -73,15 +73,13 @@ export type Work = {
 };
 
 /**
- * The name of the Repo of one Issue and its URL, its PRs with the promotion PRs that carry it, the signals of the Issue and of these PRs,
- * and the end of its agent when the agent ended and keeps its rows, with the closing report of a done end.
+ * The name of the Repo of one Issue and its URL, its PRs with the promotion PRs that carry it, and the signals of the Issue and of these PRs.
  */
 export type IssueDetail = {
   repo: string;
   url: string;
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
-  end: AgentEnd | undefined;
 };
 
 /** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
@@ -163,13 +161,11 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
 }
 
 /**
- * The Repo, the URL, the PRs, and the signals of one Issue, newest first, and the end of its agent, also of an Issue that left the work. Of
- * the facts of the wait of a PR for one rung, only the newest one shows. An ID with no Issue throws.
+ * The Repo, the URL, the PRs, and the signals of one Issue, newest first, also of an Issue that left the work. Of the facts of the wait of a PR for one rung, only the newest one shows. An ID with no Issue throws.
  */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   const issue = db.query<{ repo: string; url: string }, [number]>("SELECT repo.name AS repo, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.id = ?").get(issueId);
   if (issue === null) throw new Error(`No Issue has the ID ${issueId}.`);
-  const agentOf = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?").get(issueId);
   return {
     ...issue,
     pullRequests: db
@@ -184,6 +180,5 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
         ORDER BY observed_at DESC, id DESC`,
       )
       .all(issueId),
-    end: agentOf === null ? undefined : readAgentEnd(db, agentOf.agent_id),
   };
 }

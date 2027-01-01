@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { endAsDone, moveAgent, readAgents } from "../../../src/core/agent.ts";
+import { endAsDone, moveAgent, readAgentEnd, readAgents } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { recordDoneFacts } from "../../../src/core/done.ts";
 import { recordSignal } from "../../../src/core/signal.ts";
-import { readIssueDetail, readWork } from "../../../src/core/work.ts";
+import { readWork } from "../../../src/core/work.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
@@ -112,11 +112,11 @@ test("in a Repo with no rungs, the agent gets the merge fact and then one done f
   expect(readAgents(db, control.config)).toEqual([]);
   expect(warnings).toEqual([]);
 
-  // The rows of the work stay: the merged PR, its checks, and its signals, and the detail of the Issue shows the closing report.
+  // The rows of the work stay: the merged PR, its checks, and its signals, and the end keeps the closing report.
   expect(db.query("SELECT number, state FROM pull_request").all()).toEqual([{ number: 12, state: "merged" }]);
   expect(db.query("SELECT name, state FROM check_run").all()).toEqual([{ name: "test", state: "running" }]);
   expect(readWork(db, control.config).issues.map((issue) => [issue.key, issue.stage.kind, issue.agent_id])).toEqual([["#14", "no-qa-rungs", id]]);
-  expect(readIssueDetail(db, 1).end).toMatchObject({ reason: "done", report: "Done\nLanded: PR 12.\nLeft for you: nothing." });
+  expect(readAgentEnd(db, id)).toMatchObject({ reason: "done", report: "Done\nLanded: PR 12.\nLeft for you: nothing." });
 
   // The cleanup runs one time.
   telemetry.reconcile();

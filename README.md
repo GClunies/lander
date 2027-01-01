@@ -259,7 +259,7 @@ Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md
 
 ## End an agent
 
-An agent runs until it ends, also after its work is done. When an Issue or request is landed, or merged in a Repo with no QA rungs, and each workflow run that its merge started passed, Lander gives its agent one done fact. Then the agent runs the after-merge steps of the agent instructions of the Repo, for example `AGENTS.md`, and writes a closing report in its tab: `Done`, what landed, and what is left for you, one line each. With the gate `end_agent = "ask"`, the default, the agent asks you in its tab whether to end, and you can go on in the chat first, for example to file a follow-up. After your yes, or at once with `end_agent = "auto"`, the agent runs `lander end` with its report on stdin. When its turn ends, telemetry closes its tab, removes its worktree, and deletes its local branch. Lander keeps the rows of the work, so `d` on the board shows the Issue with the closing report in its detail pane. After the upgrade to this version, each agent whose work was done already ends in the same way, with no done fact.
+An agent runs until it ends, also after its work is done. When an Issue or request is landed, or merged in a Repo with no QA rungs, and each workflow run that its merge started passed, Lander gives its agent one done fact. Then the agent runs the after-merge steps of the agent instructions of the Repo, for example `AGENTS.md`, and each step that is left and that it can do itself. Then it writes a closing report in its tab: `Done` and what landed. A request, or a PR that an agent took over, has no detail pane, so its closing report also names what is still open, one line each. With the gate `end_agent = "ask"`, the default, the agent asks you in its tab whether to end and names what is still open, and you can go on in the chat first, for example to ask for one more step. After your yes, or at once with `end_agent = "auto"`, the agent adds each thing that is still open to its Issue as a follow-up, with `lander follow-up`, and runs `lander end` with its report on stdin. When its turn ends, telemetry closes its tab, removes its worktree, and deletes its local branch. Lander keeps the rows of the work, so `d` on the board shows the Issue, its detail pane shows the follow-ups, and `w` shows the closing report with the texts of the agent. After the upgrade to this version, each agent whose work was done already ends in the same way, with no done fact.
 
 When each Issue of an agent closes or is deleted in its Tracker before the agent opens a PR, telemetry ends the agent on its next poll with no failed read of GitHub or Linear. A closed Issue then shows only with `d` or a filter, and a deleted Issue leaves the board. Telemetry writes the end to its log and sends a notification that names why the agent ended, its branch, and each commit there that is not on `origin/HEAD`. An agent with a PR stays until its Issues are done.
 
@@ -295,9 +295,10 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, and a click with `cmd` on the key or on a PR opens it in the browser. |
-| `tab` | Select the next field of the Issue in the detail pane. |
-| `⇧tab` | Select the previous field of the Issue in the detail pane. |
+| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, or starts the proposed action of the selected follow-up, and a click with `cmd` on the key or on a PR opens it in the browser. |
+| `a` | Open each action of the selected follow-up in the detail pane. |
+| `tab` | Select the next field or follow-up of the Issue in the detail pane. |
+| `⇧tab` | Select the previous field or follow-up of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID, title, status, and phase, closed Issues too. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |

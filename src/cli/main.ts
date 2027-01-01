@@ -13,6 +13,7 @@ import { version } from "../telemetry/process/build.ts";
 import { claimBoard } from "../telemetry/process/claim.ts";
 import { runTelemetry } from "../telemetry/process/run.ts";
 import { endCommand } from "./end.ts";
+import { followUpCommand } from "./follow-up.ts";
 import { printGuide } from "./guide.ts";
 import { issueCommand } from "./tracker/issue.ts";
 import { landedCommand } from "./landed.ts";
@@ -37,6 +38,7 @@ const commands: Record<string, (control: Control) => Promise<number>> = {
   landed: async (control) => landedCommand(control.db, control.config.repos, args),
   telemetry: (control) => runTelemetry(control).then(() => 0),
   start: (control) => startCommand(control, args),
+  "follow-up": (control) => followUpCommand(control.db, control.config.repos, args),
   end: (control) => endCommand(control, args),
   qa: (control) => qaReport(control.db, control.config.repos, args),
   merge: async (control) => mergeCommand(control.db, control.config, args, control.now()),

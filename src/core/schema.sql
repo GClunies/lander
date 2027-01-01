@@ -1067,3 +1067,15 @@ ALTER TABLE agent ADD COLUMN project_id INTEGER REFERENCES project (id);
 ALTER TABLE option ADD COLUMN start INTEGER NOT NULL DEFAULT 0 CHECK (start IN (0, 1) AND (start = 0 OR (kind = 'status' AND parent IS NULL)));
 
 PRAGMA user_version = 36;
+
+CREATE TABLE follow_up (
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issue (id),
+  agent_id INTEGER NOT NULL REFERENCES agent (id),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  write_id INTEGER UNIQUE REFERENCES write (id),
+  dismissed_at INTEGER
+) STRICT;
+
+PRAGMA user_version = 37;

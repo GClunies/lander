@@ -5,15 +5,16 @@ import type { AgentRow } from "../core/agent.ts";
 import type { Config } from "../core/config/load.ts";
 import { type AgentState, agentState, canResume, type Contact, type ResumeState, type Subject } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
+import type { Button } from "./form/action.ts";
 import type { Token } from "./theme/theme.ts";
 import { type Item, agentIdOf, ownerName, requestRow, type Row } from "./tree.ts";
 
 /**
  * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
  * or a key hint that starts with its space stays on the line of the glyph or the key before it. `href` is the URL that a click on the part
- * opens. `band` marks the selected field where it takes only a part of its line.
+ * opens. `band` marks the selected field where it takes only a part of its line. `button` is what a click on the part presses.
  */
-export type Part = { text: string; color?: Token; bold?: boolean; underline?: boolean; whole?: boolean; href?: string; band?: boolean };
+export type Part = { text: string; color?: Token; bold?: boolean; underline?: boolean; whole?: boolean; href?: string; band?: boolean; button?: Button };
 /** One line of the screen, as wide as the screen. `band` marks the selected line and the lines of the preview. */
 export type Line = { parts: Part[]; band: boolean };
 
