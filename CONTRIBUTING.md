@@ -17,11 +17,11 @@ Lander has strict design rules, so an agreement on the shape first keeps you fro
 
 ## Build from source
 
-The build needs [Bun](https://bun.com) 1.5.0. Run these commands in a checkout of this repository:
+The build needs the [Bun](https://bun.com) version that `packageManager` in `package.json` pins. [mise](https://mise.jdx.dev) installs and runs that version. Run these commands in a checkout of this repository:
 
 ```sh
-bun install --frozen-lockfile
-bun run build
+mise exec -- bun install --frozen-lockfile
+mise exec -- bun run build
 ```
 
 `bun run build` writes one binary, `dist/lander`. `dist/lander --version` prints `source`. Only the binary of a GitHub Release prints a version.

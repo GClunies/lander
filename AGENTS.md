@@ -7,17 +7,21 @@ Lander is a terminal program that executes software work with agents. These rule
 - Read `GLOSSARY.md`. Use each word of it with its one meaning.
 - Read the files of `docs/product-intent` and `docs/architecture-intent` that your change touches. A conflict with a rule is a bug.
 
+## The Bun version
+
+Put `mise exec --` before each `bun` command of this repository, for example `mise exec -- bun run lint`. It runs the Bun version that `package.json` pins. The shell of a harness can put another Bun first on the PATH.
+
 ## Before a PR
 
-Run these commands. Each one must pass. CI runs the same commands on macOS.
+Run these commands. Each one must pass. CI runs the same `bun` commands on macOS.
 
 ```sh
-bun install --frozen-lockfile
-bun run lint
-bun run check:boundaries
-bun run check:architecture
-bun run test
-bun run test:tui
+mise exec -- bun install --frozen-lockfile
+mise exec -- bun run lint
+mise exec -- bun run check:boundaries
+mise exec -- bun run check:architecture
+mise exec -- bun run test
+mise exec -- bun run test:tui
 ```
 
 Then do these steps:
