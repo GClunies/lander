@@ -49,7 +49,7 @@ async function until(done: () => boolean): Promise<void> {
 
 /** The signal that telemetry writes when it sees the merge of the PR of acme/data. */
 function mergeSignal(db: Database, pullRequestId: number, number: number, commit: string): void {
-  db.run("INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES (?, 1500, ?, ?, ?)", [
+  db.run("INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES (?, 'merged', 1500, ?, ?, ?)", [
     `pull_request:acme/data#${number}:merged:${commit}`,
     pullRequestId,
     `PR ${number} merged as ${commit.slice(0, 7)}`,
@@ -206,7 +206,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
 
   expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence }, control.config.repos, 3_000)).toEqual({ key: "#14", commit: merge });
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), reason: "QA passed on dev, waiting for staging" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), waits: { kind: "agent" }, reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"));
 
   world.branches.staging?.push(merge);
@@ -214,7 +214,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: rung(2, "staging"), reason: "live on staging, waiting for the QA report" });
   recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] }, control.config.repos, 3_000);
   await poll();
-  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), reason: "QA passed on staging, waiting for prod" });
+  expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), waits: { kind: "agent" }, reason: "QA passed on staging, waiting for prod" });
   await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
 
   world.branches.main?.push(merge);
@@ -350,6 +350,7 @@ test("telemetry runs the QA check of the rung only after a passing QA report for
   await poll();
   expect(await checks()).toEqual([merge]);
   expect(db.query("SELECT qa_run_id, exit_code, failure, ran_at FROM qa_check_run").all()).toEqual([{ qa_run_id: 1, exit_code: 0, failure: null, ran_at: 2_000 }]);
+  expect(db.query("SELECT step FROM signal WHERE source_id = 'qa_check:1'").get()).toEqual({ step: "qa" });
   expect(db.query("SELECT command, output FROM evidence").all()).toEqual([{ command: evidence[0].command, output: evidence[0].output }]);
   await until(() => facts().includes("the QA check passed on dev for the merge commit aaaaaaa of PR 12: https://github.com/acme/data/pull/12"));
   // The pass of the QA check lets the merge commit go on in the same poll, and staging holds it already.

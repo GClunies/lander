@@ -32,7 +32,7 @@ async function agentHome() {
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'One agent for one Issue', '', 'https://github.com/acme/data/issues/14', 'open');
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's14', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
-    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
+    INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('check', 'ci', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
   `);
   return { home, db };
 }
@@ -110,7 +110,7 @@ test("after SIGTERM, telemetry starts no new poll and no new delivery, and it ex
     child.kill("SIGTERM");
     await until(() => lines.includes("SIGTERM"));
     // A new signal of #14, written by another process, as a poll of a board writes it.
-    db.exec("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('comment', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')");
+    db.exec("INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('comment', 'review', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')");
     // Two times the wait that GitHub asks for, and many reads of the database by telemetry.
     await Bun.sleep(2_500);
     writeFileSync(join(home, "release"), "");
@@ -132,7 +132,7 @@ test("a delivery that fails on each read of the agents writes its warning one ti
     await until(() => tries() === 1);
     // Each commit of another process makes telemetry try the delivery again, and the warning of a try comes before the next try.
     for (const [index, source] of ["c2", "c3", "c4"].entries()) {
-      db.run("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES (?, 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')", [source]);
+      db.run("INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES (?, 'review', 2100, 1, 'alice commented on #14', 'https://github.com/acme/data/issues/14')", [source]);
       await until(() => tries() >= index + 2);
     }
     expect(lines.filter((line) => line.startsWith("warning: The delivery"))).toEqual(["warning: The delivery to agent 1 failed, and the next status of the agent tries again. Error: The harness refused the prompt."]);

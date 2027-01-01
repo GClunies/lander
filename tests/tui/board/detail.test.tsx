@@ -119,8 +119,8 @@ test("the detail pane keeps its scroll under the help and under the editor, whic
   select(shown, github);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines[3] === "  #14 · data · GitHub");
-  // The description is the field that enter opens in the editor. Its heading is the last line of the pane after 7 tabs.
-  for (let step = 0; step < 7; step += 1) setup.mockInput.pressTab();
+  // The description is the field that enter opens in the editor. Its heading is the last line of the pane after 8 tabs.
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
   await waitFor((lines) => lines[15] === "› Description");
   setup.mockInput.pressKey("j");
   await setup.mockMouse.scroll(10, 0, "down");

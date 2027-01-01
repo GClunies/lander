@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import { ciPhrases, type CiState } from "../../core/rows.ts";
-import { recordSignal } from "../../core/signal.ts";
+import { recordSignal, type SignalStep } from "../../core/signal.ts";
 import { type GitHub, ownerAndName } from "../github.ts";
 import * as shapes from "../shapes.ts";
 
@@ -17,8 +17,8 @@ export type PullRow = { readonly db: Database; readonly now: () => number; reado
 /** The write of the facts that one read of GitHub gave for a PR. Call it in a transaction. */
 export type FactsWrite = (row: PullRow) => void;
 
-/** One change that telemetry saw: the ID of the change, the sentence that the agent gets, and a link. */
-export type Change = { source_id: string; fact: string; url: string };
+/** One change that telemetry saw: the ID of the change, the sentence that the agent gets, a link, and the step of the Lifecycle that it stands under. */
+export type Change = { source_id: string; fact: string; url: string; step: SignalStep };
 
 /** The account type that GitHub gives tells a person from a bot. */
 const authorKinds = { User: "person", Bot: "bot" } as const;
@@ -72,6 +72,11 @@ function commitsOf(pr: PullCommits): string[] {
   return [...new Set([pr.head_sha, ...(pr.merge_sha === null ? [] : [pr.merge_sha])])];
 }
 
+/** The step of a fact of one of the commits of `commitsOf`: CI for the head commit, and QA for a merge commit that is not the head commit. */
+function stepOf(pr: PullCommits, sha: string): SignalStep {
+  return sha === pr.head_sha ? "ci" : "qa";
+}
+
 /**
  * The reads of the checks that the rules of base branches require, by GitHub repository and base branch, so that one poll reads the
  * rules of a base branch one time for all of its PRs.
@@ -104,7 +109,7 @@ const checkRuns: Source = async (github, pr) => {
       for (const run of newest.values()) {
         const state = ciState(run);
         const { changes } = upsert.run({ pull_request_id: row.id, commit_sha: sha, name: run.name, state });
-        signal(row, changes, { source_id: `check_run:${pr.github_repo}#${pr.number}:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrase(run)} on ${place}`, url: run.html_url });
+        signal(row, changes, { source_id: `check_run:${pr.github_repo}#${pr.number}:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrase(run)} on ${place}`, url: run.html_url, step: stepOf(pr, sha) });
       }
     }
   };
@@ -155,7 +160,7 @@ const reviews: Source = async (github, pr) => {
         state,
         submitted_at: Date.parse(review.submitted_at),
       });
-      signal(row, changes, { source_id: `review:${review.node_id}:${state}`, fact: reviewFacts[state](review.user.login, pr.number), url: review.html_url });
+      signal(row, changes, { source_id: `review:${review.node_id}:${state}`, fact: reviewFacts[state](review.user.login, pr.number), url: review.html_url, step: "review" });
     }
   };
 };
@@ -211,7 +216,7 @@ const conversation: Source = async (github, pr) => {
     upsertText(row, pullRequest, null);
     for (const comment of pullRequest.comments.nodes) {
       const changes = upsertText(row, comment, null);
-      signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented on PR ${pr.number}`, url: comment.url });
+      signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented on PR ${pr.number}`, url: comment.url, step: "review" });
     }
     for (const thread of pullRequest.reviewThreads.nodes) {
       const comments = thread.comments.nodes;
@@ -219,38 +224,39 @@ const conversation: Source = async (github, pr) => {
       const changes = upsertThread.run({ source_id: thread.id, pull_request_id: row.id, resolved: Number(thread.isResolved) }).changes;
       // A thread can be resolved, opened again, and resolved again. The count of its comments is part of the ID, so the
       // second resolve gets its own signal when the thread has a new comment.
-      signal(row, changes, { source_id: `thread:${thread.id}:${state}:${comments.length}`, fact: `a review thread on PR ${pr.number} is ${state}`, url: comments[0].url });
+      signal(row, changes, { source_id: `thread:${thread.id}:${state}:${comments.length}`, fact: `a review thread on PR ${pr.number} is ${state}`, url: comments[0].url, step: "review" });
       for (const comment of comments) {
         const changes = upsertText(row, comment, thread.id);
-        signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented in a review thread on PR ${pr.number}`, url: comment.url });
+        signal(row, changes, { source_id: `comment:${comment.id}:${comment.updatedAt}`, fact: `${shapes.authorOf(comment.author).name} commented in a review thread on PR ${pr.number}`, url: comment.url, step: "review" });
       }
     }
   };
 };
 
 /**
- * Writes the workflow runs. The event of a run never changes, so only the insert writes it, and a row from before Lander read the event keeps
+ * Writes the workflow runs of the commits of the PR. The event of a run never changes, so only the insert writes it, and a row from before Lander read the event keeps
  * none. A new attempt keeps the ID of its run and can end before a poll sees it run, so each attempt and state gives its signal, also when
  * the state of the row stays.
  */
-function writeRuns(row: PullRow, githubRepo: string, runs: z.output<typeof shapes.workflowRuns>["workflow_runs"]): void {
+function writeRuns(row: PullRow, pr: PullCommits, runs: z.output<typeof shapes.workflowRuns>["workflow_runs"]): void {
   const upsert = row.db.query<never, { source_id: string; github_repo: string; workflow: string; event: string; branch: string; commit_sha: string; state: CiState }>(
     "INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $event, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
   );
   for (const run of runs) {
     const state = ciState(run);
-    upsert.run({ source_id: String(run.id), github_repo: githubRepo, workflow: run.path, event: run.event, branch: run.head_branch, commit_sha: run.head_sha, state });
+    upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, event: run.event, branch: run.head_branch, commit_sha: run.head_sha, state });
     signal(row, 1, {
       source_id: `workflow_run:${run.id}:${run.run_attempt}:${state}`,
       fact: `workflow \`${run.path}\` ${ciPhrase(run)} on \`${run.head_branch}\` at ${short(run.head_sha)}`,
       url: run.html_url,
+      step: stepOf(pr, run.head_sha),
     });
   }
 }
 
 const workflowRuns: Source = async (github, pr) => {
   const pages = await inTurn(commitsOf(pr), (sha) => github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${sha}&per_page=100`, shapes.workflowRuns));
-  return (row) => writeRuns(row, pr.github_repo, pages.flatMap((page) => page.workflow_runs));
+  return (row) => writeRuns(row, pr, pages.flatMap((page) => page.workflow_runs));
 };
 
 /** The time after a merge in which GitHub starts each workflow run of its event `push`. In a measure of real merges, each one started in 7 seconds or less. */
@@ -265,7 +271,7 @@ const mergeRuns: Source = async (github, pr, { now }) => {
   const startedAt = now();
   const { workflow_runs } = await github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${pr.merge_sha}&event=push&per_page=100`, shapes.workflowRuns);
   return (row) => {
-    writeRuns(row, pr.github_repo, workflow_runs);
+    writeRuns(row, pr, workflow_runs);
     row.db.query<never, [number, number]>("UPDATE pull_request SET push_runs_read = 1 WHERE id = ? AND push_runs_read = 0 AND merged_at <= ?").run(row.id, startedAt - pushRunsStart);
   };
 };
@@ -288,6 +294,7 @@ const deployments: Source = async (github, pr) => {
         source_id: `deployment_status:${status.node_id}`,
         fact: `the deployment of ${short(deployment.sha)} to \`${deployment.environment}\` ${deploymentPhrases[status.state]}`,
         url: `https://github.com/${pr.github_repo}/pull/${pr.number}`,
+        step: "qa",
       });
     }
   };

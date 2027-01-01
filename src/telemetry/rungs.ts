@@ -133,6 +133,7 @@ function link(poll: Poll, promotion: Promotion, merged: MergedPullRequest): void
       issue_id: null,
       fact: `promotion PR ${promotion.number} to ${promotion.rung} carries PR ${merged.number}`,
       url: promotion.url,
+      step: "qa",
     });
   });
 }
@@ -181,6 +182,7 @@ function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
       issue_id: null,
       fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is live on ${next.rung.name}`,
       url: pullRequest.url,
+      step: "qa",
     });
   });
 }
@@ -254,6 +256,7 @@ function recordWait(poll: Poll, config: Config, climb: Climbing): void {
       issue_id: null,
       fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is still not live on ${next.rung.name} after ${(intervals * waitInterval) / 60_000} minutes`,
       url: pullRequest.url,
+      step: "qa",
     }, next.rung.id);
   });
 }

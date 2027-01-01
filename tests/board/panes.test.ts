@@ -35,16 +35,35 @@ const stored: StoredIssue = {
     estimate: null,
   },
 };
-const detail: IssueDetail = { repo: "data", url: "https://github.com/acme/data/issues/1", pullRequests: [], signals: [] };
+const detail: IssueDetail = {
+  repo: "data",
+  url: "https://github.com/acme/data/issues/1",
+  stage: { kind: "ready", reason: "no agent yet" },
+  older_open: false,
+  merge: null,
+  agent_id: null,
+  pullRequests: [],
+  blockers: [],
+  newest: null,
+  signals: [],
+  started_at: null,
+  done_at: null,
+  ended: undefined,
+};
 /** The sections of the pane of #1, `width` cells wide, with the changes of its values and of its detail. */
 const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: Partial<IssueDetail> = {}, followUps: FollowUp[] = [], selected: Stop = "title") =>
-  issueSections({ stored: { ...stored, values: { ...stored.values, ...values } }, detail: { ...detail, ...more }, followUps, writes: [], drafts: [] }, selected, undefined, now, { width, height: 40 });
+  issueSections(
+    { stored: { ...stored, values: { ...stored.values, ...values } }, detail: { ...detail, ...more }, agent: undefined, followUps, writes: [], drafts: [] },
+    { selected, open: undefined, unfolded: false },
+    now,
+    { width, height: 40 },
+  );
 
 const pull = (number: number, state: "open" | "merged") => ({ number, url: `https://github.com/acme/data/pull/${number}`, state });
 
-test.each([84, 120])("the detail pane of an Issue shows its key with its PRs, its title, its fields, its signals, and its body, in %i columns", (width) => {
+test.each([84, 120])("the detail pane of an Issue shows its key with its PRs, its title, its fields, its Lifecycle, and its body, in %i columns", (width) => {
   const column = (left: string, right: string) => `${left.padEnd(width / 2)}${right}`;
-  const sections = pane(width, { body: "Write it." }, { pullRequests: [pull(52, "open"), pull(50, "merged")], signals: [{ observed_at: now - 5 * 60_000, fact: "PR 52 opened", url: "" }] });
+  const sections = pane(width, { body: "Write it." }, { pullRequests: [pull(52, "open"), pull(50, "merged")], signals: [{ step: "pr", observed_at: now - 5 * 60_000, fact: "PR 52 opened", url: "" }] });
   expect(paneRows(sections)).toEqual([
     "  #1 · data · GitHub · PR 52 open · PR 50 merged",
     "",
@@ -56,8 +75,9 @@ test.each([84, 120])("the detail pane of an Issue shows its key with its PRs, it
     column("  Blockers   none", "  Assignees  none"),
     column("", "  Milestone  none"),
     "",
-    "  Signals",
-    "   5m  PR 52 opened",
+    `  ▸ Lifecycle${"2 of 10 steps · 1 signal".padStart(width - 14)}`,
+    "  · Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+    `  ◔ Ready. Nothing blocks it.${"⇧enter start an agent".padStart(width - 30)}`,
     "",
     "  Description",
   ]);
@@ -98,7 +118,7 @@ test("the texts pane of an agent shows the closing report of a done end with its
   expect(text(textsLines(7, upgrade, [], now, 60))).not.toContain(" Closing report");
 });
 
-test("the detail pane of an Issue shows its follow-ups between its signals and its description, with the keys on the buttons of the selected one, the reason of a failed create, and one line with its result for a used one", () => {
+test("the detail pane of an Issue shows its follow-ups between its Lifecycle and its description, with the keys on the buttons of the selected one, the reason of a failed create, and one line with its result for a used one", () => {
   const open = (id: number, failure: string | null): FollowUp => ({ id, title: "Name the export limit", body: "The guide does not name the limit of an export.", result: { kind: "open", failure } });
   const used = (id: number, result: FollowUp["result"]): FollowUp => ({ id, title: "Retry", body: "The export does not retry after a timeout of the network, and it shows no reason.", result });
   const followUps = [open(1, "HTTP 403: no access"), open(2, null), used(3, { kind: "created", key: "#57", url: "https://github.com/acme/data/issues/57" }), used(4, { kind: "pending" }), used(5, { kind: "dismissed" })];
@@ -106,7 +126,7 @@ test("the detail pane of an Issue shows its follow-ups between its signals and i
   const rows = paneRows(sections);
   const proposed = '    → Proposed: create an Issue, "Name the export limit"';
   expect(rows.slice(rows.indexOf("  Follow-up") - 2, rows.indexOf("  Description"))).toEqual([
-    "  none",
+    `  ◔ Ready. Nothing blocks it.${"⇧enter start an agent".padStart(54)}`,
     "",
     "  Follow-up",
     "› · The guide does not name the limit of an export.",

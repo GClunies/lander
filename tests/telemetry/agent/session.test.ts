@@ -43,7 +43,7 @@ test("a start where the harness asks first writes the agent with its tab and no 
   expect({ contacts, errors }).toEqual({ contacts: [{ kind: "needs_user", reason: "permission" }], errors: [] });
   stop();
 
-  recordSignal(db, { source_id: "comment:1", observed_at: 2_000, pull_request_id: null, issue_id: 1, fact: "alice commented on #14", url: "https://github.com/acme/data/issues/14#issuecomment-1" });
+  recordSignal(db, { source_id: "comment:1", observed_at: 2_000, pull_request_id: null, issue_id: 1, fact: "alice commented on #14", url: "https://github.com/acme/data/issues/14#issuecomment-1", step: "review" });
   telemetry.reconcile();
   await Bun.sleep(20);
   expect(db.query("SELECT signal_id FROM delivery").all()).toEqual([]);

@@ -68,5 +68,6 @@ export function recordQaCheck(db: Database, { qa_run_id, climb, pullRequest }: Q
     issue_id: null,
     fact: `the QA check ${checkPhrase(end, climb.rung.name)} for the merge commit ${climb.commit.slice(0, 7)} of PR ${pullRequest.number}`,
     url: pullRequest.url,
+    step: "qa",
   });
 }

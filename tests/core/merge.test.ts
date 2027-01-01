@@ -260,7 +260,7 @@ test("the answers survive a close and a new open of the database file, as after 
 });
 
 test("a PR whose CI passed and that conflicts with its base branch gets no mergeable fact, and its agent gets one fact for each head commit that GitHub judged, and none for a push that GitHub has not judged yet", async () => {
-  const { telemetry, warnings, facts, stageOf, reconcile, push, judge, cell } = await merging();
+  const { db, telemetry, warnings, facts, stageOf, reconcile, push, judge, cell } = await merging();
   judge("conflict");
   await reconcile();
   await until(() => facts().length === 1);
@@ -284,6 +284,7 @@ test("a PR whose CI passed and that conflicts with its base branch gets no merge
   await reconcile();
   await until(() => facts().length === 3);
   expect(facts()).toEqual([baseFact.conflict(1), baseFact.conflict(2), mergeableFact(3, "askEvery")]);
+  expect(db.query("SELECT step FROM signal ORDER BY id").all()).toEqual([{ step: "pr" }, { step: "pr" }, { step: "merged" }]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });

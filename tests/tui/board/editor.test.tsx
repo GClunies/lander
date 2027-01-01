@@ -19,7 +19,7 @@ function bodyDraft(db: Database) {
 }
 
 /** The tabs from the title of a GitHub Issue, which is selected when its detail pane opens, to its description. */
-const tabsToBody = 7;
+const tabsToBody = 8;
 
 /** Opens the detail pane of the selected Issue again, selects its description, opens the editor on it, and waits for its title. */
 async function openBody({ setup, waitFor }: Shown, key = "#14") {

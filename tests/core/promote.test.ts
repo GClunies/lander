@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { sayPromoteYes } from "../../src/core/promote.ts";
 import { recordRungs } from "../../src/core/rungs/rungs.ts";
-import { readWork } from "../../src/core/work.ts";
+import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { scene, startAgent } from "../telemetry/scene.ts";
 
@@ -80,7 +80,8 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   const { db, control, stageOf, facts, reconcile, telemetry } = await passedBefore("prod");
   await reconcile();
   const waiting = stageOf();
-  expect(waiting).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "press y to allow the promotion to prod" });
+  expect(waiting).toMatchObject({ kind: "qa-passed", rung: "staging", waits: { kind: "yes" }, reason: "press y to allow the promotion to prod" });
+  expect<unknown>(readIssueDetail(db, control.config, 1).stage).toEqual(waiting);
   expect(facts()).toEqual([]);
 
   expect(waiting === undefined ? undefined : sayPromoteYes(db, control.config, waiting, 3_000)).toBe("prod");
@@ -91,7 +92,7 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   await until(() => facts().length === 1);
   expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
   const after = stageOf();
-  expect(after).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
+  expect(after).toMatchObject({ kind: "qa-passed", rung: "staging", waits: { kind: "agent" }, reason: "QA passed on staging, waiting for prod" });
   expect(after === undefined ? undefined : sayPromoteYes(db, control.config, after, 4_000)).toBeUndefined();
   telemetry.stop();
 });

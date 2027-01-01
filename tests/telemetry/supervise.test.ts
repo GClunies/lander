@@ -40,6 +40,7 @@ async function supervised(change: (control: Control) => Control = (control) => c
       issue_id: "issue_id" in of ? of.issue_id : null,
       fact,
       url: `https://github.com/acme/data/${source}`,
+      step: "ci",
     });
   const facts = () => world.fake.prompts(agent.session).slice(1);
   const delivered = () => world.db.query<{ signal_id: number; agent_id: number; finished: number }, []>("SELECT signal_id, agent_id, finished FROM delivery ORDER BY signal_id").all();

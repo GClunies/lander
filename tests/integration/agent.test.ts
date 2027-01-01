@@ -50,6 +50,7 @@ test(
       issue_id: 40,
       fact: "Reply with the word two and nothing else",
       url: "https://github.com/acme/data/issues/40#issuecomment-1",
+      step: "review",
     });
     telemetry.reconcile();
     await until(() => contacts.slice(turns).some(({ kind }) => kind === "working") && contacts.at(-1)?.kind === "idle");

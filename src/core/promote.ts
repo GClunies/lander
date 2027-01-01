@@ -65,15 +65,16 @@ function approved(db: Database, pullRequestId: number): boolean {
 
 /**
  * The stage with the gate `promote_prod` of the Repo. A merge commit that can go to prod shows the wait for the yes of the user on the
- * board, or the wait for an approval of the promotion PR that carries it.
+ * board, or the wait for an approval of the promotion PR that carries it. Each other promotion waits for its agent.
  */
 export function withPromoteGate(db: Database, config: Config, result: Stage): Stage {
   if (result.kind !== "merged" && result.kind !== "qa-passed") return result;
   const settings = settingsOf(db, config, result.next);
-  const yes = settings === undefined ? "none" : yesOf(config, settings, result.next);
-  if (yes === "board" && saidAt(db, result.next) === null) return { ...result, reason: `press y to allow the promotion to ${result.next.rung.name}` };
+  if (settings === undefined || kindOf("promote", settings.rung.promote.kind).preference(settings.rung.promote) === undefined) return result;
+  const yes = yesOf(config, settings, result.next);
+  if (yes === "board" && saidAt(db, result.next) === null) return { ...result, waits: { kind: "yes" }, reason: `press y to allow the promotion to ${result.next.rung.name}` };
   const waiting = yes === "approval" ? openPromotions(db, result.next).find(({ id }) => !approved(db, id)) : undefined;
-  return waiting === undefined ? result : { ...result, reason: `waiting for an approval of promotion PR ${waiting.number}` };
+  return waiting === undefined ? { ...result, waits: { kind: "agent" } } : { ...result, waits: { kind: "approval", number: waiting.number }, reason: `waiting for an approval of promotion PR ${waiting.number}` };
 }
 
 /**
@@ -109,6 +110,7 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
       issue_id: null,
       fact: `the merge commit ${next.commit.slice(0, 7)} of PR ${pullRequest.number} can go to ${next.rung.name}`,
       url: pullRequest.url,
+      step: "qa",
     });
   }
   const carried = db.query<{ work_id: number }, [number]>("SELECT work_id FROM promotion_work WHERE pull_request_id = ? ORDER BY work_id");

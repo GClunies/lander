@@ -297,6 +297,7 @@ describe("a read by ID of the GitHub Issues that left the open read of GClunies/
       "#14 is closed",
       "#24 is closed",
     ]);
+    expect(db.query("SELECT DISTINCT step FROM signal WHERE observed_at = 2").all()).toEqual([{ step: "opened" }]);
     expect(github.warnings).toEqual([]);
   });
 

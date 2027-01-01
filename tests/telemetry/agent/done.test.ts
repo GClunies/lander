@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { endAsDone, moveAgent, readAgentEnd, readAgents } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { recordDoneFacts } from "../../../src/core/done.ts";
-import { recordSignal } from "../../../src/core/signal.ts";
+import { pullSourceId, recordSignal } from "../../../src/core/signal.ts";
 import { readWork } from "../../../src/core/work.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
@@ -52,11 +52,11 @@ async function supervised(landerToml = "rungs = []\n", prefixAfterStart?: string
   const clock = { now: 2_500 };
   const telemetry = superviseAgents({ ...world.control, config: later, now: () => clock.now }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
   const signal = (source: string, observed_at: number, fact: string) =>
-    recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, fact, url: `https://github.com/acme/data/${source}` });
+    recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, fact, url: `https://github.com/acme/data/${source}`, step: "review" });
   /** GitHub merges PR 12 as the commit m1, and a poll of telemetry sees it at the time 2000. */
   const merge = () => {
     world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
-    signal("merged", 2_000, "PR 12 merged as m1");
+    recordSignal(world.db, { source_id: pullSourceId("acme/data", 12, "merged", "m1"), observed_at: 2_000, pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m1", url: "https://github.com/acme/data/pull/12", step: "merged" });
   };
   const facts = () => world.fake.prompts(agent.session).slice(1);
   /** Whether telemetry wrote the time of the cleanup, which it writes after the last step of the cleanup. */
@@ -85,7 +85,7 @@ test("in a Repo with no rungs, the agent gets the merge fact and then one done f
   telemetry.reconcile();
   await until(() => facts().length === 1);
   expect(facts()).toEqual([
-    ["[signal 1] PR 12 merged as m1: https://github.com/acme/data/merged", "[signal 2] #14 is done: PR 12 merged, and the Repo has no QA rungs: https://github.com/acme/data/pull/12"].join("\n"),
+    ["[signal 1] PR 12 merged as m1: https://github.com/acme/data/pull/12", "[signal 2] #14 is done: PR 12 merged, and the Repo has no QA rungs: https://github.com/acme/data/pull/12"].join("\n"),
   ]);
   telemetry.reconcile();
   await Bun.sleep(50);
@@ -272,7 +272,7 @@ function requestAgent() {
     INSERT INTO work (id, agent_id, request) VALUES (1, 1, 'Fix the typo');
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 13, 'change', 1, 10, 'h1', 10, 'open');
   `);
-  const facts = () => db.query("SELECT source_id, observed_at, pull_request_id, fact, url FROM signal ORDER BY id").all();
+  const facts = () => db.query("SELECT source_id, step, observed_at, pull_request_id, fact, url FROM signal ORDER BY id").all();
   return { db, facts };
 }
 
@@ -301,12 +301,12 @@ test("a request gets one done fact when its PR merges, a fix PR that merges agai
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   recordDoneFacts(db, () => 30);
   recordDoneFacts(db, () => 40);
-  const first = { source_id: "done:1:m1", observed_at: 30, pull_request_id: 1, fact: "The request is done: PR 13 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/13" };
+  const first = { source_id: "done:1:m1", step: "done", observed_at: 30, pull_request_id: 1, fact: "The request is done: PR 13 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/13" };
   expect(facts()).toEqual([first]);
 
   db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (2, 'acme/data', 14, 'fix', 1, 50, 'h2', 50, 'merged', 'm2', 1)");
   recordDoneFacts(db, () => 60);
-  expect(facts()).toEqual([first, { source_id: "done:1:m2", observed_at: 60, pull_request_id: 2, fact: "The request is done: PR 14 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/14" }]);
+  expect(facts()).toEqual([first, { source_id: "done:1:m2", step: "done", observed_at: 60, pull_request_id: 2, fact: "The request is done: PR 14 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/14" }]);
 
   endAsDone(db, 1, "Done", 70);
   db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (3, 'acme/data', 15, 'fix', 1, 80, 'h3', 80, 'merged', 'm3', 1)");

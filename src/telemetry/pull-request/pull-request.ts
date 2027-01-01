@@ -4,7 +4,7 @@ import type { Config } from "../../core/config/load.ts";
 import { recordMergeVerdict } from "../../core/merge.ts";
 import { readyAfterMerge } from "../../core/project.ts";
 import { followedId, type MergeVerdict, type PullRequestRow, readWorkRows } from "../../core/rows.ts";
-import { pullSourceId, recordSignal } from "../../core/signal.ts";
+import { pullSourceId, recordSignal, type SignalStep } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
 import type { FailedRead } from "../process/background.ts";
@@ -41,14 +41,15 @@ function readySignals(db: Database, now: () => number, pullRequestId: number): v
       issue_id: issue.id,
       fact: `${issue.key} is ready, because no Issue blocks it now`,
       url: issue.url,
+      step: "ready",
     });
   }
 }
 
-function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; merged_at: number | null; fact: string } {
-  if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, merged_at: Date.parse(pull.merged_at), fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}` };
-  if (pull.state === "closed") return { state: "closed", merge_sha: null, merged_at: null, fact: `PR ${number} closed with no merge` };
-  return { state: "open", merge_sha: null, merged_at: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}` };
+function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; merged_at: number | null; fact: string; step: SignalStep } {
+  if (pull.merged) return { state: "merged", merge_sha: pull.merge_commit_sha, merged_at: Date.parse(pull.merged_at), fact: `PR ${number} merged as ${short(pull.merge_commit_sha)}`, step: "merged" };
+  if (pull.state === "closed") return { state: "closed", merge_sha: null, merged_at: null, fact: `PR ${number} closed with no merge`, step: "pr" };
+  return { state: "open", merge_sha: null, merged_at: null, fact: `PR ${number} is open, with the head commit ${short(pull.head.sha)}`, step: "pr" };
 }
 
 /**
@@ -84,13 +85,13 @@ export type PullRead = {
 export async function readPull(github: GitHub, githubRepo: string, number: number): Promise<PullRead> {
   const pull = await github.get(`/repos/${githubRepo}/pulls/${number}`, shapes.pull);
   const commit = await github.get(`/repos/${githubRepo}/git/commits/${pull.head.sha}`, shapes.gitCommit);
-  const { state, merge_sha, merged_at, fact } = pullState(number, pull);
+  const { state, merge_sha, merged_at, fact, step } = pullState(number, pull);
   return {
     github_repo: githubRepo,
     number,
     opened_at: Date.parse(pull.created_at),
     row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha, merged_at },
-    change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url },
+    change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url, step },
     title: pull.title,
     body: pull.body ?? "",
     base: pull.base.ref,

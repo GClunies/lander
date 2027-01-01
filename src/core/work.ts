@@ -1,11 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { type Config, repoNames } from "./config/load.ts";
 import { ownerOf, type TrackerName } from "./config/user-file.ts";
-import { type AgentRow, readAgents, undeliveredSignals } from "./agent.ts";
+import { type AgentEnd, type AgentRow, type EndReason, readAgents, undeliveredSignals } from "./agent.ts";
+import { doneAt } from "./done.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
-import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
-import { olderPullRequestOpen, openBlockers, stage, type Stage } from "./stage.ts";
+import { type CiState, readIssueRows, type RungName, rungNames, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
+import type { SignalStep } from "./signal.ts";
+import { ciOf, type Counted, countedWorkflows, newestPullRequest, olderPullRequestOpen, openBlockers, stage, type Stage } from "./stage.ts";
 import { estimateLabel, type Phase } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
@@ -52,6 +54,9 @@ export type IssueWork = {
   write_pending: boolean;
 };
 
+/** Where an Issue is: its stage, with what the board needs to show who acts on it. */
+type Progress = Pick<IssueWork, "stage" | "older_open" | "merge">;
+
 /** An Issue that closed in its Tracker and that has no `work` row, so it has no stage. */
 export type ClosedIssue = Omit<IssueWork, "stage"> & { stage: null };
 
@@ -78,14 +83,47 @@ export type Work = {
   undelivered: ReadonlySet<number>;
 };
 
+/** Why and when an agent of an Issue ended. */
+type LastEnd = { reason: EndReason | AgentEnd["reason"]; ended_at: number };
+
+/** A check or a workflow run that decides the stage, or a rung: queued before the merge commit is live there, and running until its QA ended. */
+export type NamedRun = Counted | { kind: "rung"; name: RungName; state: CiState };
+
 /**
- * The name of the Repo of one Issue and its URL, its PRs with the promotion PRs that carry it, and the signals of the Issue and of these PRs.
+ * The name of the Repo of one Issue and its URL, where the Issue is, its PRs with the promotion PRs that carry it, the signals of the Issue
+ * and of these PRs, and the start and the last end of its agent.
  */
-export type IssueDetail = {
+export type IssueDetail = (Progress | Pick<ClosedIssue, keyof Progress>) & {
+  agent_id: number | null;
   repo: string;
   url: string;
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
-  signals: { observed_at: number; fact: string; url: string }[];
+  /** The keys of the open blockers of an open Issue, oldest first. */
+  blockers: string[];
+  /**
+   * The newest change PR or fix PR, which decides the stage, or null with no PR. `ci` has the runs that decide CI of its head commit. `merge_runs`
+   * has the workflow runs that its merge started, and `rungs` has each rung of its climb in order, both empty before the merge. `threads` is the
+   * count of its review threads, and `qa_at` is the time of the newest QA report of its merge commit.
+   */
+  newest: {
+    number: number;
+    head_sha: string;
+    merge_sha: string | null;
+    base_branch: string | null;
+    ci: NamedRun[];
+    merge_runs: NamedRun[];
+    rungs: NamedRun[];
+    threads: number;
+    qa_at: number | null;
+  } | null;
+  /** Oldest first. */
+  signals: { step: SignalStep; observed_at: number; fact: string; url: string }[];
+  /** The start of the agent of the Issue, or null with no agent or for an agent with no start time. */
+  started_at: number | null;
+  /** When the Issue was done, from `doneAt`, or null before. */
+  done_at: number | null;
+  /** The last end of an agent of the Issue, also of one that kept no rows, or undefined while the Issue has an agent that did not end. */
+  ended: LastEnd | undefined;
 };
 
 /** The SQL that selects the PRs of an Issue: its change PRs, its fix PRs, and the promotion PRs that carry it. `issueId` is the SQL of the ID of the Issue. */
@@ -103,16 +141,42 @@ export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
 export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
+/** Where the Issue or request of the rows is. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
+function progressOf(db: Database, config: Config, rows: WorkRows | UnstartedRows): Progress {
+  const now = withPromoteGate(db, config, stage(rows));
+  return { stage: now, older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests), merge: mergeKindOf(db, config, now) };
+}
+
+/** The newest PR of the rows, as `IssueDetail` describes it. */
+function newestOf(db: Database, rows: WorkRows | UnstartedRows): IssueDetail["newest"] {
+  const newest = "pullRequests" in rows ? newestPullRequest(rows.pullRequests) : undefined;
+  if (!("pullRequests" in rows) || newest === undefined) return null;
+  const { id, number, head_sha, merge_sha, base_branch } = newest;
+  const byName = (runs: NamedRun[]) => runs.toSorted((a, b) => a.name.localeCompare(b.name));
+  const rungState = (rungId: number): CiState => {
+    if (!rows.deployments.some((d) => d.rung_id === rungId && d.commit_sha === merge_sha)) return "queued";
+    const qa = rows.qaRuns.find((q) => q.rung_id === rungId && q.commit_sha === merge_sha);
+    if (qa === undefined || (qa.result === "pass" && qa.qa_check !== null && qa.check === null)) return "running";
+    return qa.result === "fail" || (qa.check !== null && qa.check.exit_code !== 0) ? "failed" : "passed";
+  };
+  return {
+    number,
+    head_sha,
+    merge_sha,
+    base_branch,
+    ci: byName(ciOf(rows, newest)),
+    merge_runs: byName(countedWorkflows(rows.mergeRuns, newest)),
+    rungs: merge_sha === null ? [] : rows.rungs.toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name)).map((rung) => ({ kind: "rung", name: rung.name, state: rungState(rung.id) })),
+    threads: rows.threads.filter((thread) => thread.pull_request_id === id).length,
+    qa_at: db.query<{ at: number | null }, [number, string | null]>("SELECT max(reported_at) AS at FROM qa_run WHERE work_id = (SELECT work_id FROM pull_request WHERE id = ?) AND commit_sha = ?").get(id, merge_sha)?.at ?? null,
+  };
+}
+
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {
   const named = db.query<Omit<Repo, "owner">, [string]>("SELECT id, name FROM repo WHERE name IN (SELECT value FROM json_each(?))").all(repoNames(config.repos));
   const repos = config.repos.flatMap((entry): Repo[] => named.filter(({ name }) => name === entry.name).map((row) => ({ ...row, owner: ownerOf(entry) })));
   const repoIds = JSON.stringify(repos.map(({ id }) => id));
-  /** Where the Issue or request is, from its rows. */
-  const progress = (rows: WorkRows | UnstartedRows) => {
-    const now = withPromoteGate(db, config, stage(rows));
-    return { stage: now, older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests), merge: mergeKindOf(db, config, now) };
-  };
   // One read gives the open and the closed Issues, so an Issue that closes at that time is in one of the two lists.
   const rows = db
     .query<Omit<IssueWork, "short_status" | "assignees" | "labels" | "blockers" | "stage" | "older_open" | "merge" | "write_pending"> & { tracker: TrackerName; assignees: string; labels: string; write_pending: number }, [string, string]>(
@@ -140,7 +204,7 @@ export function readWork(db: Database, config: Config): Work {
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => {
       const own = readIssueRows(db, issue.id);
-      return { ...issue, blockers: issue.state === "open" ? openBlockers(own) : [], ...progress(own) };
+      return { ...issue, blockers: issue.state === "open" ? openBlockers(own) : [], ...progressOf(db, config, own) };
     }),
     closed: rows.filter((issue) => !hasStage(issue)).map((issue) => ({ ...issue, blockers: [], stage: null, older_open: false, merge: null })),
     requests: db
@@ -150,7 +214,7 @@ export function readWork(db: Database, config: Config): Work {
         FROM work JOIN agent ON agent.id = work.agent_id WHERE work.request IS NOT NULL AND agent.repo_id IN (SELECT value FROM json_each(?)) ORDER BY work.id`,
       )
       .all(repoIds)
-      .map((request) => ({ ...request, ...progress(readWorkRows(db, request.id)) })),
+      .map((request) => ({ ...request, ...progressOf(db, config, readWorkRows(db, request.id)) })),
     creates: readWrites(db, "pending").flatMap((write) => (write.kind === "create" && repos.some(({ id }) => id === write.repo_id) ? [write] : [])),
     agents,
     undelivered: new Set(agents.flatMap(({ id }) => (undeliveredSignals(db, id).length > 0 ? [id] : []))),
@@ -174,24 +238,42 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
 }
 
 /**
- * The Repo, the URL, the PRs, and the signals of one Issue, newest first, also of an Issue that left the work. Of the facts of the wait of a PR for one rung, only the newest one shows. An ID with no Issue throws.
+ * The detail of one Issue, also of an Issue that left the work, with its stage as `readWork` gives it, which is null for
+ * a closed Issue that no agent has, its PRs newest first, and its signals oldest first, in one read of the database, because telemetry can end
+ * the agent at that time. An ID with no Issue throws.
  */
-export function readIssueDetail(db: Database, issueId: number): IssueDetail {
-  const issue = db.query<{ repo: string; url: string }, [number]>("SELECT repo.name AS repo, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.id = ?").get(issueId);
-  if (issue === null) throw new Error(`No Issue has the ID ${issueId}.`);
-  return {
-    ...issue,
-    pullRequests: db
-      .query<IssueDetail["pullRequests"][number], [number]>(
-        `SELECT number, 'https://github.com/' || github_repo || '/pull/' || number AS url, state FROM pull_request WHERE id IN (${pullRequestsOf("?1")}) ORDER BY opened_at DESC, id DESC`,
-      )
-      .all(issueId),
-    signals: db
-      .query<IssueDetail["signals"][number], [number]>(
-        `SELECT observed_at, fact, url FROM signal WHERE (issue_id = ?1 OR pull_request_id IN (${pullRequestsOf("?1")}))
-          AND (wait_rung_id IS NULL OR id = (SELECT max(id) FROM signal AS wait WHERE wait.pull_request_id = signal.pull_request_id AND wait.wait_rung_id = signal.wait_rung_id))
-        ORDER BY observed_at DESC, id DESC`,
-      )
-      .all(issueId),
-  };
+export function readIssueDetail(db: Database, config: Config, issueId: number): IssueDetail {
+  return db.transaction((): IssueDetail => {
+    const issue = db.query<{ repo: string; url: string; state: IssueWork["state"] }, [number]>("SELECT repo.name AS repo, issue.url, issue.state FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.id = ?").get(issueId);
+    if (issue === null) throw new Error(`No Issue has the ID ${issueId}.`);
+    const work = db
+      .query<{ id: number; agent_id: number; started_at: number | null }, [number]>("SELECT work.id, work.agent_id, agent.started_at FROM work JOIN agent ON agent.id = work.agent_id WHERE work.issue_id = ?")
+      .get(issueId);
+    const rows = readIssueRows(db, issueId);
+    return {
+      repo: issue.repo,
+      url: issue.url,
+      ...(issue.state === "closed" && work === null ? { stage: null, older_open: false, merge: null } : progressOf(db, config, rows)),
+      pullRequests: db
+        .query<IssueDetail["pullRequests"][number], [number]>(
+          `SELECT number, 'https://github.com/' || github_repo || '/pull/' || number AS url, state FROM pull_request WHERE id IN (${pullRequestsOf("?1")}) ORDER BY opened_at DESC, id DESC`,
+        )
+        .all(issueId),
+      blockers: issue.state === "open" ? openBlockers(rows) : [],
+      newest: newestOf(db, rows),
+      signals: db
+        .query<IssueDetail["signals"][number], [number]>(
+          `SELECT step, observed_at, fact, url FROM signal WHERE issue_id = ?1 OR pull_request_id IN (${pullRequestsOf("?1")})
+            ORDER BY observed_at, id`,
+        )
+        .all(issueId),
+      agent_id: work?.agent_id ?? null,
+      started_at: work?.started_at ?? null,
+      done_at: work === null ? null : (doneAt(db, work.id) ?? null),
+      ended:
+        db
+          .query<LastEnd, [number, number | null]>("SELECT reason, ended_at FROM agent_end WHERE CASE WHEN ?2 IS NULL THEN issue_id = ?1 ELSE agent_id = ?2 AND issue_id IS NULL END ORDER BY ended_at DESC, id DESC LIMIT 1")
+          .get(issueId, work?.agent_id ?? null) ?? undefined,
+    };
+  })();
 }

@@ -60,6 +60,7 @@ export function writeProject(poll: Writing, tracker: TrackerName, project: Track
     issue_id: null,
     fact: old === null ? `found the Project ${project.title}` : `the Project ${project.title} changed`,
     url: project.url,
+    step: "opened",
   });
   return id;
 }
@@ -126,6 +127,7 @@ function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, state
     issue_id: id,
     fact: old === null || old.state !== row.state ? stateFact : `${issue.key} changed`,
     url: issue.url,
+    step: "opened",
   });
   return id;
 }
@@ -151,7 +153,7 @@ function writeBlockers(poll: Writing, tracker: TrackerName, issue: TrackerIssue,
     .query<Linked, [number]>("SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?")
     .all(id);
   const link = (blocker: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
+    signal(poll, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url, step: "ready" });
   for (const blocker of wanted.filter((row) => !linked.some((other) => other.id === row.id))) {
     poll.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (?, ?)", [id, blocker.id]);
     link(blocker, "added", `${blocker.key} blocks ${issue.key}`);
@@ -172,7 +174,7 @@ function writeParent(poll: Writing, tracker: TrackerName, issue: TrackerIssue, i
   if ((old?.id ?? null) === (parent?.id ?? null)) return;
   poll.db.run("UPDATE issue SET parent_id = ? WHERE id = ?", [parent?.id ?? null, id]);
   const link = (row: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url });
+    signal(poll, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url, step: "opened" });
   if (old !== null) link(old, "removed", `${issue.key} is no longer a sub-issue of ${old.key}`);
   if (parent !== null) link(parent, "added", `${issue.key} is a sub-issue of ${parent.key}`);
 }

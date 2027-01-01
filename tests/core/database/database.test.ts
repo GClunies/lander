@@ -66,7 +66,7 @@ test("a second open of the same file keeps the rows and does not migrate again",
   first.close();
   const second = openDatabase(path);
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 37 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
   second.close();
 });
 
@@ -116,7 +116,7 @@ test("a review_candidate row holds its teams and its paths as JSON arrays, and a
 
 test("a second write of the same signal changes nothing", () => {
   const db = openDatabase(":memory:");
-  const signal = { source_id: "check_run:41:failed", observed_at: 1, pull_request_id: null, issue_id: null, fact: "check `test` failed on PR 12", url: "https://github.com/GClunies/lander/pull/12" };
+  const signal = { source_id: "check_run:41:failed", observed_at: 1, pull_request_id: null, issue_id: null, fact: "check `test` failed on PR 12", url: "https://github.com/GClunies/lander/pull/12", step: "ci" } as const;
   recordSignal(db, signal);
   const before = db.query("SELECT * FROM signal").all();
   recordSignal(db, { ...signal, observed_at: 2 });

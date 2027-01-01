@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
 
+/** The step of the Lifecycle of an Issue that a signal stands under. Each signal stands under one step, and its producer names the step. */
+export type SignalStep = "opened" | "ready" | "pr" | "ci" | "review" | "merged" | "qa" | "done";
+
 export type Signal = {
   source_id: string;
   observed_at: number;
@@ -7,15 +10,18 @@ export type Signal = {
   issue_id: number | null;
   fact: string;
   url: string;
+  step: SignalStep;
 };
 
 /**
- * Writes the signal. `waitRungId` is the rung that a merge commit waits for when the signal is a fact of that wait, and null when the
- * signal is a change. A second write of a signal with the same source ID changes nothing, so each poll is idempotent.
+ * Writes the signal. A signal of a promotion PR stands under QA, whatever step its producer names, because a promotion PR is work after the
+ * merge. `waitRungId` is the rung that a merge commit waits for when the signal is a fact of that wait, and null when the signal is a change.
+ * A second write of a signal with the same source ID changes nothing, so each poll is idempotent.
  */
 export function recordSignal(db: Database, signal: Signal, waitRungId: number | null = null): void {
   db.query<never, Signal & { wait_rung_id: number | null }>(
-    "INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES ($source_id, $observed_at, $pull_request_id, $issue_id, $fact, $url, $wait_rung_id) ON CONFLICT (source_id) DO NOTHING",
+    `INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id, step) VALUES ($source_id, $observed_at, $pull_request_id, $issue_id, $fact, $url, $wait_rung_id,
+      CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE id = $pull_request_id AND role = 'promotion') THEN 'qa' ELSE $step END) ON CONFLICT (source_id) DO NOTHING`,
   ).run({ ...signal, wait_rung_id: waitRungId });
 }
 
