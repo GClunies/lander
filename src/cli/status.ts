@@ -47,8 +47,8 @@ export async function printStatus(control: Control, args: readonly string[]): Pr
   }
   const { db, config } = control;
   const work = readWork(db, config);
-  const view = { closed: new Set<string>(), filter: "", done: true };
-  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), view), ...itemsOf(work, view)];
+  const view = { folded: new Set<string>(), filter: "", closed: true };
+  const items = [...reviewItems(readReviewQueue(db, config.review_queue, config.repos), view), ...itemsOf({ ...work, closed: [] }, view)];
   const [contacts, telemetry] = await Promise.all([contactsNow(control, work.agents), telemetryLine(db.filename, statusWait)]);
   const states = agentStatesOf(items, agentInputsOf(work, contacts, config, telemetry && { kind: "runs", ...telemetry }));
   const textOf = (item: Item) => {

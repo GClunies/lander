@@ -5,24 +5,6 @@ import { openScreen } from "../../screen.ts";
 import { row, titleRule } from "../scene.tsx";
 import { bothRepos, bottom, cols, list, listBottom, minute, ownerLine, rows, seededHome, shownList, trimmed, wheel } from "./seed.ts";
 
-/**
- * The seeded home with the status of each Tracker on some Issues: DATA-2 is In Review and DATA-3 is Triage in Linear, #9 is In Progress
- * and #11 is Todo in the GitHub Project Lander, and the title of #11 holds `Triage` too.
- */
-async function trackedHome(): Promise<string> {
-  const home = await seededHome(Date.now());
-  const db = openUserDatabase(home);
-  db.exec(`
-    UPDATE issue SET status = '{"id":"w2","name":"In Review"}' WHERE id = 2;
-    UPDATE issue SET status = '{"id":"w1","name":"Triage"}' WHERE id = 3;
-    UPDATE issue SET title = 'Triage the Issues' WHERE id = 7;
-    UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 6;
-    UPDATE issue_project SET status_option = '{"id":"o2","name":"Todo"}' WHERE issue_id = 7;
-  `);
-  db.close();
-  return home;
-}
-
 test(
   "the first frame shows each owner, its Repos, their Projects, and their Issues, and the first key works, with the network denied",
   async () => {
@@ -30,21 +12,21 @@ test(
     await using screen = await openScreen(home, { cols, rows, wrapper: ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound (remote ip))"] });
     const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
     expect(frame.slice(0, list.length)).toEqual(list);
-    // The preview of the selected owner line sits right above the rule. An owner has no URL, so its last line is blank. #7 is done too.
-    const preview = ["   No owner", "   2 Repos · 8 Issues · 2 done", ""];
+    // The preview of the selected owner line sits right above the rule. An owner has no URL, so its last line is blank. The counts hold the closed DATA-1 and #7 too.
+    const preview = ["   No owner", "   2 Repos · 8 Issues · 2 closed", ""];
     expect(frame.slice(list.length, rows - 1)).toEqual([...Array.from({ length: rows - 1 - list.length - preview.length }, () => ""), ...preview]);
     expect(frame[rows - 1]).toBe(listBottom("close owner"));
 
     screen.press("j");
     const repo = trimmed(await screen.waitFor((l) => l[4]?.startsWith(" ›") === true));
-    expect(repo.slice(3, 5)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues"]);
-    expect(repo.slice(rows - 4, rows - 1)).toEqual(["   data", "   5 Issues · 1 done", ""]);
+    expect(repo.slice(3, 5)).toEqual(shownList(1, 0, 2));
+    expect(repo.slice(rows - 4, rows - 1)).toEqual(["   data", "   5 Issues · 1 closed", ""]);
     expect(repo[rows - 1]).toBe(listBottom("close Repo"));
 
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[5]?.startsWith(" ›") === true));
-    expect(moved.slice(4, 6)).toEqual(["   data  4 Issues", " ›   Billing     ━━━━━━━━━━  1/4 done"]);
-    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 done", "   https://linear.app/acme/project/billing"]);
+    expect(moved.slice(4, 6)).toEqual(shownList(2, 1, 3));
+    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 closed", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
 );
@@ -55,7 +37,7 @@ test(
     const home = await seededHome(Date.now(), undefined, { data: bothRepos.data });
     await using screen = await openScreen(home, { cols, rows });
     const frame = trimmed(await screen.waitFor((l) => l[10]?.includes("DATA-9") === true));
-    expect(frame[1]).toBe(" 5 Issues  ○ 1 blocked  ◑ 1 CI failed  ● 1 mergeable  ◆ 1 QA  ✓ 1 landed");
+    expect(frame[1]).toBe(" 5 Issues  ◔ 1 Planned  ◑ 3 Started  ✓ 1 Completed");
     expect(frame.slice(3, 11)).toEqual([ownerLine("1 Repo · 4 Issues", { chosen: true }), ...list.slice(4, 11)]);
     // The rules of the owner line have the color line, and `No owner` has the color muted.
     const owner = frame[3] ?? "";
@@ -67,7 +49,7 @@ test(
 );
 
 test(
-  "the keys open the detail pane, close and open a group, filter, show the done rows, list all keys, and quit",
+  "the keys open the detail pane, close and open a group, filter, show the closed Issues, list all keys, and quit",
   async () => {
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
@@ -105,10 +87,10 @@ test(
       "› Show the invoice total",
       titleRule,
       "",
-      row("  Status     none", "  Phase      none"),
+      row("  Status     In Progress", "  Phase      ◑ Started"),
       row("  Project    Billing", "  Labels     none"),
       row("  Priority   none", "  Assignees  none"),
-      row("  Estimate   none", "  Milestone  none"),
+      row("  Estimate   3", "  Milestone  none"),
       row("  Blockers   none", "  Due date   none"),
       "  Team       DATA",
       "",
@@ -126,26 +108,26 @@ test(
     await screen.waitFor((l) => l[7]?.startsWith(" ›     DATA-3") === true);
     screen.press("h");
     const closed = trimmed(await screen.waitFor((l) => l[5]?.trimEnd().endsWith("…") === true));
-    // With the rows of Billing closed, the columns fit the rows that stay.
+    // With the rows of Billing closed, no row has an estimate or a blocker, so these columns leave and the titles get their room.
     expect(closed.slice(3, 8)).toEqual([
       ownerLine("2 Repos · 6 Issues"),
-      "   data  4 Issues",
-      " ›   Billing     ━━━━━━━━━━  1/4 done …",
-      "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer                                          ● mergeable   3h",
+      "   data  4 Issues                                            Phase  Status       PR         Updated",
+      " ›   Billing     ━━━━━━━━━━  1/4 closed …",
+      "     No Project  ━━━━━━━━━━  0/1 closed",
+      "       DATA-9  Fix the typo in the footer                      ◑    In Review    can merge       3h",
     ]);
     screen.press("l");
-    expect(trimmed(await screen.waitFor((l) => l[6]?.includes("DATA-2") === true)).slice(5, 9)).toEqual([" ›   Billing     ━━━━━━━━━━  1/4 done", ...list.slice(6, 9)]);
+    expect(trimmed(await screen.waitFor((l) => l[6]?.includes("DATA-2") === true)).slice(5, 9)).toEqual(shownList(2, 2, 6));
 
     // enter on a Repo line closes the Repo and opens it again, and the closed Billing stays closed. A closed Repo stacks on the next Repo.
     screen.press("hk\r");
     const closedRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("4 Issues …") === true));
-    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues …", "   lander  2 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
+    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3 closed"]);
     expect(closedRepo.some((line) => line.includes("Billing") || line.includes("DATA-"))).toBe(false);
     expect(closedRepo[rows - 1]).toBe(listBottom("open Repo"));
     screen.press("\r");
     const openRepo = trimmed(await screen.waitFor((l) => l[5]?.includes("Billing") === true));
-    expect(openRepo.slice(3, 7)).toEqual(shownList(1, 0, 2).concat(["     Billing     ━━━━━━━━━━  1/4 done …", "     No Project  ━━━━━━━━━━  0/1 done"]));
+    expect(openRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues                                            Phase  Status       PR         Updated", "     Billing     ━━━━━━━━━━  1/4 closed …", "     No Project  ━━━━━━━━━━  0/1 closed"]);
     expect(openRepo[rows - 1]).toBe(listBottom("close Repo"));
 
     // enter, h, and l on the owner line close it and open it, n creates nothing on it, and the closed Repo data stays closed.
@@ -158,7 +140,7 @@ test(
     screen.press("\r");
     const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("6 Issues ─") === true));
     expect(openOwner.some((line) => line.includes("New Issue"))).toBe(false);
-    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues", { chosen: true }), "   data  4 Issues …", "   lander  2 Issues", "     Lander  ━━━━━━━━━━  1/3 done"]);
+    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues", { chosen: true }), "   data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3 closed"]);
     expect(openOwner[rows - 1]).toBe(listBottom("close owner"));
     screen.press("h");
     await screen.waitFor((l) => l[3]?.includes("6 Issues …") === true && l[4]?.trim() === "");
@@ -168,24 +150,18 @@ test(
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[6]?.includes("DATA-2") === true);
 
     screen.press("d");
-    // d shows each done Issue: the landed DATA-1, and #7, which merged in a Repo with no QA rungs.
-    const done = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide done") === true));
+    // d shows each closed Issue, last in its Project: DATA-1 and #7.
+    const done = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("d hide closed") === true));
     expect(done.slice(3, 18)).toEqual([
       ownerLine("2 Repos · 8 Issues"),
-      "   data  5 Issues",
-      " ›   Billing     ━━━━━━━━━━  1/4 done",
-      "       DATA-1  Rate limit the login                                           ✓ landed           2d",
-      "       DATA-2  Retry the export job                                           ◆ QA",
-      "       DATA-3  Show the invoice total                                         ◑ CI failed        5m",
-      "       DATA-4  Email the invoice                                              ○ blocked DATA-3",
-      "     No Project  ━━━━━━━━━━  0/1 done",
-      "       DATA-9  Fix the typo in the footer                                     ● mergeable        3h",
-      "",
-      "   lander  3 Issues",
-      "     Lander      ━━━━━━━━━━  1/3 done",
-      "           #7  Telemetry for GitHub PRs                                       ✓ no QA rungs",
-      "           #9  Board: the repo view                                           ◐ started",
-      "          #11  Telemetry for Issues                                           ○ ready           59m",
+      "   data  5 Issues                             Phase  Status       Est  Blockers  PR         Updated",
+      " ›   Billing     ━━━━━━━━━━  1/4 closed",
+      ...list.slice(6, 9),
+      "       DATA-1  Rate limit the login             ✓    Done                                        2d",
+      ...list.slice(9, 12),
+      "   lander  3 Issues                           Phase  Status       Est  Blockers  PR         Updated",
+      ...list.slice(13, 16),
+      "           #7  Telemetry for GitHub PRs         ✓    Done",
     ]);
     screen.press("d");
     await screen.waitFor((l) => l[rows - 1] !== undefined && l[rows - 1]?.trimEnd() === listBottom() && l[6]?.includes("DATA-2") === true);
@@ -195,10 +171,9 @@ test(
     const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[8]?.trim() === ""));
     expect(filtered.slice(3, 8)).toEqual([
       ownerLine("2 Repos · 2 Issues"),
-      "   data  2 Issues",
-      " ›   Billing  ━━━━━━━━━━  1/4 done",
-      "       DATA-3  Show the invoice total                                         ◑ CI failed        5m",
-      "       DATA-4  Email the invoice                                              ○ blocked DATA-3",
+      "   data  2 Issues                             Phase  Status       Est  Blockers  PR         Updated",
+      " ›   Billing  ━━━━━━━━━━  1/4 closed",
+      ...list.slice(7, 9),
     ]);
     expect(filtered[rows - 1]).toBe(bottom("/invoice▏  enter keep  esc clear"));
     screen.press("\r");
@@ -219,8 +194,8 @@ test(
       "   tab     select the next field of the Issue in the detail pane, and the first after the last",
       "   ⇧tab    select the previous field of the Issue in the detail pane, and the last before the first",
       "   esc     close the detail pane, or clear the filter",
-      "   /       filter the Issues by ID, title, and status. enter keeps the filter, esc clears it",
-      "   d       show or hide the done Issues",
+      "   /       filter the Issues by ID, title, status, and phase. enter keeps the filter, esc clears it",
+      "   d       show or hide the closed Issues",
       "   R       read the database again",
       "   ,       open the config menu, to change config.toml or clear a merge answer",
       "   ?       show all keys",
@@ -254,22 +229,39 @@ test(
 );
 
 test(
-  "the filter matches the status of an Issue as it matches its ID and its title, in any case, with the owner, Repo, and Project lines open",
+  "the filter matches the status and the phase of an Issue as it matches its ID and its title, in any case, with the owner, Repo, and Project lines open",
   async () => {
-    await using screen = await openScreen(await trackedHome(), { cols, rows });
+    const home = await seededHome(Date.now());
+    const db = openUserDatabase(home);
+    db.run("UPDATE issue SET title = 'Review the signals' WHERE id = 7");
+    db.close();
+    await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[15]?.includes("#11") === true);
-    // DATA-3 matches by its status alone, and #11 by its title.
-    screen.press("/triage");
-    const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/triage▏") === true && l[10]?.includes("#11") === true));
+    // DATA-9 matches by its status In Review alone, and #11 by its title.
+    screen.press("/review");
+    const filtered = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/review▏") === true && l[10]?.includes("#11") === true));
     expect(filtered.slice(3, 12)).toEqual([
       ownerLine("2 Repos · 2 Issues", { chosen: true }),
-      "   data  1 Issue",
-      "     Billing  ━━━━━━━━━━  1/4 done",
-      "       DATA-3  Show the invoice total                                      Triage  ◑ CI failed   5m",
+      "   data  1 Issue                                               Phase  Status     PR         Updated",
+      "     No Project  ━━━━━━━━━━  0/1 closed",
+      "       DATA-9  Fix the typo in the footer                        ◑    In Review  can merge       3h",
       "",
-      "   lander  1 Issue",
-      "     Lander   ━━━━━━━━━━  1/3 done",
-      "          #11  Triage the Issues                                           Todo    ○ ready      59m",
+      "   lander  1 Issue                                             Phase  Status     PR         Updated",
+      "     Lander      ━━━━━━━━━━  1/3 closed",
+      "          #11  Review the signals                                ○    Backlog                   59m",
+      "",
+    ]);
+
+    // DATA-4 matches by its phase Planned alone.
+    screen.press("\x1b");
+    await screen.waitFor((l) => l[rows - 1]?.trimEnd() === listBottom("close owner"));
+    screen.press("/planned");
+    const planned = trimmed(await screen.waitFor((l) => l[rows - 1]?.includes("/planned▏") === true && l[7]?.trim() === ""));
+    expect(planned.slice(3, 8)).toEqual([
+      ownerLine("2 Repos · 1 Issue", { chosen: true }),
+      "   data  1 Issue                                                            Phase  Status  Blockers",
+      "     Billing  ━━━━━━━━━━  1/4 closed",
+      "       DATA-4  Email the invoice                                              ◔    Todo    DATA-3",
       "",
     ]);
   },
@@ -277,17 +269,23 @@ test(
 );
 
 test(
-  "on a narrow board the title of a row gives up its width first, then its status, and the stage stays whole",
+  "on a narrow board the titles, the estimate, the status, and the time give up their width, and the phase, the blockers, and the PR stay whole",
   async () => {
-    await using screen = await openScreen(await trackedHome(), { cols: 49, rows });
+    await using screen = await openScreen(await seededHome(Date.now()), { cols: 49, rows });
     const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
-    expect([...frame.slice(6, 9), frame[10], ...frame.slice(14, 16)]).toEqual([
-      "       DATA-2  …  In Rev…  ◆ QA",
-      "       DATA-3  …  Triage   ◑ CI failed        5m",
-      "       DATA-4  …           ○ blocked DATA-3",
-      "       DATA-9  …           ● mergeable        3h",
-      "           #9  …  In Pro…  ◐ started",
-      "          #11  …  Todo     ○ ready           59m",
+    expect(frame.slice(4, 16)).toEqual([
+      "   data  4 Issues     Phase  Blockers  PR",
+      "     Billing     1/4 closed",
+      "       DATA-2  Retr…    ◑",
+      "       DATA-3  Show…    ◑              CI failed",
+      "       DATA-4  Emai…    ◔    DATA-3",
+      "     No Project  0/1 closed",
+      "       DATA-9  Fix …    ◑              can merge",
+      "",
+      "   lander  2 Issues   Phase  Blockers  PR",
+      "     Lander      1/3 closed",
+      "           #9  Boar…    ◑",
+      "          #11  Tele…    ○",
     ]);
   },
   { timeout: 20_000 },
@@ -347,7 +345,13 @@ test(
     // #11 is the twelfth line of the list and the last that shows in a terminal of 21 rows.
     screen.press("j".repeat(11));
     const frame = trimmed(await screen.waitFor((l) => l[15]?.startsWith(" ›") === true));
-    expect(frame.slice(15, 19)).toEqual([" ›        #11  Telemetry for Issues                       ○ ready           59m", "", "   #11  Telemetry for Issues", "   lander · Lander · ○ ready · no agent yet"]);
+    expect(frame.slice(15, 20)).toEqual([
+      " ›        #11  Telemetry for Issues    ○    Backlog                         59m",
+      "",
+      "   #11  Telemetry for Issues",
+      "   lander · Lander · https://github.com/GClunies/lander/issues/11",
+      "   ○ Backlog · Backlog · no agent",
+    ]);
   },
   { timeout: 20_000 },
 );
@@ -385,15 +389,16 @@ test(
 
     const db = openUserDatabase(home);
     db.run("UPDATE check_run SET state = 'passed' WHERE pull_request_id = 3");
-    db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (9, 2, 'github', 'GClunies/lander', 'i9', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (9, 2, 0)");
+    db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase) VALUES (9, 2, 'github', 'GClunies/lander', 'i9', '#15', 'Board chat input', '', 'https://github.com/GClunies/lander/issues/15', 'open', '{\"id\":\"IS_kgAD\",\"name\":\"Todo\"}', 2, 'planned'); INSERT INTO issue_project (issue_id, project_id, position) VALUES (9, 2, 0)");
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (9, 6)");
     db.close();
 
-    const frame = trimmed(await screen.waitFor((l) => l[16]?.includes("#15") === true && l[7]?.includes("mergeable") === true));
-    expect(frame[1]).toBe(" 9 Issues  ○ 2 blocked  ○ 1 ready  ◐ 1 started  ● 2 mergeable  ◆ 1 QA  ✓ 1 landed  ✓ 1 no QA rungs");
+    const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#15") === true && l[7]?.includes("can merge") === true));
+    expect(frame[1]).toBe(" 9 Issues  ○ 1 Backlog  ◔ 2 Planned  ◑ 4 Started  ✓ 2 Completed");
     expect(frame[3]).toBe(ownerLine("2 Repos · 7 Issues", { chosen: true }));
-    expect(frame[7]).toBe("       DATA-3  Show the invoice total                                         ● mergeable        5m");
-    expect(frame[16]).toBe("          #15  Board chat input                                               ○ blocked #9");
+    expect(frame[7]).toBe("       DATA-3  Show the invoice total           ◑    In Progress    3            can merge       5m");
+    // The new planned Issue comes before #11, which is in the backlog.
+    expect(frame.slice(15, 17)).toEqual(["          #15  Board chat input                 ◔    Todo              #9", ...list.slice(15, 16)]);
   },
   { timeout: 20_000 },
 );
@@ -410,7 +415,7 @@ test(
     expect(screen.lines()[15]?.trimEnd()).toEndWith("59m");
     screen.press("R");
     expect(trimmed(await screen.waitFor((l) => l[15]?.trimEnd().endsWith(" 1h") === true))[15]).toBe(
-      "          #11  Telemetry for Issues                                           ○ ready            1h",
+      "          #11  Telemetry for Issues             ○    Backlog                                     1h",
     );
   },
   { timeout: 20_000 },

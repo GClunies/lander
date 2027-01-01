@@ -1,0 +1,251 @@
+import { expect, test } from "bun:test";
+import * as fc from "fast-check";
+import { headerLines } from "../../src/board/header/header.ts";
+import type { Line } from "../../src/board/lines.ts";
+import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
+import { type Item, itemsOf, type View } from "../../src/board/tree.ts";
+import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import type { Stage } from "../../src/core/stage.ts";
+import type { Phase } from "../../src/core/sync/values.ts";
+import type { IssueWork, Work } from "../../src/core/work.ts";
+import type { AgentState } from "../../src/telemetry/agent.ts";
+import { closedIssue, issue, now } from "./issue.ts";
+
+const open: View = { folded: new Set(), filter: "", closed: false };
+const ready: Stage = { kind: "ready", reason: "no agent yet" };
+const text = (line: Line) => line.parts.map((part) => part.text).join("");
+
+/** One Project with an Issue for each value of each column, one closed Issue, and a request, in the Repo lander. */
+const work: Work = {
+  repos: [{ id: 1, name: "lander", owner: "GClunies" }],
+  projects: [{ id: 3, title: "Search", url: "https://github.com/users/GClunies/projects/3" }],
+  issues: [
+    { ...issue(38, "Search by owner", { kind: "blocked", blockers: ["#41", "#42"], reason: "blocked by #41, #42" }), project_id: 3, estimate: "3" },
+    { ...issue(41, "Search by label in each list of the board", { kind: "ci", failed: true, reason: "check `test` failed" }), project_id: 3, status: "In review", status_position: 4, phase: "started", agent_id: 7 },
+    { ...issue(42, "Search by status", { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" }), project_id: 3, status: "In progress", status_position: 3, phase: "started", agent_id: 8 },
+  ],
+  closed: [{ ...closedIssue(30, "Search by ID"), project_id: 3 }],
+  requests: [{ id: 9, repo_id: 1, request: "Bump the lockfile", stage: { kind: "started", reason: "the agent has opened no PR" }, older_open: false, merge: null, changed_at: now, agent_id: 9 }],
+  agents: [],
+  creates: [],
+  undelivered: new Set(),
+};
+const states = new Map<string, AgentState>([
+  ["issue:41", { kind: "working" }],
+  ["issue:42", { kind: "needs_you", reason: "stuck" }],
+]);
+
+/** The lines of the list as the board draws them, each with its item. */
+function screen(shown: Work, size: number, view: View = open, tags: ReadonlyMap<string, "warn"> = new Map()): { item: Item; line: Line }[] {
+  const items = itemsOf(shown, view);
+  const columns = columnsOf(items, states, tags, now, size);
+  return items.map((item) => ({ item, line: itemLine(item, states, tags, columns, now, size, false) }));
+}
+const rows = (shown: Work, size: number, view?: View) => screen(shown, size, view).map(({ line }) => text(line).trimEnd());
+/** The headings of the first Repo line with its name cut off, one space between two. */
+const headingsAt = (shown: Work, size: number) => (screen(shown, size)[1]?.line.parts ?? []).flatMap((part) => (part.underline ? [part.text] : []));
+
+test("each Repo line with an Issue under it holds the headings, and each value stands under its heading", () => {
+  expect(rows(work, 120)).toEqual([
+    `   ${"─".repeat(52)} GClunies  1 Repo · 3 Issues ${"─".repeat(35)}`,
+    "   lander  3 Issues                                  Phase  Status       Est  Blockers  PR         Agent        Updated",
+    "     Search      ━━━━━━━━━━  1/4 closed",
+    "       #41  Search by label in each list of the bo…    ◑    In review                   CI failed  ● working        now",
+    "       #42  Search by status                           ◑    In progress                 can merge  ■ needs you      now",
+    "       #38  Search by owner                            ◔    Todo           3  #41 +1                                now",
+    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "            Bump the lockfile                                                                                       now",
+  ]);
+});
+
+test("at 84, 120, and 160 columns each value starts or ends where its heading does, and the symbol of the phase is in the center of its heading", () => {
+  for (const size of [84, 120, 160]) {
+    const [, head = "", , label = "", status = "", owner = ""] = rows(work, size);
+    const starts = (heading: string, row: string, value: string) => expect([size, value, row.indexOf(value, head.indexOf("Phase"))]).toEqual([size, value, head.indexOf(heading)]);
+    expect(label.indexOf("◑")).toBe(head.indexOf("Phase") + 2);
+    expect(owner.indexOf("◔")).toBe(head.indexOf("Phase") + 2);
+    starts("Status", owner, "Todo");
+    starts("Blockers", owner, "#41 +1");
+    starts("PR", label, "CI failed");
+    starts("PR", status, "can merge");
+    starts("Agent", label, "● working");
+    starts("Agent", status, "■ needs you");
+    if (size === 84) continue;
+    expect(owner.indexOf("3", head.indexOf("Est"))).toBe(head.indexOf("Est") + 2);
+    expect(label).toHaveLength(head.length);
+  }
+});
+
+test("at each width each line is as wide as the board, also with a pending write, a draft, and long texts", () => {
+  const word = fc.string({ minLength: 1, maxLength: 40 });
+  const shape = fc.record({ title: word, status: fc.option(word), estimate: fc.option(fc.constantFrom("3", "XL")), write_pending: fc.boolean(), blockers: fc.constantFrom<string[]>([], ["#1"], ["DATA-1000", "#2"]) });
+  fc.assert(
+    fc.property(fc.array(shape, { maxLength: 4 }), fc.integer({ min: 20, max: 200 }), word, (shapes, size, project) => {
+      const issues = shapes.map((fields, at): IssueWork => ({ ...issue(at + 41, "", ready), ...fields, project_id: 3 }));
+      const drawn = screen({ ...work, projects: [{ id: 3, title: project, url: "" }], issues }, size, { ...open, closed: true }, new Map([["issue:41", "warn"], ["project:3", "warn"]]));
+      expect(drawn.map(({ line }) => Bun.stringWidth(text(line)))).toEqual(drawn.map(() => size));
+    }),
+  );
+});
+
+test("only a Repo line with an Issue under it has the headings, each underlined, and no other part of the list is underlined", () => {
+  const more: Work = {
+    ...work,
+    repos: [...work.repos, { id: 2, name: "data", owner: "GClunies" }, { id: 3, name: "web", owner: "GClunies" }, { id: 4, name: "docs", owner: "GClunies" }],
+    issues: [...work.issues, { ...issue(5, "Export", ready), repo_id: 4 }, { ...issue(6, "Import", ready), repo_id: 3 }],
+    requests: work.requests.map((request) => ({ ...request, repo_id: 2 })),
+  };
+  // data has only a request, and the Issue of web is in a closed group.
+  const view: View = { ...open, folded: new Set(["project:3:none"]) };
+  const underlined = screen(more, 160, view).flatMap(({ item, line }) => {
+    const texts = line.parts.flatMap((part) => (part.underline ? [part.text] : []));
+    return texts.length === 0 ? [] : [[item.id, ...texts]];
+  });
+  const headings = ["Phase", "Status", "Est", "Blockers", "PR", "Agent", "Updated"];
+  expect(underlined).toEqual([["repo:4", ...headings], ["repo:1", ...headings]]);
+});
+
+test("a column with no value in the list takes no room, and its heading goes too", () => {
+  const plainWork: Work = { ...work, issues: [{ ...issue(5, "Export", ready), status: null, changed_at: null }], closed: [], requests: [] };
+  expect(rows(plainWork, 60).slice(1)).toEqual([
+    "   lander  1 Issue                         Phase  Status",
+    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "       #5  Export                            ◔    No status",
+  ]);
+});
+
+test("when the board gets narrow the title shrinks to 20 cells, then Updated becomes Upd, Est leaves, Status shrinks, Updated leaves, and Status leaves, and then the title shrinks again", () => {
+  const titleAt = (size: number) => (rows(work, size)[3] ?? "").slice(12).indexOf("◑") - 4;
+  const step = (size: number) => [headingsAt(work, size).join(" "), titleAt(size)];
+  const all = "Phase Status Est Blockers PR Agent Updated";
+  expect(step(101)).toEqual([all, 20]);
+  expect(step(100)).toEqual([all.replace("Updated", "Upd"), 23]);
+  expect(step(97)).toEqual([all.replace("Updated", "Upd"), 20]);
+  expect(step(96)).toEqual(["Phase Status Blockers PR Agent Upd", 24]);
+  expect(step(92)).toEqual(["Phase Status Blockers PR Agent Upd", 20]);
+  expect(rows(work, 92)[4]).toContain("In progress");
+  expect(step(91)).toEqual(["Phase Status Blockers PR Agent Upd", 20]);
+  expect(rows(work, 91)[4]).toContain("In progre…");
+  expect(rows(work, 88)[4]).toContain("In pro…");
+  expect(step(88)).toEqual(["Phase Status Blockers PR Agent Upd", 20]);
+  expect(step(87)).toEqual(["Phase Status Blockers PR Agent", 24]);
+  expect(step(83)).toEqual(["Phase Status Blockers PR Agent", 20]);
+  expect(step(82)).toEqual(["Phase Blockers PR Agent", 28]);
+  expect(step(74)).toEqual(["Phase Blockers PR Agent", 20]);
+  expect(step(60)).toEqual(["Phase Blockers PR Agent", 6]);
+});
+
+test("the mark of a pending write keeps its column after the title with no heading, and on a narrow board it keeps its glyph before a column gives way", () => {
+  const writing: Work = { ...work, issues: work.issues.map((row) => (row.id === 42 ? { ...row, write_pending: true } : row)) };
+  expect(rows(writing, 130)[4]).toMatch(/ {2}Search by status {2,}◌ write pending {4}◑ {4}In progress /);
+  expect(rows(writing, 110)[4]).toMatch(/ {2}Search by status {2,}◌ {4}◑ {4}In progress /);
+  expect(headingsAt(writing, 110)).toContain("Updated");
+});
+
+test("a pending create shows + new in the Phase column, its mark, and its age", () => {
+  const value = { id: "c1", title: "Refunds", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null };
+  const create: Work["creates"][number] = { id: 1, kind: "create", field: "issue", issue_id: null, repo_id: 1, tracker: "github", source: "GClunies/lander", source_id: "create:c1", base: null, value, made_at: now - 60_000, sent_at: null, settled_at: null, outcome: null, reason: null };
+  const [, head = "", row = ""] = rows({ ...work, creates: [create] }, 130);
+  expect(row.indexOf("+ new")).toBe(head.indexOf("Phase"));
+  expect(row).toMatch(/^ +Refunds +◌ write pending {2}\+ new +1m$/);
+});
+
+test("in a Project the Issues are in the order of the phases, the furthest status first in a phase, then the key, and d shows and hides the closed phases", () => {
+  const at = (id: number, phase: Phase, status_position: number | null): IssueWork => ({ ...issue(id, "Step", ready), phase, status_position });
+  const ordered: Work = {
+    ...work,
+    issues: [at(1, "triage", 1), at(2, "backlog", null), at(3, "backlog", 1), at(10, "planned", 2), at(9, "planned", 2), at(4, "started", 3), at(5, "started", 7), { ...at(6, "completed", 9), state: "closed" }, { ...at(7, "completed", 9), state: "closed", agent_id: 7 }],
+    closed: [
+      { ...closedIssue(8, "Step"), phase: "duplicate" },
+      { ...closedIssue(11, "Step"), phase: "cancelled" },
+    ],
+    requests: [],
+    agents: [{ id: 7, repo: "lander", harness: "claude", session: "s7", block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "", tab_name: null }],
+  };
+  const keys = (view: View) => itemsOf(ordered, view).flatMap((item) => (item.kind === "issue" ? [item.issue.id] : []));
+  // The agent of 7 runs, so it shows also while the closed Issues are hidden.
+  expect(keys(open)).toEqual([5, 4, 9, 10, 3, 2, 1, 7]);
+  expect(keys({ ...open, closed: true })).toEqual([5, 4, 9, 10, 3, 2, 1, 6, 7, 11, 8]);
+});
+
+test("the filter matches the ID, the title, the status, and the phase in any case, and finds the closed Issues while they are hidden", () => {
+  const found = (filter: string) => itemsOf(work, { ...open, filter }).flatMap((item) => (item.kind === "issue" ? [item.issue.key] : []));
+  expect(found("STARTED")).toEqual(["#41", "#42"]);
+  expect(found("planned")).toEqual(["#38"]);
+  expect(found("completed")).toEqual(["#30"]);
+  expect(found("in rev")).toEqual(["#41"]);
+  expect(found("done")).toEqual(["#30"]);
+  expect(found("by id")).toEqual(["#30"]);
+  expect(found("#38")).toEqual(["#38"]);
+  expect(found("ready")).toEqual([]);
+});
+
+test("the name of each owner is in the center of the width, whatever its counts are, and its counts follow it", () => {
+  const owners: Work = { ...work, repos: [...work.repos, { id: 2, name: "data", owner: "crexi" }, { id: 3, name: "web", owner: "crexi" }] };
+  for (const size of [84, 121]) {
+    for (const row of rows(owners, size).filter((line) => line.includes("──"))) {
+      const name = row.includes("crexi") ? "crexi" : "GClunies";
+      expect(Math.abs(row.indexOf(name) * 2 + name.length - size)).toBeLessThanOrEqual(1);
+      expect(row).toMatch(new RegExp(`─ ${name} {2}\\d Repos? · \\d Issues? ─`));
+    }
+  }
+});
+
+test("the bar of a Project leaves when it would stand under a heading, and then a long title is cut before the headings", () => {
+  const long: Work = { ...work, projects: [{ id: 3, title: "Search each list of the board by its words", url: "" }] };
+  const line = (size: number) => rows(long, size)[2];
+  expect(line(160)).toBe("     Search each list of the board by its words  ━━━━━━━━━━  1/4 closed");
+  expect(line(130)).toBe("     Search each list of the board by its words  1/4 closed");
+  expect(line(120)).toBe("     Search each list of the board b…  1/4 closed");
+});
+
+test("the preview of an Issue names its phase, its status, its estimate, its PR, each blocker, and its agent in full words, and the reason of its stage", () => {
+  const preview = (id: string) => {
+    const item = itemsOf(work, { ...open, closed: true }).find((shown) => shown.id === id);
+    if (item === undefined) throw new Error(`The list has no line ${id}.`);
+    return previewLines(item, work, states, 120).map((line) => text(line).trim());
+  };
+  expect(preview("issue:38")).toEqual(["#38  Search by owner", "lander · Search · https://github.com/acme/data/issues/38", "◔ Planned · Todo · estimate 3 · blocked by #41, #42 · no agent"]);
+  expect(preview("issue:41")[2]).toBe("◑ Started · In review · CI failed · ● working · check `test` failed");
+  expect(preview("issue:42")[2]).toBe("◑ Started · In progress · PR can merge · ■ needs you · stuck · approved by alice");
+  expect(preview("issue:30")[2]).toBe("✓ Completed · Done · no agent");
+  // A closed Issue shows no blocker, so the reason of its stage names it.
+  const gone: Work = { ...work, issues: [{ ...issue(38, "Search by owner", { kind: "blocked", blockers: ["#41"], reason: "blocked by #41" }), state: "closed", phase: "cancelled", status: "Not planned", blockers: [] }] };
+  const [closed] = itemsOf(gone, { ...open, closed: true }).filter((item) => item.kind === "issue" && item.issue.stage !== null);
+  if (closed === undefined) throw new Error("The list has no closed Issue with a stage.");
+  expect(previewLines(closed, gone, states, 120).map((line) => text(line).trim())[2]).toBe("⊘ Cancelled · Not planned · no agent · blocked by #41");
+  // A request has no phase and no status.
+  expect(preview("request:9")).toEqual(["Bump the lockfile", "lander · No Project · a request of agent 9", "agent 9 · the agent has opened no PR"]);
+});
+
+test("the PR column names what the PR of each stage says, and is empty with no open PR", () => {
+  const stages: [Stage, string][] = [
+    [{ kind: "conflict", pull_request_id: 1, base: "main", reason: "" }, "conflict"],
+    [{ kind: "behind", pull_request_id: 1, base: "main", reason: "" }, "open"],
+    [{ kind: "ci", failed: false, reason: "" }, "open"],
+    [{ kind: "ci", failed: true, reason: "" }, "CI failed"],
+    [{ kind: "in-review", reason: "" }, "open"],
+    [{ kind: "mergeable", pull_request_id: 1, reason: "" }, "can merge"],
+    [{ kind: "merge-ci", failed: false, reason: "" }, ""],
+    [{ kind: "merge-ci", failed: true, reason: "" }, "CI failed"],
+    [{ kind: "qa-failed", rung: "dev", reason: "" }, ""],
+    [{ kind: "started", reason: "" }, ""],
+  ];
+  const shown: Work = { ...work, issues: stages.map(([stage], at) => ({ ...issue(at + 1, "Step", stage), changed_at: null })), closed: [], requests: [] };
+  const [, head = "", , ...lines] = rows(shown, 120);
+  expect(lines.map((row) => row.slice(head.indexOf("PR")))).toEqual(stages.map(([, cell]) => cell));
+  // An older PR is open while the newest one closed with no merge.
+  const older: Work = { ...shown, issues: [{ ...issue(1, "Step", { kind: "started", reason: "PR 12 closed with no merge" }), older_open: true, changed_at: null }] };
+  expect(rows(older, 120)[3]).toEndWith("  open");
+});
+
+test("the header counts the Issues of each phase with its symbol in its color, closed Issues too, and leaves out the last counts that do not fit", () => {
+  const phases: Phase[] = ["duplicate", "cancelled", "completed", "started", "planned", "backlog", "triage"];
+  const counted: Work = { ...work, issues: phases.slice(3).map((phase, at) => ({ ...issue(at + 1, "Step", ready), phase })), closed: phases.slice(0, 3).map((phase, at) => ({ ...closedIssue(at + 11, "Step"), phase })) };
+  const header = (width: number) => headerLines(counted, { kind: "waiting" }, "/home", { at: now, now }, { width, height: 24 })[1];
+  const line = header(120);
+  if (line === undefined) throw new Error("The header has no counts.");
+  expect(text(line).trimEnd()).toBe(" 7 Issues  ◇ 1 Triage  ○ 1 Backlog  ◔ 1 Planned  ◑ 1 Started  ✓ 1 Completed  ⊘ 1 Cancelled  = 1 Duplicate");
+  expect(line.parts.flatMap((part) => (/^[◇○◔◑✓⊘=]$/.test(part.text) ? [`${part.text} ${part.color}`] : []))).toEqual(["◇ purple", "○ muted", "◔ accent", "◑ orange", "✓ good", "⊘ muted", "= muted"]);
+  expect(text(header(60) ?? line).trimEnd()).toBe(" 7 Issues  ◇ 1 Triage  ○ 1 Backlog  ◔ 1 Planned");
+});

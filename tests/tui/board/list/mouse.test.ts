@@ -46,7 +46,10 @@ test(
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[15]?.includes("#11") === true);
-    screen.press(wheel("down", 5).repeat(8));
+    // A board that just drew its first frame can miss the mouse, so the first input is a key.
+    screen.press("j");
+    await screen.waitFor((l) => l[4]?.startsWith(" ›") === true);
+    screen.press(wheel("down", 5).repeat(7));
     const lander = trimmed(await screen.waitFor((l) => l[12]?.startsWith(" › lander") === true));
     expect(lander.slice(3, 16)).toEqual(shownList(9, 0, 13));
     expect(lander[rows - 1]).toBe(listBottom("close Repo"));
@@ -66,6 +69,9 @@ test(
     const home = await seededHome(Date.now());
     await using screen = await openScreen(home, { cols, rows });
     await screen.waitFor((l) => l[15]?.includes("#11") === true);
+    // A board that just drew its first frame can miss the mouse, so the first input is a key.
+    screen.press("j");
+    await screen.waitFor((l) => l[4]?.startsWith(" ›") === true);
 
     screen.press(click(5));
     await screen.waitFor((l) => l[3]?.trimEnd() === " Billing  1/4 done");
@@ -81,7 +87,7 @@ test(
     const closedRepo = trimmed(await screen.waitFor((l) => l[12]?.includes("2 Issues …") === true));
     expect(closedRepo.slice(11, 14)).toEqual(["", " › lander  2 Issues …", ""]);
     screen.press(click(12));
-    expect(trimmed(await screen.waitFor((l) => l[13]?.includes("Lander") === true)).slice(12, 16)).toEqual([" › lander  2 Issues", ...list.slice(13, 16)]);
+    expect(trimmed(await screen.waitFor((l) => l[13]?.includes("Lander") === true)).slice(12, 16)).toEqual(shownList(9, 9, 13));
 
     screen.press("/invoice");
     await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[8]?.trim() === "");

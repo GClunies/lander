@@ -1,33 +1,30 @@
 import { isFinal, type Stage } from "../core/stage.ts";
-import { placeOf } from "../core/sync/change.ts";
 import type { Write } from "../core/sync/write.ts";
 import type { IssueWork, Work } from "../core/work.ts";
 import type { AgentRow } from "../core/agent.ts";
 import type { Config } from "../core/config/load.ts";
 import { type AgentState, agentState, canResume, type Contact, type ResumeState, type Subject } from "../telemetry/agent.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
-import { type Release, releaseText } from "../telemetry/process/release.ts";
-import { type FailingRead, noRexNotice } from "../telemetry/process/socket.ts";
 import type { Token } from "./theme/theme.ts";
-import { type Item, agentIdOf, ownerName, requestRow } from "./tree.ts";
+import { type Item, agentIdOf, ownerName, requestRow, type Row } from "./tree.ts";
 
 /**
  * A part of a line. A part with no color has the color `text`. A line that wraps never breaks at a space of a `whole` part, so a mark
  * or a key hint that starts with its space stays on the line of the glyph or the key before it. `href` is the URL that a click on the part
  * opens. `band` marks the selected field where it takes only a part of its line.
  */
-export type Part = { text: string; color?: Token; bold?: boolean; whole?: boolean; href?: string; band?: boolean };
+export type Part = { text: string; color?: Token; bold?: boolean; underline?: boolean; whole?: boolean; href?: string; band?: boolean };
 /** One line of the screen, as wide as the screen. `band` marks the selected line and the lines of the preview. */
 export type Line = { parts: Part[]; band: boolean };
 
-/** The look of a stage or of the status of an agent: a glyph and a word, so that no state shows by its color alone. */
+/** The look of a stage or of the status of an agent: a glyph and a word, so that none shows by its color alone. */
 type Mark = { glyph: string; word: string; color: Token };
 
 const waitingCi: Mark = { glyph: "◑", word: "CI", color: "text" };
 /** CI with a failed run has its own word, so that it does not show by its color alone. */
 const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
 
-/** The mark of each kind of stage, in the order of the climb, as the header counts them. */
+/** The mark of each kind of stage, in the order of the climb. */
 const stageMarks: Record<Stage["kind"], Mark> = {
   blocked: { glyph: "○", word: "blocked", color: "faint" },
   ready: { glyph: "○", word: "ready", color: "faint" },
@@ -93,9 +90,6 @@ export function pendingParts(): Part[] {
 function markOf(stage: Stage): Mark {
   return "failed" in stage && stage.failed ? failedCi : stageMarks[stage.kind];
 }
-
-/** The marks in the order of the climb, as the header counts them. CI before and after the merge has one count, and failed CI counts right after it. */
-const climbMarks = [...new Set(Object.values(stageMarks).flatMap((mark) => (mark === waitingCi ? [waitingCi, failedCi] : [mark])))];
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
 export function plain(text: string): string {
@@ -229,13 +223,6 @@ export function textLine(text: string, size: number, color?: Token, bold?: boole
   return line([{ text: " " }, { text, ...(color === undefined ? {} : { color }), ...(bold ? { bold } : {}) }], size);
 }
 
-/** A line with the left parts at the left and the right parts at the right, each one cell in from its edge. Right parts that do not fit leave the line. */
-function spread(left: Part[], right: Part[], size: number): Line {
-  const room = size - 2 - widthOf(left);
-  const shown = widthOf(right) <= room ? right : [];
-  return line([{ text: " " }, ...left, { text: " ".repeat(Math.max(0, room - widthOf(shown))) }, ...shown], size);
-}
-
 /** A key and what it does, for example `["enter", "open"]`. */
 export type Hint = readonly [key: string, does: string];
 
@@ -253,18 +240,25 @@ function markParts({ glyph, word: text, color }: Mark, word: Token | "own"): [Pa
   return [{ text: glyph, color }, { text: ` ${text}`, color: word === "own" ? (color === "faint" ? "muted" : color) : word, whole: true }];
 }
 
-/** How much of its open blockers a blocked row names: its first one with the count of the others, its first one, or none. */
-export type Blockers = "count" | "first" | "none";
-
 /**
- * The stage as the row of an Issue shows it: its glyph and its word, and for a blocked Issue its open blockers as `blockers` says, for
- * example "○ blocked #169 +2", "○ blocked #169", or "○ blocked".
+ * What the PR of a line says, or undefined with no open PR and no failed run after a merge: `cell` under the heading PR, and `words` in the
+ * preview, which has no heading.
  */
-export function stageCell(stage: Stage, blockers: Blockers = "count"): [Part, Part] {
-  const [glyph, word] = stageParts(stage);
-  if (stage.kind !== "blocked" || blockers === "none") return [glyph, word];
-  const [first, ...more] = stage.blockers;
-  return [glyph, { ...word, text: `${word.text} ${first}${blockers === "first" || more.length === 0 ? "" : ` +${more.length}`}` }];
+export function prFactOf({ stage, older_open }: Pick<Row, "stage" | "older_open">): { cell: string; words: string; color: Token } | undefined {
+  const open = { cell: "open", words: "PR open", color: "muted" } as const;
+  if (stage !== null && "failed" in stage && stage.failed) return { cell: "CI failed", words: stage.kind === "merge-ci" ? "CI failed after the merge" : "CI failed", color: "bad" };
+  switch (stage?.kind) {
+    case "conflict":
+      return { cell: "conflict", words: "merge conflict", color: "bad" };
+    case "mergeable":
+      return { cell: "can merge", words: "PR can merge", color: "accent" };
+    case "behind":
+    case "ci":
+    case "in-review":
+      return open;
+    default:
+      return older_open ? open : undefined;
+  }
 }
 
 /** The word of a stage, for example "in review" or "CI failed". */
@@ -273,7 +267,7 @@ function stageWord(stage: Stage): string {
 }
 
 /** The glyph and the word of the state of an agent, with no reason, for example "■ needs you". */
-export function agentWord(state: AgentState): string {
+function agentWord(state: AgentState): string {
   const { glyph, word } = agentMark(state);
   return `${glyph} ${word}`;
 }
@@ -288,6 +282,11 @@ export function agentParts(state: AgentState, reason = false): Part[] {
   const { glyph, color, label } = agentMark(state);
   const text = reason ? agentText(state) : agentWord(state);
   return [{ text: glyph, color }, { text: text.slice(glyph.length), color: label, whole: true }];
+}
+
+/** The agent of an Issue or a request in words: its state with the reason, its ID while it has no state, or `no agent`. */
+export function agentFact(agentId: number | null, state: AgentState | undefined): Part[] {
+  return state === undefined ? [{ text: agentId === null ? "no agent" : `agent ${agentId}`, color: "faint" }] : agentParts(state, true);
 }
 
 /**
@@ -339,132 +338,11 @@ export function agentStateOf(agentId: number | null, work: Pick<IssueWork, "stag
 export function agentStatesOf(items: readonly Item[], inputs: AgentInputs): ReadonlyMap<string, AgentState> {
   return new Map(
     items.flatMap((item): [string, AgentState][] => {
-      const work = item.kind === "issue" ? item.issue : item.kind === "request" ? item.request : undefined;
+      const work = item.kind === "issue" && item.issue.stage !== null ? item.issue : item.kind === "request" ? item.request : undefined;
       const state = agentStateOf(agentIdOf(item), work, inputs);
       return state === undefined ? [] : [[item.id, state]];
     }),
   );
-}
-
-/** The status of telemetry at the right of the header: a glyph and a short text. */
-function telemetryParts(state: TelemetryState): Part[] {
-  switch (state.kind) {
-    case "waiting":
-      return [{ text: "◌", color: "faint" }, { text: " telemetry starts", color: "muted" }];
-    case "runs":
-      return [{ text: "●", color: "good" }, { text: " telemetry live", color: "muted" }];
-    case "restarting":
-      return [{ text: "◌", color: "muted" }, { text: " telemetry restarts", color: "muted" }];
-    case "other-build":
-      return [{ text: "✕ telemetry of another build", color: "bad" }];
-    case "failed":
-      return [{ text: "✕ telemetry stopped", color: "bad" }];
-  }
-}
-
-/** A notice of telemetry in the color `bad`, broken into as many lines as the width needs, so it shows whole. */
-function noticeLines(text: string, width: number): Line[] {
-  return broken(text, width - 2).map((part) => textLine(part, width, "bad"));
-}
-
-/**
- * The lines of the reads that keep failing: the notice of each read, with its source, what it reads, since when, and its problem, broken
- * into as many lines as the width needs, so the problem shows whole. The notices take at most `room` lines, and at least one line. When
- * not each whole notice fits, the first notices that fit beside a last line show, and that line counts the notices left out.
- */
-function failingLines(failing: readonly FailingRead[], now: number, width: number, room: number): Line[] {
-  // The clock of the header ticks every 15 seconds, so a read that started to fail a poll ago can show an age of "now".
-  const notices = failing.map(({ tracker, source, read, problem, since }) => {
-    const age = ago(since, now);
-    return noticeLines(`Telemetry cannot read the ${read} of ${placeOf(tracker, source)} since ${age === "now" ? "just now" : `${age} ago`}: ${problem}`, width);
-  });
-  if (notices.flat().length <= room) return notices.flat();
-  // When each whole notice fits beside a summary line, each fits without one, so the summary line always counts at least one notice.
-  const summary = (shown: number) => {
-    const left = notices.length - shown;
-    const reads = left === 1 ? "read keeps" : "reads keep";
-    return noticeLines(`${shown === 0 ? left : `and ${left} more`} ${reads} failing. Run lander doctor to see each one.`, width);
-  };
-  let shown = 0;
-  while (notices.slice(0, shown + 1).flat().length + summary(shown + 1).length <= room) shown += 1;
-  return [...notices.slice(0, shown).flat(), ...summary(shown)];
-}
-
-/** The install of a release that `u` started: it downloads the version, or it failed with the one line of `failure`. */
-export type Upgrade = { readonly kind: "downloading"; readonly version: string } | { readonly kind: "failed"; readonly version: string; readonly failure: string };
-
-/**
- * The line of the newer release: while an install runs, that it downloads the version, after the install of the release failed, the one
- * line of its failure, cut to the width, and else the offer of `u`, wrapped to the width. A failure of an older release gives the offer
- * of the newer one.
- */
-function releaseLines(release: Release | null, upgrade: Upgrade | undefined, width: number): Line[] {
-  if (upgrade?.kind === "downloading") return [textLine(`Downloading Lander ${upgrade.version}…`, width, "muted")];
-  if (release === null) return [];
-  if (upgrade?.version === release.version) return [textLine(upgrade.failure, width, "bad")];
-  return wrap(`${releaseText(release)} Press u to upgrade.`, width - 2).map((text) => textLine(text, width, "accent"));
-}
-
-/**
- * The lines of telemetry while it runs: first the notice that it found no rex, then the line of the newer release and its install, then
- * the lines of the reads that keep failing. The lines take at most a third of the rows: the notice of rex and the release show whole, and
- * the reads that keep failing take the rest, with at least one line.
- */
-function runningLines(state: Extract<TelemetryState, { kind: "runs" }>, upgrade: Upgrade | undefined, now: number, { width, height }: { width: number; height: number }): Line[] {
-  const notices = [...(state.rexFound ? [] : noticeLines(noRexNotice, width)), ...releaseLines(state.release, upgrade, width)];
-  const room = Math.max(1, Math.floor(height / 3) - notices.length);
-  return [...notices, ...failingLines(state.failing, now, width, room)];
-}
-
-/**
- * The lines of telemetry: the lines of `runningLines` while telemetry runs, or one when telemetry does not run, with the reason and the
- * log, while the board restarts telemetry of another build, or when telemetry of another build runs, with the command that restarts it.
- * The path of the log starts with "~" in the home folder.
- */
-function telemetryLines(state: TelemetryState, upgrade: Upgrade | undefined, home: string, now: number, size: { width: number; height: number }): Line[] {
-  if (state.kind === "runs") return runningLines(state, upgrade, now, size);
-  const { width } = size;
-  if (state.kind === "restarting") return [textLine("Telemetry of another build stops. Then telemetry of this build starts.", width, "muted")];
-  if (state.kind === "other-build") return [textLine("Telemetry of another build runs. To restart it, run: lander telemetry stop", width, "bad")];
-  if (state.kind !== "failed") return [];
-  const log = state.log.startsWith(`${home}/`) ? `~${state.log.slice(home.length)}` : state.log;
-  return [textLine(`Telemetry does not run: ${state.reason}. Log: ${log}`, width, "bad")];
-}
-
-/** The parts of the count of the Issues with each look of a stage, in the order of the climb, as many as fit in the width. */
-function chips(work: Work, size: number): Part[] {
-  const parts: Part[] = [{ text: counted(work.issues.length, "Issue"), color: "muted" }];
-  for (const mark of climbMarks) {
-    const count = work.issues.filter((issue) => markOf(issue.stage) === mark).length;
-    if (count === 0) continue;
-    const [glyph, word] = markParts(mark, "muted");
-    const chip: Part[] = [{ text: "  " }, glyph, { text: ` ${count}${word.text}`, color: "muted" }];
-    if (widthOf(parts) + widthOf(chip) > size) break;
-    parts.push(...chip);
-  }
-  return parts;
-}
-
-/**
- * The header: the name of the board with the status of telemetry and the time of the last read, then the count of the Issues in each
- * stage, then the lines of telemetry when it has some, with the install of a release that `upgrade` gives, and a blank line.
- */
-export function headerLines(
-  work: Work,
-  telemetry: TelemetryState,
-  home: string,
-  read: { at: number; now: number },
-  size: { width: number; height: number },
-  upgrade?: Upgrade,
-): Line[] {
-  const age = ago(read.at, read.now);
-  const right = [...telemetryParts(telemetry), { text: age === "now" ? "  read now" : `  read ${age} ago`, color: "faint" as const }];
-  return [
-    spread([{ text: "◆ Lander", color: "accent", bold: true }], right, size.width),
-    line([{ text: " " }, ...chips(work, size.width - 2)], size.width),
-    ...telemetryLines(telemetry, upgrade, home, read.now, size),
-    line([], size.width),
-  ];
 }
 
 /** The stage of a line with its reason, as `lander status` gives it, for example "ready · no agent yet". */
@@ -495,5 +373,6 @@ export function itemText(item: Item, now: AgentNow | undefined): string {
   }
   if (item.kind === "project") return `  ${plain(item.title)} · ${item.done}/${item.total} done`;
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
-  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, ...(row.status === null ? [] : [plain(row.status)]), stageText(row.stage), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
+  const tracked = [row.status, row.estimate].flatMap((text) => (text === null ? [] : [plain(text)]));
+  return [`    ${plain(`${row.key} ${row.title}`.trim())}`, ...tracked, ...(row.stage === null ? [] : [stageText(row.stage)]), ...(row.write_pending ? [pendingWords] : []), ...agent].join(" · ");
 }

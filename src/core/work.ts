@@ -5,8 +5,8 @@ import { type AgentEnd, type AgentRow, readAgentEnd, readAgents, undeliveredSign
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { readIssueRows, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
-import { olderPullRequestOpen, stage, type Stage } from "./stage.ts";
-import { estimateLabel } from "./sync/values.ts";
+import { olderPullRequestOpen, openBlockers, stage, type Stage } from "./stage.ts";
+import { estimateLabel, type Phase } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
 /** A Repo with the owner of `ownerOf`, which `config.toml` gives. */
@@ -21,12 +21,17 @@ export type IssueWork = {
   project_id: number | null;
   key: string;
   title: string;
-  /**
-   * The status that the Tracker gives the Issue: the name of its Linear workflow state, or the name of the Status of its first GitHub
-   * Project, the Project of `project_id`, or null when that Project gives it no Status or it has no Project. The status of a Linear Issue
-   * with an estimate ends with the label of the estimate, for example `Triage · 3`. It never decides the stage.
-   */
+  state: "open" | "closed";
+  /** The name of the status of the Issue itself, or null for a GitHub Issue with none. It never decides the stage. */
   status: string | null;
+  /** The place of the status among the statuses of its phase in the Tracker, where a later place is further, or null with no status. */
+  status_position: number | null;
+  /** The phase, or null for an Issue that Lander has not read since migration 34. */
+  phase: Phase | null;
+  /** The label of the estimate of a Linear Issue, or null. */
+  estimate: string | null;
+  /** The keys of the open blockers of an open Issue, oldest first. */
+  blockers: string[];
   url: string;
   stage: Stage;
   /** Whether a change PR or fix PR of the Issue other than its newest one is open. */
@@ -41,12 +46,15 @@ export type IssueWork = {
   write_pending: boolean;
 };
 
+/** An Issue that closed in its Tracker and that has no `work` row, so it has no stage. */
+export type ClosedIssue = Omit<IssueWork, "stage"> & { stage: null };
+
 /** One request: its text, its stage, whether an older PR of it is open, its merge action, the time of the newest signal of its PRs, and its agent. */
 export type RequestWork = Pick<IssueWork, "id" | "repo_id" | "stage" | "older_open" | "merge" | "changed_at"> & { request: string; agent_id: number };
 
 /**
  * The work: each Repo of the config and each Project, each Issue of these Repos that is open or has an agent, so that a closed
- * Issue that climbs its rungs stays, the stage of each Issue, each request of these Repos, each
+ * Issue that climbs its rungs stays, the stage of each Issue, each other closed Issue of these Repos, each request of these Repos, each
  * pending create of an Issue in these Repos, and the agents of these Repos that run, with each agent of an Issue of the work, so that the board watches it. The rows
  * of a Repo that left the config stay in the database, and the work has none of them.
  */
@@ -54,6 +62,8 @@ export type Work = {
   repos: Repo[];
   projects: Project[];
   issues: IssueWork[];
+  /** The closed Issues with no `work` row that are in a closed phase. A row whose Issue was deleted, trashed, or moved while it was open keeps its open phase. */
+  closed: ClosedIssue[];
   requests: RequestWork[];
   /** Each create of an Issue in these Repos that telemetry has not settled yet. A done create links to its Issue. */
   creates: CreateWrite[];
@@ -81,21 +91,13 @@ function pullRequestsOf(issueId: string): string {
 }
 
 /**
- * The SQL of the condition that the board shows the row `issue`: it is in a Repo of the JSON array of Repo IDs that its one parameter
- * gives, and it is open or has a `work` row, so that a closed Issue that climbs its rungs stays.
+ * The SQL of the condition that the row `issue` has a stage on the board: it is in a Repo of the JSON array of Repo IDs that its one
+ * parameter gives, and it is open or has a `work` row, so that a closed Issue that climbs its rungs stays.
  */
 export const shownIssue = "issue.repo_id IN (SELECT value FROM json_each(?)) AND (issue.state = 'open' OR EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id))";
 
-/** The SQL of the value `column` of the link of the row `issue` to its first Project in the order of the Tracker, or null when it has no Project. */
-function firstProject(column: string): string {
-  return `(SELECT ${column} FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)`;
-}
-
 /** The SQL of the ID of the Project that the board shows the row `issue` under: its first Project in the order of the Tracker, or null. */
-export const shownProject = firstProject("project_id");
-
-/** The SQL of the status of the row `issue`, which `IssueWork` describes. */
-const status = `CASE issue.tracker WHEN 'linear' THEN json_extract(issue.status, '$.name') || coalesce(' · ' || ${estimateLabel}, '') ELSE ${firstProject("json_extract(status_option, '$.name')")} END`;
+export const shownProject = "(SELECT project_id FROM issue_project WHERE issue_project.issue_id = issue.id ORDER BY position LIMIT 1)";
 
 /** The work. A promotion to prod that waits for the yes of the user shows that reason, and a mergeable stage comes with the merge action of its PR. */
 export function readWork(db: Database, config: Config): Work {
@@ -107,21 +109,29 @@ export function readWork(db: Database, config: Config): Work {
     const now = withPromoteGate(db, config, stage(rows));
     return { stage: now, older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests), merge: mergeKindOf(db, config, now) };
   };
-  const issues = db
-    .query<Omit<IssueWork, "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string]>(
-      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, ${status} AS status, url,
+  // One read gives the open and the closed Issues, so an Issue that closes at that time is in one of the two lists.
+  const rows = db
+    .query<Omit<IssueWork, "blockers" | "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string, string]>(
+      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, state, json_extract(status, '$.name') AS status, status_position, phase, ${estimateLabel} AS estimate, url,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
         coalesce((SELECT outcome IS NULL FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1), 0) AS write_pending
-      FROM issue WHERE ${shownIssue}`,
+      FROM issue WHERE ${shownIssue} OR (issue.repo_id IN (SELECT value FROM json_each(?)) AND issue.phase IN ('completed', 'cancelled', 'duplicate'))`,
     )
-    .all(repoIds);
+    .all(repoIds, repoIds)
+    .map((issue) => ({ ...issue, write_pending: issue.write_pending === 1 }));
+  const hasStage = ({ state, agent_id }: (typeof rows)[number]) => state === "open" || agent_id !== null;
+  const issues = rows.filter(hasStage);
   const shownAgents = new Set(issues.map((issue) => issue.agent_id));
   const agents = readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id));
   return {
     repos,
     projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
-    issues: issues.map((issue) => ({ ...issue, write_pending: issue.write_pending === 1, ...progress(readIssueRows(db, issue.id)) })),
+    issues: issues.map((issue) => {
+      const own = readIssueRows(db, issue.id);
+      return { ...issue, blockers: issue.state === "open" ? openBlockers(own) : [], ...progress(own) };
+    }),
+    closed: rows.filter((issue) => !hasStage(issue)).map((issue) => ({ ...issue, blockers: [], stage: null, older_open: false, merge: null })),
     requests: db
       .query<Omit<RequestWork, "stage" | "older_open" | "merge">, [string]>(
         `SELECT work.id, agent.repo_id, work.request, work.agent_id,

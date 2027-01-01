@@ -111,11 +111,11 @@ test("with enabled = false, the board shows no review queue", async () => {
   const lines = await waitFor((shown) => shown[5]?.includes("No Project") === true);
   expect(lines.slice(0, 6)).toEqual([
     " ◆ Lander                                                              ◌ telemetry starts  read now",
-    " 1 Issue  ○ 1 ready",
+    " 1 Issue",
     "",
     ownerLine("1 Repo · 1 Issue", { chosen: true, name: "acme", width }),
     "   data  1 Issue",
-    "     No Project  ━━━━━━━━━━  0/1 done",
+    "     No Project  ━━━━━━━━━━  0/1 closed",
   ]);
   setup.renderer.destroy();
 });

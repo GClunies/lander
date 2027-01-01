@@ -1,113 +1,139 @@
 import { trackerWords } from "../core/sync/change.ts";
-import type { CreateWrite } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { AgentState } from "../telemetry/agent.ts";
-import {
-  agentParts,
-  agentWord,
-  ago,
-  type Blockers,
-  counted,
-  fit,
-  type Line,
-  line,
-  outcomeParts,
-  ownerCounts,
-  type Part,
-  pendingParts,
-  plain,
-  stageCell,
-  stageParts,
-  widthOf,
-  wrapParts,
-} from "./lines.ts";
+import { agentFact, agentParts, ago, counted, fit, type Line, line, outcomeParts, ownerCounts, type Part, pendingParts, plain, prFactOf, widthOf, wrapParts } from "./lines.ts";
+import { phaseParts } from "./theme/phase.ts";
 import type { Token } from "./theme/theme.ts";
-import { type Item, ownerName, projectTitle, type Row, requestRow } from "./tree.ts";
+import { type Item, ownerName, projectTitle, requestRow, statusWord } from "./tree.ts";
 
 /**
- * The width of each column of the list. A column of width 0 does not show: the column of the mark of a pending write with no pending
- * write, the status column with no status on a row or on a narrow board, the agent column with no agent state on a row, and the age on
- * a narrow board. `blockers` is how much of its open blockers a blocked row names, and `project` is the width of the titles of the
- * Project lines.
+ * The columns after the title, from left to right, each with its heading. A heading that does not fit in its column shows as `short`. The
+ * cells stand under their heading at the side `align`.
  */
-type Columns = { key: number; mark: number; status: number; stage: number; agent: number; age: number; blockers: Blockers; project: number };
+const headings = {
+  phase: { name: "Phase", align: "center" },
+  status: { name: "Status", align: "left" },
+  estimate: { name: "Est", align: "right" },
+  blockers: { name: "Blockers", align: "left" },
+  pr: { name: "PR", align: "left" },
+  agent: { name: "Agent", align: "left" },
+  updated: { name: "Updated", short: "Upd", align: "right" },
+} as const satisfies Record<string, { name: string; short?: string; align: "left" | "center" | "right" }>;
 
-/** The width of the column of the mark of a pending write, so that a row with no mark keeps each column in line. */
-const markWidth = widthOf(pendingParts());
+type ColumnId = keyof typeof headings;
+const columnIds = Object.keys(headings) as ColumnId[];
 
-const ageWidth = 3;
-/** What the stage column of a pending create of an Issue shows. */
-const newMark = "+ new";
+/** A line with cells: its ID, its title, whether a write of it is pending, and its cell in each column. A cell with no part is empty. */
+type Cells = { key: string; title: string; pending: boolean; cells: Record<ColumnId, Part[]> };
+
+/**
+ * The width of each part of the list. A column of width 0 does not show. `mark` is the column of the mark of a pending write, `project` is
+ * the width of the titles of the Project lines, `bar` tells that their bar shows, and `headed` holds the Repos whose line has the headings.
+ */
+type Columns = { key: number; mark: number; widths: Record<ColumnId, number>; project: number; bar: boolean; headed: ReadonlySet<string> };
+
+/** The cells that the title of a row keeps while another column can give way. */
+const titleFloor = 20;
+/** The cells that the status keeps while the time of the last change shows. */
+const statusFloor = 7;
+/** The cells that the title of a Project keeps, also when its line then goes on under the headings. */
+const projectFloor = 30;
 /** The cells of the bar of a Project line. */
 const barWidth = 10;
-/** The width of a Project line before its tail, apart from its title: the margin, the marker, the indent, the gap, and the bar. */
-const projectFixed = 3 + 2 + 2 + barWidth;
 
-function rowOf(item: Item): Row | undefined {
-  if (item.kind === "issue") return item.issue;
-  return item.kind === "request" ? requestRow(item.request) : undefined;
+/** The cells of the line of an Issue, a request, or a pending create of an Issue. */
+function cellsOf(item: Extract<Item, { kind: "create" | "issue" | "request" }>, state: AgentState | undefined, now: number): Cells {
+  const text = (value: string, color?: Token): Part[] => (value === "" ? [] : [{ text: plain(value), ...(color === undefined ? {} : { color }) }]);
+  if (item.kind === "create") {
+    const { write } = item;
+    const cells = { phase: text("+ new", "muted"), status: [], estimate: [], blockers: [], pr: [], agent: [], updated: text(ago(write.made_at, now), "faint") };
+    return { key: "", title: plain(write.value.title), pending: true, cells };
+  }
+  const row = item.kind === "issue" ? item.issue : requestRow(item.request);
+  const [blocker, ...others] = row.blockers;
+  const pr = prFactOf(row);
+  return {
+    key: plain(row.key),
+    title: plain(row.title),
+    pending: row.write_pending,
+    cells: {
+      phase: row.phase === null ? [] : [phaseParts(row.phase)[0]],
+      status: text(statusWord(row), "muted"),
+      estimate: text(row.estimate ?? "", "muted"),
+      blockers: blocker === undefined ? [] : text(`${blocker}${others.length === 0 ? "" : ` +${others.length}`}`, "muted"),
+      pr: pr === undefined ? [] : text(pr.cell, pr.color),
+      agent: state === undefined ? [] : agentParts(state),
+      updated: text(ago(row.changed_at, now), "faint"),
+    },
+  };
 }
 
-function doneText({ done, total }: { done: number; total: number }): string {
-  return `${done}/${total} done`;
+function closedText({ closed, total }: { closed: number; total: number }): string {
+  return `${closed}/${total} closed`;
+}
+
+/** The width of the columns after the title, each with its gap before it. */
+function columnsWidth({ widths }: Pick<Columns, "widths">): number {
+  return columnIds.reduce((sum, id) => sum + (widths[id] === 0 ? 0 : 2 + widths[id]), 0);
+}
+
+/** The width of a line with cells apart from its title: the margins, the marker, the indent, the ID, the mark of a write, and the columns. */
+function fixedWidth(columns: Pick<Columns, "key" | "mark" | "widths">): number {
+  return 3 + 4 + columns.key + 2 + (columns.mark === 0 ? 0 : 2 + columns.mark) + columnsWidth(columns) + 1;
 }
 
 /**
- * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. The status column
- * is as wide as the widest status of a row, the stage column as wide as the widest stage cell, and the agent column as wide as the
- * widest agent state of a row. The titles of the Projects are cut so that the bar and the tail of each Project fit. On a narrow board
- * the title of a row gives up its width first, down to one cell. Then the status gives up its width, down to none. Then the mark of a
- * write keeps only its glyph, the age leaves, and a blocked row names only its first open blocker, and then none, so the stage cell and
- * the agent cell stay whole.
+ * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. A column is as wide
+ * as its heading and its widest cell, and a column with no cell takes no room. When the board gets narrow, the title shrinks to
+ * `titleFloor`, and then, one after another until the lines fit: the mark of a write keeps only its glyph, the time shows under its short
+ * heading, the estimate leaves, the status shrinks, the time leaves, and the status leaves. The phase, the blockers, the PR, and the agent
+ * stay, so on a board that is narrower still the title shrinks again. The bar of the Projects leaves when it would stand under a heading.
  */
-export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, size: number): Columns {
-  const rows = items.flatMap((item) => rowOf(item) ?? []);
-  const shown = items.flatMap((item) => (rowOf(item) === undefined ? [] : (states.get(item.id) ?? [])));
-  const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
-  const widest = (texts: string[]) => Math.max(0, ...texts.map((text) => Bun.stringWidth(text)));
-  // Each tail counts the mark of a closed group, so that to close a group does not move the bars.
-  const titleRoom = size - projectFixed - Math.max(0, ...projects.map((item) => widthOf(projectTail({ ...item, open: false }))));
-  const creates = items.some((item) => item.kind === "create");
-  const stageWidth = (blockers: Blockers) => Math.max(creates ? Bun.stringWidth(newMark) : 0, ...rows.map((row) => widthOf(stageCell(row.stage, blockers))));
-  const full: Columns = {
-    key: widest(rows.map((row) => plain(row.key))),
-    mark: creates || rows.some((row) => row.write_pending) ? markWidth : 0,
-    status: widest(rows.map((row) => plain(row.status ?? ""))),
-    stage: stageWidth("count"),
-    agent: widest(shown.map(agentWord)),
-    age: ageWidth,
-    blockers: "count",
-    project: Math.max(1, Math.min(widest(projects.map((item) => plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))), titleRoom)),
+export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, now: number, size: number): Columns {
+  const rows = items.flatMap((item) => (item.kind === "create" || item.kind === "issue" || item.kind === "request" ? [cellsOf(item, states.get(item.id), now)] : []));
+  const widest = (widths: number[]) => Math.max(0, ...widths);
+  const content = (id: ColumnId) => widest(rows.map(({ cells }) => widthOf(cells[id])));
+  const natural = (id: ColumnId) => (content(id) === 0 ? 0 : Math.max(content(id), headings[id].name.length));
+  type Widths = Pick<Columns, "key" | "mark" | "widths">;
+  const full: Widths = {
+    key: widest(rows.map(({ key }) => Bun.stringWidth(key))),
+    mark: rows.some(({ pending }) => pending) ? widthOf(pendingParts()) : 0,
+    widths: Object.fromEntries(columnIds.map((id) => [id, natural(id)])) as Record<ColumnId, number>,
   };
-  const narrower: ((columns: Columns) => Columns)[] = [
-    (columns) => ({ ...columns, status: Math.max(0, columns.status - (fixedWidth(columns) + 1 - size)) }),
+  const over = (columns: Widths) => fixedWidth(columns) + titleFloor - size;
+  /** Narrows a column to at most the width, so a column that does not show stays away. */
+  const narrow = (id: ColumnId, width: (columns: Widths) => number) => (columns: Widths): Widths => ({ ...columns, widths: { ...columns.widths, [id]: Math.min(columns.widths[id], width(columns)) } });
+  const steps: ((columns: Widths) => Widths)[] = [
     (columns) => ({ ...columns, mark: Math.min(columns.mark, 1) }),
-    (columns) => ({ ...columns, age: 0 }),
-    (columns) => ({ ...columns, blockers: "first", stage: stageWidth("first") }),
-    (columns) => ({ ...columns, blockers: "none", stage: stageWidth("none") }),
+    narrow("updated", () => Math.max(content("updated"), headings.updated.short.length)),
+    narrow("estimate", () => 0),
+    narrow("status", (columns) => Math.max(statusFloor, columns.widths.status - over(columns))),
+    narrow("updated", () => 0),
+    narrow("status", () => 0),
   ];
-  return narrower.reduce((columns, narrow) => (size - fixedWidth(columns) >= 1 ? columns : narrow(columns)), full);
+  const fitted = steps.reduce((columns, step) => (over(columns) <= 0 ? columns : step(columns)), full);
+  const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
+  const title = widest(projects.map((item) => Bun.stringWidth(plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))));
+  // Each tail counts the mark of a closed group, so that to close a group does not move the bars.
+  const tail = widest(projects.map((item) => widthOf(projectTail({ ...item, open: false }))));
+  /** The cells for the title of a Project on a line that ends at `end`. */
+  const room = (end: number) => end - 3 - 2 - tail;
+  const left = size - 1 - columnsWidth(fitted);
+  const bar = title <= room(left) - 2 - barWidth;
+  const most = Math.max(room(left), Math.min(projectFloor, room(size - 1)));
+  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed: new Set(items.flatMap((item) => (item.kind === "issue" ? [item.repo] : []))) };
 }
 
-/** The width of a line of an Issue apart from its title: the margins, the marker, the ID, the mark of a write, the status, the stage, the agent, and the age. */
-function fixedWidth({ key, mark, status, stage, agent, age }: Columns): number {
-  const optional = (width: number) => (width === 0 ? 0 : 2 + width);
-  return 3 + 4 + key + 2 + optional(mark) + optional(status) + 2 + stage + optional(agent) + optional(age) + 1;
-}
-
-/** The age of a line, after its gap, or nothing on a board too narrow for it. */
-function ageCell(time: number | null, columns: Columns, now: number): Part[] {
-  return columns.age === 0 ? [] : [{ text: `  ${ago(time, now).padStart(columns.age)}`, color: "faint" }];
-}
-
-/** The column of the mark of a write, with its gap before it, or nothing when the list has no mark. */
-function markColumn(mark: Part[], columns: Columns): Part[] {
-  return columns.mark === 0 ? [] : [{ text: "  " }, ...line(mark, columns.mark).parts];
-}
-
-/** The status column of a row, with its gap before it, cut to the column, or nothing when the list has no status column. */
-function statusColumn(status: string | null, columns: Columns): Part[] {
-  return columns.status === 0 ? [] : [{ text: "  " }, { text: fit(plain(status ?? ""), columns.status), color: "muted" }];
+/** The columns after the title, each with its gap before it, and with the parts that `partsOf` gives at their side of the column. */
+function columnParts(columns: Columns, partsOf: (id: ColumnId) => Part[]): Part[] {
+  return columnIds.flatMap((id) => {
+    const width = columns.widths[id];
+    if (width === 0) return [];
+    const parts = partsOf(id);
+    const room = Math.max(0, width - widthOf(parts));
+    const before = { left: 0, center: Math.floor(room / 2), right: room }[headings[id].align];
+    return [{ text: " ".repeat(2 + before) }, ...line(parts, width - before).parts];
+  });
 }
 
 /** The start of a line of the list: the margin and the marker of the selected line. */
@@ -130,45 +156,19 @@ function titleParts(title: string, room: number, selected: boolean, tag: Token |
 }
 
 /**
- * A line of an Issue or a request: its ID, its title, the mark of a pending newest write in its own column after the title, the status
- * that its Tracker gives it, its stage, the state of its agent, and its age. The tag of a draft follows the title.
+ * A line of an Issue, a request, or a pending create: its ID, its title, the mark of a pending newest write in its own column after the
+ * title, and its cells. The tag of a draft follows the title.
  */
-function rowLine(row: Row, state: AgentState | undefined, columns: Columns, now: number, size: number, selected: boolean, tag: Token | undefined): Line {
-  const title = size - fixedWidth(columns);
-  const agent = columns.agent === 0 ? [] : [{ text: "  " }, ...line(state === undefined ? [] : agentParts(state), columns.agent).parts];
+function rowLine({ key, title, pending, cells }: Cells, columns: Columns, size: number, selected: boolean, tag: Token | undefined): Line {
   return line(
     [
       ...marker(selected),
       { text: "    " },
-      { text: plain(row.key).padStart(columns.key), color: "muted" },
+      { text: key.padStart(columns.key), color: "muted" },
       { text: "  " },
-      ...titleParts(plain(row.title), Math.max(1, title), selected, tag),
-      ...markColumn(row.write_pending ? pendingParts() : [], columns),
-      ...statusColumn(row.status, columns),
-      { text: "  " },
-      ...line(stageCell(row.stage, columns.blockers), columns.stage).parts,
-      ...agent,
-      ...ageCell(row.changed_at, columns, now),
-    ],
-    size,
-    selected,
-  );
-}
-
-/** A line of a pending create of an Issue: its title, the mark of a pending write, no status, `new` in the stage column, and its age. */
-function createLine(write: CreateWrite, columns: Columns, now: number, size: number, selected: boolean): Line {
-  const title = size - fixedWidth(columns);
-  return line(
-    [
-      ...marker(selected),
-      { text: `    ${" ".repeat(columns.key)}  ` },
-      { text: fit(plain(write.value.title), Math.max(1, title)), bold: selected },
-      ...markColumn(pendingParts(), columns),
-      ...statusColumn(null, columns),
-      { text: "  " },
-      { text: fit(newMark, columns.stage), color: "muted" },
-      ...(columns.agent === 0 ? [] : [{ text: `  ${" ".repeat(columns.agent)}` }]),
-      ...ageCell(write.made_at, columns, now),
+      ...titleParts(title, Math.max(1, size - fixedWidth(columns)), selected, tag),
+      ...(columns.mark === 0 ? [] : [{ text: "  " }, ...line(pending ? pendingParts() : [], columns.mark).parts]),
+      ...columnParts(columns, (id) => cells[id]),
     ],
     size,
     selected,
@@ -189,9 +189,9 @@ function reviewLine(item: Extract<Item, { kind: "review" | "hand" }>, state: Age
   return line([...marker(selected), ...head, ...pr, { text: fit(plain(item.pr.title), Math.max(1, Math.min(title, Bun.stringWidth(plain(item.pr.title))))), bold: selected }, ...tail], size, selected);
 }
 
-/** The bar of a Project: one cell for each tenth of its Issues that are done. */
-function bar(done: number, total: number): Part[] {
-  const filled = total === 0 ? 0 : Math.round((done / total) * barWidth);
+/** The bar of a Project: one cell for each tenth of its Issues that are closed. */
+function barParts(closed: number, total: number): Part[] {
+  const filled = total === 0 ? 0 : Math.round((closed / total) * barWidth);
   return [{ text: "━".repeat(filled), color: "good" }, { text: "━".repeat(barWidth - filled), color: "line" }];
 }
 
@@ -200,9 +200,9 @@ function closedMark(open: boolean): Part[] {
   return open ? [] : [{ text: " …", color: "faint" }];
 }
 
-/** The parts of a Project line after its bar: the count, and the mark of a closed group. */
+/** The end of a Project line: the count, and the mark of a closed group. */
 function projectTail(item: Extract<Item, { kind: "project" }>): Part[] {
-  return [{ text: "  " }, { text: doneText(item), color: "muted" }, ...closedMark(item.open)];
+  return [{ text: "  " }, { text: closedText(item), color: "muted" }, ...closedMark(item.open)];
 }
 
 function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean, tag: Token | undefined): Line {
@@ -213,8 +213,7 @@ function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns,
       { text: "  " },
       { ...title, ...(item.projectId === null ? { color: "muted" as const } : {}) },
       ...rest,
-      { text: "  " },
-      ...bar(item.done, item.total),
+      ...(columns.bar ? [{ text: "  " }, ...barParts(item.closed, item.total)] : []),
       ...projectTail(item),
     ],
     size,
@@ -223,23 +222,31 @@ function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns,
 }
 
 /**
- * The line of an owner: its name in the color accent, or `No owner` in the color muted, its counts, and the mark of a closed owner, in the
- * center of the space after the marker between two rules, the right rule with the extra cell. The name gives up its width first, so a
- * narrow board keeps the counts, the mark, and at least "──" of each rule.
+ * The line of an owner between two rules: its name in the color accent, or `No owner` in the color muted, in the center of the width, so
+ * that each owner stands at the same place, then its counts and the mark of a closed owner. The name gives up its width first, so a narrow
+ * board keeps the counts, the mark, and at least "──" of each rule.
  */
 function ownerLine(item: Extract<Item, { kind: "owner" }>, size: number, selected: boolean): Line {
   const name = plain(ownerName(item.owner));
   const tail: Part[] = [{ text: `  ${ownerCounts(item.repos, item.count)}`, color: "muted" }, ...closedMark(item.open)];
-  const space = size - 1 - widthOf(marker(selected));
+  const start = marker(selected);
+  const space = size - 1 - widthOf(start);
   const room = Math.max(1, Math.min(Bun.stringWidth(name), space - 6 - widthOf(tail)));
   const text: Part[] = [{ text: fit(name, room), bold: true, color: item.owner === null ? "muted" : "accent" }, ...tail];
   const rules = Math.max(4, space - 2 - widthOf(text));
-  const left = Math.floor(rules / 2);
-  return line([...marker(selected), { text: "─".repeat(left), color: "line" }, { text: " " }, ...text, { text: " " }, { text: "─".repeat(rules - left), color: "line" }], size, selected);
+  const left = Math.max(2, Math.min(rules - 2, Math.floor((size - room) / 2) - widthOf(start) - 1));
+  return line([...start, { text: "─".repeat(left), color: "line" }, { text: " " }, ...text, { text: " " }, { text: "─".repeat(rules - left), color: "line" }], size, selected);
 }
 
-function repoLine(item: Extract<Item, { kind: "repo" }>, size: number, selected: boolean): Line {
-  return line([...marker(selected), { text: plain(item.repo), bold: true }, { text: `  ${counted(item.count, "Issue")}`, color: "muted" }, ...closedMark(item.open)], size, selected);
+/** The line of a Repo: its name and its count, and the headings of the columns when an Issue shows under it. */
+function repoLine(item: Extract<Item, { kind: "repo" }>, columns: Columns, size: number, selected: boolean): Line {
+  const parts: Part[] = [...marker(selected), { text: plain(item.repo), bold: true }, { text: `  ${counted(item.count, "Issue")}`, color: "muted" }, ...closedMark(item.open)];
+  if (!columns.headed.has(item.repo)) return line(parts, size, selected);
+  const headingOf = (id: ColumnId): Part[] => {
+    const heading = headings[id];
+    return [{ text: "short" in heading && columns.widths[id] < heading.name.length ? heading.short : heading.name, underline: true }];
+  };
+  return line([...line(parts, Math.max(0, size - 1 - columnsWidth(columns))).parts, ...columnParts(columns, headingOf)], size, selected);
 }
 
 /**
@@ -255,15 +262,13 @@ export function itemLine(item: Item, states: ReadonlyMap<string, AgentState>, ta
     case "owner":
       return ownerLine(item, size, selected);
     case "repo":
-      return repoLine(item, size, selected);
-    case "create":
-      return createLine(item.write, columns, now, size, selected);
+      return repoLine(item, columns, size, selected);
     case "project":
       return projectLine(item, columns, size, selected, tags.get(`project:${item.projectId}`));
+    case "create":
     case "issue":
-      return rowLine(item.issue, state, columns, now, size, selected, tags.get(`issue:${item.issue.id}`));
     case "request":
-      return rowLine(requestRow(item.request), state, columns, now, size, selected, undefined);
+      return rowLine(cellsOf(item, state, now), columns, size, selected, tags.get(item.id));
   }
 }
 
@@ -280,8 +285,9 @@ export function spaced(items: Item[]): (Item | undefined)[] {
 }
 
 /**
- * The lines of the preview of the selected line, on the raised band: its name, where it is with its stage, the state of its agent with
- * its reason in words, and the whole reason of the stage, and its URL. A part that is wider than the screen wraps onto the next lines.
+ * The lines of the preview of the selected line, on the raised band. An Issue shows its name, then where it is with its URL, then its
+ * cells in full words, because the preview has no headings: its phase, its status, its estimate, its PR, each open blocker, its agent with
+ * the reason of its state, and the reason of its stage, unless its agent or its blockers say it already, as for a ready or a blocked Issue. A part that is wider than the screen wraps onto the next lines.
  */
 export function previewLines(item: Item, work: Work, states: ReadonlyMap<string, AgentState>, size: number): Line[] {
   const state = states.get(item.id);
@@ -296,10 +302,10 @@ export function previewLines(item: Item, work: Work, states: ReadonlyMap<string,
     ];
   }
   if (item.kind === "owner") {
-    return [...shown([{ text: plain(ownerName(item.owner)), bold: true }]), ...shown([{ text: `${ownerCounts(item.repos, item.total)} · ${item.done} done`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(ownerName(item.owner)), bold: true }]), ...shown([{ text: `${ownerCounts(item.repos, item.total)} · ${item.closed} closed`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "repo") {
-    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${counted(item.total, "Issue")} · ${item.done} done`, color: "muted" }]), ...shown([])];
+    return [...shown([{ text: plain(item.repo), bold: true }]), ...shown([{ text: `${counted(item.total, "Issue")} · ${item.closed} closed`, color: "muted" }]), ...shown([])];
   }
   if (item.kind === "create") {
     const { write } = item;
@@ -313,16 +319,26 @@ export function previewLines(item: Item, work: Work, states: ReadonlyMap<string,
     const url = work.projects.find((project) => project.id === item.projectId)?.url ?? "";
     return [
       ...shown([{ text: plain(item.title), bold: true }]),
-      ...shown([{ text: `${plain(item.repo)} · ${doneText(item)}`, color: "muted" }]),
+      ...shown([{ text: `${plain(item.repo)} · ${closedText(item)}`, color: "muted" }]),
       ...shown([{ text: plain(url), color: "faint" }]),
     ];
   }
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
   const project = projectTitle(work, item.kind === "issue" ? item.issue.project_id : null);
-  const dot: Part = { text: " · ", color: "muted" };
+  const link = item.kind === "issue" ? item.issue.url : `a request of agent ${item.request.agent_id}`;
+  const pr = prFactOf(row);
+  const { stage } = row;
+  const facts: Part[][] = [
+    ...(row.phase === null ? [] : [phaseParts(row.phase)]),
+    ...[statusWord(row), ...(row.estimate === null ? [] : [`estimate ${row.estimate}`])].flatMap((text) => (text === "" ? [] : [[{ text: plain(text) }]])),
+    ...(pr === undefined ? [] : [[{ text: pr.words, color: pr.color }]]),
+    ...(row.blockers.length === 0 ? [] : [[{ text: `blocked by ${row.blockers.map(plain).join(", ")}` }]]),
+    agentFact(row.agent_id, state),
+    ...(stage === null || stage.kind === "ready" || (stage.kind === "blocked" && row.blockers.length > 0) ? [] : [[{ text: plain(stage.reason), color: "muted" as const }]]),
+  ];
   return [
     ...shown([...(row.key === "" ? [] : [{ text: `${plain(row.key)}  `, color: "muted" as const, bold: true }]), { text: plain(row.title), bold: true }]),
-    ...shown([{ text: `${plain(item.repo)} · ${plain(project)} · `, color: "muted" }, ...stageParts(row.stage, "muted"), ...status, dot, { text: plain(row.stage.reason), color: "muted" }]),
-    ...shown([{ text: item.kind === "issue" ? plain(item.issue.url) : `a request of agent ${item.request.agent_id}`, color: "faint" }]),
+    ...shown([{ text: `${plain(item.repo)} · ${plain(project)} · `, color: "muted" }, { text: plain(link), color: "faint" }]),
+    ...shown(facts.flatMap((fact, at) => (at === 0 ? fact : [{ text: " · ", color: "muted" }, ...fact]))),
   ];
 }

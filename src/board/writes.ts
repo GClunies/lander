@@ -179,7 +179,7 @@ export function boardWrites(context: Context) {
 
   /** The Project of a selected Project line, as Lander last read it, when the source offers it for a new Issue. */
   const projectOf = (item: Item | undefined, { tracker, source }: Omit<Source, "projects">): Named[] => {
-    const member = item?.kind === "project" ? context.work().issues.find((issue) => issue.project_id === item.projectId && issue.project_id !== null) : undefined;
+    const member = item?.kind === "project" ? [...context.work().issues, ...context.work().closed].find((issue) => issue.project_id === item.projectId && issue.project_id !== null) : undefined;
     const project = member === undefined ? undefined : readIssueValues(db, member.id).values.projects[0];
     const offered = project !== undefined && readOptions(db, tracker, source).some((option) => option.kind === "project" && option.id === project.id);
     return offered ? [project] : [];

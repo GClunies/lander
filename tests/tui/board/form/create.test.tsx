@@ -10,8 +10,9 @@ test("a pending create of an Issue has a line under its Repo with its mark and a
   const other = openDatabase(userDatabaseFile(home));
   const id = addCreate(other, [{ name: "data", github: ["acme/data"], linear: ["DATA"] }], { repo: "data", tracker: "github", source: "acme/data" }, { title: "Refunds", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null }, Date.now());
   const pending = await waitFor((lines) => lines.some((line) => line.includes("Refunds")));
-  // A create has no status, so it leaves the status column of the Issues blank.
-  expect(pending[5]).toMatch(/^ +Refunds +◌ write pending {8}\+ new +now$/);
+  // A create has no phase and no status: `+ new` stands under the heading Phase, and the cell of the status is blank.
+  expect(pending[5]).toMatch(/^ +Refunds +◌ write pending {2}\+ new +now$/);
+  expect(pending[5]?.indexOf("+ new")).toBe(pending[4]?.indexOf("Phase"));
   select(shown, 1);
   const preview = await waitFor((lines) => lines.some((line) => line.includes("Telemetry sends it")));
   expect(preview.map((line) => line.trim()).join(" ")).toContain("data · GitHub acme/data · ◌ pending Telemetry sends it, and the line becomes the Issue when GitHub or Linear shows it.");

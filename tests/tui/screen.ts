@@ -212,6 +212,12 @@ export async function openScreen(home: string, { cols = 80, rows = 24, wrapper =
       const hex = (rgb: boolean, color: number) => (rgb ? `#${color.toString(16).padStart(6, "0")}` : "default");
       return { fg: hex(cell.isFgRGB(), cell.getFgColor()), bg: hex(cell.isBgRGB(), cell.getBgColor()) };
     },
+    /** Each text of line `y` of the screen that is underlined, from left to right. */
+    underlined(y: number): string[] {
+      const line = screen.buffer.active.getLine(y);
+      const marked = Array.from({ length: cols }, (_, x) => (line?.getCell(x)?.isUnderline() ? (line.getCell(x)?.getChars() ?? "") : "\n"));
+      return marked.join("").split("\n").filter((text) => text !== "");
+    },
     /** Clears the headless screen only, as a terminal that loses the content of its pane does. The board gets no byte. */
     clear: () =>
       new Promise<void>((cleared) =>

@@ -91,7 +91,7 @@ test("each field of a GitHub Issue adds its write from the detail pane, which th
 
   setup.mockInput.pressEscape();
   const list = await waitFor((lines) => lines[6]?.includes("write pending") === true);
-  expect(list[6]).toBe(" ›        #14  One agent for one Issue                          ◌ write pending  Todo  ○ ready");
+  expect(list[6]).toBe(" ›        #14  One agent for one Issue                            ◌ write pending    ◔    Todo");
 }, 30_000);
 
 /** The place of each field of a Linear Issue in the order of tab, which skips the phase. */
@@ -201,7 +201,7 @@ test.each([
   expect(readWrites(db, { issue: 3 })).toHaveLength(0);
 }, 20_000);
 
-test("the estimate of a Linear Issue picks a value of the scale of its team or none, its field shows the value that telemetry reads and the line shows it after the status, and the pick of none clears it", async () => {
+test("the estimate of a Linear Issue picks a value of the scale of its team or none, its field and its row show the value that telemetry reads, the row under the heading Est, and the pick of none clears it", async () => {
   using shown = await board();
   const { setup, waitFor, home } = shown;
   select(shown, linear);
@@ -232,8 +232,8 @@ test("the estimate of a Linear Issue picks a value of the scale of its team or n
   telemetry.close();
   expect(selectedCell(await waitFor((lines) => selectedCell(lines)?.includes("M") === true))).toBe("› Estimate   M");
   setup.mockInput.pressEscape();
-  const list = await waitFor((lines) => lines.some((line) => line.includes("Todo · M")));
-  expect(list.find((line) => line.includes("DATA-1"))).toMatch(/DATA-1 {2}Rate limit the login +Todo · M {2}○ ready/);
+  const list = await waitFor((lines) => lines[4]?.endsWith("Est") === true);
+  expect(list.find((line) => line.includes("DATA-1"))).toMatch(/DATA-1 {2}Rate limit the login +◔ {4}Todo +M$/);
 
   setup.mockInput.pressEnter();
   const clear = await edit(shown, 3, linearAt.estimate, async () => {
@@ -300,7 +300,7 @@ test("the list of a field says what enter does, and offers a current value that 
 test("a GitHub Issue with no status and in no Project shows none and its phase, and the pick of a status adds its write", async () => {
   using shown = await board();
   const { setup, waitFor } = shown;
-  select(shown, 6);
+  select(shown, 7);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines[3] === "  #15 · data · GitHub");
   expect(pane.slice(5, 10)).toEqual(["› Invoices", titleRule, "", row("  Status     none", "  Phase      ○ Backlog"), row("  Projects   none", "  Labels     none")]);

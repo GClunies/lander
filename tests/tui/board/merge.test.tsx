@@ -43,14 +43,13 @@ async function mergeBoard() {
 test("with the merge gate ask, the line of a mergeable PR asks nothing and has no m, the agent that asks the user in its tab shows needs you, and w shows the last texts of the agent", async () => {
   const { db, fake, agent, setup, waitFor, selectIssue } = await mergeBoard();
   const mergeable = await waitFor((lines) => lines[6]?.includes("needs you") === true);
-  expect(mergeable[1]).toBe(" 1 Issue  ● 1 mergeable");
   expect(mergeable[6]).toContain("#14  One agent for one Issue");
-  expect(mergeable[6]).toEndWith("● mergeable  ■ needs you");
-  expect((await selectIssue())[17]).toBe("   data · No Project · ● mergeable · ■ needs you · stuck · waiting for a review");
+  expect(mergeable[6]).toEndWith("can merge  ■ needs you");
+  expect((await selectIssue())[18]).toBe("   PR can merge · ■ needs you · stuck · waiting for a review");
 
   // The agent asks the user in its tab whether to turn on auto-merge, and its harness reports the question.
   fake.report(agent, { kind: "needs_user", reason: "question" });
-  expect((await waitFor((lines) => lines[17]?.includes("needs you") === true))[17]).toBe("   data · No Project · ● mergeable · ? needs you · question · waiting for a review");
+  expect((await waitFor((lines) => lines[18]?.includes("? needs you") === true))[18]).toBe("   PR can merge · ? needs you · question · waiting for a review");
 
   // m opens no question, so the w after it shows the texts of the agent.
   setup.mockInput.pressKey("m");
@@ -70,7 +69,7 @@ test("with the merge gate ask, the line of a mergeable PR asks nothing and has n
   // Only the merge that GitHub gives moves the Issue on from mergeable.
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   setup.mockInput.pressKey("R");
-  expect((await waitFor((lines) => lines[1]?.includes("mergeable") === false))[1]).toBe(" 1 Issue  ✓ 1 no QA rungs");
+  expect((await waitFor((lines) => lines[6]?.includes("can merge") === false))[18]).toBe("   ? needs you · question · merged, and the Repo has no QA rungs");
   setup.renderer.destroy();
 }, 30_000);
 
@@ -78,7 +77,7 @@ test("a stored yes for every PR of the Repo makes the idle agent of a mergeable 
   const { db, setup, waitFor } = await mergeBoard();
   db.run("INSERT INTO merge_repo_yes (repo_id, said_at) VALUES (1, 1700)");
   setup.mockInput.pressKey("R");
-  expect((await waitFor((lines) => lines[6]?.includes("working") === true))[6]).toEndWith("● mergeable  ● working");
+  expect((await waitFor((lines) => lines[6]?.includes("working") === true))[6]).toEndWith("can merge  ● working");
 
   setup.mockInput.pressKey(",");
   await waitFor((lines) => lines.some((line) => line.includes("╰")));
@@ -92,7 +91,7 @@ test("a stored yes for every PR of the Repo makes the idle agent of a mergeable 
   expect(db.query("SELECT repo_id FROM merge_repo_yes").all()).toEqual([]);
   // The board does not see a commit of its own connection, so the clear itself reads the rows again, with no R.
   setup.mockInput.pressEscape();
-  expect((await waitFor((lines) => lines[6]?.includes("needs you") === true))[6]).toEndWith("● mergeable  ■ needs you");
+  expect((await waitFor((lines) => lines[6]?.includes("needs you") === true))[6]).toEndWith("can merge  ■ needs you");
   setup.renderer.destroy();
 }, 30_000);
 
@@ -131,17 +130,16 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
   };
 
   const waiting = await waitFor((lines) => lines[6]?.includes("working") === true);
-  expect(waiting[1]).toBe(" 1 Issue  ◆ 1 QA passed");
-  // The row shows no reason, and the preview of the selected line shows the whole reason.
-  expect(waiting[6]).toEndWith("◆ QA passed  ● working");
+  // The row shows no stage and no reason, and the preview of the selected line shows the whole reason.
+  expect(waiting[6]).toMatch(/^ {7}#14 {2}One agent for one Issue +● working$/);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
-  expect((await waitFor((lines) => lines[6]?.startsWith(" ›") === true))[17]).toBe("   data · No Project · ◆ QA passed · ● working · press y to allow the promotion to prod");
+  expect((await waitFor((lines) => lines[6]?.startsWith(" ›") === true))[18]).toBe("   ● working · press y to allow the promotion to prod");
   setup.mockInput.pressKey("y");
   const said = await waitFor((lines) => lines[19]?.startsWith(" ── You said yes to the promotion to prod. ──") === true);
-  expect(said[6]).toEndWith("◆ QA passed  ● working");
-  expect(said[17]).toBe("   data · No Project · ◆ QA passed · ● working · QA passed on dev, waiting for prod");
+  expect(said[6]).toEndWith("● working");
+  expect(said[18]).toBe("   ● working · QA passed on dev, waiting for prod");
   expect(world.db.query("SELECT rung_id, commit_sha FROM promote_yes").all()).toEqual([{ rung_id: 2, commit_sha: "m1" }]);
 
   setup.mockInput.pressKey("y");

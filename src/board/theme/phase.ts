@@ -3,7 +3,7 @@ import type { Part } from "../lines.ts";
 import type { Token } from "./theme.ts";
 
 /** The look of each phase, in the order of the work. None is `bad` or `warn`, because these mean failed and needs the user. */
-const phaseMarks: Record<Phase, { glyph: string; word: string; color: Token }> = {
+export const phaseMarks: Readonly<Record<Phase, { glyph: string; word: string; color: Token }>> = {
   triage: { glyph: "◇", word: "Triage", color: "purple" },
   backlog: { glyph: "○", word: "Backlog", color: "muted" },
   planned: { glyph: "◔", word: "Planned", color: "accent" },

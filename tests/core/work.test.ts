@@ -52,7 +52,12 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: 1,
         key: "#9",
         title: "Board: the repo view",
+        state: "open",
         status: null,
+        status_position: null,
+        phase: null,
+        estimate: null,
+        blockers: [],
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
         older_open: false,
@@ -67,7 +72,12 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         project_id: null,
         key: "#15",
         title: "Board chat input",
+        state: "open",
         status: null,
+        status_position: null,
+        phase: null,
+        estimate: null,
+        blockers: ["#9"],
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "blocked", blockers: ["#9"], reason: "blocked by #9" },
         older_open: false,
@@ -77,6 +87,7 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         write_pending: false,
       },
     ],
+    closed: [],
     requests: [],
     agents: [],
     creates: [],
@@ -125,27 +136,26 @@ test("the work has each request, with its stage and its agent, and each agent th
   expect<unknown>(readWork(db, await configOf()).agents).toEqual([second]);
 });
 
-test("the status of an Issue is the name of its Linear workflow state with the label of its estimate, or the name of the Status of its first GitHub Project, with no later Project in its place", async () => {
+test("an Issue has the status of its own, never the Status of a GitHub Project, with its place and its phase, and the label of its estimate", async () => {
   const db = seeded();
   db.exec(`
-    INSERT INTO project (id, tracker, source_id, title, url) VALUES (2, 'github', 'p2', 'Roadmap', 'https://github.com/users/GClunies/projects/3');
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, estimate) VALUES
-      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}', NULL),
-      (4, 1, 'github', 'GClunies/lander', 'i4', '#16', 'Board theme', '', 'https://github.com/GClunies/lander/issues/16', 'open', NULL, NULL),
-      (5, 1, 'linear', 'DATA', 'i5', 'DATA-5', 'Size the export', '', 'https://linear.app/acme/issue/DATA-5', 'open', '{"id":"w2","name":"Todo"}', 3),
-      (6, 1, 'linear', 'DATA', 'i6', 'DATA-6', 'Plan the export', '', 'https://linear.app/acme/issue/DATA-6', 'open', '{"id":"w2","name":"Todo"}', 13);
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase, estimate) VALUES
+      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Triage"}', 0, 'triage', NULL),
+      (5, 1, 'linear', 'DATA', 'i5', 'DATA-5', 'Size the export', '', 'https://linear.app/acme/issue/DATA-5', 'open', '{"id":"w2","name":"Todo"}', 1.5, 'planned', 3),
+      (6, 1, 'linear', 'DATA', 'i6', 'DATA-6', 'Plan the export', '', 'https://linear.app/acme/issue/DATA-6', 'open', '{"id":"w2","name":"Todo"}', 1.5, 'planned', 13);
     INSERT INTO option (tracker, source, kind, parent, source_id, name) VALUES ('linear', 'data', 'estimate', NULL, '3', 'M');
+    UPDATE issue SET status = '{"id":"s1","name":"In review"}', status_position = 4, phase = 'started' WHERE id = 1;
+    UPDATE issue SET phase = 'backlog' WHERE id = 2;
     UPDATE issue_project SET status_option = '{"id":"o1","name":"In Progress"}' WHERE issue_id = 1;
-    INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (2, 2, 0, NULL), (2, 1, 1, '{"id":"o2","name":"Done"}');
+    INSERT INTO issue_project (issue_id, project_id, position, status_option) VALUES (2, 1, 0, '{"id":"o2","name":"Done"}');
   `);
-  expect(readWork(db, await configOf()).issues.map(({ key, status }) => [key, status])).toEqual([
-    ["#9", "In Progress"],
-    ["#15", null],
-    ["DATA-3", "Triage"],
-    ["#16", null],
+  expect(readWork(db, await configOf()).issues.map(({ key, status, status_position, phase, estimate }) => [key, status, status_position, phase, estimate])).toEqual([
+    ["#9", "In review", 4, "started", null],
+    ["#15", null, null, "backlog", null],
+    ["DATA-3", "Triage", 0, "triage", null],
     // The T-shirt scale of DATA labels 3 as M, and an estimate that the scale that telemetry read lacks shows its number.
-    ["DATA-5", "Todo · M"],
-    ["DATA-6", "Todo · 13"],
+    ["DATA-5", "Todo", 1.5, "planned", "M"],
+    ["DATA-6", "Todo", 1.5, "planned", "13"],
   ]);
 });
 
@@ -194,15 +204,25 @@ test("the work has each pending create of an Issue in its Repos, and no create t
   expect(readWork(db, config).creates.map((write) => write.value.title)).toEqual(["Refunds"]);
 });
 
-test("a closed Issue shows only while it has a work row", async () => {
+test("a closed Issue with a work row has a stage and no blocker, a closed Issue with none is in the closed Issues, and an Issue that left its Tracker is in neither", async () => {
   const db = seeded();
   db.exec(`
-    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES
-      (3, 1, 'github', 'GClunies/lander', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, phase) VALUES
+      (3, 1, 'github', 'GClunies/lander', 'i3', '#81', 'Board: the old view', '', 'https://github.com/GClunies/lander/issues/81', 'closed', '{"id":"s1","name":"Not planned"}', 'cancelled'),
+      (4, 1, 'github', 'GClunies/lander', 'i4', '#82', 'Deleted while it was open', '', 'https://github.com/GClunies/lander/issues/82', 'closed', '{"id":"s2","name":"Todo"}', 'planned'),
+      (5, 1, 'github', 'GClunies/lander', 'i5', '#83', 'Not read since migration 34', '', 'https://github.com/GClunies/lander/issues/83', 'closed', NULL, NULL);
     INSERT INTO issue_project (issue_id, project_id, position) VALUES (3, 1, 0);
-    UPDATE issue SET state = 'closed' WHERE id = 1;
+    INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2), (3, 2);
+    UPDATE issue SET state = 'closed', phase = 'completed' WHERE id = 1;
   `);
-  expect(readWork(db, await configOf()).issues.map((issue) => issue.key)).toEqual(["#9", "#15"]);
+  const work = readWork(db, await configOf());
+  expect(work.issues.map(({ key, state, blockers, stage }) => [key, state, blockers, stage.kind])).toEqual([
+    ["#9", "closed", [], "ci"],
+    ["#15", "open", [], "ready"],
+  ]);
+  expect(work.closed.map(({ key, project_id, status, phase, blockers, stage, agent_id }) => ({ key, project_id, status, phase, blockers, stage, agent_id }))).toEqual([
+    { key: "#81", project_id: 1, status: "Not planned", phase: "cancelled", blockers: [], stage: null, agent_id: null },
+  ]);
 });
 
 test("a Repo that left the config leaves the work with its Issues, requests, and agents, an agent of an Issue that shows stays, and the rows stay", async () => {

@@ -15,7 +15,7 @@ export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
   const theme = useContext(Colors);
   // The parts are spans of one text, so a change of the line keeps each renderable that the mouse can hit. A removed renderable leaves
   // the tree at once, and a turn of the wheel that hits it before the next frame goes nowhere.
-  const style = (part: Part) => ({ fg: theme()[part.color ?? "text"], bg: part.band ? theme().raised : undefined, bold: part.bold, underline: part.href !== undefined });
+  const style = (part: Part) => ({ fg: theme()[part.color ?? "text"], bg: part.band ? theme().raised : undefined, bold: part.bold, underline: part.underline === true || part.href !== undefined });
   return (
     <box
       flexDirection="row"

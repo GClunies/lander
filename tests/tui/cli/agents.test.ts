@@ -114,6 +114,39 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
 );
 
 test(
+  "on a board of 84 columns, each Repo line underlines the headings, each value stands under its heading, and the blockers, the PR, and the agent stay whole",
+  async () => {
+    const world = agentHome("flywheel");
+    const db = openDatabase(userDatabaseFile(world.folder));
+    db.exec(`
+      UPDATE issue SET status = '{"id":"IS_kgAE","name":"In progress"}', status_position = 3, phase = 'started' WHERE id = 1;
+      INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, status_position, phase) VALUES
+        (2, 1, 'github', 'acme/data', 'i15', '#15', 'A second Issue', '', 'https://github.com/acme/data/issues/15', 'open', '{"id":"IS_kgAD","name":"Todo"}', 2, 'planned');
+      INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 1);
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1, 'h1', 1, 'open');
+      INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'failed');
+      INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES ('s1', ${Date.now()}, 1, 'PR 12 opened', 'https://github.com/acme/data/pull/12');
+    `);
+    db.close();
+    await using screen = await openScreen(world.folder, { cols: 84, wrapper: ["env", `PATH=${world.path}`] });
+    try {
+      // The agent has the signal of its PR to get, so it works. The status shrinks and the time leaves, because the title keeps 20 cells.
+      const frame = await screen.waitFor((lines) => lines[6]?.includes("● working") === true);
+      expect(frame.slice(4, 8).map((line) => line.trimEnd())).toEqual([
+        "   data  2 Issues                    Phase  Status   Blockers  PR         Agent",
+        "     No Project  0/2 closed",
+        "       #14  One agent for one Issue    ◑    In pro…            CI failed  ● working",
+        "       #15  A second Issue             ◔    Todo     #14",
+      ]);
+      expect(frame.map((_, y) => screen.underlined(y)).filter((texts) => texts.length > 0)).toEqual([["Phase", "Status", "Blockers", "PR", "Agent"]]);
+    } finally {
+      world.stop();
+    }
+  },
+  { timeout: 30_000 },
+);
+
+test(
   "a board whose Flywheel agent for an Issue started and runs its first turn exits with 0 in 2 seconds after q, leaves no process, and keeps the agent and its tab",
   async () => {
     const world = agentHome("flywheel");
