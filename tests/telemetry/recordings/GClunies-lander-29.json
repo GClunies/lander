@@ -1,9 +1,25 @@
 {
+  "GET /repos/GClunies/lander/actions/runs?head_sha=0787d90c5bd8f4b1316f5a9a9e03a83ce1188498&event=push&per_page=100": {
+    "workflow_runs": [
+      {
+        "id": 48592765179,
+        "path": ".github/workflows/ci.yml",
+        "event": "push",
+        "head_branch": "main",
+        "head_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498",
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": 1,
+        "html_url": "https://github.com/GClunies/lander/actions/runs/48592765179"
+      }
+    ]
+  },
   "GET /repos/GClunies/lander/actions/runs?head_sha=0787d90c5bd8f4b1316f5a9a9e03a83ce1188498&per_page=100": {
     "workflow_runs": [
       {
         "id": 48592765179,
         "path": ".github/workflows/ci.yml",
+        "event": "push",
         "head_branch": "main",
         "head_sha": "0787d90c5bd8f4b1316f5a9a9e03a83ce1188498",
         "status": "completed",
@@ -18,6 +34,7 @@
       {
         "id": 48592630494,
         "path": ".github/workflows/ci.yml",
+        "event": "pull_request",
         "head_branch": "feat/data-model",
         "head_sha": "da7a11b05b4b023d2af0e92578ff7b4438a3ae0f",
         "status": "completed",

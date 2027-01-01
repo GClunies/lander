@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { forgetAgent } from "../../src/core/agent.ts";
-import { checkConfig } from "../../src/core/config/load.ts";
-import { readWorkRows, type RungName } from "../../src/core/rows.ts";
-import { stage } from "../../src/core/stage.ts";
-import type { GitHub } from "../../src/telemetry/github.ts";
-import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../src/telemetry/pull-request/pull-request.ts";
-import type { FailedRead } from "../../src/telemetry/process/background.ts";
-import { failureOf, fakeGitHub, recording, seed } from "./fake-github.ts";
-import { metricsOf, row, scene, startAgent } from "./scene.ts";
+import { forgetAgent } from "../../../src/core/agent.ts";
+import { checkConfig } from "../../../src/core/config/load.ts";
+import { readWorkRows, type RungName } from "../../../src/core/rows.ts";
+import { stage } from "../../../src/core/stage.ts";
+import type { GitHub } from "../../../src/telemetry/github.ts";
+import { linkBranchPullRequests, linkPullRequest, pollPullRequests } from "../../../src/telemetry/pull-request/pull-request.ts";
+import type { FailedRead } from "../../../src/telemetry/process/background.ts";
+import { failureOf, fakeGitHub, recording, seed } from "../fake-github.ts";
+import { metricsOf, row, scene, startAgent } from "../scene.ts";
 
 const signals = (db: Database) => db.query<{ fact: string }, []>("SELECT fact FROM signal ORDER BY fact").all().map((s) => s.fact);
 const totalChanges = (db: Database) => db.query<{ n: number }, []>("SELECT total_changes() AS n").get()?.n;
@@ -37,6 +37,7 @@ describe("a poll of GClunies/lander PR 29", async () => {
     expect(checks).toEqual([head, merge].flatMap((commit_sha) => ["checks", "title"].map((name) => ({ commit_sha, name, state: "passed" }))));
     const workflows = db.query("SELECT workflow, branch, commit_sha, state FROM workflow_run ORDER BY commit_sha = ?").all(merge);
     const ci = { workflow: ".github/workflows/ci.yml", state: "passed" };
+    expect(db.query("SELECT push_runs_read FROM pull_request").get()).toEqual({ push_runs_read: 1 });
     expect(workflows).toEqual([{ ...ci, branch: "feat/data-model", commit_sha: head }, { ...ci, branch: "main", commit_sha: merge }]);
     // The body of the PR and one comment on it. The agent of the seed has no start, so no text is a text of an agent.
     expect(db.query("SELECT author, author_kind, pull_request_id, thread_id, agent_id FROM comment").all()).toEqual([
@@ -52,7 +53,7 @@ describe("a poll of GClunies/lander PR 29", async () => {
       "check `checks` passed on PR 29",
       "check `checks` passed on the merge commit 0787d90 of PR 29",
       "check `title` passed on PR 29",
-      "check `title` passed on the merge commit 0787d90 of PR 29",
+      "check `title` was skipped on the merge commit 0787d90 of PR 29",
       "workflow `.github/workflows/ci.yml` passed on `feat/data-model` at da7a11b",
       "workflow `.github/workflows/ci.yml` passed on `main` at 0787d90",
     ]);
@@ -64,7 +65,7 @@ describe("a poll of GClunies/lander PR 29", async () => {
     const first = github.requests.length;
     await github.poll(db);
     const again = github.requests.slice(first);
-    expect(again.filter((r) => r.request.startsWith("GET")).map((r) => r.status)).toEqual(Array(9).fill(304));
+    expect(again.filter((r) => r.request.startsWith("GET")).map((r) => r.status)).toEqual(Array(10).fill(304));
     expect(again.filter((r) => r.request.startsWith("GET")).every((r) => r.headers["If-None-Match"] !== undefined)).toBe(true);
     expect(totalChanges(db)).toBe(before);
     expect(signals(db)).toHaveLength(8);
@@ -79,7 +80,7 @@ test("a PR whose head commit is the merge commit of another PR gets the signals 
   db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (2, 'GClunies/lander', 30, 'change', 1, 0, ?, 0, 'open')", [merge]);
   await fakeGitHub((request) => responses[request]).poll(db);
   const checks = db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE fact LIKE 'check %' AND pull_request_id = 2 ORDER BY fact").all();
-  expect(checks.map(({ fact }) => fact)).toEqual(["check `checks` passed on PR 30", "check `title` passed on PR 30"]);
+  expect(checks.map(({ fact }) => fact)).toEqual(["check `checks` passed on PR 30", "check `title` was skipped on PR 30"]);
   expect(signals(db).filter((fact) => fact.includes("on the merge commit 0787d90 of PR 29"))).toHaveLength(2);
 });
 
@@ -286,7 +287,7 @@ describe("a finished PR", async () => {
   /** The seed with PR 29 stored in the state, in a Repo with the rungs, and with an end of its agent when `ended`. */
   const stored = (state: "open" | "closed" | "merged", { rungs = [], ended = false }: { rungs?: RungName[]; ended?: boolean } = {}) => {
     const db = seed("GClunies/lander", 29, rungs);
-    db.run("UPDATE pull_request SET state = ?, head_sha = ?, merge_sha = ?, merged_at = ?", [state, head, ...(state === "merged" ? [merge, 1] : [null, null])]);
+    db.run("UPDATE pull_request SET state = ?, head_sha = ?, merge_sha = ?, merged_at = ?, push_runs_read = ?", [state, head, ...(state === "merged" ? [merge, 1, 1] : [null, null, 0])]);
     if (ended) db.run("INSERT INTO agent_end (agent_id, ended_at, reason) VALUES (1, 0, 'upgrade')");
     return db;
   };
@@ -300,7 +301,7 @@ describe("a finished PR", async () => {
   const every = (await pollOf(stored("open"))).requests;
 
   test("the poll reads each fact of a PR that is not finished", () => {
-    expect(every).toHaveLength(10);
+    expect(every).toHaveLength(11);
   });
 
   test.each([
@@ -318,7 +319,7 @@ describe("a finished PR", async () => {
     const db = stored("merged", { rungs: ["prod"], ended: true });
     db.run("UPDATE pull_request SET merge_sha = ?", ["c".repeat(40)]);
     db.run(
-      "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES (2, 'GClunies/lander', 30, 'fix', 1, 1, ?, 0, 'merged', ?, 1)",
+      "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES (2, 'GClunies/lander', 30, 'fix', 1, 1, ?, 0, 'merged', ?, 1, 1)",
       [head, merge],
     );
     db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (1, ?)", [merge]);
@@ -368,6 +369,11 @@ describe("a finished PR", async () => {
     ["a merged PR whose agent ended while a check run of its merge commit is queued", () => {
       const db = stored("merged", { ended: true });
       db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, ?, 'checks', 'queued')", [merge]);
+      return db;
+    }],
+    ["a merged PR whose agent ended before the read of the push runs of its merge commit", () => {
+      const db = stored("merged", { ended: true });
+      db.run("UPDATE pull_request SET push_runs_read = 0");
       return db;
     }],
     ["a merged PR whose agent ended while a workflow run of its merge commit runs", () => {
@@ -462,7 +468,7 @@ describe("the PRs of a request", () => {
     expect(db.query("SELECT branch FROM agent ORDER BY id").all()).toEqual([{ branch: "lander/14" }, { branch: "lander/fix-the-typo-in-the-readme-rs" }]);
     // The PR of the request merged in a Repo with no QA rungs, so the request is in a final stage.
     db.run(
-      "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 7, 'change', (SELECT id FROM work WHERE agent_id = ?), 0, 'a', 0, 'merged', 'b')",
+      "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES ('acme/data', 7, 'change', (SELECT id FROM work WHERE agent_id = ?), 0, 'a', 0, 'merged', 'b', 1)",
       [request.id],
     );
     const github = fakeGitHub(() => []);

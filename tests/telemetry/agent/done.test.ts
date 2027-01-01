@@ -9,6 +9,7 @@ import { readIssueDetail, readWork } from "../../../src/core/work.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
+import { afterMerge, mergedPull } from "../fake-github.ts";
 import { scene, startAgent } from "../scene.ts";
 
 const git = ["-c", "user.name=lander", "-c", "user.email=lander@example.invalid"];
@@ -23,7 +24,7 @@ async function until(done: () => boolean): Promise<void> {
 const devRung = '[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "main" }]\npromote = { kind = "none" }\n';
 
 /**
- * A scene with an agent for #14 that started at the time 1000, its PR 12 open with a running check, and telemetry at the time 2500 that supervises it, with a
+ * A scene with an agent for #14 that started at the time 1000, its PR 12 open with a running check, and telemetry at the time of `clock`, 2500, that supervises it, with a
  * close of a tab that records each tab that it closes, and each notification that it sends. The worktree holds a commit that is on no other branch, as after a squash merge,
  * and an untracked, a modified, and an ignored file. With `prefixAfterStart`, telemetry runs with that `agent.branch_prefix`, as after a change of the
  * config after the start.
@@ -48,12 +49,13 @@ async function supervised(landerToml = "rungs = []\n", prefixAfterStart?: string
   const warnings: string[] = [];
   const notifications: Notification[] = [];
   const notify = async (notification: Notification) => void notifications.push(notification);
-  const telemetry = superviseAgents({ ...world.control, config: later, now: () => 2_500 }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
+  const clock = { now: 2_500 };
+  const telemetry = superviseAgents({ ...world.control, config: later, now: () => clock.now }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
   const signal = (source: string, observed_at: number, fact: string) =>
     recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, fact, url: `https://github.com/acme/data/${source}` });
   /** GitHub merges PR 12 as the commit m1, and a poll of telemetry sees it at the time 2000. */
   const merge = () => {
-    world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
+    world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
     signal("merged", 2_000, "PR 12 merged as m1");
   };
   const facts = () => world.fake.prompts(agent.session).slice(1);
@@ -62,7 +64,7 @@ async function supervised(landerToml = "rungs = []\n", prefixAfterStart?: string
   const branches = async () => (await Bun.$`git -C ${world.repo} branch ${"--format=%(refname:short)"}`.text()).trim().split("\n");
   telemetry.reconcile();
   await Bun.sleep(20);
-  return { ...world, id, agent, folder, telemetry, closed, warnings, notifications, signal, merge, facts, cleaned, branches };
+  return { ...world, id, agent, folder, telemetry, clock, closed, warnings, notifications, signal, merge, facts, cleaned, branches };
 }
 
 test("an agent that started before a change of the branch prefix ends with its done end, and the cleanup deletes the branch that it started on", async () => {
@@ -120,6 +122,48 @@ test("in a Repo with no rungs, the agent gets the merge fact and then one done f
   telemetry.reconcile();
   await Bun.sleep(50);
   expect(closed).toHaveLength(1);
+  telemetry.stop();
+});
+
+test("a replay of a merge whose release failed: the Issue is not done and its agent cannot end while a workflow run of the merge runs or failed, the agent gets the failure and is stuck only then, and after a new attempt passes it gets one done fact", async () => {
+  const { db, fake, id, agent, telemetry, clock, notifications, facts } = await supervised();
+  const world: Parameters<typeof afterMerge>[0] = { runs: [{ id: 1, file: "ci.yml", event: "push", progress: "in_progress" }], checks: [{ id: 1, name: "checks", progress: "in_progress" }] };
+  const github = afterMerge(world);
+  /** One poll of telemetry the seconds after the merge, with the reconcile after it, and the lines that the agent has then, with no ID of the signal. */
+  const poll = async (seconds: number) => {
+    clock.now = mergedPull.merged_at + seconds * 1_000;
+    await github.poll(db, clock.now);
+    telemetry.reconcile();
+    await Bun.sleep(50);
+    return facts().flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "").replace(/: https:.*$/, "")));
+  };
+  const end = () => endAsDone(db, id, "Done", 3_000);
+  const refusal = (reason: string) => `Agent 1 cannot end, because its work is not done. #14 is not done yet: ${reason}. End after the done fact of each Issue or request.`;
+  fake.report(agent, { kind: "idle" });
+
+  // The merge started ci.yml, and its checks run.
+  const running = ["PR 12 merged as bbbbbbb", "check `checks` is running on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` is running on `main` at bbbbbbb"];
+  expect(await poll(10)).toEqual(running);
+  expect(await poll(70)).toEqual(running);
+  expect(end).toThrow(refusal("waiting for CI on the merge commit: workflow `.github/workflows/ci.yml` is running"));
+  expect(notifications).toEqual([]);
+
+  // The checks passed, and the release failed.
+  world.checks = [{ id: 1, name: "checks", progress: "success" }, { id: 2, name: "release", progress: "failure" }];
+  world.runs = [{ id: 1, file: "ci.yml", event: "push", progress: "failure" }];
+  const failed = [...running, "check `checks` passed on the merge commit bbbbbbb of PR 12", "check `release` failed on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` failed on `main` at bbbbbbb"];
+  expect(await poll(100)).toEqual(failed);
+  expect(end).toThrow(refusal("workflow `.github/workflows/ci.yml` failed on the merge commit"));
+  expect(notifications.map(({ message }) => message)).toEqual(["#14 One agent for one Issue. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab."]);
+
+  // The second attempt passes between two polls.
+  world.checks = [{ id: 1, name: "checks", progress: "success" }, { id: 3, name: "release", progress: "success" }];
+  world.runs = [{ id: 1, file: "ci.yml", event: "push", attempt: 2, progress: "success" }];
+  const done = [...failed, "check `release` passed on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` passed on `main` at bbbbbbb", "#14 is done: PR 12 merged, and the Repo has no QA rungs"];
+  expect(await poll(130)).toEqual(done);
+  expect(await poll(160)).toEqual(done);
+  expect(github.warnings).toEqual([]);
+  end();
   telemetry.stop();
 });
 
@@ -240,12 +284,12 @@ test("a Project agent ends only when each of its Issues is done, with one end re
       (1, 1, 'github', 'acme/data', 'i1', '#21', 't', '', 'u1', 'open', '[]'), (2, 1, 'github', 'acme/data', 'i2', '#22', 't', '', 'u2', 'open', '[]');
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', 's1', 'block:1', '/tmp/data-p', 1);
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1), (2, 1, 2);
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 31, 'change', 1, 10, 'h1', 10, 'merged', 'm1'), (2, 'acme/data', 32, 'change', 2, 10, 'h2', 10, 'open', NULL);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 31, 'change', 1, 10, 'h1', 10, 'merged', 'm1', 1), (2, 'acme/data', 32, 'change', 2, 10, 'h2', 10, 'open', NULL, 0);
   `);
   expect(() => endAsDone(db, 1, "Done", 20)).toThrow("#22 is not done yet");
   expect(db.query("SELECT count(*) AS ends FROM agent_end").get()).toEqual({ ends: 0 });
-  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm2' WHERE id = 2");
+  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm2', push_runs_read = 1 WHERE id = 2");
   endAsDone(db, 1, "Done", 30);
   expect(db.query("SELECT agent_id, reason, report FROM agent_end").all()).toEqual([{ agent_id: 1, reason: "done", report: "Done" }]);
 });
@@ -254,18 +298,18 @@ test("a request gets one done fact when its PR merges, a fix PR that merges agai
   const { db, facts } = requestAgent();
   recordDoneFacts(db, () => 20);
   expect(facts()).toEqual([]);
-  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
+  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   recordDoneFacts(db, () => 30);
   recordDoneFacts(db, () => 40);
   const first = { source_id: "done:1:m1", observed_at: 30, pull_request_id: 1, fact: "The request is done: PR 13 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/13" };
   expect(facts()).toEqual([first]);
 
-  db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (2, 'acme/data', 14, 'fix', 1, 50, 'h2', 50, 'merged', 'm2')");
+  db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (2, 'acme/data', 14, 'fix', 1, 50, 'h2', 50, 'merged', 'm2', 1)");
   recordDoneFacts(db, () => 60);
   expect(facts()).toEqual([first, { source_id: "done:1:m2", observed_at: 60, pull_request_id: 2, fact: "The request is done: PR 14 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/14" }]);
 
   endAsDone(db, 1, "Done", 70);
-  db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (3, 'acme/data', 15, 'fix', 1, 80, 'h3', 80, 'merged', 'm3')");
+  db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (3, 'acme/data', 15, 'fix', 1, 80, 'h3', 80, 'merged', 'm3', 1)");
   recordDoneFacts(db, () => 90);
   expect(facts()).toHaveLength(2);
 });

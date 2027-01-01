@@ -26,9 +26,9 @@ async function landedHome() {
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'closed');
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel'), (2, 2, 'flywheel');
     INSERT INTO work (id, agent_id, issue_id, request) VALUES (1, 1, 1, NULL), (2, 2, NULL, 'Fix the typo');
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 12, 'change', 1, 0, 'h12', 0, 'merged', '${merge14}'),
-      (2, 'acme/web', 20, 'change', 2, 0, 'h20', 0, 'merged', '${merge20}');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 12, 'change', 1, 0, 'h12', 0, 'merged', '${merge14}', 1),
+      (2, 'acme/web', 20, 'change', 2, 0, 'h20', 0, 'merged', '${merge20}', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, '${merge14}'), (2, '${merge14}');
     INSERT INTO qa_run (id, work_id, rung_id, commit_sha, result, qa_check, reported_at) VALUES
       (1, 1, 1, '${merge14}', 'pass', NULL, ${Date.parse("2026-12-24T17:10:00Z")}),

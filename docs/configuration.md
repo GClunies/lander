@@ -307,7 +307,7 @@ Lander writes one `qa_run` row for the merge commit that is live on the rung, an
 
 A rung with a `qa_check` does not take the word of the agent alone. After a QA pass, telemetry runs the command one time in the folder of the Repo, with the merge commit as its last argument, and the board shows `QA check` while it waits for the run. The command comes from the `.lander.toml` when the agent reports, never from the evidence. Exit code 0 passes the rung. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure, and the agent opens a fix PR. A QA failure in the report stays a failure, whatever the check gives.
 
-After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, the Issue or request is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
+After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, and after each workflow run that the merge started passed, the Issue or request is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
 
 ## Add a kind
 

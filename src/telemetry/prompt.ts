@@ -61,6 +61,10 @@ const mergeRule = [
 const baseRule =
   "When Lander tells you that a PR conflicts with its base branch or is behind it, update the branch from the base branch as the agent instructions of this Repo say (rebase if they say nothing), resolve the conflicts, run the checks, and push.";
 
+/** Lander states what the agent owes after the merge, and not how to do it. */
+const mergeRunsRule =
+  "After a PR of yours merges, Lander waits for each workflow run of the event `push` on its merge commit, and tells you when one fails. Then find out why it failed, and run it again, open a fix PR, or ask the user in this tab what to do, with your question tool.";
+
 const closeRule =
   "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /**
@@ -214,7 +218,7 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
       ? `The gate end_agent of this Repo is "auto". So right after the closing report, run ${command} with the closing report on stdin.`
       : `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no. ${askRule} The user can go on in this chat first, for example to file a follow-up, and say yes later. Run ${command} with the closing report on stdin only after a yes.`;
   return [
-    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
+    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
     "When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or Issue, because Lander removes the worktree and its branch after the end.",
     "Then write a closing report in this tab: the first line is `Done`, then what landed, then what is left for the user, for example follow-ups and local steps, one line each. List each follow-up, and file no Issue for it unless the user asks.",
     end,
@@ -224,9 +228,9 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
 
 /**
  * The first prompt: the Issues or the request, what done means, the rule that the agent owes each Issue, the rules of the signals, of the
- * review threads, of the merge, which the mergeable fact completes, and of a PR that cannot merge with its base branch, the promotion and
- * the QA that the team prefers for each rung, the QA report that Lander needs, what the agent does until done and at done with the gate
- * `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers.
+ * review threads, of the merge, which the mergeable fact completes, of a PR that cannot merge with its base branch, and of the workflow runs
+ * that a merge starts, the promotion and the QA that the team prefers for each rung, the QA report that Lander needs, what the agent does
+ * until done and at done with the gate `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers.
  * A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that
  * `subagents()` of the harness gives, is false. The prompt states no stage and no method. The agent keeps the gate `end_agent` of its first
  * prompt for its life.
@@ -251,6 +255,8 @@ export function firstPrompt(
     mergeRule,
     "",
     baseRule,
+    "",
+    mergeRunsRule,
     ...promotionLines(rungs),
     ...qaLines(rungs, skills.qa_skill),
     "",

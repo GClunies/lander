@@ -1048,3 +1048,13 @@ UPDATE write SET value = json_set(value, '$.project', 'each')
   WHERE field = 'status' AND json_type(value, '$.project') IS 'null' AND issue_id IN (SELECT id FROM issue WHERE tracker = 'github');
 
 PRAGMA user_version = 34;
+
+-- A row from before this migration has no event, so it is no run that a merge started.
+ALTER TABLE workflow_run ADD COLUMN event TEXT;
+
+ALTER TABLE pull_request ADD COLUMN push_runs_read INTEGER DEFAULT 0 CHECK (push_runs_read IN (0, 1) AND (push_runs_read IS 0 OR state = 'merged'));
+
+-- No run decides the stage of a PR that merged before this migration, so no Issue that is done opens again.
+UPDATE pull_request SET push_runs_read = NULL WHERE state = 'merged';
+
+PRAGMA user_version = 35;

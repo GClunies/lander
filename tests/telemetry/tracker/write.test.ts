@@ -21,11 +21,11 @@ async function writing(status = "") {
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev');
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, ${i14}), (2, 1, ${d7}), (3, 1, ${i15}), (4, 1, ${d8});
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1'),
-      (2, 'acme/data', 13, 'change', 2, 0, 'h2', 0, 'merged', 'm2'),
-      (3, 'acme/data', 16, 'change', 3, 0, 'h3', 0, 'merged', 'm3'),
-      (4, 'acme/data', 17, 'change', 4, 0, 'h4', 0, 'merged', 'm4');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1', 1),
+      (2, 'acme/data', 13, 'change', 2, 0, 'h2', 0, 'merged', 'm2', 1),
+      (3, 'acme/data', 16, 'change', 3, 0, 'h3', 0, 'merged', 'm3', 1),
+      (4, 'acme/data', 17, 'change', 4, 0, 'h4', 0, 'merged', 'm4', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (1, 'm2'), (1, 'm3'), (1, 'm4');
     INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (2, 1, 'm2', 'pass', 0);
   `);

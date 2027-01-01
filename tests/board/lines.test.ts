@@ -338,11 +338,13 @@ test("the header leaves out the last counts of the stages that do not fit in the
   expect(text(headerLines(work, telemetry, "/home", read, { width: 30, height: 24 }))[1]).toBe(" 4 Issues  ○ 2 blocked");
 });
 
-test("the header counts the Issues of each stage in the order of the climb", () => {
+test("the header counts the Issues of each stage in the order of the climb, with CI before and after the merge in one count", () => {
   const climb: Climb = { pull_request_id: 1, commit: "abc123", rung: { id: 1, name: "prod" } };
   const stages: Stage[] = [
     { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
     { kind: "landed", reason: "QA passed on prod" },
+    { kind: "merge-ci", failed: true, reason: "workflow `release.yml` failed on the merge commit" },
+    { kind: "merge-ci", failed: false, reason: "waiting for the workflow runs that the merge starts" },
     { kind: "qa-passed", rung: "dev", next: climb, reason: "QA passed on dev, waiting for prod" },
     { kind: "qa-failed", rung: "dev", reason: "QA failed on dev, waiting for a fix PR" },
     { kind: "qa-check", rung: "dev", climb, check: { qa_run_id: 1, command: "./check.sh" }, reason: "QA passed on dev, waiting for the QA check" },
@@ -360,7 +362,7 @@ test("the header counts the Issues of each stage in the order of the climb", () 
   ];
   const climbing: Work = { ...work, issues: stages.map((stage, at) => issue(at + 1, "Step", stage)) };
   expect(text(headerLines(climbing, { kind: "runs", failing: [], rexFound: true, resumed: [], release: null }, "/home", { at: now, now }, { width: 240, height: 24 }))[1]).toBe(
-    " 16 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ✕ 1 conflict  ◑ 1 behind  ◑ 1 CI  ◑ 1 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ◆ 1 QA check  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
+    " 18 Issues  ○ 1 blocked  ○ 1 ready  ◐ 1 started  ✕ 1 conflict  ◑ 1 behind  ◑ 2 CI  ◑ 2 CI failed  ◑ 1 in review  ● 1 mergeable  ◆ 1 merged  ◆ 1 QA  ◆ 1 QA check  ✕ 1 QA failed  ◆ 1 QA passed  ✓ 1 landed  ✓ 1 no QA rungs",
   );
 });
 
@@ -403,6 +405,16 @@ test("failed CI reads CI failed in its row, apart from CI that waits, and the he
   ]);
   expect(shown[4]?.parts.filter((part) => part.text.includes("◑") || part.text.includes("CI")).map((part) => part.color)).toEqual(["bad", "bad"]);
   expect(text(headerLines(ci, { kind: "runs", failing: [], rexFound: true, resumed: [], release: null }, "/home", { at: now, now }, { width: 100, height: 24 }))[1]).toBe(" 2 Issues  ◑ 1 CI  ◑ 1 CI failed");
+});
+
+test("a failed workflow run that the merge started reads CI failed in its row, and the preview and the line of lander status name the workflow", () => {
+  const failed: Work = { ...work, issues: [issue(1, "Add invoice export", { kind: "merge-ci", failed: true, reason: "workflow `.github/workflows/release.yml` failed on the merge commit" })] };
+  const lines = itemsOf(failed, { closed: new Set(), filter: "", done: true });
+  const item = lines.at(-1);
+  if (item === undefined) throw new Error("The list has no line.");
+  expect(text([itemLine(item, new Map(), new Map(), columnsOf(lines, new Map(), new Map(), 100), now, 100, false)])).toEqual(["       #1  Add invoice export                                                      ◑ CI failed  now"]);
+  expect(text(previewLines(item, failed, new Map(), 120))[1]).toBe("   data · No Project · ◑ CI failed · workflow `.github/workflows/release.yml` failed on the merge commit");
+  expect(itemText(item, undefined)).toBe("    #1 Add invoice export · CI failed · workflow `.github/workflows/release.yml` failed on the merge commit");
 });
 
 const needsYou = new Map([["issue:1", { kind: "needs_you", reason: "permission" } as const]]);

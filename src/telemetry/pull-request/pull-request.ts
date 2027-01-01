@@ -242,7 +242,7 @@ function unfinishedPullRequests(db: Database): PullRequest[] {
  */
 export async function pollPullRequests(db: Database, github: GitHub, failed: (failure: FailedRead) => void, now: () => number): Promise<void> {
   const poll = { db, github, now };
-  const reads = factReads(github);
+  const reads = factReads(github, now);
   for (const followed of unfinishedPullRequests(db)) {
     const pr = (await attempt(failed, followed.github_repo, () => pullRequestState(poll, followed))) ?? { ...followed, base: null };
     for (const read of reads(pr)) {

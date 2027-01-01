@@ -148,7 +148,7 @@ test("after a no, each later mergeable fact of the PR tells the agent to leave t
   await until(() => facts().length === 2);
   expect(facts()).toEqual([mergeableFact(1, "askEvery"), mergeableFact(2, "leave")]);
   expect(stageOf()?.kind).toBe("mergeable");
-  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
+  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   expect(stageOf()).toEqual({ kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" });
   telemetry.stop();
 });
@@ -223,9 +223,9 @@ test("the command refuses a PR that Lander does not follow, a promotion PR, and 
   const { id } = await startAgent(world.control, { kind: "request", repo: "data", text: "Round each total to cents" });
   world.db.exec(`
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'prod');
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ${id}), NULL, 1, 'h1', 1, 'merged', 'm1'),
-      (2, 'acme/data', 13, 'promotion', NULL, 1, 2, 'k1', 2, 'open', NULL);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, rung_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ${id}), NULL, 1, 'h1', 1, 'merged', 'm1', 1),
+      (2, 'acme/data', 13, 'promotion', NULL, 1, 2, 'k1', 2, 'open', NULL, 0);
   `);
   const answer = (number: number) => () => recordMergeAnswer(world.db, world.control.config, { github_repo: "acme/data", number }, "pr", 10);
   expect(answer(99)).toThrow("Lander follows no PR acme/data#99, so it keeps no merge answer for it.");

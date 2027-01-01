@@ -92,6 +92,7 @@ function waitsForAgent(subject: Subject): boolean {
     case "qa-failed":
       return true;
     case "ci":
+    case "merge-ci":
       return stage.failed;
     case "mergeable":
       return subject.merge === "ask";
@@ -162,7 +163,7 @@ export function repoWithGitHub(config: Config, githubRepo: string): { repo: Repo
  * of the Repo, because Lander follows each promotion PR itself, and whose head branch GitHub gives in a GitHub repository, so the
  * agent can push to it. Each other case throws an Error with the reason.
  */
-async function pullRequestOf({ db, config, github }: Control, reference: string): Promise<{ repo: Repo; assignment: Extract<Assignment, { kind: "pull_request" }> }> {
+async function pullRequestOf({ db, config, github, now }: Control, reference: string): Promise<{ repo: Repo; assignment: Extract<Assignment, { kind: "pull_request" }> }> {
   const named = pullRequestNamed(reference);
   const found = repoWithGitHub(config, named.github_repo);
   if (found === undefined) throw new Error(`No Repo of config.toml has the GitHub repository ${named.github_repo}. An agent works in the folder of a Repo.`);
@@ -174,7 +175,7 @@ async function pullRequestOf({ db, config, github }: Control, reference: string)
   if (headRepo === null) throw new Error(`GitHub gives no head repository for ${name}, for example after its fork was deleted, so an agent cannot push to its head branch.`);
   const rung = await promotionRungOf(github, found.repo, found.github_repo, named.number);
   if (rung !== undefined) throw new Error(`${name} is a promotion PR to the rung ${rung}. Lander follows each promotion PR itself, so an agent does not take it over.`);
-  const facts = await readFacts(github, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null, base: pull.base });
+  const facts = await readFacts(github, now, { github_repo: found.github_repo, number: named.number, head_sha: pull.row.head_sha, merge_sha: null, base: pull.base });
   return { repo: found.repo, assignment: { kind: "pull_request", pull: { ...pull, head: { branch: pull.head.branch, repo: headRepo } }, facts } };
 }
 

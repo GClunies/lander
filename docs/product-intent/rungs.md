@@ -20,7 +20,7 @@
 - `PROD-RUNGS-018` With `promote_prod = "ask"` and the kind `workflow` or `command`, a merge commit that can go to prod shows `press y to allow the promotion to prod`, and telemetry delivers its fact only after `y` on the board writes the yes of the user.
 - `PROD-RUNGS-019` The gate `promote_prod` stops only a promotion to prod, so a promotion to dev or to staging waits for no yes.
 - `PROD-RUNGS-020` The yes of the user, the fact that a commit can go to a rung, and the mergeable fact of a promotion PR change no stage, and only a `deployment` row puts a merge commit on a rung.
-- `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged Issue or request as `no QA rungs`.
+- `PROD-RUNGS-021` A Repo with `rungs = []` shows each merged Issue or request as `no QA rungs` after each workflow run that its merge started passed.
 - `PROD-RUNGS-022` The detail pane of an Issue lists each promotion PR that carries it, with the signals of that PR.
 - `PROD-RUNGS-023` A rung can have a `status`, the name of a status of the Tracker, and a rung with no `status` writes nothing to the Issue.
 - `PROD-RUNGS-024` While a merge commit waits for a rung, telemetry delivers the fact `the merge commit <commit> of PR <number> is still not live on <rung> after <N> minutes` after each 30 minutes of the wait, which starts at the merge for the first rung and at the QA pass on the rung before it for each other rung, or at the yes of the user when it comes later for a promotion that waits for the yes on the board or for the approval of a promotion PR, so no such fact goes out before the yes, and the first prompt tells the agent to check why and to tell the user only when something looks wrong.

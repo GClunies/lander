@@ -44,14 +44,18 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
         const { climb } = before;
         const order = (name: RungName) => rungNames.indexOf(name);
         const next = rows.rungs.filter((r) => order(r.name) > order(rung)).toSorted((a, b) => order(a.name) - order(b.name))[0];
+        // No run of the merge failed, because a failed run comes before the stage QA.
+        const mergeCiWaits =
+          rows.pullRequests.some((p) => p.id === climb.pull_request_id && p.state === "merged" && p.push_runs_read === 0) || rows.mergeRuns.some((run) => run.pull_request_id === climb.pull_request_id && run.state !== "passed");
         if (result === "fail") expect(after).toEqual({ kind: "qa-failed", rung, reason: `QA failed on ${rung}, waiting for a fix PR` });
         else if (qaCheck !== null) expect(after).toMatchObject({ kind: "qa-check", rung, climb, check: { command: qaCheck }, reason: `QA passed on ${rung}, waiting for the QA check` });
+        else if (next === undefined && mergeCiWaits) expect(after).toMatchObject({ kind: "merge-ci", failed: false });
         else if (next === undefined) expect(after).toEqual({ kind: "landed", reason: `QA passed on ${rung}` });
         else if (!rows.deployments.some((d) => d.rung_id === next.id && d.commit_sha === climb.commit)) {
           expect(after).toEqual({ kind: "qa-passed", rung, next: { ...climb, rung: next }, reason: `QA passed on ${rung}, waiting for ${next.name}` });
         } else {
           // The commit is live on the next rung already, so the rungs after this one give the stage, for example a QA pass there from before.
-          expect(["qa-passed", "qa", "qa-check", "qa-failed", "landed"]).toContain(after.kind);
+          expect(["qa-passed", "qa", "qa-check", "qa-failed", "merge-ci", "landed"]).toContain(after.kind);
           if ("rung" in after) expect(order(after.rung)).toBeGreaterThan(order(rung));
         }
       }),
@@ -68,8 +72,8 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
               { id: 3, name: "prod" },
             ],
             pullRequests: [
-              { id: 1, number: 1, opened_at: 3, head_sha: "a1", head_committed_at: 3, state: "merged", merge_sha: "c3", base_branch: "main", merge_verdict: null },
-              { id: 2, number: 2, opened_at: 3, head_sha: "c3", head_committed_at: 0, state: "merged", merge_sha: "b2", base_branch: "main", merge_verdict: null },
+              { id: 1, number: 1, opened_at: 3, head_sha: "a1", head_committed_at: 3, state: "merged", merge_sha: "c3", push_runs_read: 1, base_branch: "main", merge_verdict: null },
+              { id: 2, number: 2, opened_at: 3, head_sha: "c3", head_committed_at: 0, state: "merged", merge_sha: "b2", push_runs_read: 1, base_branch: "main", merge_verdict: null },
             ],
             blockers: [],
             checkRuns: [],
@@ -81,6 +85,7 @@ test("Lander writes a QA report only while the merge commit is live on the rung 
             ],
             qaRuns: [{ id: 1, rung_id: 2, commit_sha: "b2", result: "pass", qa_check: null, check: null }],
             workflowRuns: [],
+            mergeRuns: [],
             commitRuns: [],
             threads: [],
             threadComments: [],
