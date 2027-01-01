@@ -1,0 +1,100 @@
+src/board/list.ts
+  s_9ffde911244f72::t_313f6f7e93cc8d 248,289,336
+  s_9ffde911244f72::t_e22a66e6f4987e 4,6,9-10,12-20,22-23,25-39,43-76,79-81,85-89,91-100,102-105,107-111,113-123,126-135,158-159,161,166,168-170,191-193,202,204,215,224-226,231-232,236-237,240-247,264,267,270,287-288,304,307,321,327-335,337,340-341
+src/cli/status.ts
+  s_9ffde911244f72::t_7d7be1522609c2 50-51
+src/board/README.md
+  s_9ffde911244f72::t_3cc45ac5ce646d 3,10
+src/board/tree.ts
+  s_9ffde911244f72::t_2c39f9e5049de2 5-6,13,16,20,22-23,27-31,88-89,92-97,110,114-121,124-129,133-141,144,163,181
+tests/board/owners.test.ts
+  s_9ffde911244f72::t_5d1e1346962a40 7,13-15,28,32,35,39,66,84,115,120,126,128,131,135,146,148-149,152,156-157,161,171-172
+  s_9ffde911244f72::t_d0a341e6418727 48,51-52,57,62,65,70,72,74-76,78,87,92,103-106,108,114,139-140,142,145,147,155,164
+docs/architecture-intent/board.md
+  s_9ffde911244f72::t_313f6f7e93cc8d 14
+  s_9ffde911244f72::t_1d54a30c102b71 7,13
+src/board/rows.tsx
+  s_9ffde911244f72::t_880626fa9ae0da 18
+src/core/work.ts
+  s_9ffde911244f72::t_313f6f7e93cc8d 49,65,110-112,117,119,121-122,129-130,132
+  s_9ffde911244f72::t_fc890456555243 8-9,24-25,27-34,50-51,57,66,92-93,98,113,120,128,131
+src/board/header/header.ts
+  s_9ffde911244f72::t_3cc45ac5ce646d 1-135
+scripts/architecture-allowlist.json
+  s_9ffde911244f72::t_3cc45ac5ce646d 5-6
+tests/board/issue.ts
+  s_9ffde911244f72::t_646c38b67e5f84 1-36
+tests/core/work.test.ts
+  s_9ffde911244f72::t_175a28fcc836c5 55,57-60,75,77-80,90,139,142-145,147-148,150,152-155,157-158,207,210-213,215-216,218-225
+src/board/writes.ts
+  s_9ffde911244f72::t_42db098ef07e50 182
+src/board/keys.ts
+  s_9ffde911244f72::t_c4cc1c83634833 102-103,118,148
+src/board/lines.ts
+  s_9ffde911244f72::t_f365e13c28e2cf 3,10,16,20,23,25-33,38,237-239,253-254,256-270,296-300,350,385-386
+  s_9ffde911244f72::t_1ce5dc6ea6fa81 24,247-248
+  s_9ffde911244f72::t_c1bb21badda3da 240-241
+  s_9ffde911244f72::t_3cc45ac5ce646d 279
+tests/board/panes.test.ts
+  s_9ffde911244f72::t_5d1e1346962a40 5-6,19
+  s_9ffde911244f72::t_a88fc192d6f2b8 43-45,48,50-52
+  s_9ffde911244f72::t_d1909ad0f3055d 46-47,49
+docs/product-intent/agent.md
+  s_9ffde911244f72::t_1d54a30c102b71 30
+  s_9ffde911244f72::t_313f6f7e93cc8d 29
+src/board/pane/panes.ts
+  s_9ffde911244f72::t_737cff855436af 7,89-90,92,103-104,118,181-184
+  s_9ffde911244f72::t_ded0ace9d85478 13,105
+README.md
+  s_9ffde911244f72::t_1d54a30c102b71 233-244,264,273,302-303,313
+src/board/board.tsx
+  s_9ffde911244f72::t_1ce5dc6ea6fa81 17
+  s_9ffde911244f72::t_3cc45ac5ce646d 18,29
+  s_9ffde911244f72::t_15636978b9588d 251-252
+docs/product-intent/cli.md
+  s_9ffde911244f72::t_313f6f7e93cc8d 9
+  s_9ffde911244f72::t_1d54a30c102b71 8
+docs/product-intent/board.md
+  s_9ffde911244f72::t_737cff855436af 15
+  s_9ffde911244f72::t_313f6f7e93cc8d 22,30,57
+  s_9ffde911244f72::t_1d54a30c102b71 4-9,20,29,31,70-71
+tests/board/columns.test.ts
+  s_9ffde911244f72::t_3cc45ac5ce646d 3
+  s_9ffde911244f72::t_70a13b7de5df1f 1-2,4,6,8-80,82,84-139,142-145,148-162,164-198,200-211,217-251
+  s_9ffde911244f72::t_5d1e1346962a40 5,7,81,140-141,146,163,199
+  s_9ffde911244f72::t_313f6f7e93cc8d 83,212-216
+  s_9ffde911244f72::t_d0a341e6418727 147
+tests/board/lines.test.ts
+  s_9ffde911244f72::t_175a28fcc836c5 89,186-188,210-211,233-234,273
+  s_9ffde911244f72::t_5d1e1346962a40 2,7-8,10,33,49,52,72-73,85,88,117,127,153,176,200,219,229,255-256,270,292,304,310
+  s_9ffde911244f72::t_d0a341e6418727 54-55,57-61,75-76,79-80,86,92,103-104,109-111,121,131-132,152,162-163,180-182,184,204-205,208,222-223,232,247,258,261,263-264,274-275,298-299
+src/cli/README.md
+  s_9ffde911244f72::t_1d54a30c102b71 8
+tests/board/keys.test.ts
+  s_9ffde911244f72::t_5d1e1346962a40 5,8,12,14,24-26,32-37
+  s_9ffde911244f72::t_d0a341e6418727 19
+tests/board/notices.test.ts
+  s_9ffde911244f72::t_3cc45ac5ce646d 2
+  s_9ffde911244f72::t_5d1e1346962a40 3,11
+tests/board/theme.test.ts
+  s_9ffde911244f72::t_37432fa2d1c506 104-106
+  s_9ffde911244f72::t_98f4ae4c10481e 103
+src/board/header/newer.tsx
+  s_9ffde911244f72::t_3cc45ac5ce646d 3-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ad7c25cc2854e1ef9eb33ec8ac7aa37b390ec547",
+  "prompts": {},
+  "sessions": {
+    "s_9ffde911244f72": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "db6be5e0928c",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": null
+    }
+  }
+}
