@@ -1,0 +1,114 @@
+tests/telemetry/tracker/write.test.ts
+  s_3b9b3bd86001f5::t_7de54854491ad4 322,325-328,331,333-339,351-352
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 90,101-109
+  s_3b9b3bd86001f5::t_822cb89a543a0d 110-112
+  s_3b9b3bd86001f5::t_5b1d8c4541414e 321
+  s_3b9b3bd86001f5::t_9d1edf619f5693 353-354
+tests/telemetry/tracker/issues/poll.test.ts
+  s_3b9b3bd86001f5::t_7de54854491ad4 268,325
+  s_3b9b3bd86001f5::t_03515a9fe3d385 312-313,336-338
+docs/product-intent/tracker.md
+  s_3b9b3bd86001f5::t_5bf04163cf119d 6
+tests/core/database/migration.test.ts
+  s_3b9b3bd86001f5::t_8c6c04d2e254ce 30,56,90,121,145,190,224,243,282,330,363,430
+  s_3b9b3bd86001f5::t_2d6877d263c43b 424
+  s_3b9b3bd86001f5::t_2a5ad6a80893d8 425
+tests/core/database/database.test.ts
+  s_3b9b3bd86001f5::t_8c6c04d2e254ce 69
+  s_3b9b3bd86001f5::t_ff38847d12e295 52-54
+  s_3b9b3bd86001f5::t_2d6877d263c43b 42
+tests/core/database/old-migration.test.ts
+  s_3b9b3bd86001f5::t_2d6877d263c43b 258-259
+  s_3b9b3bd86001f5::t_8c6c04d2e254ce 14,31,51,145,194-197,231,269
+src/telemetry/tracker/github-writes.ts
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 7
+src/core/sync/values.ts
+  s_3b9b3bd86001f5::t_8d6d6be8d3e6f7 16-20,29-32,82-83,89,94,98,118,129,141-142
+  s_3b9b3bd86001f5::t_476df444f8a4d7 12-15
+src/telemetry/tracker/issues.ts
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 5,10,16,41-43,45,52-56,177-178,183-211,271-272,283-284,293-298,338,345
+src/core/schema.sql
+  s_3b9b3bd86001f5::t_8d6d6be8d3e6f7 993-1050
+src/telemetry/tracker/issue-rows.ts
+  s_3b9b3bd86001f5::t_ee243b63691a36 19,22,25,34-35,40,45,47,50,64-65,70,177,179-189,192-203
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 72-168,191
+  s_3b9b3bd86001f5::t_4f1660a45064dd 16-18
+  s_3b9b3bd86001f5::t_23d9244a97d71f 20-21
+  s_3b9b3bd86001f5::t_8f3f4adf4299db 23-24
+  s_3b9b3bd86001f5::t_4ff375c484e276 26-28,31-33
+  s_3b9b3bd86001f5::t_c7b242d7bb0656 36-39
+  s_3b9b3bd86001f5::t_eb02be305fbe22 41-44
+  s_3b9b3bd86001f5::t_5e5d862adf1b5f 46
+  s_3b9b3bd86001f5::t_12e621240b1b5f 48-49
+  s_3b9b3bd86001f5::t_dcd3bb0f454c11 51-53,61-63
+  s_3b9b3bd86001f5::t_5ad10c6c555c1b 66-69
+  s_3b9b3bd86001f5::t_b6e5d7f864d27e 71
+  s_3b9b3bd86001f5::t_31c8818ec2fcaf 169-171,174-176
+  s_3b9b3bd86001f5::t_ea10ba2f69a338 178
+  s_3b9b3bd86001f5::t_bbc1aad1f6458e 190
+src/telemetry/tracker/tracker.ts
+  s_3b9b3bd86001f5::t_8c6c04d2e254ce 3,45-46,49-51
+  s_3b9b3bd86001f5::t_476df444f8a4d7 47-48
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 86-87,96-97
+  s_3b9b3bd86001f5::t_ada313a0918d1a 98
+src/telemetry/tracker/linear-issues.ts
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 28-34,84,165-166,190-192
+  s_3b9b3bd86001f5::t_83ee03a714e4c3 193-194
+tests/core/sync/write.test.ts
+  s_3b9b3bd86001f5::t_7de54854491ad4 311-319
+  s_3b9b3bd86001f5::t_0328dc8f1a85a6 310,322
+docs/data-model.md
+  s_3b9b3bd86001f5::t_5bf04163cf119d 36
+  s_3b9b3bd86001f5::t_4c392e4179e8a1 33-35
+docs/architecture-intent/tracker.md
+  s_3b9b3bd86001f5::t_5bf04163cf119d 45,53-54
+  s_3b9b3bd86001f5::t_476df444f8a4d7 50
+  s_3b9b3bd86001f5::t_474522a6c73af6 44
+  s_3b9b3bd86001f5::t_dbd224d4a28ffa 46
+  s_3b9b3bd86001f5::t_48b2784800fc04 49
+  s_3b9b3bd86001f5::t_797e28a7ce1a2e 51-52
+docs/product-intent/cli.md
+  s_3b9b3bd86001f5::t_5bf04163cf119d 37
+src/telemetry/tracker/github-issues.ts
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 33-42,72-73,75,90-91,115,118,138-139,158-163
+tests/tui/cli/issue.test.ts
+  s_3b9b3bd86001f5::t_5a83d0446ecb08 128,156-161,174-183,297-300
+src/core/sync/write.ts
+  s_3b9b3bd86001f5::t_8c6c04d2e254ce 117,176,178
+  s_3b9b3bd86001f5::t_ee243b63691a36 180-181
+src/core/sync/change.ts
+  s_3b9b3bd86001f5::t_8d6d6be8d3e6f7 8-11,13,43-45
+src/telemetry/tracker/verdict.ts
+  s_3b9b3bd86001f5::t_9d20443e8e83a1 123-126
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 131
+  s_3b9b3bd86001f5::t_e3a5f9b3fea544 130
+src/cli/tracker/issue.ts
+  s_3b9b3bd86001f5::t_c6dbaf6a6bd767 153-154
+  s_3b9b3bd86001f5::t_3526ab7e36a87b 151-152
+src/core/work.ts
+  s_3b9b3bd86001f5::t_8d6d6be8d3e6f7 96
+tests/telemetry/tracker/issues/changes.test.ts
+  s_3b9b3bd86001f5::t_7de54854491ad4 22-26,37-41,46-47,53,58,66,68,110,122,134,139,147,161,176,187,189,200,205-255,257,259-310,314-320,322-325,348
+  s_3b9b3bd86001f5::t_03515a9fe3d385 256,311-313,321
+  s_3b9b3bd86001f5::t_60db886132d705 258
+tests/core/database/status-migration.test.ts
+  s_3b9b3bd86001f5::t_f743912ddc2817 1-80
+src/telemetry/tracker/send.ts
+  s_3b9b3bd86001f5::t_ee243b63691a36 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b794230194525c998c6fcf1ddb7481a347c43729",
+  "prompts": {},
+  "sessions": {
+    "s_3b9b3bd86001f5": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "d3defcff7810",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
