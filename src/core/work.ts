@@ -63,10 +63,12 @@ export type Work = {
 };
 
 /**
- * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, and the end of its agent when the
- * agent ended and keeps its rows, with the closing report of a done end.
+ * The name of the Repo of one Issue and its URL, its PRs with the promotion PRs that carry it, the signals of the Issue and of these PRs,
+ * and the end of its agent when the agent ended and keeps its rows, with the closing report of a done end.
  */
 export type IssueDetail = {
+  repo: string;
+  url: string;
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
   end: AgentEnd | undefined;
@@ -151,12 +153,15 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
 }
 
 /**
- * The PRs and the signals of one Issue, newest first, and the end of its agent. Of the facts of the wait of a PR for one rung, only the
- * newest one shows.
+ * The Repo, the URL, the PRs, and the signals of one Issue, newest first, and the end of its agent, also of an Issue that left the work. Of
+ * the facts of the wait of a PR for one rung, only the newest one shows. An ID with no Issue throws.
  */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
+  const issue = db.query<{ repo: string; url: string }, [number]>("SELECT repo.name AS repo, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id WHERE issue.id = ?").get(issueId);
+  if (issue === null) throw new Error(`No Issue has the ID ${issueId}.`);
   const agentOf = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?").get(issueId);
   return {
+    ...issue,
     pullRequests: db
       .query<IssueDetail["pullRequests"][number], [number]>(
         `SELECT number, 'https://github.com/' || github_repo || '/pull/' || number AS url, state FROM pull_request WHERE id IN (${pullRequestsOf("?1")}) ORDER BY opened_at DESC, id DESC`,

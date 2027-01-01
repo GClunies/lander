@@ -14,6 +14,8 @@ export const landerTheme = {
   good: "#98c379",
   warn: "#e5c07b",
   bad: "#e06c75",
+  orange: "#d19a66",
+  purple: "#c678dd",
 } as const;
 
 /** The name of a color of the board. */
@@ -56,7 +58,7 @@ const readableContrast = 4.5;
 const steps = { raised: 0.05, line: 0.14, lineFocus: 0.45 };
 
 /** The ANSI color that each text color comes from. */
-const sources = { accent: 4, good: 2, warn: 3, bad: 1, faint: 8 } as const;
+const sources = { accent: 4, good: 2, warn: 3, bad: 1, purple: 5, faint: 8 } as const;
 
 /** The share from `passing` toward `failing`, 20 halvings close to where `passes` turns false, on the side where it holds. */
 function edge(passes: (share: number) => boolean, passing: number, failing: number): number {
@@ -96,7 +98,8 @@ export function systemTheme(colors: TerminalColors): Theme | undefined {
   const raised = surface(bg, pole, steps.raised);
   const line = surface(bg, pole, steps.line);
   const surfaces = [bg, raised, line];
-  const fromAnsi = (token: keyof typeof sources) => readable(colors.palette[sources[token]] ?? landerTheme[token], surfaces, pole);
+  const ansi = (token: keyof typeof sources) => colors.palette[sources[token]] ?? landerTheme[token];
+  const fromAnsi = (token: keyof typeof sources) => readable(ansi(token), surfaces, pole);
   const text = readable(fg, surfaces, pole);
   const faint = fromAnsi("faint");
   return {
@@ -111,5 +114,8 @@ export function systemTheme(colors: TerminalColors): Theme | undefined {
     good: fromAnsi("good"),
     warn: fromAnsi("warn"),
     bad: fromAnsi("bad"),
+    // ANSI has no orange.
+    orange: readable(mix(ansi("bad"), ansi("warn"), 0.5), surfaces, pole),
+    purple: fromAnsi("purple"),
   };
 }

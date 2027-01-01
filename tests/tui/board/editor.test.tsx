@@ -9,23 +9,23 @@ import { readWrites } from "../../../src/core/sync/write.ts";
 import { landerTheme } from "../../../src/board/theme/theme.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { openScreen } from "../screen.ts";
-import { board, github, height, select, type Shown, width } from "./scene.tsx";
+import { board, github, height, keys, select, selectedCell, type Shown } from "./scene.tsx";
 
 const issue = { kind: "issue", id: 1 } as const;
-
-/** The rule on the last line of the board, with the key hints at the right. */
-const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 
 /** The draft of the body of #14, with its base, its text, and the value of its write. */
 function bodyDraft(db: Database) {
   return readDrafts(db, issue).map(({ field, base, text, write }) => ({ field, base, text, write: write?.value ?? null }));
 }
 
-/** Opens the detail pane of the selected Issue again, selects its body, opens the editor on it, and waits for its title. */
+/** The tabs from the title of a GitHub Issue, which is selected when its detail pane opens, to its description. */
+const tabsToBody = 7;
+
+/** Opens the detail pane of the selected Issue again, selects its description, opens the editor on it, and waits for its title. */
 async function openBody({ setup, waitFor }: Shown, key = "#14") {
   setup.mockInput.pressEscape();
   setup.mockInput.pressKey("e");
-  for (let step = 0; step < 3; step += 1) setup.mockInput.pressTab();
+  for (let step = 0; step < tabsToBody; step += 1) setup.mockInput.pressTab();
   setup.mockInput.pressEnter();
   return waitFor((lines) => lines.some((line) => line === ` Body of ${key}`));
 }
@@ -73,9 +73,9 @@ test("enter on the body opens the editor in place of the detail pane, each key t
 
   setup.mockInput.pressKey("s", { ctrl: true });
   await waitFor((lines) => lines[height - 1]?.includes("Pending: body on #14. Telemetry sends it.") === true);
-  // The editor goes back to the detail pane with the body selected, and the keys typed in the editor did not move the selection of the list.
-  const pane = await waitFor((lines) => lines.some((line) => line.startsWith(" › body")));
-  expect(pane.find((line) => line.startsWith(" ›"))).toBe(" › body        Write one agent row.  ◌");
+  // The editor goes back to the detail pane with the description selected, and the keys typed in the editor did not move the selection of the list.
+  const pane = await waitFor((lines) => lines.some((line) => line.startsWith("› Description")));
+  expect(selectedCell(pane)).toBe("› Description  ◌");
   setup.mockInput.pressEscape();
   const list = await waitFor((lines) => lines[height - 1]?.includes("enter open") === true);
   expect(list.find((line) => line.startsWith(" ›"))).toContain("#14");
@@ -88,10 +88,10 @@ test("esc with no change leaves the editor at once, and esc after a change asks 
   const { setup, db, waitFor } = shown;
   select(shown, github);
   setup.mockInput.pressEnter();
-  await waitFor((lines) => lines.some((line) => line === " Body"));
+  await waitFor((lines) => lines.includes("  Description"));
   await openBody(shown);
   setup.mockInput.pressEscape();
-  await waitFor((lines) => lines.some((line) => line === " Body") && !lines.some((line) => line === " Body of #14"));
+  await waitFor((lines) => lines.includes("› Description") && !lines.some((line) => line === " Body of #14"));
 
   await openBody(shown);
   await setup.mockInput.typeText("A");
@@ -109,9 +109,9 @@ test("esc with no change leaves the editor at once, and esc after a change asks 
   setup.mockInput.pressEscape();
   await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
   setup.mockInput.pressKey("d");
-  const pane = await waitFor((lines) => lines.some((line) => line === " Drafts"));
-  const drafts = pane.indexOf(" Drafts");
-  expect(pane.slice(drafts, drafts + 3)).toEqual([" Drafts", " body     not saved", "          r resend my text  v revert to the text of GitHub"]);
+  const pane = await waitFor((lines) => lines.includes("  Drafts"));
+  const drafts = pane.indexOf("  Drafts");
+  expect(pane.slice(drafts, drafts + 3)).toEqual(["  Drafts", "  Description  not saved", "               r resend my text  v revert to the text of GitHub"]);
   setup.mockInput.pressEscape();
   const list = await waitFor((lines) => lines.some((line) => line.includes("One agent for one Issue  draft")));
   const row = list.findIndex((line) => line.includes("One agent for one Issue  draft"));
@@ -121,14 +121,14 @@ test("esc with no change leaves the editor at once, and esc after a change asks 
   const again = await openBody(shown);
   expect(again[5]).toBe("  ABWrite one agent row.");
   setup.mockInput.pressEscape();
-  await waitFor((lines) => lines.includes(" body     not saved"));
+  await waitFor((lines) => lines.includes("  Description  not saved"));
   expect(bodyDraft(db)[0]?.text).toBe("ABWrite one agent row.");
   await openBody(shown);
   await setup.mockInput.typeText("Z");
   setup.mockInput.pressEscape();
   await waitFor((lines) => lines.some((line) => line.includes("Your changes are not saved.")));
   setup.mockInput.pressKey("x");
-  await waitFor((lines) => lines.includes(" › body        Write one agent row.") && !lines.includes(" Drafts"));
+  await waitFor((lines) => lines.includes("› Description") && lines.includes("  Write one agent row.") && !lines.includes("  Drafts"));
   expect(bodyDraft(db)).toEqual([]);
 
   // s saves as ctrl+s does.
@@ -299,7 +299,7 @@ async function editorHome() {
 }
 
 test(
-  "a board killed in the editor keeps the typed text as a draft that is not saved, and the next board tags the line, opens the editor on the draft, highlights its heading, and saves it",
+  "a board killed in the editor keeps the typed text as a draft that is not saved, and the next board tags the line, shows the draft in the detail pane, opens the editor on it, highlights its heading, and saves it",
   async () => {
     const home = await editorHome();
     const db = openUserDatabase(home);
@@ -311,7 +311,7 @@ test(
       await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
       screen.press("e");
       await screen.waitFor((lines) => lines.some((line) => line.includes("tab field  enter edit")));
-      screen.press("\t\t\t\r");
+      screen.press(`${"\t".repeat(tabsToBody)}\r`);
       await screen.waitFor((lines) => lines.some((line) => line.trimEnd() === " Body of #14"));
       screen.press("# Mine\rjk");
       for (const end = Date.now() + 10_000; draft()[0]?.text !== "# Mine\njkThe first line." && Date.now() < end; ) await Bun.sleep(50);
@@ -325,8 +325,10 @@ test(
     screen.press("jjj");
     await screen.waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
     screen.press("e");
-    await screen.waitFor((lines) => lines.some((line) => line.includes("tab field  enter edit")));
-    screen.press("\t\t\t\r");
+    const pane = (await screen.waitFor((lines) => lines.some((line) => line.includes("tab field  enter edit")))).map((line) => line.trimEnd());
+    const drafts = pane.indexOf("  Drafts");
+    expect(pane.slice(drafts, drafts + 6)).toEqual(["  Drafts", "  Description  not saved", "               r resend my text  v revert to the text of GitHub", "", "  Description", "  The first line."]);
+    screen.press(`${"\t".repeat(tabsToBody)}\r`);
     const opened = await screen.waitFor((lines) => lines[5]?.trimEnd() === "  # Mine" && screen.colorsAt(2, 5).fg === landerTheme.accent);
     expect(opened.slice(3, 7).map((line) => line.trimEnd())).toEqual([" Body of #14", "", "  # Mine", "  jkThe first line."]);
     screen.press("\x13");
@@ -352,13 +354,13 @@ test(
       return done();
     };
     const asked = has("Your changes are not saved.");
-    // esc goes back to the list, so e opens the detail pane with its first field selected.
+    // esc goes back to the list, so e opens the detail pane with its title selected.
     const open = async () => {
       screen.press("\x1b");
       await screen.waitFor(has("enter open"));
       screen.press("e");
       await screen.waitFor(has("tab field  enter edit"));
-      screen.press("\t\t\t\r");
+      screen.press(`${"\t".repeat(tabsToBody)}\r`);
       return screen.waitFor((lines) => lines.some((line) => line.trimEnd() === " Body of #14"));
     };
     const closed = (lines: string[]) => !lines.some((line) => line.trimEnd() === " Body of #14");
@@ -380,7 +382,7 @@ test(
     screen.press("\x1b");
     await screen.waitFor(asked);
     screen.press("d");
-    await screen.waitFor(has(" body     not saved"));
+    await screen.waitFor(has("  Description  not saved"));
     screen.press("\x1b");
     await screen.waitFor(has("One agent for one Issue  draft"));
     expect(draft()).toEqual([{ base: "The first line.", text: "ABThe first line.", write: null }]);
@@ -423,7 +425,7 @@ test(
 
     // Telemetry skips it again. v asks, and a yes discards the draft.
     skip();
-    await screen.waitFor(has(" body     kept"));
+    await screen.waitFor(has("  Description  kept"));
     screen.press("v");
     await screen.waitFor(has("Discard your text?"));
     screen.press("y");

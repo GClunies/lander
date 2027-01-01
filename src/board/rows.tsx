@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid";
-import { type Accessor, createContext, Index, useContext } from "solid-js";
+import { type Accessor, createContext, Index, Show, useContext } from "solid-js";
 import { type PopupContent, popupRoom } from "./keys.ts";
 import type { Line, Part } from "./lines.ts";
 import { landerTheme, type Theme, type Token } from "./theme/theme.ts";
@@ -8,14 +8,14 @@ import { landerTheme, type Theme, type Token } from "./theme/theme.ts";
 export const Colors = createContext<Accessor<Theme>>(() => landerTheme);
 
 /**
- * One line of the board, with the color of each part, and the band of the selected line in the color `band`. `onPress` runs on each
- * press of the left mouse button on the line.
+ * One line of the board, with the color of each part, and the band of the selected line in the color `band`. A part with a `href`
+ * is an underlined hyperlink of the terminal (OSC 8). `onPress` runs on each press of the left mouse button on the line.
  */
 export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
   const theme = useContext(Colors);
   // The parts are spans of one text, so a change of the line keeps each renderable that the mouse can hit. A removed renderable leaves
   // the tree at once, and a turn of the wheel that hits it before the next frame goes nowhere.
-  const style = (part: Part) => ({ fg: theme()[part.color ?? "text"], bold: part.bold });
+  const style = (part: Part) => ({ fg: theme()[part.color ?? "text"], bg: part.band ? theme().raised : undefined, bold: part.bold, underline: part.href !== undefined });
   return (
     <box
       flexDirection="row"
@@ -26,7 +26,17 @@ export function Row(props: { line: Line; band?: Token; onPress?: () => void }) {
       }}
     >
       <text wrapMode="none">
-        <Index each={props.line.parts}>{(part) => <span style={style(part())}>{part().text}</span>}</Index>
+        <Index each={props.line.parts}>
+          {(part) => (
+            <Show when={part().href} fallback={<span style={style(part())}>{part().text}</span>}>
+              {(url: Accessor<string>) => (
+                <a href={url()} style={style(part())}>
+                  {part().text}
+                </a>
+              )}
+            </Show>
+          )}
+        </Index>
       </text>
     </box>
   );

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Form } from "../../src/board/form/edit.ts";
-import { fieldLines, fieldStep } from "../../src/board/form/fields.ts";
+import { fieldBlocks, fieldsOf, fieldStep } from "../../src/board/form/fields.ts";
 import type { Line } from "../../src/board/lines.ts";
 import type { IssueValues, StoredIssue, TrackerOption } from "../../src/core/sync/values.ts";
 import type { Write } from "../../src/core/sync/write.ts";
@@ -32,45 +32,53 @@ const values: IssueValues = {
 const github: StoredIssue = { id: 1, repo_id: 1, tracker: "github", source: "acme/data", source_id: "i1", key: "#1", values };
 const linear: StoredIssue = { ...github, tracker: "linear", source: "DATA", key: "DATA-1", values: { ...values, status: [{ project: null, option: { id: "w1", name: "Todo" } }], phase: "planned", projects: [{ id: "p1", name: "Billing" }], priority: 2, due_date: "2026-12-31", estimate: { id: "3", name: "M" } } };
 
-/** The text of the lines of one row, for the arguments of `fieldLines`. */
-const rowText = (row: string, ...given: Parameters<typeof fieldLines>) => text(fieldLines(...given).find(({ field }) => field === row)?.lines ?? []);
+type Given = Parameters<typeof fieldBlocks>;
+/** The text of the lines of each row of the two columns. */
+const rowsText = (...given: Given) => fieldBlocks(...given).rows.map(({ lines }) => text(lines));
+/** The text of the lines of the row of the two columns that holds the field. */
+const rowText = (field: string, ...given: Given) => text(fieldBlocks(...given).rows.find(({ fields }) => fields.some((each) => each === field))?.lines ?? []);
+/** The text of the outcomes under the row of the two columns that holds the field. */
+const outcomesText = (field: string, ...given: Given) => text(fieldBlocks(...given).rows.find(({ fields }) => fields.some((each) => each === field))?.outcomes ?? []);
+/** The text of the lines of the title. */
+const titleText = (...given: Given) => text(fieldBlocks(...given).title.lines);
 
-test("the field rows of an Issue give each field of its Tracker with its label and value, the body by its first line that is not blank, and its phase under its own status with no state row, and mark the selected row", () => {
-  const rows = fieldLines(github, [], "status", undefined, 60, 30).map(({ lines }) => lines);
-  expect(rows.map(text)).toEqual([
-    ["   Projects    Billing, Roadmap"],
-    ["   title       Add invoice export"],
-    [" › status      In progress"],
-    ["   phase       Started"],
-    ["   body        First line of the body."],
-    ["   labels      bug, export"],
-    ["   blocked by  #2"],
-    ["   assignees   none"],
-    ["   milestone   none"],
+test("the fields of an Issue of each Tracker show in two columns with their labels and values, and the phase beside the status with its glyph", () => {
+  expect(rowsText(github, [], "title", undefined, 84, 30)).toEqual([
+    ["  Status     In progress                    Phase      ◑ Started"],
+    ["  Projects   Billing, Roadmap               Labels     bug, export"],
+    ["  Blockers   #2                             Assignees  none"],
+    ["                                            Milestone  none"],
   ]);
-  expect(rows.map(([row]) => row?.band)).toEqual([false, false, true, false, false, false, false, false, false]);
-  expect(fieldLines(linear, [], "projects", undefined, 60, 30).map(({ lines }) => text(lines))).toEqual([
-    [" › Project     Billing"],
-    ["   title       Add invoice export"],
-    ["   status      Todo"],
-    ["   phase       Planned"],
-    ["   body        First line of the body."],
-    ["   labels      bug, export"],
-    ["   blocked by  #2"],
-    ["   assignees   none"],
-    ["   milestone   none"],
-    ["   priority    high"],
-    ["   estimate    M"],
-    ["   due date    2026-12-31"],
-    ["   team        DATA"],
+  expect(rowsText(linear, [], "title", undefined, 84, 30)).toEqual([
+    ["  Status     Todo                           Phase      ◔ Planned"],
+    ["  Project    Billing                        Labels     bug, export"],
+    ["  Priority   high                           Assignees  none"],
+    ["  Estimate   M                              Milestone  none"],
+    ["  Blockers   #2                             Due date   2026-12-31"],
+    ["  Team       DATA"],
   ]);
-  expect(rowText("estimate", { ...linear, values: { ...linear.values, estimate: null } }, [], "projects", undefined, 60, 30)).toEqual(["   estimate    none"]);
+});
+
+test("the fields that tab selects follow the reading order of each Tracker, without the phase", () => {
+  expect(fieldsOf("github")).toEqual(["title", "status", "projects", "labels", "blockers", "assignees", "milestone", "body"]);
+  expect(fieldsOf("linear")).toEqual(["title", "status", "projects", "labels", "priority", "assignees", "estimate", "milestone", "blockers", "due_date", "team", "body"]);
+});
+
+test("the title is a heading that wraps over a rule, and the selected field has the marker and the band, which in a column covers only its cell", () => {
+  const long: StoredIssue = { ...github, values: { ...values, title: "Add the export of each invoice to the new ledger" } };
+  const { title, body } = fieldBlocks(long, [], "title", undefined, 40, 30);
+  expect(text(title.lines)).toEqual(["› Add the export of each invoice to the", "  new ledger", `  ${"━".repeat(37)}`]);
+  expect(title.lines.map(({ band }) => band)).toEqual([true, true, false]);
+  expect(title.lines[0]?.parts[1]).toMatchObject({ color: "accent", bold: true });
+  expect(text(body.lines)).toEqual(["  Description"]);
+  const [line] = fieldBlocks(github, [], "labels", undefined, 84, 30).rows[1]?.lines ?? [];
+  const banded = (line?.parts ?? []).filter(({ band }) => band).map((part) => part.text).join("");
+  expect(banded).toBe("› Labels     bug, export".padEnd(42));
 });
 
 test.each([github, linear])("an Issue that Lander has not read since it stores the phase shows none as its phase, and one with no status shows none as its status", (issue) => {
   const unread: StoredIssue = { ...issue, values: { ...issue.values, status: [{ project: null, option: null }], phase: null } };
-  expect(rowText("status", unread, [], "projects", undefined, 60, 30)).toEqual(["   status      none"]);
-  expect(rowText("phase", unread, [], "projects", undefined, 60, 30)).toEqual(["   phase       none"]);
+  expect(rowText("status", unread, [], "title", undefined, 84, 30)).toEqual(["  Status     none                           Phase      none"]);
 });
 
 /** The statuses of the source of the GitHub Issue, and the Status options of its Project Billing. */
@@ -101,7 +109,7 @@ test("the status list of a GitHub Issue gives the statuses of the Issue and no S
 test("the status list marks no choice for a status that it does not offer, and the row still shows that status", () => {
   const { issue, step } = statusStep({ id: "IS_kgAH", name: "Duplicate" });
   expect(step.choices.map(({ current }) => current)).toEqual([false, false]);
-  expect(rowText("status", issue, [], "projects", undefined, 60, 30)).toEqual(["   status      Duplicate"]);
+  expect(rowText("status", issue, [], "title", undefined, 84, 30)[0]).toStartWith("  Status     Duplicate ");
 });
 
 /** The step of the estimate of the Linear Issue with the options of its team. */
@@ -149,80 +157,101 @@ test("the team list of a Linear Issue gives each team in the order that it reads
   expect(step.filter).toBe("");
   expect(step.choices[1]?.choose()).toEqual({ kind: "edit", issue: linear, change: { field: "team", kind: "set", value: "ADS" } });
   // A long name gives way to the mark, which the list shows whole in a pane of 55 cells.
-  expect(rowText("team", linear, [], "team", { step: { ...step, index: 2 }, back: undefined, error: "" }, 55, 30).slice(2)).toEqual([
-    "                 ● DATA  Data",
-    "                   ADS  Ads  leaves the board",
-    "               ›   INTD  Internal De…  leaves the board",
+  expect(rowText("team", linear, [], "team", { step: { ...step, index: 2 }, back: undefined, error: "" }, 53, 30).slice(2)).toEqual([
+    "               ● DATA  Data",
+    "                 ADS  Ads  leaves the board",
+    "             ›   INTD  Internal De…  leaves the board",
   ]);
 });
 
-/** A write of the title of #1, pending or failed. */
-const titleWrite = (failed: boolean): Write => ({
-  id: 1,
-  source_id: "edit:1",
-  tracker: "github",
-  made_at: 0,
-  sent_at: null,
-  issue_id: 1,
-  repo_id: 1,
-  source: "acme/data",
-  field: "title",
-  kind: "set",
-  base: "Add invoice export",
-  value: "Add the invoice export",
-  ...(failed ? { outcome: "failed", settled_at: 1, reason: "GitHub is down." } : { outcome: null, settled_at: null, reason: null }),
+/** The write of an edit of #1, pending unless `more` settles it. */
+const write = (more: object) => ({ id: 1, source_id: "edit:1", tracker: "github", made_at: 0, sent_at: null, issue_id: 1, repo_id: 1, source: "acme/data", kind: "set", outcome: null, settled_at: null, reason: null, ...more }) as Write;
+const lost = (outcome: "skipped" | "failed", reason: string) => ({ outcome, settled_at: 1, reason });
+const titleWrite = { field: "title", base: "Add invoice export", value: "Add the export" };
+const docs = { field: "labels", kind: "add", base: values.labels, value: { id: "l3", name: "docs" } };
+
+test("a field ends with the mark of its pending write, also where its value wraps between two values, and a write that is done leaves no mark", () => {
+  expect(titleText(github, [write(titleWrite)], "status", undefined, 40, 30)[0]).toBe("  Add invoice export  ◌");
+  expect(titleText(github, [write({ ...titleWrite, outcome: "done", settled_at: 1 })], "status", undefined, 40, 30)).toEqual(["  Add invoice export", `  ${"━".repeat(37)}`]);
+  const wrapped = rowText("labels", github, [write(docs)], "title", undefined, 50, 30);
+  expect(wrapped.map((line) => line.slice(25))).toEqual(["  Labels     bug,", "             export  ◌"]);
 });
 
-test("a row cuts a long value with … so that the mark of a pending write of its field still fits, and a settled write leaves no mark", () => {
-  expect(rowText("title", github, [titleWrite(false)], "projects", undefined, 30, 30)).toEqual(["   title       Add invoice…  ◌"]);
-  expect(rowText("title", github, [titleWrite(true)], "projects", undefined, 30, 30)).toEqual(["   title       Add invoice ex…"]);
+test("a skipped or failed write shows its reason under its field, until a newer write changes the same target", () => {
+  const failed = write({ ...docs, ...lost("failed", "GitHub refused the label.") });
+  const skipped = write({ field: "milestone", base: null, value: { id: "m1", name: "v1" }, ...lost("skipped", "The milestone changed.") });
+  const right = (field: string, writes: Write[]) => outcomesText(field, github, writes, "title", undefined, 84, 30).map((line) => line.slice(42));
+  const label = ['             ✕ failed  add label "docs"', "             GitHub refused the label."];
+  expect(right("labels", [failed, skipped])).toEqual(label);
+  expect(right("milestone", [failed, skipped])).toEqual(['             ↷ skipped  milestone "v1"', "             The milestone changed."]);
+  // A write of another label keeps the reason, and a newer write of the same label takes its place.
+  expect(right("labels", [failed, write({ ...docs, value: { id: "l4", name: "ui" } })])).toEqual(label);
+  expect(right("labels", [failed, write({ ...docs, kind: "remove" })])).toEqual([]);
 });
 
-test("an open text field shows the end of the typed text with the cursor in its row, and the reason of a refused write under the row at the column of the values", () => {
-  const open: Form = { step: { kind: "text", title: "title", text: "A title much longer than the row", done: "save", ends: () => ({ kind: "delete", add: () => [] }) }, back: undefined, error: "The title of an Issue cannot be empty." };
-  expect(rowText("title", github, [], "title", open, 40, 30)).toEqual([" › title       …uch longer than the row▏", "               The title of an Issue", "               cannot be empty."]);
-  // The mark of a pending write of the title takes its room from the start of the text, so the cursor still shows.
-  expect(rowText("title", github, [titleWrite(false)], "title", open, 40, 30)[0]).toBe(" › title       … longer than the row▏  ◌");
+test("a failed write that changes no field of the pane shows under the title, which its pending write does not mark, and a write of the state counts for the status", () => {
+  const remove = { field: "issue", kind: "delete", base: {}, value: { rewire: [] } };
+  const state = { field: "state", base: "open", value: "closed" };
+  const failed = [write({ ...remove, ...lost("failed", "GitHub refused the delete.") }), write({ ...state, ...lost("failed", "GitHub is down.") })];
+  expect(text(fieldBlocks(github, failed, "status", undefined, 84, 30).title.outcomes)).toEqual(["  ✕ failed  delete", "  GitHub refused the delete."]);
+  expect(titleText(github, [write(remove)], "status", undefined, 84, 30)[0]).toBe("  Add invoice export");
+  expect(outcomesText("status", github, failed, "title", undefined, 84, 30)).toEqual(["             ✕ failed  state closed", "             GitHub is down."]);
+  // A newer status of the Issue takes the place of the state, because both open or close the Issue.
+  const status = write({ field: "status", base: values.status, value: { project: null, name: "Done" } });
+  expect(outcomesText("status", github, [...failed, status], "title", undefined, 84, 30)).toEqual([]);
+  expect(rowText("status", github, [write(state)], "title", undefined, 84, 30)[0]).toStartWith("  Status     In progress  ◌");
 });
 
-test("a list value that does not fit wraps under the column of the values, between its values, with the mark of a pending write at its end", () => {
-  const label: Write = { id: 2, source_id: "edit:2", tracker: "github", made_at: 0, sent_at: null, issue_id: 1, repo_id: 1, source: "acme/data", field: "labels", kind: "add", base: values.labels, value: { id: "l3", name: "docs" }, outcome: null, settled_at: null, reason: null };
-  expect(rowText("labels", github, [label], "projects", undefined, 25, 30)).toEqual(["   labels      bug,", "               export  ◌"]);
+test("a word wider than its room breaks at the edge, and a name of a list that is wider than its column breaks at its spaces, so no value is cut", () => {
+  const wide: StoredIssue = { ...github, values: { ...values, title: "A".repeat(50), projects: [{ id: "p1", name: "Redesign of the board and of its panes" }] } };
+  expect(titleText(wide, [], "status", undefined, 40, 30).slice(0, 2)).toEqual([`  ${"A".repeat(37)}`, `  ${"A".repeat(13)}`]);
+  expect(rowText("projects", wide, [], "title", undefined, 84, 30).map((line) => line.slice(0, 42).trimEnd())).toEqual(["  Projects   Redesign of the board and of", "             its panes"]);
 });
 
-test("the status row has the mark of a pending write of the status of the Issue itself, and not of its Status in a GitHub Project", () => {
-  const status = (project: { id: string; name: string } | null): Write => ({ id: 2, source_id: "edit:2", tracker: "github", made_at: 0, sent_at: null, issue_id: 1, repo_id: 1, source: "acme/data", field: "status", kind: "set", base: values.status, value: { project, name: "Done" }, outcome: null, settled_at: null, reason: null });
-  expect(rowText("status", github, [status(null)], "projects", undefined, 60, 30)).toEqual(["   status      In progress  ◌"]);
-  expect(rowText("status", github, [status({ id: "p1", name: "Billing" })], "projects", undefined, 60, 30)).toEqual(["   status      In progress"]);
+test("an open text field shows the end of the typed text with the cursor in place of its value, and the reason of a refused write under it", () => {
+  const open = (typed: string, error: string): Form => ({ step: { kind: "text", title: "Title", text: typed, done: "save", ends: () => ({ kind: "delete", add: () => [] }) }, back: undefined, error });
+  const title = open("A title much longer than the row", "The title of an Issue cannot be empty.");
+  expect(titleText(github, [], "title", title, 30, 30)).toEqual(["› … much longer than the row▏", `  ${"━".repeat(27)}`, "  The title of an Issue cannot", "  be empty."]);
+  // The mark of a pending write takes its room from the start of the text, so the cursor still shows.
+  expect(titleText(github, [write(titleWrite)], "title", title, 30, 30)[0]).toEndWith("longer than the row▏  ◌");
+  const due = rowText("due_date", linear, [], "due_date", open("2026-13-01", "A due date is a day."), 84, 30);
+  expect(due.map((line) => line.slice(42))).toEqual(["› Due date   2026-13-01▏", "             A due date is a day."]);
+});
+
+test("the status has the mark of a pending write of the status of the Issue itself, and not of its Status in a GitHub Project", () => {
+  const status = (project: { id: string; name: string } | null) => write({ field: "status", base: values.status, value: { project, name: "Done" } });
+  const left = (pending: Write) => rowText("status", github, [pending], "title", undefined, 84, 30)[0]?.slice(0, 42).trimEnd();
+  expect(left(status(null))).toBe("  Status     In progress  ◌");
+  expect(left(status({ id: "p1", name: "Billing" }))).toBe("  Status     In progress");
 });
 
 /** The open list of the labels, with 16 labels to pick, and `index` selected. */
 const labels = (index: number): Form => ({
-  step: { kind: "list", title: "labels", choices: Array.from({ length: 16 }, (_, at) => ({ label: `label${String(at + 1).padStart(2, "0")}`, current: false, choose: () => ({ kind: "close" }) })), index, filter: "" },
+  step: { kind: "list", title: "Labels", choices: Array.from({ length: 16 }, (_, at) => ({ label: `label${String(at + 1).padStart(2, "0")}`, current: false, choose: () => ({ kind: "close" }) })), index, filter: "" },
   back: undefined,
   error: "",
 });
 
-test("an open list fits the pane under its row, with the selected choice on its page and a line that counts the choices past the page", () => {
+test("an open list fits the pane under its row from the column of its values, with the selected choice on its page and a line that counts the choices past the page", () => {
   // A pane of 8 lines: the row, the filter, 4 choices, and the count, with one line of the pane left.
-  expect(rowText("labels", github, [], "labels", labels(7), 60, 8)).toEqual([
-    " › labels      bug, export",
-    "               /▏",
-    "                   label05",
-    "                   label06",
-    "                   label07",
-    "               ›   label08",
-    "                 5-8 of 16",
+  expect(rowText("labels", github, [], "labels", labels(7), 84, 8)).toEqual([
+    "  Projects   Billing, Roadmap             › Labels     bug, export",
+    `${" ".repeat(55)}/▏`,
+    `${" ".repeat(55)}    label05`,
+    `${" ".repeat(55)}    label06`,
+    `${" ".repeat(55)}    label07`,
+    `${" ".repeat(55)}›   label08`,
+    `${" ".repeat(55)}  5-8 of 16`,
   ]);
   // A tall pane shows a page of at most 10 lines.
-  expect(rowText("labels", github, [], "labels", labels(0), 60, 30).slice(-2)).toEqual(["                   label08", "                 1-8 of 16"]);
+  expect(rowText("labels", github, [], "labels", labels(0), 84, 30).slice(-2)).toEqual([`${" ".repeat(55)}    label08`, `${" ".repeat(55)}  1-8 of 16`]);
 });
 
 test("the reason that an open list has no values wraps under its row, so it shows whole", () => {
-  const empty: Form = { step: { kind: "list", title: "estimate", choices: [], index: 0, filter: "", empty: "Estimates are off for the Linear team DATA, so DATA-1 takes no estimate." }, back: undefined, error: "" };
+  const empty: Form = { step: { kind: "list", title: "Estimate", choices: [], index: 0, filter: "", empty: "Estimates are off for the Linear team DATA, so DATA-1 takes no estimate." }, back: undefined, error: "" };
   expect(rowText("estimate", linear, [], "estimate", empty, 60, 30).slice(1)).toEqual([
-    "               /▏",
-    "                 Estimates are off for the Linear team DATA,",
-    "                 so DATA-1 takes no estimate.",
+    "             /▏",
+    "               Estimates are off for the Linear team DATA,",
+    "               so DATA-1 takes no estimate.",
   ]);
 });

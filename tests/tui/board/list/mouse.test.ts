@@ -35,7 +35,7 @@ test(
     expect(wheeled.slice(3, 11)).toEqual(shownList(4, 4, 12));
     expect(wheeled[12]).toBe("   DATA-3  Show the invoice total");
     screen.press("\r");
-    await screen.waitFor((l) => l[3]?.trimEnd() === " › Project     Billing" && l[4]?.trimEnd() === "   title       Show the invoice total");
+    await screen.waitFor((l) => l[3]?.trimEnd() === "  DATA-3 · data · Linear · PR 103 open" && l[5]?.trimEnd() === "› Show the invoice total");
   },
   { timeout: 20_000 },
 );
@@ -72,7 +72,7 @@ test(
     screen.press("\x1b");
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true);
     screen.press(click(7));
-    await screen.waitFor((l) => l[3]?.trimEnd() === " › Project     Billing" && l[4]?.trimEnd() === "   title       Show the invoice total");
+    await screen.waitFor((l) => l[3]?.trimEnd() === "  DATA-3 · data · Linear · PR 103 open" && l[5]?.trimEnd() === "› Show the invoice total");
     screen.press("\x1b");
     await screen.waitFor((l) => l[7]?.startsWith(" ›     DATA-3") === true);
 
@@ -86,7 +86,7 @@ test(
     screen.press("/invoice");
     await screen.waitFor((l) => l[rows - 1]?.includes("/invoice▏") === true && l[8]?.trim() === "");
     screen.press(click(7));
-    await screen.waitFor((l) => l[4]?.trimEnd() === "   title       Email the invoice");
+    await screen.waitFor((l) => l[5]?.trimEnd() === "› Email the invoice");
     screen.press("\x1b");
     const kept = trimmed(await screen.waitFor((l) => l[7]?.startsWith(" ›     DATA-4") === true));
     expect(kept[rows - 1]).toBe(bottom("/invoice  esc clear  ? all keys  q quit"));

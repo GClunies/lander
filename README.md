@@ -114,7 +114,7 @@ Each Issue has a status and a phase, and Lander shows both in the detail pane of
 
 - A Linear team can give its statuses any name, because the phase does not come from the name. A review status and a QA status are both in the phase Started.
 - An open GitHub Issue with no status is in Backlog, and a closed one is in Completed.
-- To change the status, edit the field `status` in the detail pane, or run `lander issue edit <issue> --status <status>`. On a GitHub Issue, "Done" closes the Issue, and "Todo" opens it again. To set "Duplicate", use GitHub, because GitHub needs the other Issue for it.
+- To change the status, edit the field `Status` in the detail pane, or run `lander issue edit <issue> --status <status>`. On a GitHub Issue, "Done" closes the Issue, and "Todo" opens it again. To set "Duplicate", use GitHub, because GitHub needs the other Issue for it.
 - To change the Status of a GitHub Issue in one GitHub Project, run `lander issue edit <issue> --status <status> --status-project <project>`.
 
 When an agent starts on an Issue in Triage, Backlog, or Planned, Lander sets the status that says that the work started:
@@ -284,7 +284,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. The detail pane of an Issue starts with a row for each field, and in it `enter` edits the selected field. |
+| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, and a click with `cmd` on the key or on a PR opens it in the browser. |
 | `tab` | Select the next field of the Issue in the detail pane. |
 | `⇧tab` | Select the previous field of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |

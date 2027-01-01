@@ -94,6 +94,21 @@ export async function board(options: { width?: number; height?: number; telemetr
   };
 }
 
+/** The rule on the last line of the board, with the key hints at the right. */
+export const keys = (hints: string) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
+
+/** The cells from the left edge of the detail pane to its right column. */
+const half = width / 2;
+/** A line of the two columns of the fields in the detail pane. */
+export const row = (left: string, right = "") => `${left.padEnd(half)}${right}`.trimEnd();
+/** The cell of the selected field in the detail pane: the half of the line that starts with the marker. */
+export function selectedCell(lines: string[]): string | undefined {
+  const cells = lines.flatMap((line) => [line.slice(0, half).trimEnd(), line.slice(half)]);
+  return cells.find((cell) => cell.startsWith("› "));
+}
+/** The rule under the title in the detail pane. */
+export const titleRule = `  ${"━".repeat(width - 3)}`;
+
 /** The text of the lines inside the border of the popup. */
 export const inside = (lines: string[]) => lines.map((line) => line.replace(/^[^│]*│ /, "").replace(/ *│$/, ""));
 
