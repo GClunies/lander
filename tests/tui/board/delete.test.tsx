@@ -7,8 +7,8 @@ import { board, github, height, inside, select, type Shown, titleRule, width } f
 
 /**
  * Links of #14 that another process writes, as telemetry does: #15 blocks #14, #14 blocks #16, #17 is a sub-issue of #14, #14 is a
- * sub-issue of #18, and an agent runs on #14. The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, #16, #17,
- * #18, DATA-2.
+ * sub-issue of #18, and an agent runs on #14. The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, DATA-2, #15, #16,
+ * #17, #18.
  */
 function link({ home }: Shown) {
   const telemetry = openDatabase(userDatabaseFile(home));
@@ -119,8 +119,8 @@ test("x on an Issue with links deletes only with the second answer, and cancel a
 test("x on an Issue with no link asks in the rule with the effect in its Tracker, y deletes, another key does not, and a failed delete shows its reason", async () => {
   using shown = await board();
   const { setup, db, waitFor, home } = shown;
-  // The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, DATA-2.
-  select(shown, 7);
+  // The lines of the list: the Repo, Billing, #14, Payments, DATA-1, No Project, DATA-2, #15.
+  select(shown, 6);
   setup.mockInput.pressKey("x");
   const linear = await waitFor((lines) => joined(lines).includes("Delete DATA-2"));
   expect(joined(linear)).toContain("Delete DATA-2 Retry the export job? Linear moves DATA-2 to the trash for 30 days, with each of its sub-issues.");
@@ -130,7 +130,7 @@ test("x on an Issue with no link asks in the rule with the effect in its Tracker
   expect(pending(db)).toEqual([]);
 
   // x in the detail pane of an Issue asks too.
-  select(shown, 6);
+  select(shown, 7);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.includes("  #15 · data · GitHub"));
   setup.mockInput.pressKey("x");
@@ -242,7 +242,7 @@ test("x in the detail pane deletes the Issue or the Project of the pane, also wh
 
   // #15 closes while its detail pane shows, so it leaves the list, and the selection moves to the line at its place.
   setup.mockInput.pressEscape();
-  select(shown, 6);
+  select(shown, 7);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.includes("  #15 · data · GitHub"));
   const telemetry = openDatabase(userDatabaseFile(home));

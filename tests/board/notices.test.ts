@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { headerLines, type Line, type Upgrade } from "../../src/board/lines.ts";
+import { headerLines, type Upgrade } from "../../src/board/header/header.ts";
+import type { Line } from "../../src/board/lines.ts";
 import type { Work } from "../../src/core/work.ts";
 import type { TelemetryState } from "../../src/telemetry/process/background.ts";
 
@@ -7,7 +8,7 @@ const now = 1_000_000_000;
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
 
 /** A board with no line. The notices of the header come after its first two lines, whatever the board shows. */
-const work: Work = { repos: [], projects: [], issues: [], requests: [], agents: [], creates: [], undelivered: new Set() };
+const work: Work = { repos: [], projects: [], issues: [], requests: [], agents: [], creates: [], closed: [], undelivered: new Set() };
 
 const failing = {
   kind: "runs",

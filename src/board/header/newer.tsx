@@ -1,12 +1,13 @@
 import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
 import { type Accessor, createSignal, Index, onCleanup } from "solid-js";
-import type { Config } from "../core/config/load.ts";
-import type { TelemetryState } from "../telemetry/process/background.ts";
-import { install } from "../telemetry/process/upgrade.ts";
-import { nameOf } from "./keys.ts";
-import { line, textLine, type Upgrade, wrap } from "./lines.ts";
-import { Colors, Row } from "./rows.tsx";
-import { followTheme } from "./theme/follow-theme.ts";
+import type { Config } from "../../core/config/load.ts";
+import type { TelemetryState } from "../../telemetry/process/background.ts";
+import { install } from "../../telemetry/process/upgrade.ts";
+import { nameOf } from "../keys.ts";
+import type { Upgrade } from "./header.ts";
+import { line, textLine, wrap } from "../lines.ts";
+import { Colors, Row } from "../rows.tsx";
+import { followTheme } from "../theme/follow-theme.ts";
 
 /**
  * The frame in place of the board after a newer build migrated the database: the name of the board, and what to do, wrapped to the width,

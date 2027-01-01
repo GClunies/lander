@@ -14,7 +14,8 @@ import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
-import { agentInputsOf, agentStatesOf, headerLines, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { agentInputsOf, agentStatesOf, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { headerLines } from "./header/header.ts";
 import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
 import { boardMenu } from "./menu.ts";
 import { DetailPane } from "./pane/detail.tsx";
@@ -25,7 +26,7 @@ import { draftTags } from "./form/draft.ts";
 import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, type Pane, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
-import { NewerFrame, upgradeKey } from "./newer.tsx";
+import { NewerFrame, upgradeKey } from "./header/newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites } from "./writes.ts";
@@ -128,15 +129,15 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const startEnded = (id: string) => setStarting(new Set([...starting()].filter((other) => other !== id)));
 
   const [mode, setMode] = createSignal<Mode>({ kind: "list" });
-  const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
+  const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = createSignal("");
-  const [done, setDone] = createSignal(false);
+  const [closed, setClosed] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal("");
   // The line at the top of the list that the user last saw. The list moves from it only as far as the selected line needs to show.
   const [seenTop, setSeenTop] = createSignal(0);
 
   const items = createMemo(() => {
-    const view = { closed: closed(), filter: filter(), done: done() };
+    const view = { folded: folded(), filter: filter(), closed: closed() };
     return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
   });
   const inputs = createMemo(() => agentInputsOf(data().work, contacts(), control().config, telemetry()));
@@ -247,8 +248,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   };
   /** Writes the yes of the user to the promotion to prod of the selected line, when its Repo asks for the yes on the board. Telemetry then tells the agent. */
   const promote = () => {
-    const work = selectedWork();
-    const rung = work === undefined ? undefined : sayPromoteYes(db, control().config, work.stage, Date.now());
+    const stage = selectedWork()?.stage ?? null;
+    const rung = stage === null ? undefined : sayPromoteYes(db, control().config, stage, Date.now());
     setNotice(rung === undefined ? { text: "The selected line waits for no yes to promote.", color: "muted" } : { text: `You said yes to the promotion to ${rung}.` });
     reload();
   };
@@ -280,12 +281,12 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     const item = selected();
     if (item === undefined) return;
     const id = item.kind === "issue" ? groupOf(item.issue) : item.kind === "create" ? `repo:${item.write.repo_id}` : item.id;
-    setClosed(new Set([...closed(), id]));
+    setFolded(new Set([...folded(), id]));
     select(id);
   };
   const openGroup = () => {
     const item = selected();
-    if (item !== undefined && item.kind !== "issue" && item.kind !== "create") setClosed(new Set([...closed()].filter((id) => id !== item.id)));
+    if (item !== undefined && item.kind !== "issue" && item.kind !== "create") setFolded(new Set([...folded()].filter((id) => id !== item.id)));
   };
   /** Closes or opens the selected owner or Repo, or opens the selected Project or Issue in the detail pane. */
   const enter = () => {
@@ -344,8 +345,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["tab"], label: "tab", does: "select the next field of the Issue in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
     { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field of the Issue in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
-    { keys: ["/"], label: "/", does: "filter the Issues by ID, title, and status. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
-    { keys: ["d"], label: "d", does: "show or hide the done Issues", list: () => setDone(!done()) },
+    { keys: ["/"], label: "/", does: "filter the Issues by ID, title, status, and phase. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
+    { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: () => setClosed(!closed()) },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
     { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
@@ -407,7 +408,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const columns = columnsOf(items(), states(), data().drafts, width);
+    const columns = columnsOf(items(), states(), data().drafts, data().now, width);
     const chosen = selected();
     return rows()
       .slice(top(), top() + height())
@@ -424,7 +425,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), done: done(), selected: selected() }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected() }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {

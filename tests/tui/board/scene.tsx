@@ -109,8 +109,8 @@ export function selectedCell(lines: string[]): string | undefined {
 /** The rule under the title in the detail pane. */
 export const titleRule = `  ${"━".repeat(width - 3)}`;
 
-/** The text of the lines inside the border of the popup. */
-export const inside = (lines: string[]) => lines.map((line) => line.replace(/^[^│]*│ /, "").replace(/ *│$/, ""));
+/** The text of the lines inside the border of the popup, with no cell of the list at the sides of the popup. */
+export const inside = (lines: string[]) => lines.map((line) => line.replace(/^[^│]*│ /, "").replace(/ *│[^│]*$/, ""));
 
 export type Shown = Awaited<ReturnType<typeof board>>;
 
@@ -120,6 +120,6 @@ export function select({ setup }: Shown, at: number) {
   for (let step = 0; step <= at; step += 1) setup.mockInput.pressKey("j");
 }
 
-/** The lines of the list under the owner line acme: the Repo, Billing, #14, Payments, DATA-1, No Project, #15, DATA-2. */
+/** The lines of the list under the owner line acme: the Repo, Billing, #14, Payments, DATA-1, No Project, DATA-2, #15. */
 export const github = 2;
 export const linear = 4;

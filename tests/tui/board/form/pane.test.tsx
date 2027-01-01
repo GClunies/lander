@@ -161,7 +161,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   settle(write.id, "failed", "GitHub refused the label: Resource not accessible by integration.");
   const failed = await waitFor((lines) => lines.some((line) => line.includes("Failed:")));
   expect(failed.map((line) => line.trim()).join(" ")).toContain('Failed: add label "bug" on #14. GitHub refused the label: Resource not accessible by integration.');
-  expect(failed[6]).toBe(" ›        #14  One agent for one Issue                                           Todo  ○ ready");
+  expect(failed[6]).toBe(" ›        #14  One agent for one Issue                                               ◔    Todo");
 
   // The notice leaves at the next key, and a later commit of telemetry does not show it again.
   setup.mockInput.pressKey("j");
@@ -184,7 +184,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   const skipped = await waitFor((lines) => lines.map((line) => line.trim()).join(" ").includes("Skipped: title"));
   expect(skipped.map((line) => line.trim()).join(" ")).toContain('Skipped: title "One agent for one Issue!" on #14. The title on GitHub is "One agent per Issue", not the title that Lander read.');
   // The skipped save keeps the draft of the title, so the line tags it.
-  expect(skipped[6]).toBe(" ›        #14  One agent for one Issue  draft                                    Todo  ○ ready");
+  expect(skipped[6]).toBe(" ›        #14  One agent for one Issue  draft                               ◔    Todo");
 
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");

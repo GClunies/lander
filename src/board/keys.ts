@@ -99,8 +99,8 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the filter, whether the done Issues show, and the selected line. */
-type View = { mode: Mode; notice: Notice | undefined; filter: string; done: boolean; selected: Item | undefined };
+/** What the keys of the board depend on: the mode, the notice, the filter, whether the closed Issues show, and the selected line. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; closed: boolean; selected: Item | undefined };
 
 /**
  * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
@@ -115,7 +115,7 @@ const short = hintParts([["?", "all keys"], ["q", "quit"]]);
  * their keys. On an owner line or a Repo line `enter` names the close or the open of the line, the keys of the detail pane and of the help
  * name the wheel, and the keys of the detail pane of an Issue name the fields.
  */
-export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom {
+export function bottomOf({ mode, notice, filter, closed, selected }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
   if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
@@ -145,7 +145,7 @@ export function bottomOf({ mode, notice, filter, done, selected }: View): Bottom
       if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       const group = selected?.kind === "owner" || selected?.kind === "repo" ? selected : undefined;
       const enter = group === undefined ? "open" : `${group.open ? "close" : "open"} ${group.kind === "owner" ? "owner" : "Repo"}`;
-      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${done ? "hide" : "show"} done`], ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${closed ? "hide" : "show"} closed`], ["?", "all keys"], ["q", "quit"]]), true);
   }
 }
 

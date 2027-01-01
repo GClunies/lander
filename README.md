@@ -230,7 +230,18 @@ Some harnesses read `~/.agents/skills` only through a folder of their own, for e
 
 On the board, press `⇧enter` on an Issue to start an agent for it. On a Project line, `⇧enter` starts one agent for the open Issues of the Project. With the gate `start_project = "ask"`, the default, press `y` at the question. When an open Issue with no merged PR blocks the Issue, Lander first asks a question that names each open blocker, and only `y` starts the agent. Lander starts no agent by itself. [Keys](#keys) lists each key of the board.
 
-Each Issue row shows the stage of the Issue, then the state of its agent, then its age, for example `#14  Export  ◐ started  ■ needs you  2h`. The stage is `○ ready` before an agent starts, `○ blocked #169` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it, or its work is done and only its end moves it, for example while it waits for your yes to end. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
+The line of each Repo names the columns of its Issues:
+
+```text
+   lander  36 Issues                 Phase  Status       Est  Blockers  PR         Agent        Updated
+     Search                          4/9 closed
+         #41  Search by label          ◑    In review                   CI failed  ● working        11m
+         #38  Search by owner          ◔    Todo           3  #41 +1                                 5h
+```
+
+`Phase` shows the symbol of the phase, and the header names each symbol with its count. `Status` is the status of the Issue in GitHub or Linear. `Blockers` shows the first open blocker and the count of the others. `PR` says `CI failed`, `conflict`, `can merge`, or `open`. A column with no value does not show, and on a narrow board `Est`, `Updated`, and `Status` leave. In a Project, the Issues that are furthest come first.
+
+Lander also computes a stage for each Issue, which `lander status` shows, and the preview of the selected Issue gives its reason. The stage is `○ ready` before an agent starts, `○ blocked` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview, and the `PR` column says `CI failed`. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it, or its work is done and only its end moves it, for example while it waits for your yes to end. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
 
 Or start an agent from a shell:
 
@@ -250,7 +261,7 @@ Lander keeps its state in `~/.local/share/lander/lander.db`. `docs/data-model.md
 
 An agent runs until it ends, also after its work is done. When an Issue or request is landed, or merged in a Repo with no QA rungs, and each workflow run that its merge started passed, Lander gives its agent one done fact. Then the agent runs the after-merge steps of the agent instructions of the Repo, for example `AGENTS.md`, and writes a closing report in its tab: `Done`, what landed, and what is left for you, one line each. With the gate `end_agent = "ask"`, the default, the agent asks you in its tab whether to end, and you can go on in the chat first, for example to file a follow-up. After your yes, or at once with `end_agent = "auto"`, the agent runs `lander end` with its report on stdin. When its turn ends, telemetry closes its tab, removes its worktree, and deletes its local branch. Lander keeps the rows of the work, so `d` on the board shows the Issue with the closing report in its detail pane. After the upgrade to this version, each agent whose work was done already ends in the same way, with no done fact.
 
-When each Issue of an agent closes or is deleted in its Tracker before the agent opens a PR, telemetry ends the agent on its next poll with no failed read of GitHub or Linear. The Issue leaves the board. Telemetry writes the end to its log and sends a notification that names why the agent ended, its branch, and each commit there that is not on `origin/HEAD`. An agent with a PR stays until its Issues are done.
+When each Issue of an agent closes or is deleted in its Tracker before the agent opens a PR, telemetry ends the agent on its next poll with no failed read of GitHub or Linear. A closed Issue then shows only with `d` or a filter, and a deleted Issue leaves the board. Telemetry writes the end to its log and sends a notification that names why the agent ended, its branch, and each commit there that is not on `origin/HEAD`. An agent with a PR stays until its Issues are done.
 
 To end an agent yourself, press `E` on the line of its Issue, or run `lander end`:
 
@@ -259,7 +270,7 @@ lander end '#14'
 lander end https://github.com/octocat/data/issues/14 --yes
 ```
 
-The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. An open Issue then shows `○ ready`, or `○ blocked` while an open Issue with no merged PR blocks it, so `⇧enter` can start it again.
+The question names each commit of the branch of the agent that is not on `origin/HEAD`, and `y` ends the agent. Off a terminal, `lander end` needs `--yes`. An end closes the Rex tab of the agent, which ends its session. Lander keeps the worktree and the branch, so no commit is lost. The stage of an open Issue is then `○ ready`, or `○ blocked` while an open Issue with no merged PR blocks it, so `⇧enter` can start it again.
 
 ## Review a PR by hand
 
@@ -288,8 +299,8 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `tab` | Select the next field of the Issue in the detail pane. |
 | `⇧tab` | Select the previous field of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
-| `/` | Filter the Issues by ID and title. `enter` keeps the filter, and `esc` clears it. |
-| `d` | Show or hide the done Issues: each Issue that is landed, or merged in a Repo with no QA rungs, after each workflow run that its merge started passed. |
+| `/` | Filter the Issues by ID, title, status, and phase, closed Issues too. `enter` keeps the filter, and `esc` clears it. |
+| `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |
 | `R` | Read the database again. |
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |
@@ -299,7 +310,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `s` | Skip the PR of the review queue and load the next PR, or end a review by hand and close its tab. |
 | `y` | Say yes to the promotion to prod when its Repo asks for the yes. |
 | `w` | Show the last texts that the agent of the selected line wrote on its PRs and its Issues. |
-| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. An open Issue then shows `○ ready` or `○ blocked`, and a closed Issue leaves the board. |
+| `E` | End the agent of the selected Issue, after a yes. The question names each commit of its branch that is not on `origin/HEAD`. Lander closes the Rex tab of the agent and keeps its worktree and its branch. The stage of an open Issue is then `○ ready` or `○ blocked`, and a closed Issue shows only with `d` or a filter. |
 
 ## Work on Lander
 

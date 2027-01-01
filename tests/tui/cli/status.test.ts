@@ -21,9 +21,14 @@ async function statusOf(control: Control, args: string[] = []) {
 /** A harness that gives no status, as a program gives none before it reports its first status. */
 const silent = (adapter: HarnessAdapter): HarnessAdapter => ({ ...adapter, status: (): AsyncIterable<Status> => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => undefined) }) }) });
 
-test("lander status prints each line of the board, the owner line above its Repos, with the status of each Issue that its Tracker gives and its stage, and the status and the tab of each agent that runs", async () => {
+test("lander status prints each line of the board, the owner line above its Repos, the Issues of a Project in the order of the board with the status that their Tracker gives and their stage, and the status and the tab of each agent that runs", async () => {
   const world = await billing();
-  world.db.run(`UPDATE issue_project SET status_option = '{"id":"o1","name":"Todo"}' WHERE issue_id = 21`);
+  // #21 also has the Status Ready in its GitHub Project, which is not its own status.
+  world.db.exec(`
+    UPDATE issue SET status = '{"id":"IS_kgAD","name":"Todo"}', status_position = 2, phase = 'planned' WHERE id = 21;
+    UPDATE issue SET status = '{"id":"IS_kgAE","name":"In progress"}', status_position = 3, phase = 'started' WHERE id = 22;
+    UPDATE issue_project SET status_option = '{"id":"o1","name":"Ready"}' WHERE issue_id = 21;
+  `);
   await startAgent(world.control, { kind: "issue", reference: "#14" });
   const [agent] = readAgents(world.db, world.control.config);
   expect(await statusOf(world.control)).toEqual({
@@ -32,8 +37,8 @@ test("lander status prints each line of the board, the owner line above its Repo
       "No owner · 1 Repo · 4 Issues",
       "data · 4 Issues",
       "  Billing · 0/3 done",
+      "    #22 Invoice export · In progress · ready · no agent yet",
       "    #21 Invoice table · Todo · ready · no agent yet",
-      "    #22 Invoice export · ready · no agent yet",
       "    #23 Invoice email · blocked · blocked by #21",
       "  No Project · 0/1 done",
       `    #14 One agent for one Issue · started · the agent has opened no PR · agent ● working · tab ${agent?.block}`,
