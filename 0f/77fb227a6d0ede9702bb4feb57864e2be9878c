@@ -1,0 +1,52 @@
+src/telemetry/process/run.ts
+  s_4bc1c01848e9cd::t_36f73c40d0ce3b 115
+docs/architecture-intent/tracker.md
+  s_4bc1c01848e9cd::t_049c765507e802 54-55
+  s_4bc1c01848e9cd::t_1b8c3e60211013 56
+src/telemetry/tracker/write.ts
+  s_4bc1c01848e9cd::t_049c765507e802 4,6,14,36-65,68-71,73-75,84,91-94,98,100-106,109
+tests/telemetry/tracker/model.ts
+  s_4bc1c01848e9cd::t_049c765507e802 335-337
+  s_4bc1c01848e9cd::t_8928fe258919f5 321
+  s_4bc1c01848e9cd::t_259b39f73883c6 338-340
+tests/telemetry/agent/start-status.test.ts
+  s_4bc1c01848e9cd::t_8928fe258919f5 3-197,201,203,205,209-213,218,221,224,227
+  s_4bc1c01848e9cd::t_bf0c500400d935 1-2
+  s_4bc1c01848e9cd::t_7672cc8d653a01 198-200
+  s_4bc1c01848e9cd::t_1be2474d9ea53c 202
+  s_4bc1c01848e9cd::t_df521321f5e8c7 204
+  s_4bc1c01848e9cd::t_6d6885bbb79796 206-208
+  s_4bc1c01848e9cd::t_490f8ec9cce6c5 214-217
+  s_4bc1c01848e9cd::t_e17cbc0197d9a3 219-220
+  s_4bc1c01848e9cd::t_daa36505a97503 222-223
+  s_4bc1c01848e9cd::t_5c1c1d8175681f 225-226
+src/telemetry/README.md
+  s_4bc1c01848e9cd::t_7488b30a03c821 39
+src/telemetry/tracker/issue-rows.ts
+  s_4bc1c01848e9cd::t_049c765507e802 82-83,85-86,93,123,198-199,201-202
+README.md
+  s_4bc1c01848e9cd::t_868cc2d0989d61 120-127
+GLOSSARY.md
+  s_4bc1c01848e9cd::t_049c765507e802 18
+src/telemetry/tracker/send.ts
+  s_4bc1c01848e9cd::t_049c765507e802 82-84,142-143,145,148,168
+src/telemetry/tracker/options.ts
+  s_4bc1c01848e9cd::t_049c765507e802 189
+  s_4bc1c01848e9cd::t_488e1953cd755a 188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f77fb227a6d0ede9702bb4feb57864e2be9878c",
+  "prompts": {},
+  "sessions": {
+    "s_4bc1c01848e9cd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "48106efb7a7f",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
