@@ -132,6 +132,7 @@ export const workflowRuns = z.object({
     z.object({
       id: z.number(),
       path: z.string(),
+      event: z.string(),
       head_branch: z.string(),
       head_sha: sha,
       status: ciStatus,

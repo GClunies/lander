@@ -27,8 +27,11 @@ export type Stage =
    * the Repo requires an up-to-date branch. The ID is the ID of that PR, and `base` is its base branch.
    */
   | { kind: "conflict" | "behind"; pull_request_id: number; base: string; reason: string }
-  /** CI of the newest PR has not passed: a check failed, or a check waits. */
-  | { kind: "ci"; failed: boolean; reason: string }
+  /**
+   * CI has not passed: a run failed, or the stage waits for a run. `ci` is CI of the open newest PR. `merge-ci` is the workflow runs of the
+   * event `push` on the merge commit of the newest PR: a failed one comes before each stage of the climb, and a wait only before a final stage.
+   */
+  | { kind: "ci" | "merge-ci"; failed: boolean; reason: string }
   /** The newest PR is open, CI passed, and each review thread has an answer. The ID is the ID of that PR. */
   | { kind: "mergeable"; pull_request_id: number; reason: string }
   /** The merge commit waits for its next rung: the first rung after the merge, or the rung after the rung where QA passed. */
@@ -40,10 +43,10 @@ export type Stage =
   | { kind: "qa-check"; rung: RungName; climb: Climb; check: { qa_run_id: number; command: string }; reason: string }
   | { kind: "qa-failed"; rung: RungName; reason: string };
 
-/** A final stage: landed, or merged in a Repo with no QA rungs. */
+/** A final stage: landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. */
 export type FinalStage = { kind: "landed" | "no-qa-rungs"; reason: string };
 
-/** An Issue or request in a final stage has no more work: it is landed, or it merged in a Repo with no QA rungs. */
+/** An Issue or request in a final stage has no more work. */
 export function isFinal(stage: Stage): stage is FinalStage {
   return stage.kind === "landed" || stage.kind === "no-qa-rungs";
 }
@@ -76,7 +79,7 @@ export function stage(rows: WorkRows | UnstartedRows): Stage {
     case "closed":
       return { kind: "started", reason: `PR ${pullRequest.number} closed with no merge` };
     case "merged":
-      return climb(rows, pullRequest.id, pullRequest.merge_sha);
+      return afterTheMerge(rows, pullRequest);
   }
 }
 
@@ -93,6 +96,8 @@ function blocked(rows: UnstartedRows): Stage | undefined {
   return first === undefined ? undefined : { kind: "blocked", blockers: [first, ...more], reason: `blocked by ${[first, ...more].join(", ")}` };
 }
 
+type CiStage = Extract<Stage, { failed: boolean }>;
+
 /** A check or a workflow run that decides whether CI passed. A required check that has no run on the head commit yet is missing. */
 type Counted = { label: string; state: CiState | "missing" };
 
@@ -108,8 +113,23 @@ function ciOf({ checkRuns, requiredChecks, workflowRuns }: ReviewRows, pullReque
   if (required.length > 0) return required.map(({ name }) => ({ label: `check \`${name}\``, state: runs.find((c) => c.name === name)?.state ?? "missing" }));
   return [
     ...runs.map((c) => ({ label: `check \`${c.name}\``, state: c.state })),
-    ...workflowRuns.filter((w) => w.pull_request_id === pullRequest.id).map((w) => ({ label: `workflow \`${w.workflow}\``, state: w.state })),
+    ...countedWorkflows(workflowRuns, pullRequest),
   ];
+}
+
+/** The workflow runs of the PR, as runs that decide whether CI passed. */
+function countedWorkflows(runs: WorkRows["workflowRuns"], pullRequest: PullRequestRow): Counted[] {
+  return runs.filter((w) => w.pull_request_id === pullRequest.id).map((w) => ({ label: `workflow \`${w.workflow}\``, state: w.state }));
+}
+
+/** The CI stage that the runs give, with each failed run, or else each run that waits, in its reason. Undefined when each run passed. */
+function notPassed(kind: CiStage["kind"], runs: Counted[]): CiStage | undefined {
+  const place = kind === "merge-ci" ? " on the merge commit" : "";
+  const failed = runs.filter((c) => c.state === "failed").map((c) => `${c.label} failed${place}`);
+  if (failed.length > 0) return { kind, failed: true, reason: failed.toSorted().join(", ") };
+  const waiting = runs.flatMap(({ label, state }) => (state === "passed" || state === "failed" ? [] : [`${label} ${waitingWords[state]}`]));
+  if (waiting.length > 0) return { kind, failed: false, reason: `waiting for CI${place}: ${waiting.toSorted().join(", ")}` };
+  return undefined;
 }
 
 /**
@@ -172,14 +192,25 @@ export function beforeTheMerge(rows: ReviewRows, pullRequest: PullRequestRow): S
     const reason = kind === "conflict" ? `conflicts with ${base}` : `behind ${base}, and the Repo requires an up-to-date branch`;
     return { kind, pull_request_id: pullRequest.id, base, reason };
   }
-  const ci = ciOf(rows, pullRequest);
-  const failed = ci.filter((c) => c.state === "failed").map((c) => `${c.label} failed`);
-  if (failed.length > 0) return { kind: "ci", failed: true, reason: failed.toSorted().join(", ") };
-  const waiting = ci.flatMap(({ label, state }) => (state === "passed" || state === "failed" ? [] : [`${label} ${waitingWords[state]}`]));
-  if (waiting.length > 0) return { kind: "ci", failed: false, reason: `waiting for CI: ${waiting.toSorted().join(", ")}` };
+  const ci = notPassed("ci", ciOf(rows, pullRequest));
+  if (ci !== undefined) return ci;
   const authors = unanswered(rows, pullRequest);
   if (authors.length > 0) return { kind: "in-review", reason: `waiting for an answer to ${authors.join(", ")}` };
   return { kind: "mergeable", pull_request_id: pullRequest.id, reason: verdicts(rows.reviews, pullRequest) };
+}
+
+/**
+ * A failed workflow run that the merge started decides the stage at once, so the agent acts on it while the merge commit still climbs. A run
+ * that waits holds back only a final stage, because one run can deploy to each rung and wait for an approval between them, so the climb and
+ * the run would wait for each other.
+ */
+function afterTheMerge(rows: WorkRows, pullRequest: Extract<PullRequestRow, { state: "merged" }>): Stage {
+  const ci = notPassed("merge-ci", countedWorkflows(rows.mergeRuns, pullRequest));
+  if (ci?.failed === true) return ci;
+  const climbed = climb(rows, pullRequest.id, pullRequest.merge_sha);
+  if (!isFinal(climbed)) return climbed;
+  if (ci !== undefined) return ci;
+  return pullRequest.push_runs_read === 0 ? { kind: "merge-ci", failed: false, reason: "waiting for the workflow runs that the merge starts" } : climbed;
 }
 
 /**

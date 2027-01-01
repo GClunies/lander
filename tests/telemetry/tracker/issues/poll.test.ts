@@ -33,7 +33,7 @@ describe("a poll of the Issues of GClunies/lander", async () => {
   const responses = await recording("github-GClunies-lander-issues");
   const views = { before: githubBefore(responses), labeled: githubEdited(responses, 15, { labels: { nodes: [{ id: "LA_lander", name: "lander" }] } }) };
   let view: "before" | "now" | "labeled" = "before";
-  const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":') && view !== "now" ? views[view] : responses[request])));
+  const github = fakeGitHub(withProjects((request) => (request.startsWith('POST /graphql {"owner":') && view !== "now" ? views[view] : (responses[request] ?? githubComments(request)))));
   const db = openDatabase(":memory:");
   let now = 1;
   const poll = () => pollIssues(db, { github: github.github, linear: noLinear }, [{ name: "lander", github: ["GClunies/lander"], linear: [] }], sourceMarks(), ({ error }) => github.warnings.push(error.message), () => now);
@@ -84,6 +84,8 @@ describe("a poll of the Issues of GClunies/lander", async () => {
       { github_repo: "GClunies/lander", number: 50, role: "change", work_id: 1, state: "merged" },
     ]);
     expect(signals(db).at(-1)).toMatch(/^PR 50 merged as [0-9a-f]{7}$/);
+    // The poll of the PRs read that the merge started no workflow run, so the Issue is done.
+    db.run("UPDATE pull_request SET push_runs_read = 1");
     const changes = totalChanges(db);
     await poll();
     expect(totalChanges(db)).toBe(changes);

@@ -68,7 +68,7 @@ test("with the merge gate ask, the line of a mergeable PR asks nothing and has n
   await waitFor((lines) => lines[6]?.includes("#14") === true);
 
   // Only the merge that GitHub gives moves the Issue on from mergeable.
-  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1' WHERE id = 1");
+  db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   setup.mockInput.pressKey("R");
   expect((await waitFor((lines) => lines[1]?.includes("mergeable") === false))[1]).toBe(" 1 Issue  ✓ 1 no QA rungs");
   setup.renderer.destroy();
@@ -112,7 +112,7 @@ test('with promote_prod = "ask", the line of a merge commit that can go to prod 
   await startAgent(world.control, { kind: "issue", reference: "#14" });
   recordRungs(world.db, world.control.config.repos);
   world.db.exec(`
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1');
     INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0);
   `);

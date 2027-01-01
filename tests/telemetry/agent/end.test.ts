@@ -172,7 +172,7 @@ test("lander metrics counts an Issue of a Project done at its merge while its ag
   const world = await billing("", false);
   const agent = await startAgent(world.control, { kind: "project", reference: "Billing", repo: undefined });
   world.db.run(
-    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES ('acme/data', 12, 'change', (SELECT id FROM work WHERE issue_id = 21), 1000, 'h', 1000, 'merged', 'm', 1500)",
+    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES ('acme/data', 12, 'change', (SELECT id FROM work WHERE issue_id = 21), 1000, 'h', 1000, 'merged', 'm', 1500, 1)",
   );
   // Telemetry writes the signal of the merge with its row, and the done time is when it saw the merge.
   const merge = { pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12" };

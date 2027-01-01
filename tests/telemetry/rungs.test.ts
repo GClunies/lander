@@ -88,7 +88,7 @@ function acmeData() {
         },
       },
     })],
-    [/^GET \/repos\/acme\/data\/actions\/runs\?head_sha=\w+&per_page=100$/, () => ({ workflow_runs: [] })],
+    [/^GET \/repos\/acme\/data\/actions\/runs\?head_sha=\w+(?:&event=push)?&per_page=100$/, () => ({ workflow_runs: [] })],
     [/^GET \/repos\/acme\/data\/deployments\?sha=\w+&per_page=100$/, () => []],
     [/^GET \/repos\/acme\/data\/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/, (commit, ref) => {
       const history = historyOf(ref);
@@ -98,6 +98,7 @@ function acmeData() {
       workflow_runs: (world.deploys[branch] ?? []).slice(0, 1).map((head, id) => ({
         id: id + 1,
         path: ".github/workflows/deploy.yml",
+        event: "push",
         head_branch: branch,
         head_sha: head,
         status: "completed",
@@ -367,7 +368,7 @@ async function mergedWork(landerToml: string) {
   const { id } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   scenery.db.run(
-    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?)",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?, 1)",
     [id, sha("1"), merge],
   );
   scenery.db.run("INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES (?, 1500, 1, 'PR 12 merged as aaaaaaa', 'https://github.com/acme/data/pull/12')", [

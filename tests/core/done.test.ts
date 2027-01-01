@@ -21,12 +21,12 @@ function seeded() {
       (2, 1, 'github', 'acme/data', 'i15', '#15', 'Import', '', 'https://github.com/acme/data/issues/15', 'open');
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 2, 'fake'), (3, 3, 'fake');
     INSERT INTO work (id, agent_id, issue_id, request) VALUES (1, 1, 1, NULL), (2, 2, NULL, 'Fix the typo'), (3, 1, 2, NULL), (4, 3, NULL, 'Old work');
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 12, 'change', 1, 10, 'h12', 10, 'merged', '${m12}'),
-      (2, 'acme/data', 13, 'fix', 1, 20, 'h13', 20, 'merged', '${m13}'),
-      (3, 'acme/web', 20, 'change', 2, 10, 'h20', 10, 'merged', '${m20}'),
-      (4, 'acme/data', 30, 'change', 3, 10, 'h30', 10, 'merged', '${m30}'),
-      (5, 'acme/old', 50, 'change', 4, 10, 'h50', 10, 'merged', '${m50}');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 12, 'change', 1, 10, 'h12', 10, 'merged', '${m12}', 1),
+      (2, 'acme/data', 13, 'fix', 1, 20, 'h13', 20, 'merged', '${m13}', 1),
+      (3, 'acme/web', 20, 'change', 2, 10, 'h20', 10, 'merged', '${m20}', 1),
+      (4, 'acme/data', 30, 'change', 3, 10, 'h30', 10, 'merged', '${m30}', 1),
+      (5, 'acme/old', 50, 'change', 4, 10, 'h50', 10, 'merged', '${m50}', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (2, '${m12}'), (2, '${m13}'), (1, '${m13}'), (2, '${m30}');
     INSERT INTO qa_run (id, work_id, rung_id, commit_sha, result, qa_check, reported_at) VALUES
       (1, 1, 2, '${m12}', 'fail', NULL, 100),

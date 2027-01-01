@@ -50,6 +50,11 @@ function ciState({ status, conclusion }: shapes.CiProgress): CiState {
   return conclusion === "success" || conclusion === "neutral" || conclusion === "skipped" ? "passed" : "failed";
 }
 
+/** The words of the progress of a run. A skipped run counts as passed, and its fact says that it was skipped, because it checked nothing. */
+function ciPhrase(run: shapes.CiProgress): string {
+  return run.status === "completed" && run.conclusion === "skipped" ? "was skipped" : ciPhrases[ciState(run)];
+}
+
 /** Writes the signal of a change, when the write of its row changed the row. Call it in the transaction of that write. */
 export function signal(row: PullRow, changes: number, change: Change): void {
   if (changes > 0) recordSignal(row.db, { ...change, observed_at: row.now(), pull_request_id: row.id, issue_id: null });
@@ -73,8 +78,11 @@ function commitsOf(pr: PullCommits): string[] {
  */
 type RuleReads = Map<string, Promise<ReadonlySet<string>>>;
 
+/** What the reads of one poll share: the reads of the rules, and the clock. */
+type PollReads = { readonly rules: RuleReads; readonly now: () => number };
+
 /** A source of facts of a PR: it reads GitHub, and gives the write of what it read. */
-type Source = (github: GitHub, pr: PullFacts, rules: RuleReads) => Promise<FactsWrite>;
+type Source = (github: GitHub, pr: PullFacts, reads: PollReads) => Promise<FactsWrite>;
 
 /**
  * Writes the check runs of the head commit and of the merge commit, each with the commit that it ran on. Only the runs of the head commit
@@ -96,7 +104,7 @@ const checkRuns: Source = async (github, pr) => {
       for (const run of newest.values()) {
         const state = ciState(run);
         const { changes } = upsert.run({ pull_request_id: row.id, commit_sha: sha, name: run.name, state });
-        signal(row, changes, { source_id: `check_run:${pr.github_repo}#${pr.number}:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrases[state]} on ${place}`, url: run.html_url });
+        signal(row, changes, { source_id: `check_run:${pr.github_repo}#${pr.number}:${run.id}:${state}`, fact: `check \`${run.name}\` ${ciPhrase(run)} on ${place}`, url: run.html_url });
       }
     }
   };
@@ -118,7 +126,7 @@ async function requiredChecksOf(github: GitHub, githubRepo: string, base: string
  * Makes the `required_check` rows of an open PR the checks that the rules of its base branch require now, so a check is required
  * before any run of it starts, and a new head commit waits for each one. A PR that is not open keeps its rows.
  */
-const requiredChecks: Source = async (github, pr, rules) => {
+const requiredChecks: Source = async (github, pr, { rules }) => {
   if (pr.base === null) return () => {};
   const key = JSON.stringify([pr.github_repo, pr.base]);
   const read = rules.get(key) ?? requiredChecksOf(github, pr.github_repo, pr.base);
@@ -220,23 +228,45 @@ const conversation: Source = async (github, pr) => {
   };
 };
 
-const workflowRuns: Source = async (github, pr) => {
-  const runs = (await inTurn(commitsOf(pr), (sha) => github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${sha}&per_page=100`, shapes.workflowRuns))).flatMap(
-    (page) => page.workflow_runs,
+/**
+ * Writes the workflow runs. The event of a run never changes, so only the insert writes it, and a row from before Lander read the event keeps
+ * none. A new attempt keeps the ID of its run and can end before a poll sees it run, so each attempt and state gives its signal, also when
+ * the state of the row stays.
+ */
+function writeRuns(row: PullRow, githubRepo: string, runs: z.output<typeof shapes.workflowRuns>["workflow_runs"]): void {
+  const upsert = row.db.query<never, { source_id: string; github_repo: string; workflow: string; event: string; branch: string; commit_sha: string; state: CiState }>(
+    "INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $event, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
   );
+  for (const run of runs) {
+    const state = ciState(run);
+    upsert.run({ source_id: String(run.id), github_repo: githubRepo, workflow: run.path, event: run.event, branch: run.head_branch, commit_sha: run.head_sha, state });
+    signal(row, 1, {
+      source_id: `workflow_run:${run.id}:${run.run_attempt}:${state}`,
+      fact: `workflow \`${run.path}\` ${ciPhrase(run)} on \`${run.head_branch}\` at ${short(run.head_sha)}`,
+      url: run.html_url,
+    });
+  }
+}
+
+const workflowRuns: Source = async (github, pr) => {
+  const pages = await inTurn(commitsOf(pr), (sha) => github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${sha}&per_page=100`, shapes.workflowRuns));
+  return (row) => writeRuns(row, pr.github_repo, pages.flatMap((page) => page.workflow_runs));
+};
+
+/** The time after a merge in which GitHub starts each workflow run of its event `push`. In a measure of real merges, each one started in 7 seconds or less. */
+const pushRunsStart = 60_000;
+
+/**
+ * Writes the workflow runs of the event `push` on the merge commit, which are the runs that the merge started, and that telemetry read them
+ * when GitHub had started each one. They have a read of their own, because one merge commit can have more runs of other events than a page holds.
+ */
+const mergeRuns: Source = async (github, pr, { now }) => {
+  if (pr.merge_sha === null) return () => {};
+  const startedAt = now();
+  const { workflow_runs } = await github.get(`/repos/${pr.github_repo}/actions/runs?head_sha=${pr.merge_sha}&event=push&per_page=100`, shapes.workflowRuns);
   return (row) => {
-    const upsert = row.db.query<never, { source_id: string; github_repo: string; workflow: string; branch: string; commit_sha: string; state: CiState }>(
-      "INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
-    );
-    for (const run of runs) {
-      const state = ciState(run);
-      const { changes } = upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, branch: run.head_branch, commit_sha: run.head_sha, state });
-      signal(row, changes, {
-        source_id: `workflow_run:${run.id}:${run.run_attempt}:${state}`,
-        fact: `workflow \`${run.path}\` ${ciPhrases[state]} on \`${run.head_branch}\` at ${short(run.head_sha)}`,
-        url: run.html_url,
-      });
-    }
+    writeRuns(row, pr.github_repo, workflow_runs);
+    row.db.query<never, [number, number]>("UPDATE pull_request SET push_runs_read = 1 WHERE id = ? AND push_runs_read = 0 AND merged_at <= ?").run(row.id, startedAt - pushRunsStart);
   };
 };
 
@@ -264,23 +294,23 @@ const deployments: Source = async (github, pr) => {
 };
 
 /** The sources of the facts of a PR after its state, in the order of a poll. */
-const sources = [checkRuns, requiredChecks, reviews, conversation, workflowRuns, deployments];
+const sources = [checkRuns, requiredChecks, reviews, conversation, workflowRuns, mergeRuns, deployments];
 
 /**
  * The reads of the facts of a PR after its state, in the order of a poll, one for each source. The reads of all PRs of one call share the
- * read of the rules of each base branch, so give one call to one poll.
+ * read of the rules of each base branch, so give one call to one poll. `now` gives the time at which a read starts.
  */
-export function factReads(github: GitHub): (pr: PullFacts) => (() => Promise<FactsWrite>)[] {
-  const rules: RuleReads = new Map();
-  return (pr) => sources.map((source) => () => source(github, pr, rules));
+export function factReads(github: GitHub, now: () => number): (pr: PullFacts) => (() => Promise<FactsWrite>)[] {
+  const reads: PollReads = { rules: new Map(), now };
+  return (pr) => sources.map((source) => () => source(github, pr, reads));
 }
 
 /**
  * Reads each fact of the PR that a poll reads after its state, and gives one write of all of them, so a start can write them with the
  * row of the PR. A GitHubError of a read throws.
  */
-export async function readFacts(github: GitHub, pr: PullFacts): Promise<FactsWrite> {
-  const writes = await inTurn(factReads(github)(pr), (read) => read());
+export async function readFacts(github: GitHub, now: () => number, pr: PullFacts): Promise<FactsWrite> {
+  const writes = await inTurn(factReads(github, now)(pr), (read) => read());
   return (row) => {
     for (const write of writes) write(row);
   };

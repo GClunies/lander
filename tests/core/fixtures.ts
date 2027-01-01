@@ -23,7 +23,7 @@ const checkEnd = fc.constantFrom<CommandEnd | null>(null, { exit_code: 0, failur
 
 const pullRequestState = fc.oneof(
   fc.record({ state: fc.constantFrom("open", "closed"), merge_sha: fc.constant(null) }),
-  fc.record({ state: fc.constantFrom("merged"), merge_sha: sha }),
+  fc.record({ state: fc.constantFrom("merged"), merge_sha: sha, push_runs_read: fc.constantFrom(0, 1, null) }),
 );
 /** The last verdict of GitHub on the merge with the base branch. A row from before migration 29 has no base branch and no verdict. */
 const mergeVerdict = fc.oneof(
@@ -45,8 +45,11 @@ const blocker = (id: number) =>
     pullRequests: pullRequests(id * 10, 2),
   });
 
-/** A workflow run of a commit. The rows of an Issue give it to each PR whose head is that commit. */
-type CommitRun = { commit_sha: string; workflow: string; state: CheckRunRow["state"] };
+/**
+ * A workflow run of a commit, with no event for a row from before migration 35. The rows of an Issue give it to each PR whose head is that
+ * commit, and a run of the event `push` to each PR that merged as that commit after the migration.
+ */
+type CommitRun = { commit_sha: string; workflow: string; event: string | null; state: CheckRunRow["state"] };
 
 /** Random rows of one Issue, with the workflow runs of their commits. The small pools of commits and times make rows meet often, so each stage comes up. */
 export const workRows: fc.Arbitrary<WorkRows & { commitRuns: CommitRun[] }> = fc
@@ -79,7 +82,7 @@ export const workRows: fc.Arbitrary<WorkRows & { commitRuns: CommitRun[] }> = fc
               maxLength: 3,
             })
           : none<RequiredCheckRow>(),
-        commitRuns: fc.array(fc.record({ commit_sha: sha, workflow: fc.constantFrom("ci.yml", "deploy.yml"), state: ciState }), { maxLength: 3 }),
+        commitRuns: fc.array(fc.record({ commit_sha: sha, workflow: fc.constantFrom("ci.yml", "deploy.yml"), event: fc.constantFrom("push", "push", "schedule", "workflow_run", null), state: ciState }), { maxLength: 4 }),
         threads: ofPullRequests
           ? fc
               .array(fc.record({ pull_request_id: pullRequestId(), resolved: fc.constantFrom<0 | 1>(0, 1) }), { maxLength: 3 })
@@ -129,6 +132,11 @@ export const workRows: fc.Arbitrary<WorkRows & { commitRuns: CommitRun[] }> = fc
             ...rest,
             // A workflow run belongs to a commit, so it is a run of each PR whose head is that commit.
             workflowRuns: pullRequests.flatMap((p) => commitRuns.filter((w) => w.commit_sha === p.head_sha).map(({ workflow, state }) => ({ pull_request_id: p.id, workflow, state }))),
+            mergeRuns: pullRequests.flatMap((p) =>
+              p.state === "merged" && p.push_runs_read !== null
+                ? commitRuns.filter((w) => w.commit_sha === p.merge_sha && w.event === "push").map(({ workflow, state }) => ({ pull_request_id: p.id, workflow, state }))
+                : [],
+            ),
             commitRuns,
             threads,
             threadComments,
@@ -145,17 +153,17 @@ export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] })
   );
   const work = db.query("INSERT INTO work (id, agent_id, issue_id) VALUES ($id, 1, $issue_id)");
   const pullRequest = db.query(
-    `INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, base_branch, merge_verdict, merge_verdict_sha)
-      VALUES ($id, 'GClunies/lander', $number, 'change', $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha, $base_branch, $merge_verdict, CASE WHEN $merge_verdict IS NULL THEN NULL ELSE $head_sha END)`,
+    `INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read, base_branch, merge_verdict, merge_verdict_sha)
+      VALUES ($id, 'GClunies/lander', $number, 'change', $work_id, $opened_at, $head_sha, $head_committed_at, $state, $merge_sha, $push_runs_read, $base_branch, $merge_verdict, CASE WHEN $merge_verdict IS NULL THEN NULL ELSE $head_sha END)`,
   );
   issue.run({ id: 1, key: "#1", state: "open" });
   work.run({ id: 1, issue_id: 1 });
-  for (const p of rows.pullRequests) pullRequest.run({ ...p, work_id: 1 });
+  for (const p of rows.pullRequests) pullRequest.run({ push_runs_read: 0, ...p, work_id: 1 });
   for (const b of rows.blockers) {
     issue.run(b.issue);
     db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, ?)", [b.issue.id]);
     work.run({ id: 100 + b.issue.id, issue_id: b.issue.id });
-    for (const p of b.pullRequests) pullRequest.run({ ...p, work_id: 100 + b.issue.id });
+    for (const p of b.pullRequests) pullRequest.run({ push_runs_read: 0, ...p, work_id: 100 + b.issue.id });
   }
   for (const r of rows.rungs) db.run("INSERT INTO rung (id, repo_id, name) VALUES (?, 1, ?)", [r.id, r.name]);
   for (const c of rows.checkRuns) {
@@ -173,10 +181,11 @@ export function seed(db: Database, rows: WorkRows & { commitRuns: CommitRun[] })
   }
   for (const r of rows.requiredChecks) db.run("INSERT INTO required_check (pull_request_id, name) VALUES (?, ?)", [r.pull_request_id, r.name]);
   rows.commitRuns.forEach((w, index) => {
-    db.run("INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES (?, 'GClunies/lander', ?, 'b', ?, ?)", [
+    db.run("INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, event, state) VALUES (?, 'GClunies/lander', ?, 'b', ?, ?, ?)", [
       String(index),
       w.workflow,
       w.commit_sha,
+      w.event,
       w.state,
     ]);
   });

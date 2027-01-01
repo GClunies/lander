@@ -226,7 +226,7 @@ async function liveOnDev() {
     INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'open');
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', '${merge}');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', '${merge}', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, '${merge}');
   `);
   return { home, db };
@@ -293,7 +293,7 @@ test("lander qa report writes one qa_run row for the live commit, with one evide
 
 test("lander merge answer keeps each answer of the user for an open PR that Lander follows, prints what the agent does now for each answer, and refuses a PR that Lander does not follow", async () => {
   const { home, db } = await liveOnDev();
-  db.run("UPDATE pull_request SET state = 'open', merge_sha = NULL WHERE id = 1");
+  db.run("UPDATE pull_request SET state = 'open', merge_sha = NULL, push_runs_read = 0 WHERE id = 1");
   const answer = (...args: string[]) => {
     const result = Bun.spawnSync([lander, "merge", ...args], { env: { ...process.env, HOME: home } });
     return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };

@@ -48,7 +48,7 @@ test("lander metrics shows each measure by harness and Repo, with a total row fo
   expect(endAgent(world.db, 1, "block:1", true, at(2, 12))).toBe("ended");
   agent(world, 2, "claude", at(3, 9), { request: "Fix the typo" });
   world.db.run(
-    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES ('acme/data', 7, 'change', (SELECT id FROM work WHERE agent_id = 2), ?, 'h7', 0, 'merged', 'm7')",
+    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES ('acme/data', 7, 'change', (SELECT id FROM work WHERE agent_id = 2), ?, 'h7', 0, 'merged', 'm7', 1)",
     [at(3, 10)],
   );
   // Telemetry saw the merge after the range, so the request runs at its end.
@@ -163,9 +163,9 @@ test("lander metrics counts a QA failure that needed a fix PR before the Issue l
   agent(world, 1, "openai", at(2, 9), { issue: 1 });
   const work = "(SELECT id FROM work WHERE agent_id = 1)";
   world.db.run(
-    `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES
-      ('acme/data', 1, 'change', ${work}, ?1, 'h1', 0, 'merged', 'a1', ?2),
-      ('acme/data', 2, 'fix', ${work}, ?3, 'h2', 0, 'merged', 'b2', ?4)`,
+    `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES
+      ('acme/data', 1, 'change', ${work}, ?1, 'h1', 0, 'merged', 'a1', ?2, 1),
+      ('acme/data', 2, 'fix', ${work}, ?3, 'h2', 0, 'merged', 'b2', ?4, 1)`,
     [at(2, 9), at(2, 10), at(2, 12), at(2, 15)],
   );
   world.db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'a1'), (1, 'b2')");
@@ -203,14 +203,14 @@ test("lander metrics counts a PR at its merge also after the end of its agent, a
   const world = await scene();
   agent(world, 1, "claude", at(2, 9), { request: "Fix the typo" });
   world.db.run(
-    `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at) VALUES
-      ('acme/data', 1, 'change', 1, ?1, 'h1', 0, 'open', NULL, NULL),
-      ('acme/data', 2, 'change', 1, ?2, 'h2', 0, 'merged', 'm2', ?3)`,
+    `INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES
+      ('acme/data', 1, 'change', 1, ?1, 'h1', 0, 'open', NULL, NULL, 0),
+      ('acme/data', 2, 'change', 1, ?2, 'h2', 0, 'merged', 'm2', ?3, 1)`,
     [at(2, 9), at(2, 10), at(3, 9)],
   );
   mergeSignal(world, 2, 2, "m2", at(3, 9));
   endAsDone(world.db, 1, "Done", at(3, 12));
-  world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', merged_at = ? WHERE number = 1", [at(5, 9)]);
+  world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1, merged_at = ? WHERE number = 1", [at(5, 9)]);
   mergeSignal(world, 1, 1, "m1", at(5, 9));
   agent(world, 2, "flywheel", at(2, 9), { issue: 1 });
   expect(endAgent(world.db, 2, "block:2", true, at(10))).toBe("ended");

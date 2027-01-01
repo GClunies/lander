@@ -15,7 +15,15 @@ export type MergeVerdict = "conflict" | "behind" | "clear";
 
 export type PullRequestRow = { id: number; number: number; opened_at: number; head_sha: string; head_committed_at: number } & (
   | { state: "open" | "closed"; merge_sha: null }
-  | { state: "merged"; merge_sha: string }
+  | {
+      state: "merged";
+      merge_sha: string;
+      /**
+       * Whether telemetry read the workflow runs of the event `push` on the merge commit late enough after the merge that GitHub had started
+       * each of them. Null for a PR that merged before migration 35, whose runs decide no stage.
+       */
+      push_runs_read: 0 | 1 | null;
+    }
 ) &
   // A row from before migration 29 has no base branch until its next read, and a verdict comes with the base branch of its read.
   ({ base_branch: string; merge_verdict: MergeVerdict } | { base_branch: string | null; merge_verdict: null });
@@ -29,7 +37,7 @@ export type CheckRunRow = { pull_request_id: number; commit_sha: string; name: s
 /** A check that GitHub requires to pass before the merge of the PR. */
 export type RequiredCheckRow = { pull_request_id: number; name: string };
 
-/** A workflow run of the head commit of a PR. */
+/** A workflow run of a commit of a PR. */
 type WorkflowRunRow = { pull_request_id: number; workflow: string; state: CiState };
 
 export type ThreadRow = { id: number; pull_request_id: number; resolved: 0 | 1 };
@@ -74,7 +82,10 @@ export type WorkRows = {
   pullRequests: PullRequestRow[];
   checkRuns: CheckRunRow[];
   requiredChecks: RequiredCheckRow[];
+  /** The workflow runs of the head commit of each PR. */
   workflowRuns: WorkflowRunRow[];
+  /** The workflow runs of the event `push` on the merge commit of each change PR and fix PR: the runs that its merge started. */
+  mergeRuns: WorkflowRunRow[];
   reviews: ReviewRow[];
   threads: ThreadRow[];
   threadComments: ThreadCommentRow[];
@@ -94,7 +105,7 @@ export type ReviewRows = Pick<WorkRows, "checkRuns" | "requiredChecks" | "workfl
 type WorkRow = { id: number; agent_id: number; issue_id: number | null };
 
 const pullRequestColumns =
-  "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.head_committed_at, pull_request.state, pull_request.merge_sha, pull_request.base_branch, pull_request.merge_verdict";
+  "pull_request.id, pull_request.number, pull_request.opened_at, pull_request.head_sha, pull_request.head_committed_at, pull_request.state, pull_request.merge_sha, pull_request.push_runs_read, pull_request.base_branch, pull_request.merge_verdict";
 
 /** Reads the rows of the Issue or request of the row of `work` with the ID, which must exist. */
 export function readWorkRows(db: Database, workId: number): WorkRows {
@@ -152,6 +163,11 @@ function rowsOf(db: Database, work: WorkRow): WorkRows {
       .query<PullRequestRow, [number]>(`SELECT ${pullRequestColumns} FROM pull_request WHERE work_id = ?`)
       .all(work.id),
     ...reviewRowsOf(db, "pull_request.work_id = ?", work.id),
+    mergeRuns: db
+      .query<WorkflowRunRow, [number]>(
+        "SELECT pull_request.id AS pull_request_id, workflow_run.workflow, workflow_run.state FROM workflow_run JOIN pull_request ON pull_request.github_repo = workflow_run.github_repo AND pull_request.merge_sha = workflow_run.commit_sha WHERE workflow_run.event = 'push' AND pull_request.push_runs_read IS NOT NULL AND pull_request.work_id = ?",
+      )
+      .all(work.id),
     deployments: db
       .query<DeploymentRow, [number]>(
         "SELECT rung_id, commit_sha FROM deployment WHERE commit_sha IN (SELECT merge_sha FROM pull_request WHERE work_id = ?)",

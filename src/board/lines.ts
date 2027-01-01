@@ -22,6 +22,10 @@ export type Line = { parts: Part[]; band: boolean };
 /** The look of a stage or of the status of an agent: a glyph and a word, so that no state shows by its color alone. */
 type Mark = { glyph: string; word: string; color: Token };
 
+const waitingCi: Mark = { glyph: "◑", word: "CI", color: "text" };
+/** CI with a failed run has its own word, so that it does not show by its color alone. */
+const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
+
 /** The mark of each kind of stage, in the order of the climb, as the header counts them. */
 const stageMarks: Record<Stage["kind"], Mark> = {
   blocked: { glyph: "○", word: "blocked", color: "faint" },
@@ -29,7 +33,7 @@ const stageMarks: Record<Stage["kind"], Mark> = {
   started: { glyph: "◐", word: "started", color: "text" },
   conflict: { glyph: "✕", word: "conflict", color: "bad" },
   behind: { glyph: "◑", word: "behind", color: "text" },
-  ci: { glyph: "◑", word: "CI", color: "text" },
+  ci: waitingCi,
   "in-review": { glyph: "◑", word: "in review", color: "text" },
   mergeable: { glyph: "●", word: "mergeable", color: "accent" },
   merged: { glyph: "◆", word: "merged", color: "muted" },
@@ -37,6 +41,7 @@ const stageMarks: Record<Stage["kind"], Mark> = {
   "qa-check": { glyph: "◆", word: "QA check", color: "text" },
   "qa-failed": { glyph: "✕", word: "QA failed", color: "bad" },
   "qa-passed": { glyph: "◆", word: "QA passed", color: "good" },
+  "merge-ci": waitingCi,
   landed: { glyph: "✓", word: "landed", color: "good" },
   "no-qa-rungs": { glyph: "✓", word: "no QA rungs", color: "muted" },
 };
@@ -83,15 +88,13 @@ export function pendingParts(): Part[] {
   return [glyph, { ...word, text: ` write${word.text}` }];
 }
 
-/** CI with a failed check has its own word, so that it does not show by its color alone. */
-const failedCi: Mark = { glyph: "◑", word: "CI failed", color: "bad" };
-/** The look of the stage: the mark of its kind, and for CI whether a check failed. */
+/** The look of the stage: the mark of its kind, and for CI before or after the merge whether a run failed. */
 function markOf(stage: Stage): Mark {
-  return stage.kind === "ci" && stage.failed ? failedCi : stageMarks[stage.kind];
+  return "failed" in stage && stage.failed ? failedCi : stageMarks[stage.kind];
 }
 
-/** The marks in the order of the climb, as the header counts them. Failed CI counts right after CI. */
-const climbMarks = (Object.keys(stageMarks) as Stage["kind"][]).flatMap((kind) => [stageMarks[kind], ...(kind === "ci" ? [failedCi] : [])]);
+/** The marks in the order of the climb, as the header counts them. CI before and after the merge has one count, and failed CI counts right after it. */
+const climbMarks = [...new Set(Object.values(stageMarks).flatMap((mark) => (mark === waitingCi ? [waitingCi, failedCi] : [mark])))];
 
 /** The text on one line: each run of control characters, a newline too, becomes one space. */
 export function plain(text: string): string {

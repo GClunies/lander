@@ -21,7 +21,7 @@ Lander does these things:
 - The user plans an Issue or a Project in a chat of their own harness, with the plan mode or skill that they prefer. Lander starts no agent to plan.
 - An agent executes one Issue or request, or a Project of Issues. A Project agent executes the ready Issues in parallel, in the way that its harness chooses, with one PR for each Issue. If the Issues have no dependencies, the agent helps the user define them first.
 - Telemetry reads each signal of the software lifecycle: CI checks, bot reviews (for example Greptile, Claude, and Copilot), approvals, change requests, PR comments, merges, and deploys.
-- An Issue or request is landed only after its PR passes CI, gets its approvals, merges, deploys, and passes QA on each rung of its Repo.
+- An Issue or request is landed only after its PR passes CI, gets its approvals, merges, deploys, and passes QA on each rung of its Repo, and after each workflow run that its merge started passed.
 - A review queue shows one PR of another person at a time.
 - Lander works with three harnesses: Flywheel, Claude, and OpenAI.
 
@@ -114,7 +114,7 @@ Lander does these things:
 
 ### The end of an agent
 
-- An agent runs until it ends, also after its work is done. Lander gives it one done fact for each Issue or request that is landed, or merged in a Repo with no QA rungs.
+- An agent runs until it ends, also after its work is done. Lander gives it one done fact for each Issue or request that is landed, or merged in a Repo with no QA rungs, after each workflow run that its merge started passed.
 - At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo and writes a closing report in its tab: `Done`, what landed, and what is left for the user, one line each. Each turn that ends before done states what the work waits for and on whom.
 - The gate `end_agent` is `ask` by default: the agent asks the user in its tab, and runs `lander end` with its report only after a yes. With `auto`, it runs `lander end` after the report.
 - After the end and the turn of the agent, telemetry closes its tab, removes its worktree, and deletes its local branch. The rows of the work stay, and the board shows the closing report.

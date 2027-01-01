@@ -43,12 +43,12 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open')
     INSERT INTO blocked_by (issue_id, blocker_id) VALUES (4, 3), (7, 8);
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake'), (2, 2, 'fake');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1), (2, 1, 2), (3, 1, 3), (5, 1, 5), (6, 2, 6), (8, 2, 8);
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (1, 'acme/data', 101, 'change', 1, 1, 'h1', 1, 'merged', 'm1'),
-      (2, 'acme/data', 102, 'change', 2, 1, 'h2', 1, 'merged', 'm2'),
-      (3, 'acme/data', 103, 'change', 3, 1, 'h3', 1, 'open', NULL),
-      (5, 'acme/data', 104, 'change', 5, 1, 'h5', 1, 'open', NULL),
-      (8, 'GClunies/lander', 12, 'change', 8, 1, 'h8', 1, 'merged', 'm8');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (1, 'acme/data', 101, 'change', 1, 1, 'h1', 1, 'merged', 'm1', 1),
+      (2, 'acme/data', 102, 'change', 2, 1, 'h2', 1, 'merged', 'm2', 1),
+      (3, 'acme/data', 103, 'change', 3, 1, 'h3', 1, 'open', NULL, 0),
+      (5, 'acme/data', 104, 'change', 5, 1, 'h5', 1, 'open', NULL, 0),
+      (8, 'GClunies/lander', 12, 'change', 8, 1, 'h8', 1, 'merged', 'm8', 1);
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (3, 'h3', 'test', 'failed'), (5, 'h5', 'test', 'passed');
     INSERT INTO review (source_id, pull_request_id, author, author_kind, state, submitted_at) VALUES ('r1', 5, 'alice', 'person', 'approved', 1);
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (2, 'm1'), (1, 'm2');

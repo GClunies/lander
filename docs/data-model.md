@@ -11,7 +11,9 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
 - The `delivery` row of a signal and an agent gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so the next delivery sends the fact again with the mark of a repeat. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
-- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. Telemetry also writes a `check_run` row for each check of the head commit and of the merge commit of each PR, with the commit that the check ran on. Only the rows of the head commit decide CI before the merge, and no row of the merge commit changes a stage. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
+- A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. Telemetry also writes a `check_run` row for each check of the head commit and of the merge commit of each PR, with the commit that the check ran on. Only the rows of the head commit decide CI before the merge. After the merge, only the `workflow_run` rows of the merge commit with the event `push` change a stage, and no `check_run` row of the merge commit does. The `state` of a skipped run is `passed`, and its signal says that it was skipped. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
+- `workflow_run.event` is the event that started the run, for example `push`. Telemetry writes it with the row and never changes it, so a row from before migration 35 has none, also after a new attempt of its run. A new attempt keeps the row of its run and changes its `state`, and each state of each attempt that telemetry reads gives one signal.
+- `pull_request.push_runs_read` is 1 when a read of the push runs of the merge commit that started 60 seconds or more after `merged_at` succeeded, and 0 before that. GitHub starts the runs of a merge some seconds after it, so before such a read, no run can mean that no run has started yet. `stage` has no clock, so the row holds this fact. Migration 35 sets it to null for each PR that merged before it, and the runs of such a PR decide no stage, so no Issue that was done opens again.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_work` row links it to each Issue or request whose merge commit is in the commits of the PR.
 - A change PR and a fix PR belong to an Issue or request. Telemetry writes a PR as a fix PR when its Issue or request has a merged PR already, for example after a QA failure.
@@ -116,6 +118,7 @@ erDiagram
     TEXT merge_verdict "conflict, behind, or clear, from GitHub"
     TEXT merge_verdict_sha "the head commit of merge_verdict"
     INTEGER merged_at "the time of the merge from GitHub, null until telemetry reads it"
+    INTEGER push_runs_read "1 when telemetry read each workflow run that the merge started, null for a merge before migration 35"
   }
   work |o--o{ pull_request : "work_id"
   rung |o--o{ pull_request : "rung_id"
@@ -207,6 +210,7 @@ erDiagram
     TEXT branch
     TEXT commit_sha "the head commit of the run"
     TEXT state "queued, running, passed, or failed, from the newest attempt"
+    TEXT event "the event that started the run, null before migration 35"
   }
   github_deployment {
     INTEGER id PK
@@ -418,7 +422,9 @@ erDiagram
 
 `stage` in `src/core/stage.ts` is a pure function. It gives the stage of an Issue or request, with its reason, from the rows that `readWorkRows` reads. The stages `merged` and `qa-passed` also give the merge commit, its PR, and the rung that the commit climbs to next. The stage `qa` gives the merge commit, its PR, and the rung where the commit waits for its QA report. The stage `qa-check` gives them too, with the command and the `qa_run` ID of the QA check that waits for its run. An Issue that no agent has has no `work` row. For such an Issue, `readIssueRows` reads only its blockers, and `stage` gives `ready` or `blocked`.
 
-The newest change PR or fix PR of the Issue or request decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the Issue or request goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung.
+The newest change PR or fix PR of the Issue or request decides the stage. "Newest" sorts by `opened_at`, then by `id`. The merge commit of that PR climbs the rungs. A new fix PR is the newest PR, so the Issue or request goes back before the first rung. After the fix merges, its merge commit starts the climb again at the first rung, and the wait for the workflow runs of its merge starts again.
+
+The workflow runs that the merge started are the `workflow_run` rows of the merge commit with the event `push`. A failed one decides the stage at once, before each stage of the climb, so its agent acts on it, and the climb stops while any of them is failed. It goes on when a new attempt of each failed run starts, or when a fix PR merges. A run that waits holds back only the final stages, because one run can deploy to each rung and wait for an approval between them, so the climb and the run would wait for each other.
 
 An open PR whose `merge_verdict` is `conflict` or `behind` cannot merge with its base branch, so its stage comes before CI, and GitHub runs no workflow on a PR with a conflict. A push keeps the verdict of the head before it until GitHub judges the new head.
 
@@ -441,5 +447,6 @@ A review thread has an answer when it is resolved, or when the agent answered th
 | QA check | `qa-check` | QA passed on dev, waiting for the QA check | A `qa_run` of the merge commit passed on the rung and names a `qa_check`, and it has no `qa_check_run`. QA passed on each rung before it. |
 | QA failed | `qa-failed` | QA failed on dev, waiting for a fix PR | A `deployment` puts the merge commit on the rung, and its `qa_run` failed, or its `qa_check_run` has an exit code other than 0 or a failure, with a reason such as `the QA check failed on dev with exit code 2, waiting for a fix PR`. QA passed on each rung before it. |
 | QA passed on a rung | `qa-passed` | QA passed on dev, waiting for prod | A `qa_run` of the merge commit passed on the rung, and its `qa_check_run` exited with 0 when it names a `qa_check`. The next rung has no `deployment` of the merge commit. |
-| landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included, and each such `qa_run` that names a `qa_check` has a `qa_check_run` that exited with 0. |
-| no QA rungs | `no-qa-rungs` | merged, and the Repo has no QA rungs | The newest `pull_request` is merged, and the Repo has no `rung` rows. |
+| CI after the merge | `merge-ci` | workflow `.github/workflows/release.yml` failed on the merge commit | The newest `pull_request` is merged. A push run of its merge commit failed, in any part of the climb. Or the merge commit is at the end of its climb, and a push run is queued or running, or `push_runs_read` is 0, with a reason such as `waiting for CI on the merge commit: workflow .github/workflows/release.yml is running` or `waiting for the workflow runs that the merge starts`. The board shows it with the words of the stage CI. |
+| landed | `landed` | QA passed on prod | Each rung has a `deployment` and a passed `qa_run` of the merge commit, the last rung included, and each such `qa_run` that names a `qa_check` has a `qa_check_run` that exited with 0. Each push run of the merge commit passed, and `push_runs_read` is not 0. |
+| no QA rungs | `no-qa-rungs` | merged, and the Repo has no QA rungs | The newest `pull_request` is merged, and the Repo has no `rung` rows. Each push run of the merge commit passed, and `push_runs_read` is not 0. |

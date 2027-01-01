@@ -91,8 +91,8 @@ test("the work has each request, with its stage and its agent, and each agent th
       (2, 1, 'flywheel', 's2', 'block:2', '/tmp/lander/2', 1),
       (3, 1, 'flywheel', 's3', 'block:3', '/tmp/lander/3', 1);
     INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Fix the typo in the README'), (3, 3, 'Bump the version');
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3', 1);
     INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
   `);
   const work = readWork(db, await configOf());
@@ -244,8 +244,8 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
     INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev'), (2, 1, 'prod');
     INSERT INTO agent (id, repo_id, harness) VALUES (2, 1, 'fake');
     INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Bump the version');
-    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
-      (3, 'GClunies/lander', 14, 'change', 2, 30, 'h3', 30, 'merged', 'm3');
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      (3, 'GClunies/lander', 14, 'change', 2, 30, 'h3', 30, 'merged', 'm3', 1);
     INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES
       ('s5', 400, 3, NULL, 'PR 14 merged as m3', '${url14}', NULL),
       ('w1', 1000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 30 minutes', '${url13}', 1),

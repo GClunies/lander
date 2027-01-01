@@ -262,11 +262,11 @@ test("lander end with a closing report on stdin refuses while the work is not do
   try {
     expect(end("#14")).toEqual({ exitCode: 1, stdout: "", stderr: "Agent 1 cannot end, because its work is not done. #14 is not done yet: the agent has opened no PR. End after the done fact of each Issue or request.\n" });
     world.db.exec(`
-      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1');
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', 1, 1500, 'h1', 1500, 'merged', 'm1', 1);
       INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'passed');
       INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (2, 1, 'flywheel', 'session-r', 'block-r', '/tmp/data-r', 1000);
       INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Fix the typo');
-      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (2, 'acme/data', 13, 'change', 2, 1500, 'h2', 1500, 'merged', 'm2');
+      INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (2, 'acme/data', 13, 'change', 2, 1500, 'h2', 1500, 'merged', 'm2', 1);
     `);
     const telemetry = "When its turn ends, telemetry closes its Rex tab, removes its worktree, and deletes its branch.";
     expect(end("#14", "no\n")).toEqual({ exitCode: 1, stdout: "", stderr: "A closing report starts with the line Done, so Lander ended no agent.\n" });

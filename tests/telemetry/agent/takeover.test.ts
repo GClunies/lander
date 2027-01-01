@@ -54,6 +54,7 @@ describe("the PR that a start for a PR names", () => {
           data: { repository: { pullRequest: { ...text("pr7", "Run each migration in one transaction."), comments: { nodes: [] }, reviewThreads: { nodes: world.threads ?? [] } } } },
         },
         [`get /repos/acme/data/actions/runs?head_sha=${head}&per_page=100`]: { workflow_runs: [] },
+        [`get /repos/acme/data/actions/runs?head_sha=${merge}&event=push&per_page=100`]: { workflow_runs: [] },
         [`get /repos/acme/data/deployments?sha=${head}&per_page=100`]: [],
       };
       return answers[request.toLowerCase()];
@@ -117,8 +118,9 @@ describe("the PR that a start for a PR names", () => {
     ]);
 
     world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" });
-    await pollPullRequests(db, github.github, () => undefined, () => 3_000);
-    expect(db.query("SELECT fact FROM signal WHERE observed_at = 3000").all()).toEqual([{ fact: "PR 7 merged as bbbbbbb" }]);
+    const afterTheMerge = Date.parse("2026-12-10T11:01:00Z");
+    await pollPullRequests(db, github.github, () => undefined, () => afterTheMerge);
+    expect(db.query("SELECT fact FROM signal WHERE observed_at = ?").all(afterTheMerge)).toEqual([{ fact: "PR 7 merged as bbbbbbb" }]);
     expect(readWork(db, control.config).requests.map(({ stage }) => stage.kind)).toEqual(["no-qa-rungs"]);
   });
 

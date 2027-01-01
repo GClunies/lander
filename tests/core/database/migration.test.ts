@@ -6,8 +6,9 @@ import { connectDatabase, openDatabase } from "../../../src/core/database.ts";
 import { recordDoneFacts } from "../../../src/core/done.ts";
 import { readWorkRows } from "../../../src/core/rows.ts";
 import schema from "../../../src/core/schema.sql" with { type: "text" };
-import { stage } from "../../../src/core/stage.ts";
+import { stage, type Stage } from "../../../src/core/stage.ts";
 import { scratchFolder } from "../../scratch.ts";
+import { afterMerge, mergedPull } from "../../telemetry/fake-github.ts";
 
 test("a database of version 20 keeps each write with each of its columns and its ID, each Project gets an empty summary and body, and the new tables take the edit of the text of a Project and its draft", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
@@ -27,7 +28,7 @@ test("a database of version 20 keeps each write with each of its columns and its
   const before = first.query("SELECT * FROM write ORDER BY id").all();
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT * FROM write ORDER BY id").all()).toEqual(before);
   expect(db.query("SELECT id, summary, body FROM project").all()).toEqual([{ id: 1, summary: "", body: "" }]);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -53,7 +54,7 @@ test("a database of version 21 loses each answer of the user on the board with i
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'merge_yes'").all()).toEqual([]);
   expect(db.query("SELECT count(*) AS n FROM merge_answer").get()).toEqual({ n: 0 });
   expect(db.query("SELECT id, number FROM pull_request ORDER BY id").all()).toEqual([{ id: 1, number: 7 }, { id: 2, number: 8 }]);
@@ -87,7 +88,7 @@ test("a database of version 22 loses the start column of its agents, keeps each 
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT name FROM pragma_table_info('agent') WHERE name = 'start'").all()).toEqual([]);
   expect(kept(db)).toEqual(before);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -118,7 +119,7 @@ test("a database of version 23 keeps each agent with its work, and gets an empty
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(kept(db)).toEqual(before);
   expect(db.query("SELECT * FROM agent_end").all()).toEqual([]);
   expect(db.query<{ table: string }, []>("SELECT \"table\" FROM pragma_foreign_key_list('agent_end') ORDER BY \"table\"").all().map(({ table }) => table)).toEqual(["agent", "issue"]);
@@ -142,7 +143,7 @@ test("a database of version 24 keeps each agent with its work, and gets empty is
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(kept(db)).toEqual(before);
   expect([db.query("SELECT * FROM issue_claim").all(), db.query("SELECT * FROM takeover_claim").all()]).toEqual([[], []]);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -187,7 +188,7 @@ test("a database of version 25 ends each agent whose work was in a final stage a
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(kept(db)).toEqual(before);
   expect(db.query("SELECT agent_id, issue_id, reason, report, cleaned_at FROM agent_end ORDER BY agent_id").all()).toEqual([
     { agent_id: 1, issue_id: null, reason: "upgrade", report: null, cleaned_at: null },
@@ -221,7 +222,7 @@ test("a database of version 27 keeps its QA reports, each with no QA check, so a
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT id, result, qa_check FROM qa_run").all()).toEqual([{ id: 1, result: "pass", qa_check: null }]);
   expect(db.query("SELECT count(*) AS runs FROM qa_check_run").get()).toEqual({ runs: 0 });
   expect(stage(readWorkRows(db, 1))).toEqual({ kind: "landed", reason: "QA passed on dev" });
@@ -240,7 +241,7 @@ test("a database of version 28 keeps each PR, with no base branch and no verdict
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT id, number, base_branch, merge_verdict, merge_verdict_sha FROM pull_request").all()).toEqual([{ id: 1, number: 7, base_branch: null, merge_verdict: null, merge_verdict_sha: null }]);
   expect(stage(readWorkRows(db, 1))).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
   expect(() => db.run("UPDATE pull_request SET merge_verdict = 'conflict', merge_verdict_sha = 'h1'")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
@@ -279,7 +280,7 @@ test("a database of version 29 gives each end record with no agent an agent with
   const before = running(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(running(db)).toEqual(before);
   // The new agents get the IDs after the newest agent, in the order of their ends.
   expect(db.query("SELECT * FROM agent WHERE id > 2 ORDER BY id").all()).toEqual([
@@ -327,7 +328,7 @@ test("a database of version 30 keeps each write with its ID, the draft of a writ
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(kept(db)).toEqual(before);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
   db.run("INSERT INTO write (source_id, issue_id, field, kind, base, value, made_at) VALUES ('edit:c', 1, 'team', 'set', '\"PD\"', '\"INTD\"', 12)");
@@ -360,7 +361,7 @@ test("a database of version 31 keeps each write, each GitHub option, and each Li
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(kept(db)).toEqual(before);
   // A Linear team with options and no estimate rows has estimates off, so a team whose scale telemetry has not read has no options.
   expect(db.query("SELECT id FROM option ORDER BY id").all()).toEqual([{ id: 2 }, { id: 5 }]);
@@ -422,16 +423,64 @@ test("a database of version 32 loses each Project review with its agent, the his
     resumes: on.query("SELECT * FROM agent_resume WHERE agent_id IN (1, 4) ORDER BY id").all(),
     ends: on.query("SELECT * FROM agent_end ORDER BY id").all(),
     issues: on.query("SELECT id, repo_id, tracker, source, source_id, key, title, body, url, state, labels, assignees, milestone, priority, due_date, parent_id, estimate FROM issue ORDER BY id").all(),
-    rows: ["project", "issue_project", "work", "pull_request", "review_agent", "comment", "signal", "delivery"].map((table) => on.query(`SELECT * FROM ${table} ORDER BY rowid`).all()),
+    pullRequests: on.query("SELECT id, github_repo, number, role, work_id, opened_at, head_sha, state, merge_sha FROM pull_request ORDER BY id").all(),
+    rows: ["project", "issue_project", "work", "review_agent", "comment", "signal", "delivery"].map((table) => on.query(`SELECT * FROM ${table} ORDER BY rowid`).all()),
   });
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 34 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
   expect(db.query("SELECT name FROM pragma_table_list WHERE name LIKE 'project_review%'").all()).toEqual([]);
   expect(db.query("SELECT id FROM agent ORDER BY id").all()).toEqual([{ id: 1 }, { id: 4 }]);
   expect(db.query("SELECT agent_id FROM agent_state UNION SELECT agent_id FROM agent_resume ORDER BY agent_id").all()).toEqual([{ agent_id: 1 }, { agent_id: 4 }]);
   expect(kept(db)).toEqual(before);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  db.close();
+});
+
+test.each<[string, string, Stage]>([
+  ["a Repo with no rungs", "", { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" }],
+  [
+    "a Repo whose last rung QA passed on",
+    `INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'prod');
+    INSERT INTO deployment (rung_id, commit_sha) VALUES (1, '${mergedPull.merge}');
+    INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, '${mergedPull.merge}', 'pass', 30);`,
+    { kind: "landed", reason: "QA passed on prod" },
+  ],
+])("a database of version 34 keeps an Issue that merged in %s in its final stage, also after the next poll reads its failed runs and a failed run that Lander had not stored", async (_, rungs, final) => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  first.exec("PRAGMA foreign_keys = ON");
+  first.exec(schema.slice(0, schema.indexOf("PRAGMA user_version = 34;\n") + "PRAGMA user_version = 34;\n".length));
+  first.exec(`
+    INSERT INTO repo (id, name) VALUES (1, 'data');
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (1, 1, 'github', 'acme/data', 'i14', '#14', 'Export', '', 'https://github.com/acme/data/issues/14', 'closed');
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'flywheel');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
+    INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES
+      (1, 'acme/data', 12, 'change', 1, 1, '${mergedPull.head}', 1, 'merged', '${mergedPull.merge}');
+    INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ('1', 'acme/data', '.github/workflows/release.yml', 'main', '${mergedPull.merge}', 'failed');
+    INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES ('workflow_run:1:1:failed', 20, 1, 'the failure of attempt 1', 'https://github.com/acme/data/actions/runs/1');
+    ${rungs}
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 35 });
+  expect(stage(readWorkRows(db, 1))).toEqual(final);
+  const github = afterMerge({ runs: [{ id: 1, file: "release.yml", event: "push", attempt: 2, progress: "failure" }, { id: 2, file: "docs.yml", event: "push", progress: "failure" }] });
+  await github.poll(db);
+  expect(github.warnings).toEqual([]);
+  expect(db.query("SELECT source_id, event, state FROM workflow_run ORDER BY source_id").all()).toEqual([
+    { source_id: "1", event: null, state: "failed" },
+    { source_id: "2", event: "push", state: "failed" },
+  ]);
+  expect(stage(readWorkRows(db, 1))).toEqual(final);
+  // The fact of the attempt that Lander told before the migration does not come again, and the fact of the new attempt does.
+  expect(db.query("SELECT fact FROM signal WHERE url = 'https://github.com/acme/data/actions/runs/1' ORDER BY id").all()).toEqual([
+    { fact: "the failure of attempt 1" },
+    { fact: "workflow `.github/workflows/release.yml` failed on `main` at bbbbbbb" },
+  ]);
+  // Only a merged PR has a state of the read, and a PR from before the migration has none.
+  expect(db.query("SELECT push_runs_read FROM pull_request").get()).toEqual({ push_runs_read: null });
   db.close();
 });

@@ -98,7 +98,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   const { id, agent } = await startAgent(scenery.control, { kind: "issue", reference: "#14" });
   const merge = sha("a");
   scenery.db.run(
-    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?)",
+    "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?, 1)",
     [id, sha("1"), merge],
   );
   mergeSignal(scenery.db, 1, 12, merge);
@@ -272,7 +272,7 @@ test("a QA failure on staging starts a fix PR for the same Issue, the merge of t
 
   // PR 13 merges as a new commit, and the new commit is live on dev: the climb starts again at the first rung.
   const fix = sha("b");
-  db.run("UPDATE pull_request SET state = 'merged', merge_sha = ? WHERE number = 13", [fix]);
+  db.run("UPDATE pull_request SET state = 'merged', merge_sha = ?, push_runs_read = 1 WHERE number = 13", [fix]);
   mergeSignal(db, 2, 13, fix);
   await poll();
   expect(stageOf()).toEqual({ kind: "merged", next: { pull_request_id: 2, commit: fix, rung: { id: 1, name: "dev" } }, reason: "waiting for dev" });
