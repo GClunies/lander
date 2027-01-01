@@ -194,7 +194,7 @@ test(
       "   tab     select the next field of the Issue in the detail pane, and the first after the last",
       "   ⇧tab    select the previous field of the Issue in the detail pane, and the last before the first",
       "   esc     close the detail pane, or clear the filter",
-      "   /       filter the Issues by ID, title, status, and phase. enter keeps the filter, esc clears it",
+      "   /       filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it",
       "   d       show or hide the closed Issues",
       "   R       read the database again",
       "   ,       open the config menu, to change config.toml or clear a merge answer",

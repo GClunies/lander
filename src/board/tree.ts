@@ -122,16 +122,18 @@ function byPhase(a: BoardIssue, b: BoardIssue): number {
 /**
  * The lines of the list: each owner by name with `No owner` last, then each of its Repos by name, then each create of an Issue in the
  * Repo that links to no Issue yet, then each Project of the Repo, then the Issues of that Project by phase, status, and key. The requests
- * are last in `No Project`. A filter matches the ID, the title, the status, and the phase of an Issue, the text of a request, and the title
- * of a create, in any case. It shows only the owners and the Repos with a match, and opens each group with a match. A closed Issue, or a
- * request in a final stage, whose agent does not run shows only with `closed` or with a filter, so a line stays while its agent asks to
- * end. The owner and the Repo count the Issues that show under them, also while their group is closed. The owner, the Repo, and the
- * Project count all their Issues as the total, and those that are closed in their Tracker.
+ * are last in `No Project`. A filter matches the ID, the title, the status, and the phase of an Issue, the title of its Project, the text
+ * of a request, and the title of a create, in any case. So a match on a Project shows all its Issues, and `No Project` is no title to
+ * match. It shows only the owners and the Repos with a match, and opens each group with a match. A closed Issue, or a request in a final
+ * stage, whose agent does not run shows only with `closed` or with a filter, so a line stays while its agent asks to end. The owner and
+ * the Repo count the Issues that show under them, also while their group is closed. The owner, the Repo, and the Project count all their
+ * Issues as the total, and those that are closed in their Tracker.
  */
 export function itemsOf(work: Work, view: View): Item[] {
   const filter = view.filter.toLowerCase();
   const all: BoardIssue[] = [...work.issues, ...work.closed];
-  const textsOf = (row: BoardIssue | RequestWork) => ("key" in row ? [`${row.key} ${row.title}`, statusWord(row), row.phase ?? ""] : [row.request]);
+  const textsOf = (row: BoardIssue | RequestWork) =>
+    "key" in row ? [`${row.key} ${row.title}`, statusWord(row), row.phase ?? "", row.project_id === null ? "" : projectTitle(work, row.project_id)] : [row.request];
   const matches = (row: BoardIssue | RequestWork) => textsOf(row).some((text) => text.toLowerCase().includes(filter));
   const runs = (row: BoardIssue | RequestWork) => work.agents.some(({ id }) => id === row.agent_id);
   const ended = (row: BoardIssue | RequestWork) => ("key" in row ? row.state === "closed" : isFinal(row.stage));

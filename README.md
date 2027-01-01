@@ -299,7 +299,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `tab` | Select the next field of the Issue in the detail pane. |
 | `⇧tab` | Select the previous field of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
-| `/` | Filter the Issues by ID, title, status, and phase, closed Issues too. `enter` keeps the filter, and `esc` clears it. |
+| `/` | Filter the Issues by ID, title, status, phase, and Project, closed Issues too. A match on a Project shows all of its Issues. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |
 | `R` | Read the database again. |
 | `,` | Open the config menu, to change the settings of `config.toml`. |
