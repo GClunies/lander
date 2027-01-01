@@ -63,14 +63,12 @@ export type Work = {
 };
 
 /**
- * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, the account of the approach of
- * its agent: the first text that the agent of the Issue posted on the Issue, or null when it posted none yet or the Issue has no agent,
- * and the end of its agent when the agent ended and keeps its rows, with the closing report of a done end.
+ * The PRs of one Issue with the promotion PRs that carry it, the signals of the Issue and of these PRs, and the end of its agent when the
+ * agent ended and keeps its rows, with the closing report of a done end.
  */
 export type IssueDetail = {
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   signals: { observed_at: number; fact: string; url: string }[];
-  approach: { posted_at: number; body: string } | null;
   end: AgentEnd | undefined;
 };
 
@@ -153,8 +151,8 @@ export function readAgentTexts(db: Database, agentId: number, limit = 20): Agent
 }
 
 /**
- * The PRs and the signals of one Issue, newest first, the account of the approach of its agent, and the end of its agent. Of the
- * facts of the wait of a PR for one rung, only the newest one shows.
+ * The PRs and the signals of one Issue, newest first, and the end of its agent. Of the facts of the wait of a PR for one rung, only the
+ * newest one shows.
  */
 export function readIssueDetail(db: Database, issueId: number): IssueDetail {
   const agentOf = db.query<{ agent_id: number }, [number]>("SELECT agent_id FROM work WHERE issue_id = ?").get(issueId);
@@ -171,11 +169,6 @@ export function readIssueDetail(db: Database, issueId: number): IssueDetail {
         ORDER BY observed_at DESC, id DESC`,
       )
       .all(issueId),
-    approach: db
-      .query<NonNullable<IssueDetail["approach"]>, [number]>(
-        "SELECT comment.posted_at, comment.body FROM comment JOIN work ON work.issue_id = comment.issue_id AND work.agent_id = comment.agent_id WHERE comment.issue_id = ? ORDER BY comment.posted_at, comment.id LIMIT 1",
-      )
-      .get(issueId),
     end: agentOf === null ? undefined : readAgentEnd(db, agentOf.agent_id),
   };
 }

@@ -260,7 +260,7 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. The detail pane of an Issue starts with a row for each field, and in it `enter` edits the selected field. The detail pane of an Issue shows the account of the approach that its agent posted on the Issue. While the agent runs, the pane also says when it posted none yet. To answer, press `t` and write in the Rex tab of the agent. |
+| `enter` | Open the selected Project or Issue in the detail pane. The detail pane of an Issue starts with a row for each field, and in it `enter` edits the selected field. |
 | `tab` | Select the next field of the Issue in the detail pane. |
 | `⇧tab` | Select the previous field of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |

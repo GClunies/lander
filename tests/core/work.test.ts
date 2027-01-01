@@ -276,7 +276,6 @@ test("the detail of an Issue has its PRs and its signals, newest first, and no s
       { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
       { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
     ],
-    approach: null,
     end: undefined,
   });
 });

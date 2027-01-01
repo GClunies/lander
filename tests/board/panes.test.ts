@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Line } from "../../src/board/lines.ts";
 import { issueSections, keyLines, type Section, textsLines, workLines } from "../../src/board/pane/panes.ts";
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
 
@@ -37,7 +36,7 @@ const long: Work = {
 };
 
 test("the detail pane of a ready Issue shows its stage and then its agent with no reason row, because its one reason repeats the agent row, and the pane of each other stage keeps its whole reason row", () => {
-  const head = (stage: Stage) => text(workLines(issue(1, "Add invoice export", stage), work, { pullRequests: [], signals: [], approach: null, end: undefined }, undefined, now, 60)).slice(4, 7);
+  const head = (stage: Stage) => text(workLines(issue(1, "Add invoice export", stage), work, { pullRequests: [], signals: [], end: undefined }, undefined, now, 60)).slice(4, 7);
   expect(head({ kind: "ready", reason: "no agent yet" })).toEqual([" stage    ○ ready", " agent    no agent", " PRs      none"]);
   expect(head({ kind: "blocked", blockers: ["#7"], reason: "blocked by #7" })).toEqual([" stage    ○ blocked", " reason   blocked by #7", " agent    no agent"]);
   expect(head({ kind: "started", reason: "the agent has opened no PR" })[1]).toBe(" reason   the agent has opened no PR");
@@ -47,7 +46,7 @@ test("the detail pane of a ready Issue shows its stage and then its agent with n
 test("the detail pane wraps a long reason under its value, and the help wraps a long action under its column", () => {
   const [first] = long.issues;
   if (first === undefined) throw new Error("The work has no Issue.");
-  const detail = text(workLines(first, long, { pullRequests: [], signals: [], approach: null, end: undefined }, needsYou.get("issue:1"), now, 60));
+  const detail = text(workLines(first, long, { pullRequests: [], signals: [], end: undefined }, needsYou.get("issue:1"), now, 60));
   expect(detail.slice(0, 8)).toEqual([
     "",
     " #1 · data",
@@ -63,27 +62,6 @@ test("the detail pane wraps a long reason under its value, and the help wraps a 
     "   ⇧enter  start an agent for the selected Issue or Project,",
     "           or the review of the PR of the review queue",
   ]);
-});
-
-test("the detail pane of an Issue whose agent runs shows the approach with its age and the key of the tab, or that none exists yet, and an Issue whose agent does not run shows only an approach that exists", () => {
-  const [first] = long.issues;
-  const [noAgent] = work.issues;
-  if (first === undefined || noAgent === undefined) throw new Error("The work has no Issue.");
-  const running: Work = { ...long, agents: [{ id: 7, repo: "data", harness: "claude", session: null, block: "block-7", folder: "/tmp/agent-7" as AbsolutePath, label: "#1 Add invoice export", tab_name: null }] };
-  const empty = { pullRequests: [], signals: [], end: undefined };
-  const approach = { posted_at: now - 5 * 60_000, body: "Retry only the failed batch,\nbecause a retry of the whole export sends each invoice two times." };
-  const block = (pane: Work, given: typeof approach | null, size: number) => {
-    const lines = text(workLines(first, pane, { ...empty, approach: given }, needsYou.get("issue:1"), now, size));
-    return lines.includes(" Approach") ? lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals")) : [];
-  };
-  expect(block(running, approach, 60)).toEqual([" Approach", "  5m  t answer in the tab of the agent", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
-  expect(block(running, null, 60)).toEqual([" Approach", "  no account of the approach yet", "  t answer in the tab of the agent", ""]);
-  // A narrow pane wraps the key with its action whole onto its own line.
-  expect(block(running, approach, 38).slice(0, 3)).toEqual([" Approach", "  5m", "  t answer in the tab of the agent"]);
-  // The agent of a landed Issue no longer runs: its approach stays, with no key, and with no approach the pane shows no block.
-  expect(block(long, approach, 60)).toEqual([" Approach", "  5m", "  Retry only the failed batch,", "  because a retry of the whole export sends each invoice", "  two times.", ""]);
-  expect(block(long, null, 60)).toEqual([]);
-  expect(text(workLines(noAgent, work, { ...empty, approach: null, end: undefined }, undefined, now, 60))).not.toContain(" Approach");
 });
 
 test("the detail pane gives the body of an Issue as Markdown under its heading, with each control character but a newline and a tab as a space, and an empty body as none", () => {
@@ -102,8 +80,8 @@ test("the detail pane of an Issue and the texts pane of its agent show the closi
   const end = { reason: "done", report, ended_at: now - 2 * 60_000, cleaned_at: now } as const;
   const block = (lines: string[]) => lines.slice(lines.indexOf(" Closing report"), lines.indexOf(" Closing report") + 5);
   const expected = [" Closing report", "  2m", "  Done", "  Landed: PR 12 merged, and QA passed on prod.", "  Left for you: nothing."];
-  expect(block(text(workLines(first, long, { pullRequests: [], signals: [], approach: null, end }, undefined, now, 60)))).toEqual(expected);
+  expect(block(text(workLines(first, long, { pullRequests: [], signals: [], end }, undefined, now, 60)))).toEqual(expected);
   expect(block(text(textsLines(7, end, [], now, 60)))).toEqual(expected);
   const upgrade = { reason: "upgrade", report: null, ended_at: now, cleaned_at: null } as const;
-  expect(text(workLines(first, long, { pullRequests: [], signals: [], approach: null, end: upgrade }, undefined, now, 60))).not.toContain(" Closing report");
+  expect(text(workLines(first, long, { pullRequests: [], signals: [], end: upgrade }, undefined, now, 60))).not.toContain(" Closing report");
 });

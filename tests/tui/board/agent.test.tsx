@@ -88,7 +88,7 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
   setup.renderer.destroy();
 });
 
-test("the detail pane of an Issue whose agent runs says that the agent posted no account of its approach yet, then shows the account, and t there goes to the tab of the agent", async () => {
+test("the detail pane of an Issue shows no comment of its agent, and t there goes to the tab of the agent", async () => {
   const { setup, db, focused, waitFor, agent } = await board(30);
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
@@ -96,13 +96,12 @@ test("the detail pane of an Issue whose agent runs says that the agent posted no
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
   await waitFor((lines) => lines[6]?.includes("needs you") === true);
-  setup.mockInput.pressEnter();
-  const block = (lines: string[]) => lines.slice(lines.indexOf(" Approach"), lines.indexOf(" Signals"));
-  expect(block(await waitFor((lines) => lines.includes(" Approach")))).toEqual([" Approach", "  no account of the approach yet  t answer in the tab of the agent", ""]);
   db.run("INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at) SELECT 'IC_plan', issue_id, agent_id, 'me', 'person', 'Retry only the failed batch.', ? FROM work", [Date.now()]);
-  // The board sees only the commits of other connections, so R reads the database again.
-  setup.mockInput.pressKey("R");
-  expect(block(await waitFor((lines) => lines.includes("  Retry only the failed batch.")))).toEqual([" Approach", "  now  t answer in the tab of the agent", "  Retry only the failed batch.", ""]);
+  setup.mockInput.pressEnter();
+  const pane = await waitFor((lines) => lines.includes(" Signals"));
+  const age = pane.findIndex((text) => text.startsWith(" age "));
+  expect(pane.slice(age + 1, age + 3)).toEqual(["", " Signals"]);
+  expect(pane.join("\n")).not.toContain("Retry only the failed batch.");
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
   expect<unknown>(focused).toEqual([agent().block]);

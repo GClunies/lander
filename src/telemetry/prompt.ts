@@ -69,9 +69,6 @@ const closeRule =
  */
 const oweRule =
   "You owe each Issue that this prompt gives you. Do not drop an Issue, or meet only part of its acceptance criteria, because it looks hard or too large. If you think you cannot finish an Issue, ask the user in this tab how to go on, with your question tool, and wait for the answer.";
-/** The board shows the first comment of the agent on an Issue as the account of its approach, so the user can question it while the work can still change. */
-const approachRule =
-  "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
 
 /**
  * The climb after the merge and the promotion that the team prefers for each rung that has one, from the `.lander.toml` of the Repo.
@@ -146,14 +143,13 @@ function branchRule(branch: string): string {
 
 /**
  * The Issues or the request, and what done means, in the Repo and on the branch of the worktree. An Issue agent and a Project agent also get
- * the rule that they owe each Issue and the account of the approach that they post on each Issue, and a Project agent gets its blocked-by
- * links and its ready Issues.
+ * the rule that they owe each Issue, and a Project agent gets its blocked-by links and its ready Issues.
  */
 function workLines(repo: string, branch: string, assignment: Assignment): string[] {
   switch (assignment.kind) {
     case "issue": {
       const { issue } = assignment;
-      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule, `${branchLine(branch)} Open the PR from that branch.`, oweRule, "", approachRule];
+      return [`Your Issue is ${issue.key} of the Repo ${repo}: ${issue.title}`, issue.url, "", issue.body, "", "The Issue is done when the change meets each of its acceptance criteria.", closeRule, `${branchLine(branch)} Open the PR from that branch.`, oweRule];
     }
     case "request":
       return [`Your request in the Repo ${repo}:`, "", assignment.request, "", "The request is done when the change does what it asks.", branchRule(branch)];
@@ -181,8 +177,6 @@ function workLines(repo: string, branch: string, assignment: Assignment): string
         closeRule,
         branchLine(branch),
         oweRule,
-        "",
-        approachRule,
         "",
         `An Issue is ready when no Issue blocks it. Ready now: ${ready.length === 0 ? "none" : ready.join(", ")}. Lander tells you when another Issue is ready.`,
       ];
@@ -229,10 +223,10 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
 }
 
 /**
- * The first prompt: the Issues or the request, what done means, the rule that the agent owes each Issue, the account of the approach on
- * each Issue, the rules of the signals, of the review threads, of the merge, which the mergeable fact completes, and of a PR that cannot
- * merge with its base branch, the promotion and the QA that the team prefers for each rung, the QA report that Lander needs, what the agent
- * does until done and at done with the gate `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers.
+ * The first prompt: the Issues or the request, what done means, the rule that the agent owes each Issue, the rules of the signals, of the
+ * review threads, of the merge, which the mergeable fact completes, and of a PR that cannot merge with its base branch, the promotion and
+ * the QA that the team prefers for each rung, the QA report that Lander needs, what the agent does until done and at done with the gate
+ * `end_agent` of the Repo, the guidance on parallel parts, and the skills that the user prefers.
  * A Project agent also gets its second result, no Rex tab for a subagent, and the Issues one at a time when `subagents`, the fact that
  * `subagents()` of the harness gives, is false. The prompt states no stage and no method. The agent keeps the gate `end_agent` of its first
  * prompt for its life.

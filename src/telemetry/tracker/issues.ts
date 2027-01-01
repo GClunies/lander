@@ -327,9 +327,9 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], u
 
 /**
  * Writes the comments of each Issue of the Tracker whose `work` row is not in a final stage, as `comment` rows of the Issue, so the board
- * shows what its agent posted there, for example the account of its approach. An edit of a comment changes the body of its row. A comment
- * is a text of the agent of the Issue by the rule of `agentOfText`, and it gives no signal. The write reads the `work` rows again in its
- * transaction, so it writes no comment of an Issue whose `work` row the cleanup of a failed start removed during the read (`ARCH-TELEMETRY-002`).
+ * shows what its agent posted there. An edit of a comment changes the body of its row. A comment is a text of the agent of the Issue by the
+ * rule of `agentOfText`, and it gives no signal. The write reads the `work` rows again in its transaction, so it writes no comment of an
+ * Issue whose `work` row the cleanup of a failed start removed during the read (`ARCH-TELEMETRY-002`).
  * One read covers each source of those Issues, so a failure is a failed read of the comments of each of them. An Issue of a source of
  * `unchanged` has no new comment, because a new comment changes the mark of its source.
  */

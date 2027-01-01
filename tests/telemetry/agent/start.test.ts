@@ -54,9 +54,6 @@ const closing = "Lander follows a PR only when GitHub or Linear links it to its 
 /** The rule that an Issue agent and a Project agent owe each of their Issues, and ask the user instead of dropping one. */
 const owe =
   "You owe each Issue that this prompt gives you. Do not drop an Issue, or meet only part of its acceptance criteria, because it looks hard or too large. If you think you cannot finish an Issue, ask the user in this tab how to go on, with your question tool, and wait for the answer.";
-/** The account of the approach that an Issue agent and a Project agent post on each Issue before they verify it. */
-const approach =
-  "Before you start to verify an Issue, post a short account of your approach to it as your first comment on that Issue, with the writing skill for Issue text. Do not wait for an answer, and go on with the work. The user reads the account on the board, and answers in this Rex tab.";
 /** The text of the writing skill of Lander, which no first prompt gives. */
 const writingSkill = await Bun.file(join(import.meta.dir, "..", "..", "..", "skills", "lander-writing", "SKILL.md")).text();
 /** The preference for the writing skill of Lander, with the command that installs it. */
@@ -86,8 +83,6 @@ test("a start makes a worktree on a new branch, opens one tab with the first pro
     closing,
     "The branch of your worktree is `lander/14`. Open the PR from that branch.",
     owe,
-    "",
-    approach,
     "",
     ...issueRules,
     "",
@@ -271,8 +266,6 @@ test("a Project start writes one agent row and one work row for each open Issue 
       closing,
       "The branch of your worktree is `lander/billing-rs`.",
       owe,
-      "",
-      approach,
       "",
       "An Issue is ready when no Issue blocks it. Ready now: #21, #22. Lander tells you when another Issue is ready.",
       "",

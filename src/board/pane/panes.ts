@@ -38,25 +38,6 @@ function writesLines(writes: Write[], now: number, size: number): Line[] {
   return writes.length === 0 ? [] : [blank(size), heading("Writes", size), ...writes.toReversed().flatMap((write) => writeLines(write, now, size))];
 }
 
-/**
- * The block of the approach of the agent of an Issue: the age and the text of the account of it, the first text that the agent posted on
- * the Issue. While the agent runs, the block also has the key that goes to its tab, where the user answers, and with no account yet it
- * says so. An Issue whose agent does not run and that has no account gets no block, because no account comes.
- */
-function approachLines(approach: IssueDetail["approach"], runs: boolean, now: number, size: number): Line[] {
-  if (approach === null && !runs) return [];
-  const head: Part[] = [
-    approach === null ? { text: "no account of the approach yet", color: "faint" } : { text: ago(approach.posted_at, now), color: "faint", whole: true },
-    ...(runs ? [{ text: "  " }, ...hintParts([["t", "answer in the tab of the agent"]])] : []),
-  ];
-  return [
-    blank(size),
-    heading("Approach", size),
-    ...wrapParts(head, size - 3).map((parts) => line([{ text: "  " }, ...parts], size)),
-    ...(approach === null ? [] : wrap(approach.body, size - 3).map((text) => textLine(` ${text}`, size))),
-  ];
-}
-
 /** The closing report of an agent that ended at done, with its age, under its heading, or none for an agent that runs or ended at the upgrade. */
 function reportLines(end: AgentEnd | undefined, now: number, size: number): Line[] {
   if (end === undefined || end.report === null) return [];
@@ -104,9 +85,8 @@ function textSections(title: string, text: string, size: number): Section[] {
 
 /**
  * The lines of an Issue of the work under its field rows: its key and its Repo, and its URL, a block of its stage, the whole reason of
- * the stage unless it is ready, the state of its agent with the reason in words, its PRs, and its age, then the approach of its agent,
- * the closing report of its agent, and its signals. A ready Issue has no reason row, because its one reason, `no agent yet`, repeats its
- * agent row.
+ * the stage unless it is ready, the state of its agent with the reason in words, its PRs, and its age, then the closing report of its
+ * agent, and its signals. A ready Issue has no reason row, because its one reason, `no agent yet`, repeats its agent row.
  */
 export function workLines(issue: IssueWork, work: Work, detail: IssueDetail, state: AgentState | undefined, now: number, size: number): Line[] {
   const repo = work.repos.find((r) => r.id === issue.repo_id)?.name ?? "";
@@ -125,7 +105,6 @@ export function workLines(issue: IssueWork, work: Work, detail: IssueDetail, sta
     ...field("PRs", first, size),
     ...more.flatMap((pr) => field("", pr, size)),
     ...field("age", [{ text: ago(issue.changed_at, now) || "no signal yet", ...(issue.changed_at === null ? { color: "faint" as const } : {}) }], size),
-    ...approachLines(detail.approach, work.agents.some((agent) => agent.id === issue.agent_id), now, size),
     ...reportLines(detail.end, now, size),
     blank(size),
     heading("Signals", size),
