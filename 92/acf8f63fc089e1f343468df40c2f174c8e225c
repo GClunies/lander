@@ -1,0 +1,108 @@
+docs/architecture-intent/board.md
+  h_54e5c83907823d 16,21
+docs/architecture-intent/data-model.md
+  h_54e5c83907823d 30,49
+docs/architecture-intent/metrics.md
+  h_54e5c83907823d 10
+docs/architecture-intent/telemetry.md
+  h_54e5c83907823d 34,40
+docs/data-model.md
+  h_54e5c83907823d 17,210-211,448-459
+docs/product-intent/agent.md
+  h_54e5c83907823d 30,32
+docs/product-intent/board.md
+  h_54e5c83907823d 28-30
+scripts/architecture-allowlist.json
+  h_54e5c83907823d 5-6,11-12
+scripts/record-github.ts
+  h_54e5c83907823d 25
+scripts/record-issues.ts
+  h_54e5c83907823d 31
+scripts/record-reviews.ts
+  h_54e5c83907823d 30
+src/board/board.tsx
+  h_54e5c83907823d 344-346
+src/board/editor/writes.ts
+  h_54e5c83907823d 1-168
+src/board/form/edit.ts
+  h_54e5c83907823d 11-12,18,49,125,136,156,163,244-247,252,262
+src/board/form/follow-up.ts
+  h_54e5c83907823d 9,35,47,67-71
+src/board/form/rerun.ts
+  h_54e5c83907823d 1-108
+src/board/pane/lifecycle.ts
+  h_54e5c83907823d 7-10,60,99,108,321-334,339,341,345-346,348,359-371,383
+src/board/pane/panes.ts
+  h_54e5c83907823d 128,137
+src/board/writes.ts
+  h_54e5c83907823d 5-6,8,11,14,18-19,53-54,92,124-130,137-148,150-154,189-197,306-316,325-326,328-329,332,381
+src/core/agent.ts
+  h_54e5c83907823d 9,321,323,389,403,406-409,411,456
+src/core/metrics/measure.ts
+  h_54e5c83907823d 16-17
+src/core/metrics/read.ts
+  h_54e5c83907823d 20-21,30-31,38
+src/core/schema.sql
+  h_54e5c83907823d 1130-1166
+src/core/stage.ts
+  h_54e5c83907823d 128
+src/core/sync/rerun.ts
+  h_54e5c83907823d 1-80
+src/core/work.ts
+  h_54e5c83907823d 10-11,115,151-176,195,302
+src/telemetry/github.ts
+  h_54e5c83907823d 22-23,30,47,50-51,70,147,150,158-163,180-194,198,216
+src/telemetry/process/run.ts
+  h_54e5c83907823d 10,118,120-122
+src/telemetry/pull-request/facts.ts
+  h_54e5c83907823d 47-48,77,242-250,254,264-269
+src/telemetry/pull-request/pull-request.ts
+  h_54e5c83907823d 222,232-234
+src/telemetry/pull-request/rerun.ts
+  h_54e5c83907823d 1-90
+src/telemetry/shapes.ts
+  h_54e5c83907823d 130-139,141
+tests/board/lifecycle.test.ts
+  h_54e5c83907823d 30-32,54,129,217,224,241,246-303,305-307,334,348,358
+tests/core/database/database.test.ts
+  h_54e5c83907823d 38,80
+tests/core/database/follow-up-migration.test.ts
+  h_54e5c83907823d 20
+tests/core/database/migration.test.ts
+  h_54e5c83907823d 31,57,91,122,146,191,225,244,283,331,364,434,470
+tests/core/database/old-migration.test.ts
+  h_54e5c83907823d 14,31,51,145,194,231,269,277-307
+tests/core/database/signal-step-migration.test.ts
+  h_54e5c83907823d 89
+tests/core/database/start-status-migration.test.ts
+  h_54e5c83907823d 27
+tests/core/database/status-migration.test.ts
+  h_54e5c83907823d 50
+tests/core/sync/rerun.test.ts
+  h_54e5c83907823d 1-96
+tests/telemetry/agent/end.test.ts
+  h_54e5c83907823d 180-185,194-197
+tests/telemetry/client.test.ts
+  h_54e5c83907823d 48-103
+tests/telemetry/pull-request/merge-runs.test.ts
+  h_54e5c83907823d 83-84
+tests/telemetry/pull-request/pull-request.test.ts
+  h_54e5c83907823d 173
+tests/telemetry/pull-request/rerun.test.ts
+  h_54e5c83907823d 1-147
+tests/tui/board/form/rerun.test.tsx
+  h_54e5c83907823d 1-124
+tests/tui/board/list/board.test.ts
+  h_54e5c83907823d 194-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "92acf8f63fc089e1f343468df40c2f174c8e225c",
+  "prompts": {},
+  "humans": {
+    "h_54e5c83907823d": {
+      "author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
