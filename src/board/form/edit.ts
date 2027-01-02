@@ -43,7 +43,7 @@ type About = { paragraphs: Paragraph[]; top: number };
  * choices, and `empty` says why a list has no values. A text step holds the text that the user types, `done` names what enter does,
  * `refuse` gives the reason that enter keeps the form open, or undefined, and `draft` the field and the base of the session of a draft,
  * whose text each change stores. A text step with `confirms` asks the user before an action: it shows the label of the text, what Lander
- * does after a yes, and a button for the yes and one for the no.
+ * does after a yes, and a button for the yes and one for the no. A confirm step asks the same question without a text input.
  */
 export type Step =
   | { kind: "confirm"; title: string; says: string; done: string; ends: () => Act }

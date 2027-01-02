@@ -146,7 +146,10 @@ export function bottomOf({ mode, notice, filter, closed, selected, item, unfolde
     case "editor":
       return mode.question === undefined ? keys(hintParts([["ctrl+s", mode.act.kind === "create" ? "create" : "save"], ["esc", "leave"]])) : asked(mode.question);
     case "detail": {
-      if (item !== undefined) return keys(hintParts([["enter", item.proposed.label], ["a", "other actions"], ["tab", "next"], ["esc", "close"]]), true);
+      if (item !== undefined) {
+        const others: Hint[] = item.others.length > 0 ? [["a", "other actions"]] : [];
+        return keys(hintParts([["enter", item.proposed.label], ...others, ["tab", "next"], ["esc", "close"]]), true);
+      }
       const enter = mode.target.kind === "issue" && mode.target.field === "lifecycle" ? `${unfolded.has(mode.target.id) ? "hide" : "show"} steps` : "edit";
       const fields: Hint[] = mode.target.kind !== "issue" ? [] : isItemId(mode.target.field) ? [["tab", "field"]] : [["tab", "field"], ["enter", enter]];
       return keys(hintParts([...fields, ["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);

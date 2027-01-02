@@ -6,7 +6,7 @@ import { dataFolder, openUserDatabase } from "../../../src/core/database.ts";
 import { type FollowUp, readFollowUps } from "../../../src/core/sync/follow-up.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
 import { agentOf } from "../../../src/telemetry/agent.ts";
-import { board, github, keys, select, type Shown } from "./scene.tsx";
+import { board, click, github, keys, select, type Shown } from "./scene.tsx";
 
 const open = "The guide does not name the limit of an export.";
 const rule = keys("enter Create the Issue  a other actions  tab next  esc close");
@@ -29,13 +29,6 @@ async function ended(action: FollowUp["action"] = "create", options?: Parameters
   const pane = await shown.waitFor((lines) => lines.includes("  Follow-up"));
   expect(pane.join("\n")).not.toContain("Closing report");
   return shown;
-}
-
-/** Clicks the button whose label is `label`, the first one from the top. */
-async function click({ setup, waitFor }: Shown, label: string) {
-  const lines = await waitFor((shown) => shown.some((line) => line.includes(label)));
-  const y = lines.findIndex((line) => line.includes(label));
-  await setup.mockMouse.click(Bun.stringWidth(lines[y]?.slice(0, lines[y].indexOf(label)) ?? "") + 1, y);
 }
 
 /** The text of the lines inside the border of a popup over the pane. */

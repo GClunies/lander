@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
+import { gateSettingOf } from "../../core/config/gates.ts";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { readWorkRows, type WorkRows } from "../../core/rows.ts";
 import { settingsOf } from "../../core/rungs/rungs.ts";
-import { openBlockers, type Stage, stage } from "../../core/stage.ts";
-import type { Change } from "../../core/sync/change.ts";
+import { isFinal, openBlockers, type Stage, stage } from "../../core/stage.ts";
+import { automaticClosePrefix, type Change, closeChanges } from "../../core/sync/change.ts";
 import { deriveWrite } from "../../core/sync/write.ts";
 import type { GitHub } from "../github.ts";
 import type { Poll } from "../pull-request/pull-request.ts";
@@ -19,15 +20,6 @@ export function connectWriters(github: GitHub, linear: Linear): Writers {
   return { github: githubWriter(github), linear: linearWriter(linear) };
 }
 
-/**
- * The change that closes a landed Issue in each Tracker. A Linear Issue closes by its workflow state, so its close is a write of the
- * status to the first done state of its team, with the workflow state as its base, and a person who moves the Issue first keeps it.
- */
-const closes = {
-  github: { field: "state", kind: "set", value: "closed" },
-  linear: { field: "status", kind: "set", value: { project: null, name: null } },
-} as const satisfies Record<TrackerName, Change>;
-
 /** The change to a status by its name: on GitHub in each Project of the Issue, and not its issue status, and in Linear its workflow state. */
 function toStatus(tracker: TrackerName, name: string): Change {
   return { field: "status", kind: "set", value: { project: tracker === "github" ? "each" : null, name } };
@@ -40,6 +32,7 @@ function toStatus(tracker: TrackerName, name: string): Change {
  */
 type WorkIssue = {
   work_id: number;
+  repo: string;
   issue_id: number;
   agent_id: number;
   project_id: number | null;
@@ -66,19 +59,24 @@ function startWrites(issue: WorkIssue, rows: WorkRows, current: Stage): Derived[
 
 /**
  * The writes that the start of the agent and the stage of the Issue ask of its Tracker, each with the source ID that names it. An Issue
- * whose agent works gets its started status, as `startWrites` gives it. A landed Issue that is open closes, and a landed GitHub Issue gets
- * the status "Done" when Lander set the status of a rung on it (`ARCH-TRACKER-008`). A merge commit that is live on a rung with a `status`
+ * whose agent works gets its started status, as `startWrites` gives it. A done Issue closes only with `close_issue = "auto"`. A GitHub
+ * Project can close its Issue on "Done", so that Status waits for the same gate or a closed Issue. A merge commit live on a rung with a `status`
  * sets the status, one time for the commit and the rung, so a fix PR whose merge commit climbs again sets it again.
  */
 function writesOf(db: Database, config: Config, issue: WorkIssue): Derived[] {
   const rows = readWorkRows(db, issue.work_id);
   const current = stage(rows);
-  if (current.kind === "landed") {
+  if (isFinal(current)) {
+    const repo = config.repos.find(({ name }) => name === issue.repo);
+    if (repo === undefined) return [];
+    const autoClose = gateSettingOf(config.gates, repo, "close_issue").mode === "auto";
+    if (issue.state === "open" && !autoClose) return [];
     const landed = landedStatuses[issue.tracker];
-    const statusDone = db.query<{ id: number }, [number]>("SELECT id FROM write WHERE issue_id = ? AND source_id GLOB 'status:*' AND outcome = 'done'").get(issue.issue_id) !== null;
+    const statusDone = current.kind === "landed" && landed !== undefined &&
+      db.query<{ id: number }, [number]>("SELECT id FROM write WHERE issue_id = ? AND source_id GLOB 'status:*' AND outcome = 'done'").get(issue.issue_id) !== null;
     return [
-      ...(issue.state === "open" ? [{ source_id: `closed:${issue.tracker}:${issue.source_id}`, change: closes[issue.tracker] }] : []),
-      ...(landed !== undefined && statusDone ? [{ source_id: `landed_status:${issue.tracker}:${issue.source_id}`, change: toStatus(issue.tracker, landed) }] : []),
+      ...(issue.state === "open" ? [{ source_id: `${automaticClosePrefix}${issue.tracker}:${issue.source_id}`, change: closeChanges[issue.tracker] }] : []),
+      ...(statusDone ? [{ source_id: `landed_status:${issue.tracker}:${issue.source_id}`, change: toStatus(issue.tracker, landed) }] : []),
     ];
   }
   if (current.kind !== "qa") return startWrites(issue, rows, current);
@@ -98,11 +96,11 @@ export async function writeTrackers(poll: Poll, writers: Writers, config: Config
   // A pending status write of the user is newer than the status of the row, so the derivation waits for its outcome.
   const issues = db
     .query<WorkIssue, []>(
-      `SELECT work.id AS work_id, issue.id AS issue_id, work.agent_id, agent.project_id, issue.tracker, issue.source, issue.source_id, issue.state,
+      `SELECT work.id AS work_id, repo.name AS repo, issue.id AS issue_id, work.agent_id, agent.project_id, issue.tracker, issue.source, issue.source_id, issue.state,
         CASE WHEN agent.session IS NOT NULL AND work.start_status = coalesce(issue.status, 'null') AND issue.phase IN ('triage', 'backlog', 'planned')
           AND NOT EXISTS (SELECT 1 FROM write WHERE write.issue_id = issue.id AND write.field = 'status' AND write.outcome IS NULL)
         THEN (SELECT name FROM option WHERE option.tracker = issue.tracker AND option.source = issue.source AND option.start = 1) END AS started_status
-      FROM work JOIN issue ON issue.id = work.issue_id JOIN agent ON agent.id = work.agent_id ORDER BY work.id`,
+      FROM work JOIN issue ON issue.id = work.issue_id JOIN repo ON repo.id = issue.repo_id JOIN agent ON agent.id = work.agent_id ORDER BY work.id`,
     )
     .all();
   for (const issue of issues) {

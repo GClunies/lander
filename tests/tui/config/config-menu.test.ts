@@ -81,6 +81,7 @@ const secondPage = [
     row("gates.start_project", "ask · default"),
     row("gates.post_review", "ask · default"),
     row("gates.end_agent", "ask · default"),
+    row("gates.close_issue", "ask · default"),
     row("review_queue.enabled", "true · default"),
     row("review_queue.only_matching", "false · default"),
     row("review_queue.rules", "[] · default"),
@@ -182,7 +183,7 @@ test(
     await using screen = await openScreen(files.home, { cols, rows });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     const yesLine = (value: string) => `  │ › ${row("merge answer of repo", value)}`.padEnd(97) + "│";
-    const yesAt = 33;
+    const yesAt = 34;
     const mergeAt = 20;
 
     screen.press(",");

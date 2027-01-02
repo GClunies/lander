@@ -10,6 +10,7 @@ const each = table({
   start_project: withDefault(mode, "ask"),
   post_review: withDefault(mode, "ask"),
   end_agent: withDefault(mode, "ask"),
+  close_issue: withDefault(mode, "ask"),
 });
 
 /** The mode of each gate of one Repo. */

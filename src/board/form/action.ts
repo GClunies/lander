@@ -14,7 +14,7 @@ export function isItemId(stop: string): stop is ItemId {
  * action does. The proposed action changes something outside the board, so it opens its confirm. `others` are the other actions, and `title`
  * is the title of the popup that lists each action.
  */
-export type ActionItem = { id: ItemId; title: string; text: string; proposal: string; proposed: { label: string; menuLabel?: string; confirm: () => Step }; others: Choice[] };
+export type ActionItem = { id: ItemId; title: string; text: string; proposal?: string; proposed: { label: string; menuLabel?: string; confirm: () => Step }; others: Choice[] };
 
 /** What a click presses: a key of the popup, or a key on an item or on the heading of the Lifecycle in the detail pane, which the click selects first. */
 export type Button = { key: "return" | "escape" } | { key: "return" | "a"; item: ItemId | "lifecycle" };
@@ -25,14 +25,14 @@ export function buttonParts(key: string | undefined, label: string, button: Butt
   return [part(" "), ...(key === undefined ? [] : [part(`${key} `, { color: "accent", bold: true })]), part(`${label} `)];
 }
 
-/** The lines under the text of an item, `size` cells wide: what Lander proposes, then a button for it and one for the other actions. */
-export function actionLines({ id, proposal, proposed }: ActionItem, selected: boolean, size: number): Line[] {
+/** The lines under an item: its proposal when it has one, then the buttons of its actions. */
+export function actionLines({ id, proposal, proposed, others }: ActionItem, selected: boolean, size: number): Line[] {
   const indented = (by: number, parts: Part[]) => line([{ text: " ".repeat(by) }, ...parts], size, selected);
   const key = (name: string) => (selected ? name : undefined);
-  return [
-    ...wrapParts([{ text: "→ Proposed: ", color: "muted", whole: true }, { text: plain(proposal) }], size - 7).map((parts, at) => indented(at === 0 ? 4 : 6, parts)),
-    indented(6, [...buttonParts(key("enter"), proposed.label, { key: "return", item: id }), { text: "  " }, ...buttonParts(key("a"), "Other actions", { key: "a", item: id })]),
-  ];
+  const lines = proposal === undefined ? [] : wrapParts([{ text: "→ Proposed: ", color: "muted", whole: true }, { text: plain(proposal) }], size - 7);
+  const buttons = buttonParts(key("enter"), proposed.label, { key: "return", item: id });
+  if (others.length > 0) buttons.push({ text: "  " }, ...buttonParts(key("a"), "Other actions", { key: "a", item: id }));
+  return [...lines.map((parts, at) => indented(at === 0 ? 4 : 6, parts)), indented(6, buttons)];
 }
 
 /** The popup of the confirm of the proposed action. */

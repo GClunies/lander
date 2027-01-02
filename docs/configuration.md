@@ -174,6 +174,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step
 | `start_project` | `"ask"` | starts an agent for a Project. Press `y` at the question of the board or of `lander start`. |
 | `post_review` | `"ask"` | posts a review of the PR of another person. The review agent shows its draft in its tab and asks you there. Ask it for changes, or say yes, and it posts the review one time. With `"auto"`, it posts the review when the draft is done. A review keeps the gate that it had at its start. |
 | `end_agent` | `"ask"` | ends an agent whose work is done. At the done fact, the agent runs the after-merge steps of the agent instructions of the Repo, writes its closing report in its tab, and asks you there, with the name of each thing that is still open. You can go on in the chat first, for example to ask for one more step. After a yes, it adds what is still open as follow-ups of its Issue, and runs `lander end` with the report. With `"auto"`, it does both right after the report. Then Lander closes its tab, removes its worktree, and deletes its local branch. An agent keeps the gate that it had at its start. |
+| `close_issue` | `"ask"` | closes a done Issue. In the detail pane on the board, choose `Close the Issue` under `Lifecycle` and confirm once. You can do this even after the agent ends. With `"auto"`, Lander closes an open Issue once when it is done, with or without QA rungs. If you reopen it, Lander leaves it open. |
 
 `config.toml` sets the gates in three layers:
 
@@ -183,7 +184,7 @@ Each [gate](../GLOSSARY.md) below is `"ask"` or `"auto"`. With `"ask"`, the step
 
 For each gate, the most specific table that sets the gate wins. A Repo with no table of its own uses the table of its owner, then `[gates]`. A gate that no table sets has its default. Lander matches the names of owners and Repos in any case, as GitHub does.
 
-Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, the gates `merge`, `promote_prod`, `start_project`, and `end_agent` are `"ask"` when the tables of one of them give `"ask"`. A review uses the gate `post_review` of the GitHub repository of its PR. A Repo with no GitHub repository uses `[gates]`.
+Lander matches the tables to the GitHub repositories in the `github` list of a Repo. If the list names more than one, the gates `merge`, `promote_prod`, `start_project`, `end_agent`, and `close_issue` are `"ask"` when the tables of one of them give `"ask"`. A review uses the gate `post_review` of the GitHub repository of its PR. A Repo with no GitHub repository uses `[gates]`.
 
 This example gives the Repos of work more stops than personal Repos:
 
@@ -194,6 +195,7 @@ merge = "auto"
 promote_prod = "auto"
 start_project = "auto"
 end_agent = "auto"
+close_issue = "auto"
 
 [gates."crexi/*"]
 merge = "ask"
@@ -201,16 +203,17 @@ promote_prod = "ask"
 start_project = "ask"
 post_review = "ask"
 end_agent = "ask"
+close_issue = "ask"
 
 [gates."crexi/data"]
 merge = "auto"
 ```
 
-| Repo | `merge` | `promote_prod` | `start_project` | `post_review` | `end_agent` |
-|---|---|---|---|---|---|
-| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` | `"auto"` |
-| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
-| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
+| Repo | `merge` | `promote_prod` | `start_project` | `post_review` | `end_agent` | `close_issue` |
+|---|---|---|---|---|---|---|
+| `octocat/dotfiles`, a personal Repo | `"auto"` | `"auto"` | `"auto"` | `"ask"` | `"auto"` | `"auto"` |
+| `crexi/web`, a Repo of work | `"ask"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
+| `crexi/data`, a Repo of work with a merge queue | `"auto"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` | `"ask"` |
 
 The `.lander.toml` of a Repo can also set a gate to `"ask"`. That `"ask"` wins over each table of `config.toml`. See the next section.
 
@@ -272,7 +275,7 @@ The merge of a PR to `develop` puts the commit on dev. Dev is live when `develop
 | `rungs.qa_check` | `qa_check = "./scripts/check-staging.sh"` | No value | A command that checks the live deploy after a QA pass on the rung. Telemetry runs it after the QA report of the agent passes, in the folder of the Repo, with the merge commit as its last argument. The rung passes only when the command exits with 0. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure. With no value, the QA report decides alone. |
 | `rungs.status` | `status = "In QA (staging)"` | No value | The name of a status of the Tracker. When the merge commit of an Issue is live on the rung, Lander sets the status on the Issue one time: the workflow state of the Linear team with this name, or the option of the Status field with this name in each open GitHub Project of the Issue that has it. When a person changed the status in the Tracker after the last read of Lander, Lander skips the write and keeps the status of the person. With no value, Lander writes nothing to the Issue. The README tells which automations of Linear and GitHub Projects to turn on with it. |
 | `branch_prefix` | `branch_prefix = "feature/"` | No value | The start of the branch of each agent worktree of this Repo, used as written. It wins over `agent.branch_prefix` of `config.toml`. With no value, the Repo uses `agent.branch_prefix`. A blank value is an error. The key goes above the first table of the file. |
-| `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. With `merge = "ask"`, the merge question offers only the answers "this PR only" and "no", and Lander ignores a stored yes for every PR of this Repo. |
+| `merge`, `promote_prod`, `start_project`, `post_review`, `end_agent`, `close_issue` | `merge = "ask"` | No value | `"ask"` makes the gate of this Repo wait for the yes of the user, whatever `config.toml` sets. A Repo cannot set a gate to `"auto"`. Only `config.toml` can do that. With `merge = "ask"`, the merge question offers only the answers "this PR only" and "no", and Lander ignores a stored yes for every PR of this Repo. |
 
 ### Strategies
 
@@ -316,7 +319,9 @@ Lander writes one `qa_run` row for the merge commit that is live on the rung, an
 
 A rung with a `qa_check` does not take the word of the agent alone. After a QA pass, telemetry runs the command one time in the folder of the Repo, with the merge commit as its last argument, and the board shows `QA check` while it waits for the run. The command comes from the `.lander.toml` when the agent reports, never from the evidence. Exit code 0 passes the rung. Another exit code, a run of more than 60 seconds, or a shell that cannot start is a QA failure, and the agent opens a fix PR. A QA failure in the report stays a failure, whatever the check gives.
 
-After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, and after each workflow run that the merge started passed, the Issue or request is landed, and telemetry closes the Issue if GitHub or Linear did not close it. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
+After a QA pass, the merge commit climbs to the next rung. After a QA pass on the last rung, and after each workflow run that the merge started passed, the Issue or request is landed. After a QA failure, the agent opens a fix PR for the same Issue. The merge commit of the fix climbs again from the first rung.
+
+The [`close_issue` gate](#gates) applies when the Issue is done. With QA rungs, that means landed. With `rungs = []`, it means the PR merged and each workflow run that the merge started passed. By default, you close the Issue on the board. With `close_issue = "auto"`, Lander closes it for you. If your Tracker closes Issues at merge, [change its merge settings](../README.md#who-closes-an-issue) to keep them open until then.
 
 ## Add a kind
 

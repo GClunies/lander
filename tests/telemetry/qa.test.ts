@@ -163,6 +163,17 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
   return { ...scenery, id, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
 }
 
+test("removing a Repo that asks before closing does not let the global gate close its done Issue", async () => {
+  const { control, db, poll, stageOf, telemetry, writes } = await climbing('[gates]\nclose_issue = "auto"', 'rungs = []\nclose_issue = "ask"');
+  await poll();
+  expect(stageOf()?.kind).toBe("no-qa-rungs");
+  control.config.repos = [];
+  await poll();
+  telemetry.stop();
+  expect(writes).toEqual([]);
+  expect(readWrites(db, { issue: 1 })).toEqual([]);
+});
+
 test("the first prompt states what done means for QA, the QA that the team prefers on each rung, and the QA report that Lander needs", async () => {
   const { starts, telemetry } = await climbing();
   expect(starts[0]?.prompt).toContain(
@@ -191,7 +202,7 @@ test("with no qa part and no QA skill in the config, the first prompt gives a ge
 });
 
 test("a pass on each rung in order moves the Issue to the promotion of the next rung, the status of each rung that has one goes on the Issue one time, and a pass on the last rung lands it and closes its Issue one time", async () => {
-  const { db, control, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing();
+  const { db, control, world, merge, poll, stageOf, facts, telemetry, writes, warnings } = await climbing('[gates]\npromote_prod = "auto"\nclose_issue = "auto"\n');
   const rung = (id: number, name: "dev" | "staging" | "prod") => ({ pull_request_id: 1, commit: merge, rung: { id, name } });
   await poll();
   expect(stageOf()).toEqual({ kind: "merged", next: rung(1, "dev"), reason: "waiting for dev" });

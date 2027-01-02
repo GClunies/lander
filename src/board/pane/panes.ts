@@ -7,6 +7,7 @@ import { type AgentEnd, readAgentEnd } from "../../core/agent.ts";
 import type { Config } from "../../core/config/load.ts";
 import { type FollowUp, readFollowUps } from "../../core/sync/follow-up.ts";
 import { type IssueDetail, type AgentText, readAgentTexts, readIssueDetail, type Work } from "../../core/work.ts";
+import { closeOf } from "../form/close.ts";
 import { changedText, type Drafted, draftsOf, draftState, issueTexts, projectTexts } from "../form/draft.ts";
 import type { Form } from "../form/edit.ts";
 import { type Block, fieldBlocks, type Stop } from "../form/fields.ts";
@@ -125,7 +126,7 @@ type Shows = { selected: Stop; open: Form | undefined; unfolded: boolean; follow
 export function issueSections({ followUps, writes, drafts, ...rows }: IssueRows, { selected, open, unfolded, followUp = emptyFollowUpLive }: Shows, now: number, size: { width: number; height: number }): Section[] {
   const { stored, detail } = rows;
   const { width } = size;
-  const lifecycle = lifecycleLines(rows, unfolded, selected, now, width);
+  const lifecycle = lifecycleLines({ ...rows, ...closeOf(stored, detail, writes) }, unfolded, selected, now, width);
   const { title, rows: columns, body } = fieldBlocks(stored, writes, selected, open, width, size.height);
   const lines = (shown: Line[]): Section => ({ kind: "lines", lines: shown });
   const block = ({ fields, lines: shown, outcomes }: Block): Section[] => [{ kind: "fields", fields, lines: shown }, ...(outcomes.length === 0 ? [] : [lines(outcomes)])];
@@ -134,7 +135,8 @@ export function issueSections({ followUps, writes, drafts, ...rows }: IssueRows,
     ...columns.flatMap(block),
     lines([blank(width)]),
     { kind: "fields", fields: ["lifecycle"], lines: lifecycle.head },
-    ...(lifecycle.item === undefined ? [] : [{ kind: "fields" as const, fields: [lifecycle.item], lines: lifecycle.now }]),
+    // Keep this slot when the action disappears so the indexed pane still scrolls to the right field.
+    lifecycle.item === undefined ? lines(lifecycle.now) : { kind: "fields", fields: [lifecycle.item], lines: lifecycle.now },
     lines(lifecycle.steps),
     ...followUpSections(followUps, stored, detail.repo, selected, size, followUp),
     lines([...draftLines(drafts, [], issueLook, width), blank(width)]),

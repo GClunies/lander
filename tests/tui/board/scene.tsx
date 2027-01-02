@@ -134,3 +134,10 @@ export function select({ setup }: Shown, at: number) {
 /** The lines of the list under the owner line acme: the Repo, Billing, #14, Payments, DATA-1, No Project, DATA-2, #15. */
 export const github = 2;
 export const linear = 4;
+
+/** Clicks the button whose label is `label`, the first one from the top. */
+export async function click({ setup, waitFor }: Shown, label: string) {
+  const lines = await waitFor((shown) => shown.some((line) => line.includes(label)));
+  const y = lines.findIndex((line) => line.includes(label));
+  await setup.mockMouse.click(Bun.stringWidth(lines[y]?.slice(0, lines[y].indexOf(label)) ?? "") + 1, y);
+}

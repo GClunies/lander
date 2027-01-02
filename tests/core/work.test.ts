@@ -320,8 +320,10 @@ test("the detail of an Issue has its stage, its PRs newest first, its newest PR 
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'h2', 'lint', 'passed'), (2, 'h0', 'old', 'failed'), (1, 'h1', 'test', 'failed');
     INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ('t1', 2, 0), ('t2', 2, 1), ('t3', 1, 0);
   `);
-  expect(readIssueDetail(db, await configOf(), 1)).toEqual({
+  const config = await configOf('github = ["GClunies/lander"]\n[gates."gclunies/lander"]\nclose_issue = "auto"\n');
+  expect(readIssueDetail(db, config, 1)).toEqual({
     repo: "lander",
+    close_issue: "auto",
     url: "https://github.com/GClunies/lander/issues/9",
     stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
     older_open: false,
@@ -359,6 +361,7 @@ test("the detail of an Issue has its stage, its PRs newest first, its newest PR 
 
 test("the detail of an Issue with no agent has no PR, no start, and no time of done", async () => {
   expect(readIssueDetail(seeded(), await configOf(), 2)).toMatchObject({
+    close_issue: "ask",
     stage: { kind: "blocked", blockers: ["#9"] },
     agent_id: null,
     pullRequests: [],
