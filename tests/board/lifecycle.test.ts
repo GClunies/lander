@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { closeOf } from "../../src/board/form/close.ts";
-import { type Line, needsMarks } from "../../src/board/lines.ts";
+import type { Line } from "../../src/board/lines.ts";
 import { lifecycleLines, type LifecycleRows } from "../../src/board/pane/lifecycle.ts";
 import type { StoredIssue } from "../../src/core/sync/values.ts";
 import type { IssueDetail } from "../../src/core/work.ts";
@@ -51,7 +51,7 @@ const detail: IssueDetail = {
 const climb = { pull_request_id: 1, commit: "ccccccc333", rung: { id: 3, name: "prod" } } as const;
 
 type Given = { detail?: Partial<IssueDetail>; agent?: LifecycleRows["agent"] | null; state?: "open" | "closed" };
-const works: LifecycleRows["agent"] = { state: { kind: "working" }, session: true, allDone: false };
+const works: LifecycleRows["agent"] = { state: { kind: "working" }, allDone: false };
 const rowsOf = ({ detail: more = {}, agent = works, state = "open" }: Given): LifecycleRows => {
   const stored: StoredIssue = { id: 14, repo_id: 1, key: "#14", source_id: "i14", tracker: "github", source: "acme/data", values: { ...values, state } };
   const issue = { ...detail, ...more };
@@ -61,7 +61,6 @@ const text = (lines: Line[]) => lines.map(({ parts }) => parts.map((part) => par
 const unstarted: Given = { agent: null };
 const noAgent = { agent_id: null, started_at: null } as const;
 
-const goTo = "    t go to the agent tab";
 const cases: [name: string, given: Given, line: string, sentence: string[]][] = [
   [
     "blocked",
@@ -73,56 +72,56 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
     "blocked with an agent",
     { detail: { blockers: ["#12"], stage: { kind: "blocked", blockers: ["#12"], reason: "blocked by #12" } } },
     "  ✓ Agent › · PR › · CI › · Review › · Merged › · QA › · Done  blocked",
-    ["  ○ Blocked by #12. No PR yet. Its agent runs.                t go to the agent tab"],
+    ["  ○ Blocked by #12. No PR yet. Its agent runs."],
   ],
   [
     "ready",
     { ...unstarted, detail: { ...noAgent, stage: { kind: "ready", reason: "no agent yet" } } },
     "  · Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
-    ["  ◔ Ready. Nothing blocks it.                                 ⇧enter start an agent"],
+    ["  ◔ Ready. Nothing blocks it."],
   ],
-  ["agent works", {}, "  ● Agent › · PR › · CI › · Review › · Merged › · QA › · Done", ["  ● No PR yet. The agent works.                               t go to the agent tab"]],
+  ["agent works", {}, "  ● Agent › · PR › · CI › · Review › · Merged › · QA › · Done", ["  ● No PR yet. The agent works."]],
   [
     "conflict",
     { detail: { newest, stage: { kind: "conflict", pull_request_id: 1, base: "main", reason: "conflicts with main" } } },
     "  ✓ Agent › ✕ PR 52 › · CI › · Review › · Merged › · QA › · Done",
-    ["  ✕ PR 52 conflicts with main. The agent updates the branch.  t go to the agent tab"],
+    ["  ✕ PR 52 conflicts with main. The agent updates the branch."],
   ],
   [
     "CI failed",
     { detail: { newest, stage: { kind: "ci", failed: true, reason: "check `test` failed" } } },
     "  ✓ Agent › ✓ PR 52 › ✕ CI › · Review › · Merged › · QA › · Done",
-    ["  ✕ CI failed on PR 52: check `test` failed. The agent works on it.", goTo],
+    ["  ✕ CI failed on PR 52: check `test` failed. The agent works on it."],
   ],
   [
     "in review",
     { detail: { newest, stage: { kind: "in-review", reason: "waiting for an answer to alice" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ● Review › · Merged › · QA › · Done",
-    ["  ● PR 52 is in review, waiting for an answer to alice. The agent answers.", goTo],
+    ["  ● PR 52 is in review, waiting for an answer to alice. The agent answers."],
   ],
   [
     "needs you, stuck in review",
     { agent: { ...works, state: { kind: "needs_you", reason: "stuck" } }, detail: { newest, stage: { kind: "in-review", reason: "waiting for an answer to alice" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ■ Review › · Merged › · QA › · Done",
-    ["  ■ Needs you: the agent stopped. PR 52 is in review, waiting for an answer to", "    alice.                                                    t go to the agent tab"],
+    ["  ■ Needs you: the agent stopped. PR 52 is in review, waiting for an answer to", "    alice."],
   ],
   [
     "needs you, a question about a failed run",
     { agent: { ...works, state: { kind: "needs_you", reason: "question" } }, detail: { newest, stage: { kind: "ci", failed: true, reason: "check `test` failed" } } },
     "  ✓ Agent › ✓ PR 52 › ? CI › · Review › · Merged › · QA › · Done",
-    ["  ? Needs you: the agent asks a question. CI failed on PR 52: check `test` failed.", "    t answer in the agent tab"],
+    ["  ? Needs you: the agent asks a question. CI failed on PR 52: check `test` failed."],
   ],
   [
     "mergeable",
     { detail: { newest, merge: "auto", stage: { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ● Merged › · QA › · Done",
-    ["  ● PR 52 is mergeable, approved by alice. The agent turns on auto-merge, and then", "    GitHub decides the merge.                                 t go to the agent tab"],
+    ["  ● PR 52 is mergeable, approved by alice. The agent turns on auto-merge, and then", "    GitHub decides the merge."],
   ],
   [
     "mergeable, and the user merges",
     { detail: { newest, merge: "leave", stage: { kind: "mergeable", pull_request_id: 1, reason: "approved by alice" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ! Merged › · QA › · Done",
-    ["  ! Needs you: merge PR 52 on GitHub. PR 52 is mergeable, approved by alice.", goTo],
+    ["  ! Needs you: merge PR 52 on GitHub. PR 52 is mergeable, approved by alice."],
   ],
   [
     "a run after the merge failed",
@@ -133,13 +132,13 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
       },
     },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✕ QA › · Done",
-    ["  ✕ The release job failed on main after the merge. The agent works on it.", goTo],
+    ["  ✕ The release job failed on main after the merge. The agent works on it."],
   ],
   [
     "a promotion that waits for the yes",
     { detail: { newest: merged, stage: { kind: "qa-passed", rung: "staging", next: climb, waits: { kind: "yes" }, reason: "press y to allow the promotion to prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ! QA › · Done",
-    ["  ! Needs you: press y on its line in the list to allow the promotion to prod. QA", "    passed on staging.                                        t go to the agent tab"],
+    ["  ! Needs you: press y on its line in the list to allow the promotion to prod. QA", "    passed on staging."],
   ],
   [
     "done and closed",
@@ -149,15 +148,15 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
   ],
   [
     "done, and the agent asks to end",
-    { agent: { session: true, allDone: true, state: { kind: "needs_you", reason: "question" } }, detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
+    { agent: { allDone: true, state: { kind: "needs_you", reason: "question" } }, detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ? Done",
-    ["  ? Needs you: the agent asks a question. Done now. PR 52 merged, and QA passed on", "    prod.                                                 t answer in the agent tab", "       Close the Issue"],
+    ["  ? Needs you: the agent asks a question. Done now. PR 52 merged, and QA passed on", "    prod.", "       Close the Issue"],
   ],
   [
     "done while the agent runs and waits for the user to close the Issue",
     { detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ! Done",
-    ["  ! Needs you: close the Issue. Done now. PR 52 merged, and QA passed on prod.", goTo, "       Close the Issue"],
+    ["  ! Needs you: close the Issue. Done now. PR 52 merged, and QA passed on prod.", "       Close the Issue"],
   ],
   [
     "done and Lander closes it",
@@ -181,19 +180,19 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
     "closed while its agent runs with no PR",
     { state: "closed" },
     "  ● Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
-    ["  ⊘ Closed in GitHub with no PR.                              t go to the agent tab"],
+    ["  ⊘ Closed in GitHub with no PR."],
   ],
   [
     "in CI with an open blocker",
     { detail: { newest, blockers: ["#12"], stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" } } },
     "  ✓ Agent › ✓ PR 52 › ● CI › · Review › · Merged › · QA › · Done  blocked",
-    ["  ● CI runs on PR 52. The agent waits for it.                 t go to the agent tab"],
+    ["  ● CI runs on PR 52. The agent waits for it."],
   ],
   [
     "behind a closed PR while an older PR is open",
     { detail: { newest, older_open: true, stage: { kind: "started", reason: "PR 52 closed with no merge" } } },
     "  ● Agent › · PR 52 › · CI › · Review › · Merged › · QA › · Done",
-    ["  ● PR 52 closed with no merge. An older PR is still open.    t go to the agent tab"],
+    ["  ● PR 52 closed with no merge. An older PR is still open."],
   ],
   [
     "of an agent with no tab",
@@ -202,28 +201,40 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
     ["  ○ No PR yet. No agent runs on it."],
   ],
   [
-    "of a lost agent with no session",
-    { agent: { session: false, allDone: false, state: { kind: "needs_you", reason: "lost" } } },
-    "  ■ Agent › · PR › · CI › · Review › · Merged › · QA › · Done".replace("■", needsMarks.lost.glyph),
-    [`  ${needsMarks.lost.glyph} Needs you: Lander lost contact with the agent. No PR yet.`, "    t remove the agent, which has no session"],
+    "waiting for permission",
+    { agent: { ...works, state: { kind: "needs_you", reason: "permission" } } },
+    "  ! Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+    ["  ! Needs you: the agent asks for a permission. No PR yet."],
+  ],
+  [
+    "waiting for sign-in",
+    { agent: { ...works, state: { kind: "needs_you", reason: "auth" } } },
+    "  ! Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+    ["  ! Needs you: the agent needs a sign-in. No PR yet."],
+  ],
+  [
+    "of a lost agent",
+    { agent: { ...works, state: { kind: "needs_you", reason: "lost" } } },
+    "  ✕ Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+    ["  ✕ Needs you: Lander lost contact with the agent. No PR yet."],
   ],
   [
     "merged and can go to dev",
     { detail: { newest: merged, stage: { kind: "merged", next: { ...climb, rung: { id: 1, name: "dev" } }, waits: { kind: "agent" }, reason: "waiting for dev" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ● QA › · Done",
-    ["  ● PR 52 merged, waiting for dev. The agent promotes it, and Lander tells it when", "    it is live.                                               t go to the agent tab"],
+    ["  ● PR 52 merged, waiting for dev. The agent promotes it, and Lander tells it when", "    it is live."],
   ],
   [
     "waiting for the approval of its promotion PR",
     { detail: { newest: merged, stage: { kind: "merged", next: climb, waits: { kind: "approval", number: 60 }, reason: "waiting for an approval of promotion PR 60" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ! QA › · Done",
-    ["  ! Needs you: approve promotion PR 60 to prod on GitHub. PR 52 merged.", goTo],
+    ["  ! Needs you: approve promotion PR 60 to prod on GitHub. PR 52 merged."],
   ],
   [
     "done while its Project agent has other Issues",
     { state: "closed", detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ✓ Done",
-    ["  ✓ Done now. PR 52 merged, and QA passed on prod. The agent works on its other", "    Issues.                                                   t go to the agent tab"],
+    ["  ✓ Done now. PR 52 merged, and QA passed on prod. The agent works on its other", "    Issues."],
   ],
 ];
 

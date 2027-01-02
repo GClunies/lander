@@ -13,6 +13,8 @@ const line: Item = {
   issue: issue(1, "Add invoice export", { kind: "ready", reason: "no agent yet" }),
 };
 const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: false, selected: line, item: undefined, unfolded: new Set<number>() } as const;
+const lifecycle = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "lifecycle" } } } as const;
+const ready = { stage: "ready", agent: undefined } as const;
 /** The rule `size` wide with `keys` set into it at the right. */
 const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
@@ -27,8 +29,9 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, closed: 0, total: 3, plan: null, open: true } as const;
   const detail = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "projects" } } } as const;
   const projectPane = { ...list, mode: { kind: "detail", target: { kind: "project", id: 1, repo: "data" } } } as const;
+  const textsPane = { ...list, mode: { kind: "detail", target: { kind: "texts", id: 1 } } } as const;
   const help = { ...list, mode: { kind: "help", under: { kind: "list" }, offset: 0 } } as const;
-  const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail, projectPane];
+  const views = [{ ...list, selected: owner }, { ...list, selected: { ...owner, open: false } }, { ...list, selected: repo }, { ...list, selected: { ...repo, open: false } }, { ...list, selected: project }, list, detail, projectPane, textsPane];
   expect(views.map((view) => text(bottomLines(bottomOf(view), 80)))).toEqual([
     [rule("enter close owner  / filter  d show closed  ? all keys  q quit", 80)],
     [rule("enter open owner  / filter  d show closed  ? all keys  q quit", 80)],
@@ -38,12 +41,40 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
     [rule("enter open  / filter  d show closed  c columns  ? all keys  q quit", 80)],
     [rule("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", 80)],
     [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
+    [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
   ]);
-  const lifecycle = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "lifecycle" } } } as const;
   expect(text(bottomLines(bottomOf(lifecycle), 84))).toEqual([rule("tab field  enter show steps  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
   expect(text(bottomLines(bottomOf({ ...lifecycle, unfolded: new Set([1]) }), 84))).toEqual([rule("tab field  enter hide steps  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
   expect(text(bottomLines(bottomOf(help), 80))).toEqual([rule("j k wheel scroll  other key close  q quit", 80)]);
-  expect(views.map((view) => text(bottomLines(bottomOf(view), 40)))).toEqual(views.map(() => [rule("? all keys  q quit", 40)]));
+  expect(views.map((view) => text(bottomLines(bottomOf(view), 40)))).toEqual(views.map((view) => [rule(view === detail ? "esc close  ? all keys  q quit" : "? all keys  q quit", 40)]));
+  expect(text(bottomLines(bottomOf(detail), 36))).toEqual([rule("? all keys  q quit", 36)]);
+});
+
+test.each([
+  ["⇧enter start", ready],
+  ["t agent tab", { stage: "started", agent: { state: undefined, session: false } }],
+  ["t agent tab", { stage: "started", agent: { state: { kind: "working" }, session: true } }],
+  ["t agent tab", { stage: "started", agent: { state: { kind: "needs_you", reason: "stuck" }, session: true } }],
+  ["t answer", { stage: "started", agent: { state: { kind: "needs_you", reason: "question" }, session: true } }],
+  ["t answer", { stage: "started", agent: { state: { kind: "needs_you", reason: "permission" }, session: true } }],
+  ["t sign in", { stage: "started", agent: { state: { kind: "needs_you", reason: "auth" }, session: true } }],
+  ["t resume", { stage: "started", agent: { state: { kind: "needs_you", reason: "lost" }, session: true } }],
+  ["t remove agent", { stage: "started", agent: { state: { kind: "needs_you", reason: "lost" }, session: false } }],
+] as const)("the Issue keys put %s first and keep it through the first two cuts", (action, issue) => {
+  const view = { ...lifecycle, issue };
+  const bottom = bottomOf(view);
+  expect(text(bottomLines(bottom, 120))).toEqual([rule(`${action}  tab field  enter show steps  j k wheel scroll  esc close  ? all keys  q quit`, 120)]);
+  expect(text(bottomLines(bottom, 84))).toEqual([rule(`${action}  tab field  enter show steps  esc close  ? all keys  q quit`, 84)]);
+  expect(text(bottomLines(bottomOf({ ...view, unfolded: new Set([1]) }), 84))).toEqual([rule(`${action}  tab field  enter hide steps  esc close  ? all keys  q quit`, 84)]);
+  expect(text(bottomLines(bottom, 53))).toEqual([rule(`${action}  esc close  ? all keys  q quit`, 53)]);
+  expect(text(bottomLines(bottom, 40))).toEqual([rule("? all keys  q quit", 40)]);
+});
+
+test("a closed or blocked Issue with no agent has no start or tab action", () => {
+  for (const stage of [null, "blocked"] as const) {
+    const view = { ...lifecycle, issue: { stage, agent: undefined } };
+    expect(text(bottomLines(bottomOf(view), 37))).toEqual([rule("esc close  ? all keys  q quit", 37)]);
+  }
 });
 
 test("a kept filter never shrinks away, so keys too wide for the rule wrap above it with the filter", () => {
@@ -82,11 +113,11 @@ test("a question keeps its keys while a notice shows, shows the key of its answe
 });
 
 test("the keys of the detail pane name the proposed action and the other actions of the selected item, and no edit on an item with no action", () => {
-  const view = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "follow-up:1" } } } as const;
+  const view = { ...list, issue: ready, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "follow-up:1" } } } as const;
   const item: ActionItem = { id: "follow-up:1", title: "", text: "", proposal: "", proposed: { label: "Create the Issue", confirm: () => ({ kind: "list", title: "", choices: [], index: 0, filter: undefined }) }, others: [{ label: "Dismiss", current: false, choose: () => ({ kind: "close" }) }] };
   expect(text(bottomLines(bottomOf({ ...view, item }), 84))).toEqual([rule("enter Create the Issue  a other actions  tab next  esc close", 84)]);
   const close: ActionItem = { ...item, id: "lifecycle:1", proposed: { ...item.proposed, label: "Close the Issue" }, others: [] };
   const mode = { ...view.mode, target: { ...view.mode.target, field: close.id } };
   expect(text(bottomLines(bottomOf({ ...view, mode, item: close }), 84))).toEqual([rule("enter Close the Issue  tab next  esc close", 84)]);
-  expect(text(bottomLines(bottomOf(view), 84))).toEqual([rule("tab field  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
+  expect(text(bottomLines(bottomOf(view), 84))).toEqual([rule("⇧enter start  tab field  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
 });

@@ -15,7 +15,7 @@ import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
-import { agentInputsOf, agentStatesOf, alertBody, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { agentInputsOf, agentStatesOf, alertBody, issueContext, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { headerLines } from "./header/header.ts";
 import { columnsOf, itemLine, previewLines, shownRows, spaced } from "./list.ts";
 import { boardColumns } from "./config/columns.ts";
@@ -231,11 +231,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
         if (lost) reload();
       });
   };
-  /** The agent of the Issue of the detail pane, if it runs. */
-  const paneAgent = () => {
+  const paneIssue = () => {
     const pane = mode();
     const issue = pane.kind === "detail" && pane.target.kind === "issue" ? data().work.issues.find(({ id }) => id === pane.target.id) : undefined;
-    return data().work.agents.find((row) => row.id === issue?.agent_id);
+    return issueContext(issue, inputs());
   };
   const goToTab = (row: AgentRow | undefined) => row !== undefined && goTo(row);
   /** The Issue or the request of the selected line, with its stage and its agent. */
@@ -353,7 +352,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
     { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
     { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, or the review of the PR of the review queue", list: startSelected, detail: startShown },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneAgent()) },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneIssue().agent?.row) },
     { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: reviews.skip },
     { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
     { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: endSelected },
@@ -424,7 +423,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected(), item: writes.item(), unfolded: writes.unfolded() }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected(), issue: paneIssue(), item: writes.item(), unfolded: writes.unfolded() }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {

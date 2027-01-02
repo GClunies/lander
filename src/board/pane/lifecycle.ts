@@ -8,7 +8,7 @@ import { actionLines, type ItemId } from "../form/action.ts";
 import type { IssueClose } from "../form/close.ts";
 import type { Stop } from "../form/fields.ts";
 import { lifecycleItemId, listed, type MergeFailure, rerunItem, runShortName } from "../form/rerun.ts";
-import { ago, capital, counted, type Hint, hintParts, type Line, line, needsMarks, outcomeParts, type Part, plain, popupMarker, widthOf, wrapParts } from "../lines.ts";
+import { type AgentContext, ago, capital, counted, type Line, line, needsMarks, outcomeParts, type Part, plain, popupMarker, widthOf, wrapParts } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 
 /** A step of the Lifecycle: a step that signals stand under, or the start or the end of the agent, which give no signal. */
@@ -52,11 +52,8 @@ const currentSteps: Record<Stage["kind"], Step | null> = {
   "no-qa-rungs": null,
 };
 
-/**
- * The agent of an Issue that runs: its state when its harness gave one, whether it has a session, which a resume needs, and whether each of its
- * Issues is done.
- */
-export type RunningAgent = { state: AgentState | undefined; session: boolean; allDone: boolean };
+/** The state of the running agent and whether all its work is done. */
+export type RunningAgent = Pick<AgentContext, "state" | "allDone">;
 /** What the Lifecycle of an Issue shows: the Issue, its rows, and its agent while the agent runs. */
 export type LifecycleRows = { stored: Pick<StoredIssue, "id" | "key" | "tracker" | "source" | "values">; detail: IssueDetail; agent: RunningAgent | undefined } & IssueClose;
 
@@ -197,20 +194,20 @@ function actor({ stage, merge, newest, agent_id, older_open }: Staged, agent: Ru
   }
 }
 
-/** What the agent needs from the user for each reason, and what `t` does then. */
-const needs: Record<Extract<AgentState, { kind: "needs_you" }>["reason"], { text: string; does: string }> = {
-  question: { text: "the agent asks a question.", does: "answer in the agent tab" },
-  permission: { text: "the agent asks for a permission.", does: "answer in the agent tab" },
-  auth: { text: "the agent needs a sign-in.", does: "sign in in the agent tab" },
-  stuck: { text: "the agent stopped.", does: "go to the agent tab" },
-  lost: { text: "Lander lost contact with the agent.", does: "resume the agent" },
+/** What the agent needs from the user for each reason. */
+const needs: Record<Extract<AgentState, { kind: "needs_you" }>["reason"], string> = {
+  question: "the agent asks a question.",
+  permission: "the agent asks for a permission.",
+  auth: "the agent needs a sign-in.",
+  stuck: "the agent stopped.",
+  lost: "Lander lost contact with the agent.",
 };
 
-/** The sentence of the Lifecycle: its mark, what happens now and who acts, and the key that acts on it. */
-function sentence(rows: LifecycleRows, now: number): { mark: Mark; text: Part[]; hint: Hint | undefined } {
+/** The sentence of the Lifecycle: its mark, what happens now and who acts. */
+function sentence(rows: LifecycleRows, now: number): { mark: Mark; text: Part[] } {
   const { stored, detail, agent } = rows;
   const closed = `Closed in ${trackerWords[stored.tracker]}`;
-  if (detail.stage === null) return { mark: nowMark(rows), text: [{ text: detail.ended === undefined ? `${closed} with no agent.` : `${closed}. Its agent ended.` }], hint: undefined };
+  if (detail.stage === null) return { mark: nowMark(rows), text: [{ text: detail.ended === undefined ? `${closed} with no agent.` : `${closed}. Its agent ended.` }] };
   const { stage, done_at, newest } = detail;
   const need = agent?.state?.kind === "needs_you" ? agent.state.reason : undefined;
   const final = isFinal(stage);
@@ -220,16 +217,14 @@ function sentence(rows: LifecycleRows, now: number): { mark: Mark; text: Part[];
   const mark = need === undefined && waits !== undefined ? waits : nowMark(rows);
   const age = ago(done_at, now);
   const what = plain(final ? `Done${age === "" ? "" : age === "now" ? " now" : ` ${age} ago`}. ${happened(detail)}` : left ? `${closed} with no PR.` : happened(detail));
-  const does = need === undefined ? "go to the agent tab" : need === "lost" && agent?.session === false ? "remove the agent, which has no session" : needs[need].does;
-  const hint: Hint | undefined = agent !== undefined ? ["t", does] : stage.kind === "ready" ? ["⇧enter", "start an agent"] : undefined;
-  const yours = need === undefined ? yoursOf(detail, rows.close) : needs[need].text;
+  const yours = need === undefined ? yoursOf(detail, rows.close) : needs[need];
   const who = left || yours !== undefined ? "" : actor(detail, agent);
   const text: Part[] = yours === undefined
     ? [{ text: what, color: isBad(stage) ? "bad" : "text" }, { text: who === "" ? "" : ` ${who}` }]
     : [{ text: `Needs you: ${yours}`, color: "warn" }, { text: ` ${what}` }];
   if (rows.closing !== undefined) text.push({ text: " Lander closes the Issue." });
   if (rows.closing === "pending") text.push({ text: "  " }, ...outcomeParts("pending"));
-  return { mark, text, hint };
+  return { mark, text };
 }
 
 /** The name of a step, with the number of the newest PR on the PR step. */
@@ -340,9 +335,9 @@ function failureLines({ sentence, pending, runs }: MergeFailure, selected: boole
 
 /**
  * The Lifecycle of an Issue, `size` cells wide. The first line of `head` is its heading with the count of the steps that the work reached
- * and of the signals. Then comes the line of the steps with the marker of an open blocker, and the sentence of what happens now and who acts,
- * with its key beside it, or under it when it does not fit. `steps` has each step with its signals while the section is `open`. `selected`
- * marks the heading or the item. When QA offers a re-run or Done offers a close, `now` holds its sentence and actions apart from the heading.
+ * and of the signals. Then comes the line of the steps with the marker of an open blocker, and the sentence of what happens now and who acts.
+ * `steps` has each step with its signals while the section is `open`. `selected` marks the heading or the item. When QA offers a re-run or
+ * Done offers a close, `now` holds its sentence and actions apart from the heading.
  */
 export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: Stop, now: number, size: number): { head: Line[]; now: Line[]; item: ItemId | undefined; steps: Line[] } {
   const { detail, close } = rows;
@@ -376,18 +371,10 @@ export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: Sto
     return { head: [heading, ...strip], now: itemLines, item: rerun.id, steps: expanded };
   }
 
-  const { mark, text, hint } = sentence(rows, now);
-  const room = size - 5;
-  const said = wrapParts(text, room);
-  const key = hint === undefined ? [] : hintParts([hint]);
-  const gap = room - widthOf(said.at(-1) ?? []) - widthOf(key);
-  const beside = key.length > 0 && gap >= 2;
+  const { mark, text } = sentence(rows, now);
   const chosen = selected === close?.id;
-  const lead = [popupMarker(chosen), { text: mark.glyph, color: mark.color }, { text: " " }];
-  const words = said.map((parts, at) =>
-    line([...(at === 0 ? lead : [{ text: "    " }]), ...parts, ...(beside && at === said.length - 1 ? [{ text: " ".repeat(gap) }, ...key] : [])], size, chosen),
-  );
-  if (key.length > 0 && !beside) words.push(line([{ text: "    " }, ...key], size, chosen));
+  const lead: Part[] = [popupMarker(chosen), { text: mark.glyph, color: mark.color }, { text: " " }];
+  const words = wrapParts(text, size - 5).map((parts, at) => line([...(at === 0 ? lead : [{ text: "    " }]), ...parts], size, chosen));
   if (close === undefined) return { head: [heading, ...strip, ...words], now: [], item: undefined, steps: expanded };
   return { head: [heading, ...strip], now: [...words, ...actionLines(close, chosen, size)], item: close.id, steps: expanded };
 }

@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { Board } from "../../../src/board/board.tsx";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { dataFolder } from "../../../src/core/database.ts";
-import { readAgents } from "../../../src/core/agent.ts";
+import { readAgents, recordAgent } from "../../../src/core/agent.ts";
 import { recordSignal } from "../../../src/core/signal.ts";
 import type { HarnessAdapter, Status } from "../../../src/harness/contract.ts";
 import { type Control, agentOf } from "../../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
 import { fakeGitHub, recording, signedIn } from "../../telemetry/fake-github.ts";
 import { scene, startAgent, withSession, noTelemetry } from "../../telemetry/scene.ts";
-import { ownerLine } from "./list/seed.ts";
+import { bottom, ownerLine } from "./list/seed.ts";
 import { row } from "./scene.tsx";
 
 const width = 100;
@@ -32,7 +32,7 @@ async function board(height = 10) {
   };
   const { configFile } = world;
   const setup = await testRender(() => <Board telemetry={noTelemetry} configFile={configFile} control={world.control} focus={focus} close={close} />, { width, height, kittyKeyboard: true });
-  const frame = () => setup.captureCharFrame().split("\n").map((line) => line.trimEnd());
+  const frame = () => setup.captureCharFrame().split("\n").slice(0, height).map((line) => line.trimEnd());
   const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
       await setup.renderOnce();
@@ -90,8 +90,8 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
   setup.renderer.destroy();
 });
 
-test("a signal without an action counts in the Lifecycle but leaves the agent stuck, its comment stays hidden, and t goes to its tab", async () => {
-  const { setup, db, focused, waitFor, agent } = await board(30);
+test("a signal without an action counts in the Lifecycle but leaves the agent stuck, its comment stays hidden, t goes to its tab, and the rule follows the state of the agent", async () => {
+  const { setup, db, fake, focused, waitFor, agent } = await board(30);
   recordSignal(db, {
     source_id: "issue:github:i14:1",
     observed_at: 1000,
@@ -113,20 +113,71 @@ test("a signal without an action counts in the Lifecycle but leaves the agent st
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines.some((line) => line.startsWith("  ▸ Lifecycle")));
   const lifecycle = pane.findIndex((line) => line.startsWith("  ▸ Lifecycle"));
-  // The agent is idle with no PR, so the sentence says that it needs the user, and names the key that the test presses.
+  // The agent is idle with no PR. Only the bottom rule names the key that the test presses.
   expect(pane.slice(lifecycle - 2, lifecycle + 5)).toEqual([
     row("", "  Milestone  none"),
     "",
     `  ▸ Lifecycle${"3 of 10 steps · 1 signal".padStart(width - 14)}`,
     "  ■ Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
-    `  ■ Needs you: the agent stopped. No PR yet.${"t go to the agent tab".padStart(width - 45)}`,
+    "  ■ Needs you: the agent stopped. No PR yet.",
     "",
     "  Description",
   ]);
   expect(pane.join("\n")).not.toContain("Retry only the failed batch.");
+  expect(pane.at(-1)).toBe(bottom("t agent tab  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", width));
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);
   expect<unknown>(focused).toEqual([agent().block]);
+
+  setup.resize(84, 30);
+  setup.mockInput.pressTab({ shift: true });
+  setup.mockInput.pressTab({ shift: true });
+  const tab = agent();
+  for (const [status, text, action] of [
+    [{ kind: "working" }, "● No PR yet. The agent works.", "t agent tab"],
+    [{ kind: "needs_user", reason: "question" }, "? Needs you: the agent asks a question. No PR yet.", "t answer"],
+    [{ kind: "needs_user", reason: "permission" }, "! Needs you: the agent asks for a permission. No PR yet.", "t answer"],
+    [{ kind: "needs_user", reason: "auth" }, "! Needs you: the agent needs a sign-in. No PR yet.", "t sign in"],
+    [null, "✕ Needs you: Lander lost contact with the agent. No PR yet.", "t resume"],
+  ] as const) {
+    if (status === null) fake.exit(tab);
+    else fake.report(tab, status);
+    const lines = await waitFor((frame) => frame.some((line) => line.startsWith(`  ${text}`)));
+    const sentence = lines.findIndex((line) => line.startsWith(`  ${text}`));
+    expect(lines.slice(sentence, sentence + 3)).toEqual([`  ${text}`, "", "  Description"]);
+    expect(lines.at(-1)).toBe(bottom(`${action}  tab field  enter show steps  esc close  ? all keys  q quit`, 84));
+  }
+  setup.renderer.destroy();
+});
+
+test("the detail pane keeps remove agent on the rule as it shrinks until only help and quit fit", async () => {
+  const { setup, db, home, control, waitFor } = await board(30);
+  // The start stopped before the harness gave a session, and the tab is gone.
+  const folder = join(dataFolder(home), "worktrees", "data", "14") as AbsolutePath;
+  const tab = { repo: "data", harness: control.config.agent.harness, block: "block:stopped", folder, started_at: 1_000, branch: "lander/14", tab_name: null };
+  recordAgent(db, tab, { kind: "work", work: [{ issue_id: 1, request: null }], project_id: null });
+  setup.resize(120, 30);
+  setup.mockInput.pressKey("R");
+  await waitFor((lines) => lines[6]?.includes("✕ needs you") === true);
+  for (const key of "jjj") setup.mockInput.pressKey(key);
+  setup.mockInput.pressEnter();
+  const wide = await waitFor((lines) => lines[5] === "› One agent for one Issue");
+  expect(wide.at(-1)).toBe(bottom("t remove agent  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", 120));
+  setup.resize(84, 30);
+  setup.mockInput.pressTab({ shift: true });
+  setup.mockInput.pressTab({ shift: true });
+  const folded = await waitFor((lines) => lines.some((line) => line.startsWith("› ▸ Lifecycle")));
+  const heading = folded.findIndex((line) => line.startsWith("› ▸ Lifecycle"));
+  expect(folded.slice(heading + 2, heading + 5)).toEqual(["  ✕ Needs you: Lander lost contact with the agent. No PR yet.", "", "  Description"]);
+  expect(folded.at(-1)).toBe(bottom("t remove agent  tab field  enter show steps  esc close  ? all keys  q quit", 84));
+  setup.mockInput.pressEnter();
+  const expanded = await waitFor((lines) => lines.some((line) => line.startsWith("› ▾ Lifecycle")));
+  expect(expanded.at(-1)).toBe(bottom("t remove agent  tab field  enter hide steps  esc close  ? all keys  q quit", 84));
+  for (const [cols, hints] of [[56, "t remove agent  esc close  ? all keys  q quit"], [40, "? all keys  q quit"]] as const) {
+    setup.resize(cols, 30);
+    const narrow = await waitFor((lines) => lines.at(-1)?.length === cols - 1);
+    expect(narrow.at(-1)).toBe(bottom(hints, cols));
+  }
   setup.renderer.destroy();
 });
 
@@ -138,6 +189,16 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter();
   const title = "› One agent for one Issue";
+  const ready = await waitFor((lines) => lines[5] === title);
+  expect(ready.at(-1)).toBe(bottom("⇧enter start  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", width));
+  setup.resize(84, 24);
+  setup.mockInput.pressTab({ shift: true });
+  setup.mockInput.pressTab({ shift: true });
+  const folded = await waitFor((lines) => lines.some((line) => line.startsWith("› ▸ Lifecycle")));
+  expect(folded.at(-1)).toBe(bottom("⇧enter start  tab field  enter show steps  esc close  ? all keys  q quit", 84));
+  setup.resize(width, 24);
+  setup.mockInput.pressTab();
+  setup.mockInput.pressTab();
   await waitFor((lines) => lines[5] === title);
   setup.mockInput.pressEnter({ shift: true });
   const started = await waitFor((lines) => lines[23] === notice("Agent 1 runs for #14."));
@@ -151,7 +212,7 @@ test("shift+enter in the detail pane of an Issue starts its agent as on its line
   setup.mockInput.pressEnter({ shift: true });
   for (const deadline = Date.now() + 300; Date.now() < deadline; await Bun.sleep(10)) await setup.renderOnce();
   // The key clears the notice, and no notice of a start and no question takes its place.
-  expect(setup.captureCharFrame().split("\n")[23]?.trimEnd()).toEndWith(" tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit ──");
+  expect(setup.captureCharFrame().split("\n")[23]?.trimEnd()).toBe(bottom("t agent tab  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", width));
   expect({ starts: starts.length, agents: readAgents(db, control.config).length }).toEqual({ starts: 1, agents: 1 });
   setup.renderer.destroy();
 });

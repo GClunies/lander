@@ -346,6 +346,16 @@ export function agentInputsOf(work: Work, contacts: ReadonlyMap<number, Contact>
   return { contacts, agents: work.agents, undelivered: work.undelivered, done, resume };
 }
 
+/** The running agent of an Issue, whether it has a session to resume, and whether all its work is done. */
+export type AgentContext = { row: AgentRow; state: AgentState | undefined; session: boolean; allDone: boolean };
+
+/** The stage and running agent for the Lifecycle and the keys of an Issue. A closed Issue without work has no stage. */
+export function issueContext(issue: Pick<IssueWork, "stage" | "agent_id" | "older_open" | "merge"> | undefined, inputs: AgentInputs) {
+  const row = issue === undefined ? undefined : inputs.agents.find(({ id }) => id === issue.agent_id);
+  const agent: AgentContext | undefined = row === undefined ? undefined : { row, state: agentStateOf(row.id, issue, inputs), session: row.session !== null, allDone: inputs.done.has(row.id) };
+  return { stage: issue?.stage.kind ?? null, agent };
+}
+
 /**
  * The state of the agent `agentId` on a line, when it runs and its harness gave a status. The line waits on `work`, the stage of its
  * Issue or request with the merge action of its PR, or with no `work`, on nothing outside, as a review does, and so does each line of an

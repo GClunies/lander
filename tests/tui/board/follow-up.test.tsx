@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { readAgents } from "../../../src/core/agent.ts";
+import { endAgent, readAgents } from "../../../src/core/agent.ts";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { dataFolder, openUserDatabase } from "../../../src/core/database.ts";
 import { type FollowUp, readFollowUps } from "../../../src/core/sync/follow-up.ts";
@@ -37,6 +37,32 @@ const inside = (lines: string[]) => lines.map((line) => /│ (.*?) *│/.exec(li
 const results = ({ db }: Shown): FollowUp["result"][] => readFollowUps(db, 1).map(({ result }) => result);
 /** The title and the body of each pending create. */
 const creates = ({ db }: Shown) => readWrites(db, "pending").flatMap((write) => (write.kind === "create" ? [[write.source, write.value.title, write.value.body]] : []));
+
+test("on a ready Issue the selected follow-up replaces the start key until the user dismisses it", async () => {
+  using shown = await board();
+  const { db, setup, waitFor } = shown;
+  db.exec(`
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
+    INSERT INTO follow_up (id, issue_id, agent_id, title, body, action) VALUES (1, 1, 1, 'Name the limit', '${open}', 'create');
+  `);
+  endAgent(db, 1, null, true, 3);
+  setup.mockInput.pressKey("R");
+  select(shown, github);
+  setup.mockInput.pressEnter();
+  const ready = await waitFor((lines) => lines.includes("  Follow-up"));
+  expect(ready.at(-1)).toBe(keys("⇧enter start  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit"));
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
+  const selected = await waitFor((lines) => lines.includes(`› · ${open}`));
+  expect(selected.at(-1)).toBe(rule);
+  setup.mockInput.pressKey("a");
+  await waitFor((lines) => lines.some((line) => line.includes("Dismiss")));
+  setup.mockInput.pressArrow("down");
+  setup.mockInput.pressArrow("down");
+  setup.mockInput.pressEnter();
+  const dismissed = await waitFor((lines) => lines.includes(`› · ${open}  dismissed`));
+  expect(dismissed.at(-1)).toBe(keys("⇧enter start  tab field  j k wheel scroll  esc close  ? all keys  q quit"));
+}, 20_000);
 
 test("enter on a follow-up asks with its title, esc writes nothing, and a yes creates the Issue with the edited title, which a failed create keeps", async () => {
   using shown = await ended();
