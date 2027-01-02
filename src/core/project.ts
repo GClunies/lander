@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { IssueRow } from "./agent.ts";
 import { type ConfigRepos, repoNames } from "./config/load.ts";
 import { readIssueRows } from "./rows.ts";
+import { hasSignal, recordSignal } from "./signal.ts";
 import { openBlockers } from "./stage.ts";
 
 /** A Project of a Tracker. */
@@ -13,7 +14,27 @@ export type ProjectRow = { id: number; title: string; url: string };
  */
 export type ProjectIssue = Omit<IssueRow, "agent_id"> & { blockers: string[]; ready: boolean };
 
-type ReadyIssue = { id: number; key: string; url: string };
+type Link = { issue_id: number; prefix: string; active: number; blocker: string; key: string; url: string; tracker: "github" | "linear"; ready_candidate: number };
+
+/** The blocked-by pairs and their eligibility, shared by the write and delivery of signals. */
+const links = `SELECT issue.id AS issue_id, issue.key, issue.url, issue.tracker, blocker.key AS blocker,
+  'blocked_by:' || issue.tracker || ':' || issue.source_id || ':' || blocker.source_id || ':' AS prefix,
+  blocker.state = 'open' AND NOT EXISTS (SELECT 1 FROM work JOIN pull_request ON pull_request.work_id = work.id
+    WHERE work.issue_id = blocker.id AND pull_request.state = 'merged') AS active,
+  issue.state = 'open' AND NOT EXISTS (SELECT 1 FROM pull_request WHERE work_id = work.id) AS ready_candidate
+  FROM blocked_by JOIN issue ON issue.id = blocked_by.issue_id JOIN issue AS blocker ON blocker.id = blocked_by.blocker_id
+  JOIN work ON work.issue_id = issue.id WHERE NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_id = work.agent_id)`;
+
+/** A pending start or wait applies only to the latest transition of the Issue or blocker pair. */
+export const currentBlockerAction = `(signal.source_id NOT GLOB 'ready:*' OR (
+    issue.state = 'open' AND NOT EXISTS (SELECT 1 FROM pull_request WHERE work_id = work.id)
+    AND NOT EXISTS (SELECT 1 FROM (${links}) AS link WHERE link.issue_id = issue.id AND link.active)
+    AND signal.id = (SELECT max(id) FROM signal WHERE issue_id = issue.id AND source_id GLOB 'ready:*')))
+  AND (signal.source_id NOT GLOB 'blocked_by:*' OR EXISTS (
+    SELECT 1 FROM (${links}) AS link WHERE link.issue_id = issue.id AND link.active
+      AND signal.id = (SELECT max(id) FROM signal WHERE source_id GLOB link.prefix || '*')))`;
+
+export const blockerAction = "Do not start it before its blocker is done, and ask the user if you started it already";
 
 /**
  * The Project whose title or URL is the reference and that has an Issue in one of the Repos. No such Project, and a title of more than one
@@ -48,21 +69,60 @@ export function projectIssues(db: Database, projectId: number, repos: ConfigRepo
     });
 }
 
+/** A transition can repeat after a reopen. Old ready IDs ended with PR IDs rather than a count. */
+function nextSignal(db: Database, prefix: string): string {
+  const count = db.query<{ n: number }, [string]>("SELECT count(*) AS n FROM signal WHERE source_id GLOB ?").get(`${prefix}*`)?.n ?? 0;
+  let next = count + 1;
+  while (hasSignal(db, `${prefix}${next}`)) next++;
+  return `${prefix}${next}`;
+}
+
 /**
- * The Issues that the merge of the PR makes ready: each Issue of an agent with no PR that the Issue of the PR blocks, when no
- * other Issue blocks it now. Call it after the write of the merge.
+ * Compares blocker pairs around one write. A new link gets its signal from the Tracker writer. An existing link can
+ * start blocking again when its blocker reopens. Only losing the last active link makes an unstarted Issue ready.
  */
-export function readyAfterMerge(db: Database, pullRequestId: number): ReadyIssue[] {
-  return db
-    .query<ReadyIssue, [number]>(
-      `SELECT issue.id, issue.key, issue.url FROM pull_request
-        JOIN work AS merged ON merged.id = pull_request.work_id
-        JOIN blocked_by ON blocked_by.blocker_id = merged.issue_id
-        JOIN issue ON issue.id = blocked_by.issue_id
-        JOIN work ON work.issue_id = issue.id
-      WHERE pull_request.id = ? AND NOT EXISTS (SELECT 1 FROM pull_request AS other WHERE other.work_id = work.id)
-      ORDER BY issue.id`,
-    )
-    .all(pullRequestId)
-    .filter(({ id }) => openBlockers(readIssueRows(db, id)).length === 0);
+export function recordUnblocked<T>(db: Database, now: () => number, run: () => T): T {
+  const pairs = db.query<Link, []>(`${links} ORDER BY issue.id, blocker.id`);
+  return db.transaction(() => {
+    const before = new Map(pairs.all().map((link) => [link.prefix, link]));
+    const result = run();
+    if (before.size === 0) return result;
+    const lost = new Set([...before.values()].filter((link) => link.active && link.ready_candidate).map((link) => link.issue_id));
+    for (const { issue_id, prefix, active, blocker, key, url, tracker } of pairs.all()) {
+      if (!active) continue;
+      lost.delete(issue_id);
+      if (before.get(prefix)?.active !== 0) continue;
+      recordSignal(db, {
+        source_id: nextSignal(db, `${prefix}reopened:`),
+        observed_at: now(),
+        pull_request_id: null,
+        issue_id,
+        origin: tracker === "github" ? "GitHub" : "Linear",
+        fact: `${blocker} blocks ${key}`,
+        action: blockerAction,
+        url,
+        step: "ready",
+      });
+    }
+    for (const id of lost) {
+      const issue = db.query<{ key: string; url: string }, [number]>(
+        `SELECT issue.key, issue.url FROM issue JOIN work ON work.issue_id = issue.id WHERE issue.id = ? AND issue.state = 'open'
+        AND NOT EXISTS (SELECT 1 FROM pull_request WHERE work_id = work.id)`,
+      ).get(id);
+      if (issue === null) continue;
+      const { key, url } = issue;
+      recordSignal(db, {
+        source_id: nextSignal(db, `ready:${id}:`),
+        observed_at: now(),
+        pull_request_id: null,
+        issue_id: id,
+        origin: "Lander",
+        fact: `${key} is ready, because no Issue blocks it now`,
+        action: "Start it",
+        url,
+        step: "ready",
+      });
+    }
+    return result;
+  }).immediate();
 }

@@ -24,14 +24,28 @@ export type Assignment =
 /** The end of the line of a signal whose delivery started and did not finish, because telemetry stopped during it. */
 const repeatMark = "(can be a repeat: telemetry stopped during its delivery)";
 
-const signalRule = `Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check \`test\` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with ${repeatMark} can give a fact that you got before.`;
+const messageHeader = "[Lander] Automatic message, not from the user.";
 
-/**
- * The line of a signal in a delivery: the ID of the signal, so an agent can tell two copies of one fact from two signals with the same
- * text, the fact, and its link. The line of an interrupted delivery ends with the mark of a fact that can be a repeat.
- */
-export function factLine({ id, fact, url, interrupted }: SignalRow): string {
-  return `[signal ${id}] ${fact}: ${url}${interrupted ? ` ${repeatMark}` : ""}`;
+const signalRule = [
+  "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed.",
+  "Lander watches GitHub and Linear for you, and sends you a signal when your Issue or PR needs action.",
+  `Each message starts with \`${messageHeader}\`, then one block for each signal, with a blank line between blocks: \`Signal <id> from <origin>, for <work>: <fact>\`, \`Do: <next step>\`, and \`Link: <url>\`.`,
+  `A Signal line that ends with ${repeatMark} can give a fact that you got before.`,
+].join(" ");
+
+const sentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
+
+function signalBlock({ id, origin, target, fact, action, url, interrupted }: SignalRow): string {
+  return [
+    `Signal ${id} from ${origin}, for ${target}: ${sentence(fact)}${interrupted ? ` ${repeatMark}` : ""}`,
+    `Do: ${sentence(action)}`,
+    `Link: ${url}`,
+  ].join("\n");
+}
+
+/** Format one delivery in signal order, marking only the signals whose previous delivery did not finish. */
+export function signalMessage(signals: readonly SignalRow[]): string {
+  return [messageHeader, ...signals.map(signalBlock)].join("\n\n");
 }
 
 export const parallelRule = "Split the work into as many parallel parts as possible, for speed and for a small context in each part.";
@@ -44,14 +58,14 @@ const reviewRule =
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.";
 
 /**
- * What to do when a PR is mergeable. The mergeable fact names the merge action of the PR at the time that telemetry writes it, from the
+ * What to do when a PR is mergeable. The Do line names the merge action of the PR at the time that telemetry writes it, from the
  * merge gate and the stored answers, so an answer reaches each agent that runs. To ask, the agent asks the user in its tab, and the harness
  * shows the wait as a question. The agent records the answer with `lander merge answer`.
  */
 const mergeRule = [
   "Lander tells you when a PR is mergeable: CI passed, and each review thread has an answer.",
-  "The fact also tells you what to do: turn on auto-merge with `gh pr merge --auto`, leave the merge to the user and ask nothing, or ask the user whether to turn on auto-merge.",
-  `To ask, offer only the answers that the fact names, from this PR only, every PR of this Repo, and no. ${askRule}`,
+  "The `Do:` line tells you what to do: turn on auto-merge with `gh pr merge --auto`, leave the merge to the user and ask nothing, or ask the user whether to turn on auto-merge.",
+  `To ask, offer only the answers that the \`Do:\` line names, from this PR only, every PR of this Repo, and no. ${askRule}`,
   "Then record the answer with `lander merge answer <the URL of the PR> pr|repo|no`: pr for this PR only, repo for every PR of this Repo, and no for no. Lander keeps the answer, so no agent asks again about that PR, and after repo, no agent of this Repo asks again.",
   "After pr or repo, run `gh pr merge --auto`, so that GitHub decides the merge. After no, leave the merge to the user.",
   "Do not merge a PR before Lander tells you that it is mergeable.",
@@ -245,7 +259,7 @@ function endLines(assignment: Assignment, gate: Gates["end_agent"]): string[] {
       ? `The gate end_agent of this Repo is "auto". So right after the closing report, run ${command} with the closing report on stdin.`
       : `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no.${named} ${askRule} The user can go on in this chat first, for example to ask you for one more step, and say yes later. Run ${command} with the closing report on stdin only after a yes.`;
   return [
-    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
+    `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. If you end a turn before then, state on the last line what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
     `When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or ${followUp === undefined ? "Issue" : "a follow-up"}, because Lander removes the worktree and its branch after the end.`,
     "Then do each step that is left and that you can do yourself.",
     ...(followUp === undefined

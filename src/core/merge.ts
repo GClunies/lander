@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { type GateSetting, type GateSource, gateSettingOf } from "./config/gates.ts";
 import type { Config } from "./config/load.ts";
 import type { PullRequestName } from "./review-queue.ts";
-import { followedId, type MergeVerdict, readWorkRows } from "./rows.ts";
-import { baseSignal, mergeableSignal, recordSignal } from "./signal.ts";
-import { type Stage, stage } from "./stage.ts";
+import { followedId, type MergeVerdict, readPromotionRows, readWorkRows } from "./rows.ts";
+import { baseSignal, mergeableSignal, recordSignal, unansweredSignal } from "./signal.ts";
+import { beforeTheMerge, newestPullRequest, type Stage, stage } from "./stage.ts";
 
 /** The parts of the config that decide the merge action of a PR: the Repos with their `.lander.toml`, and the gates of `config.toml`. */
 type MergeConfig = Pick<Config, "repos" | "gates">;
@@ -75,39 +75,63 @@ function todo(action: MergeAction, url: string): string {
   }
 }
 
-/** What the mergeable fact of a PR names: its row, its GitHub repository, its number, and its head commit. */
+/** The PR and head commit of a merge signal. */
 type MergeRow = { id: number; github_repo: string; number: number; head_sha: string };
+
+function headSignal(row: MergeRow, now: () => number) {
+  return {
+    observed_at: now(),
+    pull_request_id: row.id,
+    issue_id: null,
+    origin: "GitHub",
+    head_sha: row.head_sha,
+    url: `https://github.com/${row.github_repo}/pull/${row.number}`,
+  } as const;
+}
 
 /**
  * Writes the fact that the PR is mergeable, with what its agent does now: the merge action of the PR. The head commit is part of the
  * source ID, so a push gives a new fact, with the merge action at that time.
  */
 export function recordMergeableFact(db: Database, config: MergeConfig, row: MergeRow, now: () => number): void {
-  const url = `https://github.com/${row.github_repo}/pull/${row.number}`;
+  const signal = headSignal(row, now);
   recordSignal(db, {
+    ...signal,
     source_id: `${mergeableSignal}${row.github_repo}#${row.number}:${row.head_sha}`,
-    observed_at: now(),
-    pull_request_id: row.id,
-    issue_id: null,
-    fact: `PR ${row.number} is mergeable: CI passed, and each review thread has an answer. ${todo(mergeActionOf(db, config, row.id), url)}`,
-    url,
+    fact: `PR ${row.number} at ${row.head_sha.slice(0, 7)} is mergeable: CI passed, and each review thread has an answer`,
+    action: todo(mergeActionOf(db, config, row.id), signal.url),
     step: "merged",
   });
 }
 
-/** What the fact of a PR that cannot merge with its base branch tells its agent, for the verdict of GitHub. */
-const baseFacts = {
-  conflict: (number: number, base: string) => `PR ${number} has merge conflicts with ${base}. Update the branch from origin/${base}, resolve the conflicts, run the checks, and push`,
-  behind: (number: number, base: string) => `PR ${number} is behind ${base}, and the Repo requires an up-to-date branch. Update the branch from origin/${base} and push`,
-} as const;
+/** Records one signal per head commit when CI passed but a review thread still needs an answer. */
+export function recordUnansweredFact(db: Database, row: MergeRow, now: () => number): void {
+  recordSignal(db, {
+    ...headSignal(row, now),
+    source_id: `${unansweredSignal}${row.github_repo}#${row.number}:${row.head_sha}`,
+    fact: `CI passed on PR ${row.number} at ${row.head_sha.slice(0, 7)}, and a review thread has no answer`,
+    action: "Answer the thread with a change, a reply, or both",
+    step: "review",
+  });
+}
 
 /** The base branch of a PR as GitHub gives it, with the verdict of GitHub on the merge of the PR with it, or null while GitHub computes it. */
 export type BaseVerdict = { readonly base: string; readonly verdict: MergeVerdict | null };
 
+/** The current stage before merge, only for an open promotion or the newest open PR of its work. */
+export function currentMergeStage(db: Database, id: number, workId: number | null): Stage | undefined {
+  if (workId === null) {
+    const rows = readPromotionRows(db, id);
+    return rows.pullRequest.state === "open" ? beforeTheMerge(rows, rows.pullRequest) : undefined;
+  }
+  const rows = readWorkRows(db, workId);
+  const newest = newestPullRequest(rows.pullRequests);
+  return newest?.id === id && newest.state === "open" ? beforeTheMerge(rows, newest) : undefined;
+}
+
 /**
- * Writes the fact that the PR with the ID cannot merge with its base branch, with what its agent does now, when the PR is the newest PR of
- * its Issue or request, its stage is conflict or behind, and the verdict is for its head commit. A push that GitHub has not judged yet keeps
- * the verdict of the head before it, so it gets no fact. A promotion PR has no Issue or request of its own, so it gets no fact. The head
+ * Writes the fact that a promotion or the newest PR of an Issue or request cannot merge with its base branch. A push that GitHub has
+ * not judged yet keeps the verdict of the head before it, so it gets no fact. The head
  * commit and the verdict are part of the source ID, so a new head that still conflicts gives a new fact, and a repeat of a poll gives none.
  */
 function recordBaseFact(db: Database, pullRequestId: number, now: () => number): void {
@@ -116,16 +140,15 @@ function recordBaseFact(db: Database, pullRequestId: number, now: () => number):
       "SELECT id, github_repo, number, head_sha, work_id, merge_verdict_sha FROM pull_request WHERE id = ?",
     )
     .get(pullRequestId);
-  if (row === null || row.work_id === null || row.merge_verdict_sha !== row.head_sha) return;
-  const result = stage(readWorkRows(db, row.work_id));
-  if ((result.kind !== "conflict" && result.kind !== "behind") || result.pull_request_id !== row.id) return;
+  if (row === null || row.merge_verdict_sha !== row.head_sha) return;
+  const result = currentMergeStage(db, row.id, row.work_id);
+  if (result?.kind !== "conflict" && result?.kind !== "behind") return;
+  const pr = `PR ${row.number} at ${row.head_sha.slice(0, 7)}`;
   recordSignal(db, {
+    ...headSignal(row, now),
     source_id: `${baseSignal}${row.github_repo}#${row.number}:${result.kind}:${row.head_sha}`,
-    observed_at: now(),
-    pull_request_id: row.id,
-    issue_id: null,
-    fact: baseFacts[result.kind](row.number, result.base),
-    url: `https://github.com/${row.github_repo}/pull/${row.number}`,
+    fact: result.kind === "conflict" ? `${pr} has merge conflicts with ${result.base}` : `${pr} is behind ${result.base}, and the Repo requires an up-to-date branch`,
+    action: `Update the branch from origin/${result.base}, resolve the conflicts, run the checks, and push`,
     step: "pr",
   });
 }
@@ -145,22 +168,25 @@ export function recordMergeVerdict(db: Database, pullRequestId: number, { base, 
   recordBaseFact(db, pullRequestId, now);
 }
 
-/**
- * Writes the fact that a PR is mergeable, for each Issue or request whose stage is mergeable, under each merge gate and each answer. The
- * fact tells the agent what to do, so a stored answer reaches each agent that runs, with no new prompt.
- */
+/** Records the next step after CI passes on the newest PR of each Issue or request: answer a thread or take the merge action. */
 export function recordMergeableFacts(db: Database, config: MergeConfig, now: () => number): void {
-  const mergeable = db
-    .query<{ id: number }, []>("SELECT id FROM work ORDER BY id")
-    .all()
-    .flatMap(({ id }) => {
-      const result = stage(readWorkRows(db, id));
-      return result.kind === "mergeable" ? [result.pull_request_id] : [];
-    });
+  const eligible = new Map<number, "mergeable" | "in-review">();
+  for (const { id } of db.query<{ id: number }, []>("SELECT id FROM work ORDER BY id").all()) {
+    const work = readWorkRows(db, id);
+    const result = stage(work);
+    if (result.kind === "mergeable") eligible.set(result.pull_request_id, result.kind);
+    if (result.kind === "in-review") {
+      const pr = newestPullRequest(work.pullRequests);
+      if (pr !== undefined) eligible.set(pr.id, result.kind);
+    }
+  }
   const rows = db
     .query<MergeRow, [string]>("SELECT id, github_repo, number, head_sha FROM pull_request WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id")
-    .all(JSON.stringify(mergeable));
-  for (const row of rows) recordMergeableFact(db, config, row, now);
+    .all(JSON.stringify([...eligible.keys()]));
+  for (const row of rows) {
+    if (eligible.get(row.id) === "in-review") recordUnansweredFact(db, row, now);
+    else recordMergeableFact(db, config, row, now);
+  }
 }
 
 /**

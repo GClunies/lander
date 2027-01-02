@@ -5,6 +5,7 @@ import { Board } from "../../../src/board/board.tsx";
 import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
 import { dataFolder } from "../../../src/core/database.ts";
 import { readAgents } from "../../../src/core/agent.ts";
+import { recordSignal } from "../../../src/core/signal.ts";
 import type { HarnessAdapter, Status } from "../../../src/harness/contract.ts";
 import { type Control, agentOf } from "../../../src/telemetry/agent.ts";
 import { reviewByHand } from "../../../src/telemetry/review/by-hand.ts";
@@ -89,14 +90,25 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
   setup.renderer.destroy();
 });
 
-test("the detail pane of an Issue shows no comment of its agent, its Lifecycle says that the stopped agent needs the user, and t there goes to the tab of the agent", async () => {
+test("a signal without an action counts in the Lifecycle but leaves the agent stuck, its comment stays hidden, and t goes to its tab", async () => {
   const { setup, db, focused, waitFor, agent } = await board(30);
+  recordSignal(db, {
+    source_id: "issue:github:i14:1",
+    observed_at: 1000,
+    issue_id: 1,
+    pull_request_id: null,
+    origin: "GitHub",
+    fact: "#14 is open",
+    action: null,
+    url: "https://github.com/acme/data/issues/14",
+    step: "opened",
+  });
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("j");
   setup.mockInput.pressEnter({ shift: true });
-  await waitFor((lines) => lines[6]?.includes("needs you") === true);
+  await waitFor((lines) => lines[6]?.includes("■ needs you") === true);
   db.run("INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at) SELECT 'IC_plan', issue_id, agent_id, 'me', 'person', 'Retry only the failed batch.', ? FROM work", [Date.now()]);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines.some((line) => line.startsWith("  ▸ Lifecycle")));
@@ -105,7 +117,7 @@ test("the detail pane of an Issue shows no comment of its agent, its Lifecycle s
   expect(pane.slice(lifecycle - 2, lifecycle + 5)).toEqual([
     row("", "  Milestone  none"),
     "",
-    `  ▸ Lifecycle${"3 of 10 steps · 0 signals".padStart(width - 14)}`,
+    `  ▸ Lifecycle${"3 of 10 steps · 1 signal".padStart(width - 14)}`,
     "  ■ Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
     `  ■ Needs you: the agent stopped. No PR yet.${"t go to the agent tab".padStart(width - 45)}`,
     "",

@@ -11,7 +11,7 @@ import { type AgentState, agentOf, agentState, canResume, type Contact, type Con
 import { cleanUp } from "./end.ts";
 import { isQuiet, type Notification } from "./notify.ts";
 import type { Pending, Resumed } from "./process/socket.ts";
-import { factLine } from "./prompt.ts";
+import { signalMessage } from "./prompt.ts";
 
 /** What the notification of an agent that needs the user says of the reason, and what `t` on the board does then. */
 function needText(reason: NeedsYouReason, row: AgentRow): string {
@@ -37,8 +37,8 @@ function historyOf(state: AgentState, contact: Contact, stage: Stage["kind"] | n
 }
 
 /**
- * Keeps each agent that runs informed. It watches the status of each agent through the harness contract, and delivers each new
- * signal of its Issues and its request as a line with its ID, the fact, and a link while the status permits it, also to a stuck agent,
+ * Keeps each agent that runs informed. It watches the status of each agent through the harness contract, and delivers each
+ * signal of its Issues and its request that needs action while the status permits it, also to a stuck agent,
  * because a new fact can wake it. It resumes a lost agent one time while it runs, when `canResume` holds and no resume of the agent
  * runs, at the lost contact and at each `reconcile`, so an agent that `canResume` allows later, for example after `auto_resume` turned
  * on, resumes too. When a resume ends, with or without success, `onResumed` gets each resume that ended, so the board and `lander status`
@@ -91,7 +91,7 @@ export function superviseAgents(
   }
 
   /**
-   * Delivers the new signals in one message, one line for each signal, with `deliverSignals`. So a stop that ends the process during a
+   * Delivers the new signals in one message with `deliverSignals`. So a stop that ends the process during a
    * delivery leaves its rows not finished, and the next process delivers the signals again with the mark of a fact that can be a repeat.
    * An agent gets no signal before its harness gives the session, and the write of the session reads the agents again.
    */
@@ -104,7 +104,7 @@ export function superviseAgents(
   async function deliverEach(row: AgentRow, agent: Agent): Promise<void> {
     const pending = () => undeliveredSignals(db, row.id);
     for (let signals = pending(); !stopped && signals.length > 0 && permits(watches.contacts().get(row.id)); signals = pending()) {
-      const message = signals.map(factLine).join("\n");
+      const message = signalMessage(signals);
       try {
         await deliverSignals(db, row.id, signals, () => current.adapterFor(row.harness).deliver(agent, message));
       } catch (error) {

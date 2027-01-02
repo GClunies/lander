@@ -3,12 +3,18 @@ import type { Database } from "bun:sqlite";
 /** The step of the Lifecycle of an Issue that a signal stands under. Each signal stands under one step, and its producer names the step. */
 export type SignalStep = "opened" | "ready" | "pr" | "ci" | "review" | "merged" | "qa" | "done";
 
+export type SignalOrigin = "GitHub" | "Linear" | "Lander";
+
+/** A null action keeps the signal on the board only. A head SHA limits delivery to that head of the PR. */
 export type Signal = {
   source_id: string;
   observed_at: number;
   pull_request_id: number | null;
   issue_id: number | null;
+  origin: SignalOrigin;
   fact: string;
+  action: string | null;
+  head_sha?: string | null;
   url: string;
   step: SignalStep;
 };
@@ -20,10 +26,14 @@ export type Signal = {
  */
 export function recordSignal(db: Database, signal: Signal, waitRungId: number | null = null): void {
   db.query<never, Signal & { wait_rung_id: number | null }>(
-    `INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id, step) VALUES ($source_id, $observed_at, $pull_request_id, $issue_id, $fact, $url, $wait_rung_id,
+    `INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, origin, fact, action, head_sha, url, wait_rung_id, step)
+    VALUES ($source_id, $observed_at, $pull_request_id, $issue_id, $origin, $fact, $action, $head_sha, $url, $wait_rung_id,
       CASE WHEN EXISTS (SELECT 1 FROM pull_request WHERE id = $pull_request_id AND role = 'promotion') THEN 'qa' ELSE $step END) ON CONFLICT (source_id) DO NOTHING`,
-  ).run({ ...signal, wait_rung_id: waitRungId });
+  ).run({ ...signal, head_sha: signal.head_sha ?? null, wait_rung_id: waitRungId });
 }
+
+/** One reminder per PR head when CI passed and a review thread still needs an answer. */
+export const unansweredSignal = "unanswered:";
 
 /**
  * The start of the source ID of each fact that a PR is mergeable, which ends in `:<head commit>`. A mergeable fact whose delivery did not

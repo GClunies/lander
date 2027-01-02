@@ -16,8 +16,8 @@ function merged() {
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read)
       VALUES ('acme/data', 12, 'change', 1, 1, 'h', 1, 'merged', 'm', 1);
-    INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url)
-      VALUES ('pull_request:acme/data#12:merged:m', 'merged', 1, 1, 'PR 12 merged', 'u');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, fact, url)
+      VALUES ('pull_request:acme/data#12:merged:m', 'merged', 1, 1, 'GitHub', 'PR 12 merged', 'u');
     INSERT INTO workflow_run (id, source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES
       (5, '70', 'acme/data', 'test.yml', 'push', 'main', 'm', 'failed'),
       (6, '71', 'acme/data', 'ship.yml', 'push', 'main', 'm', 'failed'),

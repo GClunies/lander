@@ -73,21 +73,11 @@ function acmeData() {
         html_url: `https://github.com/acme/data/pull/${n}#review-${id}`,
       })),
     ],
-    [/^POST \/graphql \{"owner":"acme","name":"data","number":\d+\}$/, () => ({
-      data: {
-        repository: {
-          pullRequest: {
-            id: "pr",
-            body: "",
-            createdAt: "2026-12-10T09:00:00Z",
-            viewerDidAuthor: true,
-            author: { login: "GClunies", __typename: "User" },
-            comments: { nodes: [] },
-            reviewThreads: { nodes: [] },
-          },
-        },
-      },
-    })],
+    [/^POST \/graphql \{"owner":"acme","name":"data","number":\d+\}$/, () => {
+      const author = { login: "GClunies", __typename: "User" };
+      const pullRequest = { id: "pr", body: "", createdAt: "2026-12-10T09:00:00Z", viewerDidAuthor: true, author, comments: { nodes: [] }, reviewThreads: { nodes: [] } };
+      return { data: { repository: { pullRequest } } };
+    }],
     [/^GET \/repos\/acme\/data\/actions\/runs\?head_sha=\w+(?:&event=push)?&per_page=100$/, () => ({ workflow_runs: [] })],
     [/^GET \/repos\/acme\/data\/deployments\?sha=\w+&per_page=100$/, () => []],
     [/^GET \/repos\/acme\/data\/compare\/(\w+)\.\.\.(\w+)\?per_page=1$/, (commit, ref) => {
@@ -153,17 +143,26 @@ async function crexiData() {
     await Bun.sleep(30);
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues.find((issue) => issue.key === "#14")?.stage;
-  /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
-  const facts = () => scenery.fake.prompts(agent.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
-  return { ...scenery, world, github, id, agent, merge, warnings, telemetry, clock, poll, stageOf, facts };
+  const facts = () => scenery.fake.prompts(agent.session).slice(1);
+  const message = (source: string, fact: string, action: string, pr: number) => {
+    const signal = scenery.db.query<{ id: number }, [string]>("SELECT id FROM signal WHERE source_id = ?").get(source);
+    return [
+      "[Lander] Automatic message, not from the user.",
+      "",
+      `Signal ${signal?.id} from Lander, for #14: ${fact}.`,
+      `Do: ${action}.`,
+      `Link: https://github.com/acme/data/pull/${pr}`,
+    ].join("\n");
+  };
+  return { ...scenery, world, github, id, agent, merge, warnings, telemetry, clock, poll, stageOf, facts, message };
 }
 
 test("a merge commit that waits for a rung gets the fact that it is still not live after each 30 minutes, from the merge for dev and from the approval of the promotion PR for prod, and the facts change no age and each one shows in the detail", async () => {
-  const { db, world, merge, clock, poll, stageOf, facts, warnings, telemetry, control } = await crexiData();
+  const { db, world, merge, clock, poll, stageOf, facts, message, warnings, telemetry, control } = await crexiData();
   const minutes = (n: number) => n * 60_000;
   const waits = () => db.query<{ source_id: string }, []>("SELECT source_id FROM signal WHERE source_id LIKE 'wait:%' ORDER BY id").all().map(({ source_id }) => source_id);
   const stillNot = (rung: string, after: number) => `the merge commit aaaaaaa of PR 12 is still not live on ${rung} after ${after} minutes`;
-  const notLive = (rung: string, after: number) => `${stillNot(rung, after)}: https://github.com/acme/data/pull/12`;
+  const notLive = (rung: string, after: number) => message(`wait:${rung === "dev" ? 1 : 2}:${merge}:${after / 30}`, stillNot(rung, after), "Check why, and tell the user only when something looks wrong", 12);
   const age = () => readWork(db, control.config).issues.find((issue) => issue.key === "#14")?.changed_at;
   const waitLines = () => readIssueDetail(db, control.config, 1).signals.map(({ fact }) => fact).filter((fact) => fact.includes("is still not live"));
 
@@ -192,7 +191,7 @@ test("a merge commit that waits for a rung gets the fact that it is still not li
   world.deploys.develop?.unshift(merge);
   clock.now = merged + minutes(95);
   await poll();
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((fact) => fact.includes("the merge commit aaaaaaa of PR 12 is live on dev.")));
   clock.now = merged + minutes(125);
   await poll();
   expect(waits()).toEqual([`wait:1:${merge}:1`, `wait:1:${merge}:2`]);
@@ -227,7 +226,7 @@ test("a merge commit that waits for a rung gets the fact that it is still not li
 });
 
 test("the Crexi data repo: a merge to develop is live on dev after the deploy workflow passes, a promotion PR to main opens, and its merge is live on prod", async () => {
-  const { db, world, merge, poll, stageOf, facts, starts, warnings, telemetry, control } = await crexiData();
+  const { db, world, merge, poll, stageOf, facts, message, starts, warnings, telemetry, control } = await crexiData();
   const dev = { id: 1, name: "dev" } as const;
   const prod = { id: 2, name: "prod" } as const;
   const next = (rung: typeof dev | typeof prod) => ({ pull_request_id: 1, commit: merge, rung });
@@ -250,14 +249,14 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   world.deploys.develop?.unshift(merge);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: next(dev), reason: "live on dev, waiting for the QA report" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  await until(() => facts().includes(message(`deployment:1:${merge}`, "the merge commit aaaaaaa of PR 12 is live on dev", "Run the QA, and report it with `lander qa report`", 12)));
   expect(facts().some((fact) => fact.includes("can go to dev"))).toBe(false);
 
   // QA passed on dev, and the gate promote_prod asks: the approval of the promotion PR is the yes, so the agent can open the PR at once.
   db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, ?, 'pass', 2_000)", [merge]);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), waits: { kind: "agent" }, reason: "QA passed on dev, waiting for prod" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
+  await until(() => facts().includes(message(`promote:2:${merge}`, "the merge commit aaaaaaa of PR 12 can go to prod", "Promote it", 12)));
 
   // The agent opened the promotion PR 13 from develop to main.
   world.pulls.set(13, { number: 13, head: merge, created_at: "2026-12-10T11:00:00Z" });
@@ -269,7 +268,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   ]);
   expect(db.query("SELECT pull_request_id, work_id FROM promotion_work").all()).toEqual([{ pull_request_id: 2, work_id: 1 }]);
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), waits: { kind: "approval", number: 13 }, reason: "waiting for an approval of promotion PR 13" });
-  await until(() => facts().includes("promotion PR 13 to prod carries PR 12: https://github.com/acme/data/pull/13"));
+  await until(() => facts().includes(message("promotion_work:2:1", "promotion PR 13 to prod carries PR 12", "Get the promotion PR ready to merge, and open no second one", 13)));
   const detail = readIssueDetail(db, control.config, 1);
   expect(detail.pullRequests).toEqual([
     { number: 13, url: "https://github.com/acme/data/pull/13", state: "open" },
@@ -280,12 +279,12 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   // CI passed on the promotion PR, and alice approved it on GitHub: that is the yes of the user, so the agent gets the mergeable fact.
   world.checks.set(merge, [{ name: "test", state: "success" }]);
   await poll();
-  expect(facts().some((fact) => fact.startsWith("PR 13 is mergeable"))).toBe(false);
+  expect(facts().some((fact) => fact.includes("PR 13 at aaaaaaa is mergeable"))).toBe(false);
   world.reviews.set(13, [{ login: "alice", state: "APPROVED" }]);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: next(prod), waits: { kind: "agent" }, reason: "QA passed on dev, waiting for prod" });
   // A promotion PR asks no merge question, because the approval was the yes of the user to the promotion.
-  await until(() => facts().includes("PR 13 is mergeable: CI passed, and each review thread has an answer. Turn on auto-merge with `gh pr merge --auto`, and ask nothing: https://github.com/acme/data/pull/13"));
+  await until(() => facts().some((fact) => fact.includes("PR 13 at aaaaaaa is mergeable: CI passed, and each review thread has an answer.\nDo: Turn on auto-merge with `gh pr merge --auto`, and ask nothing.\nLink: https://github.com/acme/data/pull/13")));
 
   // PR 13 merged to main, and the deploy workflow of main passed on its merge commit, which holds the merge commit of PR 12.
   const promoted = sha("b");
@@ -297,7 +296,7 @@ test("the Crexi data repo: a merge to develop is live on dev after the deploy wo
   world.deploys.main?.unshift(promoted);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "prod", climb: next(prod), reason: "live on prod, waiting for the QA report" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on prod: https://github.com/acme/data/pull/12"));
+  await until(() => facts().includes(message(`deployment:2:${merge}`, "the merge commit aaaaaaa of PR 12 is live on prod", "Run the QA, and report it with `lander qa report`", 12)));
   expect(db.query("SELECT rung_id, commit_sha FROM deployment ORDER BY rung_id").all()).toEqual([1, 2].map((rung_id) => ({ rung_id, commit_sha: merge })));
   // Each signal of the promotion PR, which is PR 2 of the database, is work after the merge, and so is each run on the merge commit of PR 12.
   const steps = "SELECT DISTINCT pull_request_id || ' ' || substr(source_id, 1, instr(source_id, ':') - 1) || ' ' || step AS step FROM signal WHERE pull_request_id IS NOT NULL ORDER BY step";
@@ -357,7 +356,7 @@ test("a merge commit of a second Issue joins the open promotion PR, a hotfix on 
     { pull_request_id: 2, work_id: 1 },
     { pull_request_id: 2, work_id: 2 },
   ]);
-  await until(() => fake.prompts(second.agent.session).some((message) => message.includes("promotion PR 13 to prod carries PR 15: https://github.com/acme/data/pull/13")));
+  await until(() => fake.prompts(second.agent.session).some((message) => message.includes("from Lander, for #15: promotion PR 13 to prod carries PR 15.\nDo: Get the promotion PR ready to merge, and open no second one.\nLink: https://github.com/acme/data/pull/13")));
   expect(mergeableFacts()).toEqual([`mergeable:acme/data#13:${merge}`, `mergeable:acme/data#13:${merge2}`]);
   telemetry.stop();
 });
@@ -371,7 +370,7 @@ async function mergedWork(landerToml: string) {
     "INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (1, 'acme/data', 12, 'change', (SELECT id FROM work WHERE agent_id = ?), 1500, ?, 1500, 'merged', ?, 1)",
     [id, sha("1"), merge],
   );
-  scenery.db.run("INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES (?, 'merged', 1500, 1, 'PR 12 merged as aaaaaaa', 'https://github.com/acme/data/pull/12')", [
+  scenery.db.run("INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, action, fact, url) VALUES (?, 'merged', 1500, 1, 'GitHub', NULL, 'PR 12 merged as aaaaaaa', 'https://github.com/acme/data/pull/12')", [
     `pull_request:acme/data#12:merged:${merge}`,
   ]);
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;

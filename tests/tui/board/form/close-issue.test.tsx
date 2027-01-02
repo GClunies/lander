@@ -11,7 +11,7 @@ async function done(at: number, closed = false) {
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, ${id});
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read)
       VALUES ('acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1', 1);
-    INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES ('pull_request:acme/data#12:merged:m1', 'merged', 1, 1, 'PR 12 merged', 'https://github.com/acme/data/pull/12');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, fact, url) VALUES ('pull_request:acme/data#12:merged:m1', 'merged', 1, 1, 'GitHub', 'PR 12 merged', 'https://github.com/acme/data/pull/12');
     INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (1, 3, 'done', 'Done');
   `);
   if (closed) {

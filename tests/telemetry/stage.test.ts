@@ -215,7 +215,7 @@ test("the stage of a polled PR follows the last verdict of GitHub on the merge o
   };
 
   const conflict = (head: string) => ({ verdict: { base_branch: "develop", merge_verdict: "conflict", merge_verdict_sha: head }, stage: "conflict" as const });
-  const conflictFact = "PR 7 has merge conflicts with develop. Update the branch from origin/develop, resolve the conflicts, run the checks, and push";
+  const conflictFact = "PR 7 at 1111111 has merge conflicts with develop";
   expect(await at({})).toEqual(conflict(h1));
   expect(signals()).toEqual([conflictFact, "PR 7 is open, with the head commit 1111111"]);
   const changes = totalChanges();
@@ -236,7 +236,7 @@ test("the stage of a polled PR follows the last verdict of GitHub on the merge o
   expect(await at({ mergeable: null, mergeable_state: "unknown" })).toEqual({ verdict: { base_branch: "develop", merge_verdict: "clear", merge_verdict_sha: h2 }, stage: "mergeable" });
   // The verdict is no signal of its own: each head commit and verdict that GitHub judged gives one fact, and the push gives its state.
   expect(signals()).toEqual(
-    [...signalsOfPush, conflictFact, "PR 7 is behind develop, and the Repo requires an up-to-date branch. Update the branch from origin/develop and push"].toSorted(),
+    [...signalsOfPush, "PR 7 at 2222222 has merge conflicts with develop", "PR 7 at 2222222 is behind develop, and the Repo requires an up-to-date branch"].toSorted(),
   );
   expect(github.warnings).toEqual([]);
 });

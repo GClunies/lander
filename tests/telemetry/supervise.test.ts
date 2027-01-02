@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { recordSignal } from "../../src/core/signal.ts";
+import { readIssueDetail } from "../../src/core/work.ts";
 import type { HarnessAdapter } from "../../src/harness/contract.ts";
 import { fakeHarness } from "../harness/fake.ts";
 import { endAgent, readAgents } from "../../src/core/agent.ts";
@@ -32,13 +33,15 @@ async function supervised(change: (control: Control) => Control = (control) => c
   /** Each list of the resumes that ended that telemetry published, in order. */
   const resumedSets: (readonly Resumed[])[] = [];
   const telemetry = superviseAgents(change(world.control), (message) => warnings.push(message), notify, true, (resumed) => resumedSets.push(resumed), async () => undefined);
-  const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string) =>
+  const signal = (source: string, observed_at: number, of: { pull_request_id: number } | { issue_id: number }, fact: string, action: string | null = "Get it to pass") =>
     recordSignal(world.db, {
       source_id: source,
       observed_at,
       pull_request_id: "pull_request_id" in of ? of.pull_request_id : null,
       issue_id: "issue_id" in of ? of.issue_id : null,
+      origin: "GitHub",
       fact,
+      action,
       url: `https://github.com/acme/data/${source}`,
       step: "ci",
     });
@@ -58,17 +61,25 @@ async function supervised(change: (control: Control) => Control = (control) => c
   return { ...world, id, agent, telemetry, warnings, notifications, resumedSets, signal, facts, delivered, finished, block, current };
 }
 
-test("telemetry delivers each new signal of the Issue one time, as a line with the ID of the signal, the fact, and a link, finishes its delivery row, and starts no agent for an open Issue with the label lander", async () => {
-  const { db, telemetry, signal, facts, delivered, finished } = await supervised();
+test("telemetry batches new signals of the Issue under one header, finishes each delivery once, and starts no agent for an open Issue with the label lander", async () => {
+  const { db, control, telemetry, signal, facts, delivered, finished } = await supervised();
   db.run("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, labels) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'Board chat input', '', 'u', 'open', '[\"lander\"]')");
-  signal("opened", 500, { issue_id: 1 }, "#14 opened");
+  signal("earlier", 500, { issue_id: 1 }, "bob commented on #14", "Read it");
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
-  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
-  signal("other", 2200, { issue_id: 2 }, "#15 opened");
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14.", "Read it.");
+  signal("other", 2200, { issue_id: 2 }, "alice commented on #15", "Read it");
   telemetry.reconcile();
   await until(() => finished(2));
   expect(facts()).toEqual([
-    ["[signal 2] check `test` failed on PR 12: https://github.com/acme/data/check", "[signal 3] alice commented on #14: https://github.com/acme/data/comment"].join("\n"),
+    `[Lander] Automatic message, not from the user.
+
+Signal 2 from GitHub, for #14: check \`test\` failed on PR 12.
+Do: Get it to pass.
+Link: https://github.com/acme/data/check
+
+Signal 3 from GitHub, for #14: alice commented on #14.
+Do: Read it.
+Link: https://github.com/acme/data/comment`,
   ]);
   expect(delivered()).toEqual([
     { signal_id: 2, agent_id: 1, finished: 1 },
@@ -78,10 +89,13 @@ test("telemetry delivers each new signal of the Issue one time, as a line with t
   telemetry.reconcile();
   await Bun.sleep(50);
   expect(facts()).toHaveLength(1);
-  signal("merged", 2300, { pull_request_id: 1 }, "PR 12 merged as abc1234");
+  signal("started", 2300, { pull_request_id: 1 }, "check `build` started on PR 12 at h1", null);
+  signal("closed", 2400, { issue_id: 1 }, "#14 is no longer open", "Ask the user how to go on");
   telemetry.reconcile();
-  await until(() => facts().length === 2);
-  expect(facts()[1]).toBe("[signal 5] PR 12 merged as abc1234: https://github.com/acme/data/merged");
+  await until(() => finished(3));
+  expect(readIssueDetail(db, control.config, 1).signals).toContainEqual({ step: "ci", observed_at: 2300, fact: "check `build` started on PR 12 at h1", url: "https://github.com/acme/data/started" });
+  expect(delivered().map(({ signal_id }) => signal_id)).toEqual([2, 3, 6]);
+  expect(facts()[1]).toBe("[Lander] Automatic message, not from the user.\n\nSignal 6 from GitHub, for #14: #14 is no longer open.\nDo: Ask the user how to go on.\nLink: https://github.com/acme/data/closed");
   expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
   telemetry.stop();
 });
@@ -93,10 +107,10 @@ test("telemetry delivers a signal that comes while the turn of the fact before i
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   telemetry.reconcile();
   await until(() => facts().length === 1);
-  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14", "Read it");
   telemetry.reconcile();
   await until(() => finished(2));
-  expect(facts()).toEqual(["[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check", "[signal 2] alice commented on #14: https://github.com/acme/data/comment"]);
+  expect(facts()).toEqual([check, "[Lander] Automatic message, not from the user.\n\nSignal 2 from GitHub, for #14: alice commented on #14.\nDo: Read it.\nLink: https://github.com/acme/data/comment"]);
   expect(delivered()).toEqual([
     { signal_id: 1, agent_id: 1, finished: 1 },
     { signal_id: 2, agent_id: 1, finished: 1 },
@@ -116,13 +130,16 @@ test("telemetry holds the signals while the agent needs the user, and delivers t
 
   fake.report(agent, { kind: "idle" });
   await until(() => finished(1));
-  expect(facts()).toEqual(["[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check"]);
+  expect(facts()).toEqual([check]);
   telemetry.stop();
 });
 
-/** The line of the signal of the check, and the same line with the mark of a fact that can be a repeat. */
-const line = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/check";
-const marked = `${line} (can be a repeat: telemetry stopped during its delivery)`;
+const check = "[Lander] Automatic message, not from the user.\n\nSignal 1 from GitHub, for #14: check `test` failed on PR 12.\nDo: Get it to pass.\nLink: https://github.com/acme/data/check";
+const marked = `[Lander] Automatic message, not from the user.
+
+Signal 1 from GitHub, for #14: check \`test\` failed on PR 12. (can be a repeat: telemetry stopped during its delivery)
+Do: Get it to pass.
+Link: https://github.com/acme/data/check`;
 
 /** A harness whose `deliver` fails one time, as when Flywheel refuses the prompt, and then delivers. */
 function failOnce(control: Control): Control {
@@ -151,7 +168,7 @@ test("a delivery that fails leaves no delivery row, and the next try delivers th
   expect(delivered()).toEqual([]);
   telemetry.reconcile();
   await until(() => finished(1));
-  expect(facts()).toEqual([line]);
+  expect(facts()).toEqual([check]);
   telemetry.stop();
 });
 
@@ -190,12 +207,12 @@ const neverReturns = (takes: boolean) => (control: Control): Control => ({
 const unchanged = (control: Control) => control;
 const started = [{ signal_id: 1, agent_id: 1, finished: 0 }];
 const finishedRow = [{ signal_id: 1, agent_id: 1, finished: 1 }];
-/** Each point where a stop can end a delivery: the rows that it leaves, the lines before the stop, and the lines after the next process. */
+/** Each point where a stop can end a delivery: the rows that it leaves, the messages before the stop, and the messages after the next process. */
 const stops = [
-  { point: "before the first row", outcome: "sends the fact with no mark", harness: unchanged, sends: false, rows: [], before: [], after: [line] },
+  { point: "before the first row", outcome: "sends the fact with no mark", harness: unchanged, sends: false, rows: [], before: [], after: [check] },
   { point: "during the send", outcome: "sends the fact with the mark", harness: neverReturns(false), sends: true, rows: started, before: [], after: [marked] },
-  { point: "after the send and before the finish", outcome: "sends the fact again with the mark", harness: neverReturns(true), sends: true, rows: started, before: [line], after: [line, marked] },
-  { point: "after the finish", outcome: "does not send the fact again", harness: unchanged, sends: true, rows: finishedRow, before: [line], after: [line] },
+  { point: "after the send and before the finish", outcome: "sends the fact again with the mark", harness: neverReturns(true), sends: true, rows: started, before: [check], after: [check, marked] },
+  { point: "after the finish", outcome: "does not send the fact again", harness: unchanged, sends: true, rows: finishedRow, before: [check], after: [check] },
 ];
 
 test.each(stops)("a stop of telemetry $point, and the next telemetry process $outcome", async ({ harness, sends, rows, before, after }) => {
@@ -232,14 +249,14 @@ test("a stop delivers no new signal, and ends when the delivery that runs ends a
   expect(delivered()).toEqual(started);
   let stopped = false;
   void ended.then(() => (stopped = true));
-  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14", "Read it");
   telemetry.reconcile();
   await Bun.sleep(50);
   expect(stopped).toBe(false);
 
   taken.resolve();
   await ended;
-  expect(facts()).toEqual([line]);
+  expect(facts()).toEqual([check]);
   expect(delivered()).toEqual(finishedRow);
 });
 
@@ -266,7 +283,7 @@ test("a lost agent resumes one time by itself in a new tab with a resume row of 
   signal("check", 2000, { pull_request_id: 1 }, "check `test` failed on PR 12");
   await until(() => block() !== agent.block);
   await until(() => facts().length === 1);
-  expect(facts()).toEqual([line]);
+  expect(facts()).toEqual([check]);
 
   const moved = [{ session: agent.session, from: agent.block, moved: true }];
   expect({ notifications, resumedSets }).toEqual({ notifications: [], resumedSets: [moved] });
@@ -432,10 +449,10 @@ test("a stuck agent still gets a new fact", async () => {
   db.run("UPDATE check_run SET state = 'failed'");
   telemetry.reconcile();
   await until(() => notifications.length === 1);
-  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14");
+  signal("comment", 2100, { issue_id: 1 }, "alice commented on #14", "Read it");
   telemetry.reconcile();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["[signal 1] alice commented on #14: https://github.com/acme/data/comment"]);
+  expect(facts()).toEqual(["[Lander] Automatic message, not from the user.\n\nSignal 1 from GitHub, for #14: alice commented on #14.\nDo: Read it.\nLink: https://github.com/acme/data/comment"]);
   telemetry.stop();
 });
 

@@ -10,7 +10,8 @@ import { superviseAgents } from "../../src/telemetry/supervise.ts";
 import { scratchFolder } from "../scratch.ts";
 import { billing, scene, startAgent } from "../telemetry/scene.ts";
 
-const mergeable = "is mergeable: CI passed, and each review thread has an answer.";
+const header = "[Lander] Automatic message, not from the user.";
+const unanswered = `${header}\n\nSignal 1 from GitHub, for #14: CI passed on PR 12 at h1, and a review thread has no answer.\nDo: Answer the thread with a change, a reply, or both.\nLink: https://github.com/acme/data/pull/12`;
 /** What the mergeable fact of the PR with the URL tells the agent to do, for each merge action. */
 const todo = {
   askEvery: (url: string) => `Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with \`lander merge answer ${url} pr|repo|no\``,
@@ -18,18 +19,15 @@ const todo = {
   auto: () => "Turn on auto-merge with `gh pr merge --auto`, and ask nothing",
   leave: () => "Leave the merge to the user, and ask nothing",
 } as const;
-const mergeableFact = (signal: number, action: keyof typeof todo, number = 12) => {
+const mergeableFact = (signal: number, action: keyof typeof todo, head = "h1", number = 12, target = "#14") => {
   const url = `https://github.com/acme/data/pull/${number}`;
-  return `[signal ${signal}] PR ${number} ${mergeable} ${todo[action](url)}: ${url}`;
+  return `${header}\n\nSignal ${signal} from GitHub, for ${target}: PR ${number} at ${head} is mergeable: CI passed, and each review thread has an answer.\nDo: ${todo[action](url)}.\nLink: ${url}`;
 };
 const pr12 = { github_repo: "acme/data", number: 12 };
 /** The fact of a PR that cannot merge with its base branch develop, as the agent gets it. */
-const baseFact = {
-  conflict: (signal: number, number = 12) =>
-    `[signal ${signal}] PR ${number} has merge conflicts with develop. Update the branch from origin/develop, resolve the conflicts, run the checks, and push: https://github.com/acme/data/pull/${number}`,
-  behind: (signal: number, number = 12) =>
-    `[signal ${signal}] PR ${number} is behind develop, and the Repo requires an up-to-date branch. Update the branch from origin/develop and push: https://github.com/acme/data/pull/${number}`,
-} as const;
+const conflict = (signal: number, head = "h1", number = 12, target = "#14") =>
+  `${header}\n\nSignal ${signal} from GitHub, for ${target}: PR ${number} at ${head} has merge conflicts with develop.\nDo: Update the branch from origin/develop, resolve the conflicts, run the checks, and push.\nLink: https://github.com/acme/data/pull/${number}`;
+const behind = `${header}\n\nSignal 1 from GitHub, for #14: PR 12 at h1 is behind develop, and the Repo requires an up-to-date branch.\nDo: Update the branch from origin/develop, resolve the conflicts, run the checks, and push.\nLink: https://github.com/acme/data/pull/12`;
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -84,23 +82,41 @@ test.each([
   db.run("INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c1', 1, 'greptile-apps[bot]', 'bot', 'This value can be null.', 2000)");
   await reconcile();
   expect(stageOf()).toEqual({ kind: "in-review", reason: "waiting for an answer to greptile-apps[bot]" });
-  expect(facts()).toEqual([]);
+  await reconcile();
+  expect(facts()).toEqual([unanswered]);
 
   db.run("INSERT INTO comment (source_id, thread_id, agent_id, author, author_kind, body, posted_at) VALUES ('c2', 1, ?, 'GClunies', 'person', 'The value is never null here.', 2100)", [id]);
   await reconcile();
-  await until(() => facts().length === 1);
+  await until(() => facts().length === 2);
   expect(stageOf()).toEqual({ kind: "mergeable", pull_request_id: 1, reason: "waiting for a review" });
-  expect(facts()).toEqual([mergeableFact(1, action)]);
   await reconcile();
-  expect(facts()).toEqual([mergeableFact(1, action)]);
+  expect(facts()).toEqual([unanswered, mergeableFact(2, action)]);
 
   // A push gives a new head commit, and its check passes, so the agent gets the fact again for that commit.
   push("h2", 2200);
   await reconcile();
-  await until(() => facts().length === 2);
+  await until(() => facts().length === 3);
   await reconcile();
-  expect(facts()).toEqual([mergeableFact(1, action), mergeableFact(2, action)]);
+  expect(facts()).toEqual([unanswered, mergeableFact(2, action), mergeableFact(3, action, "h2")]);
   expect(warnings).toEqual([]);
+  telemetry.stop();
+});
+
+test.each([false, true])("held instructions follow the last review state on the same head (reopened: %s)", async (reopened) => {
+  const { db, control, telemetry, facts, reconcile } = await merging();
+  db.run("INSERT INTO thread (id, source_id, pull_request_id, resolved) VALUES (1, 't1', 1, 0)");
+  db.run("INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c1', 1, 'bob', 'person', 'Why?', 2000)");
+  recordMergeableFacts(db, control.config, () => 1_600);
+  db.run("UPDATE thread SET resolved = 1");
+  if (reopened) {
+    recordMergeableFacts(db, control.config, () => 1_700);
+    db.run("UPDATE thread SET resolved = 0");
+    await reconcile();
+    expect(facts()).toEqual([unanswered]);
+    db.run("UPDATE thread SET resolved = 1");
+  }
+  await reconcile();
+  expect(facts()).toEqual([...(reopened ? [unanswered] : []), mergeableFact(2, "askEvery")]);
   telemetry.stop();
 });
 
@@ -112,7 +128,7 @@ test("after a yes for this PR only, the mergeable fact of the next head commit, 
   push("h2", 2200);
   await reconcile();
   await until(() => facts().length === 2);
-  expect(facts()).toEqual([mergeableFact(1, "askEvery"), mergeableFact(2, "auto")]);
+  expect(facts()).toEqual([mergeableFact(1, "askEvery"), mergeableFact(2, "auto", "h2")]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });
@@ -132,7 +148,7 @@ test("after a yes for every PR of the Repo in one tab, the mergeable fact of a P
   db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'k1', 'test', 'passed')");
   await reconcile();
   await until(() => fake.prompts(other.agent.session).length === 2);
-  expect(fake.prompts(other.agent.session).slice(1)).toEqual([mergeableFact(2, "auto", 13)]);
+  expect(fake.prompts(other.agent.session).slice(1)).toEqual([mergeableFact(2, "auto", "k1", 13, "your request")]);
   expect(readRepoYeses(db, control.config)).toEqual([{ repo: "data", said_at: 1_800, ignoredBy: undefined }]);
   telemetry.stop();
 });
@@ -146,7 +162,7 @@ test("after a no, each later mergeable fact of the PR tells the agent to leave t
   push("h2", 2200);
   await reconcile();
   await until(() => facts().length === 2);
-  expect(facts()).toEqual([mergeableFact(1, "askEvery"), mergeableFact(2, "leave")]);
+  expect(facts()).toEqual([mergeableFact(1, "askEvery"), mergeableFact(2, "leave", "h2")]);
   expect(stageOf()?.kind).toBe("mergeable");
   db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
   expect(stageOf()).toEqual({ kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" });
@@ -267,23 +283,23 @@ test("a PR whose CI passed and that conflicts with its base branch gets no merge
   expect(stageOf()).toEqual({ kind: "conflict", pull_request_id: 1, base: "develop", reason: "conflicts with develop" });
   expect(cell()).toEqual({ kind: "needs_you", reason: "stuck" });
   await reconcile();
-  expect(facts()).toEqual([baseFact.conflict(1)]);
+  expect(facts()).toEqual([conflict(1)]);
 
   // The agent pushes h2, and GitHub has not judged it yet, so the PR keeps the verdict of h1, and the agent gets no fact for h2.
   push("h2", 2200);
   await reconcile();
   expect(stageOf()?.kind).toBe("conflict");
-  expect(facts()).toEqual([baseFact.conflict(1)]);
+  expect(facts()).toEqual([conflict(1)]);
   judge("conflict");
   await reconcile();
   await until(() => facts().length === 2);
-  expect(facts()).toEqual([baseFact.conflict(1), baseFact.conflict(2)]);
+  expect(facts()).toEqual([conflict(1), conflict(2, "h2")]);
 
   // GitHub can merge h2 with develop, so the climb goes on, and CI of h2 passed.
   judge("clear");
   await reconcile();
   await until(() => facts().length === 3);
-  expect(facts()).toEqual([baseFact.conflict(1), baseFact.conflict(2), mergeableFact(3, "askEvery")]);
+  expect(facts()).toEqual([conflict(1), conflict(2, "h2"), mergeableFact(3, "askEvery", "h2")]);
   expect(db.query("SELECT step FROM signal ORDER BY id").all()).toEqual([{ step: "pr" }, { step: "pr" }, { step: "merged" }]);
   expect(warnings).toEqual([]);
   telemetry.stop();
@@ -299,11 +315,11 @@ test("a PR behind its base branch in a Repo that requires an up-to-date branch g
   expect(stageOf()).toEqual({ kind: "behind", pull_request_id: 1, base: "develop", reason: "behind develop, and the Repo requires an up-to-date branch" });
   expect(cell()).toEqual({ kind: "needs_you", reason: "stuck" });
   await reconcile();
-  expect(facts()).toEqual([baseFact.behind(1)]);
+  expect(facts()).toEqual([behind]);
   judge("conflict");
   await reconcile();
   await until(() => facts().length === 2);
-  expect(facts()).toEqual([baseFact.behind(1), baseFact.conflict(2)]);
+  expect(facts()).toEqual([behind, conflict(2)]);
   telemetry.stop();
 });
 
@@ -324,7 +340,7 @@ test("a Project agent gets the fact of a conflict only for the PR of the Issue t
   await until(() => facts().length === 1);
   telemetry.reconcile();
   await Bun.sleep(30);
-  expect(facts()).toEqual([baseFact.conflict(1, 31)]);
+  expect(facts()).toEqual([conflict(1, "h31", 31, "#21")]);
   expect(readWork(world.db, world.control.config).issues.filter(({ key }) => key !== "#14").map(({ key, stage }) => [key, stage.kind])).toEqual([
     ["#21", "conflict"],
     ["#22", "ci"],
@@ -341,12 +357,12 @@ test("a mergeable fact that the agent did not get yet waits while GitHub finds t
   await reconcile();
   await until(() => facts().length === 1);
   await reconcile();
-  expect(facts()).toEqual([baseFact.conflict(2)]);
+  expect(facts()).toEqual([conflict(2)]);
 
   judge("clear");
   await reconcile();
   await until(() => facts().length === 2);
-  expect(facts()).toEqual([baseFact.conflict(2), mergeableFact(1, "askEvery")]);
+  expect(facts()).toEqual([conflict(2), mergeableFact(1, "askEvery")]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });
@@ -366,7 +382,7 @@ test("a mergeable fact and a conflict fact that the agent did not get yet never 
   db.run("UPDATE check_run SET state = 'passed' WHERE commit_sha = 'h2'");
   await reconcile();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual([mergeableFact(3, "askEvery")]);
+  expect(facts()).toEqual([mergeableFact(3, "askEvery", "h2")]);
   expect(warnings).toEqual([]);
   telemetry.stop();
 });

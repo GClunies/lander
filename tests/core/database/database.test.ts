@@ -77,7 +77,7 @@ test("a second open switches a current database from delete to WAL and keeps its
   const second = openDatabase(path);
   expect(second.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 41 });
   expect(second.query("PRAGMA foreign_key_check").all()).toEqual([]);
   second.close();
 });
@@ -128,12 +128,12 @@ test("a review_candidate row holds its teams and its paths as JSON arrays, and a
 
 test("a second write of the same signal changes nothing", () => {
   const db = openDatabase(":memory:");
-  const signal = { source_id: "check_run:41:failed", observed_at: 1, pull_request_id: null, issue_id: null, fact: "check `test` failed on PR 12", url: "https://github.com/GClunies/lander/pull/12", step: "ci" } as const;
+  const signal = { source_id: "check_run:41:failed", observed_at: 1, pull_request_id: null, issue_id: null, origin: "GitHub", fact: "check `test` failed on PR 12", action: "Find out why it failed, and get it to pass", url: "https://github.com/GClunies/lander/pull/12", step: "ci" } as const;
   recordSignal(db, signal);
   const before = db.query("SELECT * FROM signal").all();
   recordSignal(db, { ...signal, observed_at: 2 });
   expect(db.query("SELECT * FROM signal").all()).toEqual(before);
-  expect(before).toHaveLength(1);
+  expect(before).toEqual([{ id: 1, ...signal, wait_rung_id: null, head_sha: null }]);
 });
 
 test("the database of the user is a file in the home folder, with its folder made on the first open", async () => {

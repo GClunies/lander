@@ -2,10 +2,12 @@ import type { Database } from "bun:sqlite";
 import { type Config, type ConfigRepos, repoNames } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { doneAt } from "./done.ts";
+import { currentMergeStage } from "./merge.ts";
+import { currentBlockerAction } from "./project.ts";
 import type { ResumeStarter } from "./metrics/history.ts";
 import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
 import { followedId, readWorkRows } from "./rows.ts";
-import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal } from "./signal.ts";
+import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal, type SignalOrigin, unansweredSignal } from "./signal.ts";
 import { isFinal, newestPullRequest, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */
@@ -95,36 +97,46 @@ export function readAgents(db: Database, config: Pick<Config, "review_queue" | "
 }
 
 /**
- * A signal for an agent: its ID, the fact, and its link. `interrupted` is true when a delivery of the signal started and did not finish,
+ * A signal that calls for action on the agent's work. `interrupted` is true when a delivery of the signal started and did not finish,
  * because telemetry stopped during it, so the harness can have the fact already.
  */
-export type SignalRow = { id: number; fact: string; url: string; interrupted: boolean };
+export type SignalRow = { id: number; origin: SignalOrigin; target: string; fact: string; action: string; url: string; interrupted: boolean };
 
 /**
- * The signals of the Issues and the request of the agent that telemetry saw after the start and whose delivery did not finish, oldest first: each
- * signal with no `delivery` row, and each signal whose `delivery` row is not finished. A signal of an Issue or request belongs to the Issue, to one
- * of its PRs, or to a promotion PR that carries it. An agent that ended gets no signal. A mergeable fact waits while the last verdict of GitHub
- * on its PR is a conflict or a base branch that the PR is behind, so the agent gets no merge instruction for a PR that it has to update first.
- * A mergeable fact or a base fact of a head commit that is no longer the head of its PR never comes, and neither does a base fact whose verdict
- * GitHub changed for the same head, because each is no longer true. Its row stays, as the record of the fact.
+ * The signals with an action that telemetry saw after the start and whose delivery did not finish, oldest first.
+ * A signal of an Issue or request belongs to the Issue, to one
+ * of its PRs, or to a promotion PR that carries it. An agent that ended gets no signal. A merge instruction or a reminder to answer
+ * a thread waits until the PR is in the stage that gave the signal, because the stage can change even on the same head.
+ * A fact of an old head, a superseded base verdict, or a closed or moved Issue whose PR has since merged stays on the board only.
  */
 export function undeliveredSignals(db: Database, agentId: number): SignalRow[] {
   return db
-    .query<Omit<SignalRow, "interrupted"> & { interrupted: 0 | 1 }, [number]>(
-      `SELECT signal.id, signal.fact, signal.url, delivery.signal_id IS NOT NULL AS interrupted FROM signal JOIN agent ON agent.id = ?1
-      LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.agent_id = ?1 LEFT JOIN pull_request AS fact_pr ON fact_pr.id = signal.pull_request_id
-      WHERE signal.observed_at >= agent.started_at AND NOT ${ended}
-        AND (signal.issue_id IN (SELECT issue_id FROM work WHERE agent_id = ?1)
-          OR signal.pull_request_id IN (SELECT pull_request.id FROM pull_request JOIN work ON work.id = pull_request.work_id WHERE work.agent_id = ?1)
-          OR signal.pull_request_id IN (SELECT promotion_work.pull_request_id FROM promotion_work JOIN work ON work.id = promotion_work.work_id WHERE work.agent_id = ?1))
-        AND coalesce(delivery.finished, 0) = 0
-        AND (signal.source_id NOT GLOB '${mergeableSignal}*'
-          OR (signal.source_id GLOB ('*:' || fact_pr.head_sha) AND fact_pr.merge_verdict IS NOT 'conflict' AND fact_pr.merge_verdict IS NOT 'behind'))
+    .query<Omit<SignalRow, "interrupted"> & { interrupted: 0 | 1; required: "in-review" | "mergeable" | null; pr: number | null; work_id: number | null }, [number]>(
+      `SELECT signal.id, signal.origin, signal.fact, signal.action, signal.url, delivery.signal_id IS NOT NULL AS interrupted,
+        CASE WHEN signal.source_id GLOB '${unansweredSignal}*' THEN 'in-review'
+          WHEN signal.source_id GLOB '${mergeableSignal}*' THEN 'mergeable' END AS required, fact_pr.id AS pr, fact_pr.work_id,
+        coalesce(group_concat(issue.key, ', ' ORDER BY work.id), 'your request') AS target
+      FROM signal JOIN agent ON agent.id = ?1
+      LEFT JOIN delivery ON delivery.signal_id = signal.id AND delivery.agent_id = agent.id
+      LEFT JOIN pull_request AS fact_pr ON fact_pr.id = signal.pull_request_id
+      JOIN work ON work.agent_id = agent.id AND (work.issue_id = signal.issue_id OR work.id = fact_pr.work_id
+        OR work.id IN (SELECT work_id FROM promotion_work WHERE pull_request_id = fact_pr.id))
+      LEFT JOIN issue ON issue.id = work.issue_id
+      WHERE signal.action IS NOT NULL AND signal.observed_at >= agent.started_at AND NOT ${ended}
+        AND coalesce(delivery.finished, 0) = 0 AND ${currentBlockerAction}
+        AND (signal.head_sha IS NULL OR signal.head_sha = fact_pr.head_sha)
         AND (signal.source_id NOT GLOB '${baseSignal}*' OR signal.source_id GLOB ('*:' || fact_pr.merge_verdict || ':' || fact_pr.head_sha))
+        AND NOT ((signal.source_id GLOB 'issue:*:*:closed:*' OR signal.source_id GLOB 'issue:*:*:moved:*'
+          OR signal.source_id GLOB 'issue:*:*:gone:*' OR signal.source_id GLOB 'issue:*:*:deleted')
+          AND EXISTS (SELECT 1 FROM pull_request WHERE work_id = work.id AND state = 'merged'))
+      GROUP BY signal.id
       ORDER BY signal.observed_at, signal.id`,
     )
     .all(agentId)
-    .map((signal) => ({ ...signal, interrupted: signal.interrupted === 1 }));
+    .flatMap(({ required, pr, work_id, ...signal }) => {
+      if (pr !== null && required !== null && currentMergeStage(db, pr, work_id)?.kind !== required) return [];
+      return { ...signal, interrupted: signal.interrupted === 1 };
+    });
 }
 
 /**

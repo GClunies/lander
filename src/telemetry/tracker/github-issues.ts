@@ -58,6 +58,27 @@ const projectsQuery = `query ($ids: [ID!]!) {
 }`;
 
 const time = z.iso.datetime();
+const editPage = z.object({ node: z.object({ id: z.string(), edits: z.object({ pageInfo, nodes: z.array(z.object({ at: time })) }) }).nullable() });
+
+/** The title and body revisions of a GitHub Issue, for signals from before version 41. Each connection has its own cursor. */
+export async function githubEditTimes(github: GitHub, id: string) {
+  const edits = async (field: string, connection: string, selection: string) => {
+    const query = `query ($${field}: ID!, $after: String) {
+      node(id: $${field}) { ... on Issue { id edits: ${connection} {
+        pageInfo { hasNextPage endCursor } nodes { ${selection} }
+      } } }
+    }`;
+    const events = await allPages<{ at: string }>(async (after) => {
+      const { node } = await github.graphql(query, { [field]: id, after }, editPage, { nullWhenNotFound: true });
+      return node?.id === id ? node.edits : { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
+    });
+    return new Set(events.map(({ at }) => at));
+  };
+  const title = await edits("title", "timelineItems(first: 100, after: $after, itemTypes: [RENAMED_TITLE_EVENT])", "... on RenamedTitleEvent { at: createdAt }");
+  const body = await edits("body", "userContentEdits(first: 100, after: $after)", "at: editedAt");
+  return { title, body };
+}
+
 const repository = z.object({ nameWithOwner: z.string() });
 const named = z.object({ id: z.string(), name: z.string() });
 /** The value of the field Status of an item. A field of another type keeps none of its fields. */

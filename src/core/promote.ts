@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { gateOf } from "./config/gates.ts";
 import type { Config } from "./config/load.ts";
-import { recordMergeableFact } from "./merge.ts";
+import { recordMergeableFact, recordUnansweredFact } from "./merge.ts";
 import { readPromotionRows, type RungName } from "./rows.ts";
 import { kindOf } from "./config/kind-of.ts";
 import { type Climbing, type ClimbSettings, readClimbs, settingsOf } from "./rungs/rungs.ts";
@@ -108,7 +108,9 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
       observed_at: now(),
       pull_request_id: next.pull_request_id,
       issue_id: null,
+      origin: "Lander",
       fact: `the merge commit ${next.commit.slice(0, 7)} of PR ${pullRequest.number} can go to ${next.rung.name}`,
+      action: "Promote it",
       url: pullRequest.url,
       step: "qa",
     });
@@ -118,7 +120,9 @@ export function recordPromoteFacts(db: Database, config: Config, now: () => numb
     .query<PromotionRow, []>("SELECT id, github_repo, number, head_sha, rung_id FROM pull_request WHERE role = 'promotion' AND state = 'open' ORDER BY id")
     .all()) {
     const rows = readPromotionRows(db, promotion.id);
-    if (beforeTheMerge(rows, rows.pullRequest).kind !== "mergeable") continue;
+    const before = beforeTheMerge(rows, rows.pullRequest);
+    if (before.kind === "in-review") recordUnansweredFact(db, promotion, now);
+    if (before.kind !== "mergeable") continue;
     const climbing = carried.all(promotion.id).map(({ work_id }) => climbs.find((climb) => climb.work_id === work_id && climb.next.rung.id === promotion.rung_id));
     const [first] = climbing;
     if (first === undefined || climbing.includes(undefined)) continue;

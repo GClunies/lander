@@ -3,7 +3,7 @@ import { sayPromoteYes } from "../../src/core/promote.ts";
 import { recordRungs } from "../../src/core/rungs/rungs.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { superviseAgents } from "../../src/telemetry/supervise.ts";
-import { scene, startAgent } from "../telemetry/scene.ts";
+import { billing, scene, startAgent } from "../telemetry/scene.ts";
 
 /** Three rungs: the merge puts a commit on dev, the agent starts a workflow for staging, and it runs a command for prod. */
 const threeRungs = `[[rungs]]
@@ -23,6 +23,7 @@ promote = { kind = "command", command = "./scripts/promote.sh" }
 `;
 
 const merge = "a".repeat(40);
+const promotion = (rung: string) => `[Lander] Automatic message, not from the user.\n\nSignal 1 from Lander, for #14: the merge commit aaaaaaa of PR 12 can go to ${rung}.\nDo: Promote it.\nLink: https://github.com/acme/data/pull/12`;
 
 async function until(done: () => boolean): Promise<void> {
   for (const deadline = Date.now() + 5_000; !done(); await Bun.sleep(5)) {
@@ -70,7 +71,7 @@ test("a merge commit that passed QA on dev can go to staging at once, because th
   await reconcile();
   expect(stageOf()).toMatchObject({ kind: "qa-passed", rung: "dev", reason: "QA passed on dev, waiting for staging" });
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual([promotion("staging")]);
   await reconcile();
   expect(facts()).toHaveLength(1);
   telemetry.stop();
@@ -90,7 +91,7 @@ test('with promote_prod = "ask", a promotion with no PR waits on the board for y
   ]);
   await reconcile();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual([promotion("prod")]);
   const after = stageOf();
   expect(after).toMatchObject({ kind: "qa-passed", rung: "staging", waits: { kind: "agent" }, reason: "QA passed on staging, waiting for prod" });
   expect(after === undefined ? undefined : sayPromoteYes(db, control.config, after, 4_000)).toBeUndefined();
@@ -104,6 +105,41 @@ test('with promote_prod = "auto", a promotion to prod waits for no yes', async (
   expect(result).toMatchObject({ kind: "qa-passed", rung: "staging", reason: "QA passed on staging, waiting for prod" });
   expect(result === undefined ? undefined : sayPromoteYes(db, control.config, result, 3_000)).toBeUndefined();
   await until(() => facts().length === 1);
-  expect(facts()).toEqual(["[signal 1] the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"]);
+  expect(facts()).toEqual([promotion("prod")]);
+  telemetry.stop();
+});
+
+test("an unanswered thread on a promotion PR reaches each agent once per head after CI passes, naming only its carried Issues", async () => {
+  const { db, control, fake } = await billing("", false);
+  const project = await startAgent(control, { kind: "project", reference: "Billing", repo: undefined });
+  const other = await startAgent(control, { kind: "issue", reference: "#14" });
+  db.exec(`
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'prod');
+    INSERT INTO pull_request (id, github_repo, number, role, rung_id, opened_at, head_sha, head_committed_at, state)
+      VALUES (1, 'acme/data', 33, 'promotion', 1, 1500, 'abcdef0123', 1500, 'open');
+    INSERT INTO promotion_work (pull_request_id, work_id) SELECT 1, id FROM work WHERE issue_id IN (1, 21, 22);
+    INSERT INTO thread (id, source_id, pull_request_id, resolved) VALUES (1, 't1', 1, 0);
+    INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c1', 1, 'alice', 'person', 'Check the total.', 2000);
+    INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'abcdef0123', 'test', 'running');
+  `);
+  const telemetry = superviseAgents(control, () => undefined, undefined, true, () => undefined, async () => undefined);
+  const facts = () => fake.prompts(project.agent.session).slice(1);
+  const otherFacts = () => fake.prompts(other.agent.session).slice(1);
+  const unanswered = (id: number, target: string, head: string) =>
+    `[Lander] Automatic message, not from the user.\n\nSignal ${id} from GitHub, for ${target}: CI passed on PR 33 at ${head}, and a review thread has no answer.\nDo: Answer the thread with a change, a reply, or both.\nLink: https://github.com/acme/data/pull/33`;
+  telemetry.reconcile();
+  expect(db.query("SELECT id FROM signal").all()).toEqual([]);
+  db.run("UPDATE check_run SET state = 'passed'");
+  telemetry.reconcile();
+  telemetry.reconcile();
+  expect(db.query("SELECT step, head_sha FROM signal").all()).toEqual([{ step: "qa", head_sha: "abcdef0123" }]);
+  await until(() => facts().length === 1 && otherFacts().length === 1);
+  expect(otherFacts()).toEqual([unanswered(1, "#14", "abcdef0")]);
+  db.run("UPDATE pull_request SET head_sha = 'abcdef0456', head_committed_at = 2400");
+  db.run("INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'abcdef0456', 'test', 'passed')");
+  db.run("INSERT INTO comment (source_id, thread_id, author, author_kind, body, posted_at) VALUES ('c2', 1, 'alice', 'person', 'Check the tax too.', 2500)");
+  telemetry.reconcile();
+  await until(() => facts().length === 2);
+  expect(facts()).toEqual([unanswered(1, "#21, #22", "abcdef0"), unanswered(2, "#21, #22", "abcdef0")]);
   telemetry.stop();
 });

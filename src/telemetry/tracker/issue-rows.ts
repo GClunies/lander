@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TrackerName } from "../../core/config/user-file.ts";
+import { blockerAction, recordUnblocked } from "../../core/project.ts";
 import { recordSignal, type Signal } from "../../core/signal.ts";
 import type { Named } from "../../core/sync/values.ts";
 import type { Poll } from "../pull-request/pull-request.ts";
@@ -35,8 +36,8 @@ function save(db: Database, table: "project" | "issue", id: number | null, value
 }
 
 /** Writes the signal of a change of a Tracker, in the transaction of the write of its row. */
-export function signal(poll: Writing, change: Omit<Signal, "observed_at" | "pull_request_id">): void {
-  recordSignal(poll.db, { ...change, observed_at: poll.now(), pull_request_id: null });
+export function signal(poll: Writing, tracker: TrackerName, change: Omit<Signal, "observed_at" | "pull_request_id" | "origin">): void {
+  recordSignal(poll.db, { ...change, origin: tracker === "github" ? "GitHub" : "Linear", observed_at: poll.now(), pull_request_id: null });
 }
 
 /** The JSON of a value of a Tracker with its ID, or null. */
@@ -55,8 +56,9 @@ export function writeProject(poll: Writing, tracker: TrackerName, project: Track
   const values: Record<string, string> = { title: project.title, url: project.url, ...("summary" in project ? { summary: project.summary, body: project.body } : {}) };
   if (old !== null && Object.entries(values).every(([column, value]) => old[column] === value)) return old.id;
   const id = save(poll.db, "project", old?.id ?? null, { ...values, tracker, source_id: project.source_id });
-  signal(poll, {
+  signal(poll, tracker, {
     source_id: `project:${tracker}:${project.source_id}:${version(project.updated_at, values)}`,
+    action: null,
     issue_id: null,
     fact: old === null ? `found the Project ${project.title}` : `the Project ${project.title} changed`,
     url: project.url,
@@ -85,6 +87,36 @@ export function writeClosedStatus(db: Database, tracker: TrackerName, sourceId: 
  */
 function isQuiet(old: IssueRow, column: (typeof issueColumns)[number], ownStatus: boolean): boolean {
   return column === "status_position" || column === "phase" || (column === "status" && (ownStatus || (old.status === null && old.phase === null)));
+}
+
+function hasMergedPr(db: Database, issueId: number): boolean {
+  return db.query<never, [number]>("SELECT 1 FROM work JOIN pull_request ON pull_request.work_id = work.id WHERE work.issue_id = ? AND pull_request.state = 'merged' LIMIT 1").get(issueId) !== null;
+}
+
+const askUser = "Ask the user how to go on";
+
+/** The fact and action of an edit, whether a poll or GitHub history identified the fields. */
+export function issueEdit(key: string, fields: readonly ("title" | "body")[]) {
+  return { fact: `the ${fields.join(" and ")} of ${key} changed`, action: "Read the Issue again, and check that the change still meets it" };
+}
+
+/** A close or move needs the user's decision only when the Issue has no merged PR. */
+export function closeAction(db: Database, issueId: number): string | null {
+  return hasMergedPr(db, issueId) ? null : askUser;
+}
+
+function transition(db: Database, old: IssueRow | null, issue: TrackerIssue, stateFact: string, ver: string) {
+  if (old === null) return { ver, fact: stateFact, action: null };
+  if (old.state !== issue.state) {
+    return issue.state === "open"
+      ? { ver: `reopened:${ver}`, fact: `${issue.key} opened again`, action: askUser }
+      : { ver: `closed:${ver}`, fact: stateFact, action: closeAction(db, old.id) };
+  }
+  if (old.source !== issue.source) {
+    const fact = old.key === issue.key ? `${issue.key} moved to ${issue.source}` : `${old.key} moved to ${issue.source} as ${issue.key}`;
+    return { ver: `moved:${ver}`, fact, action: closeAction(db, old.id) };
+  }
+  return undefined;
 }
 
 /**
@@ -122,13 +154,16 @@ function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, state
     links.forEach((link, position) => insert.run(id, link.project_id, position, link.status_option));
   }
   if (old !== null && !linksChanged && changed.every((column) => isQuiet(old, column, ownStatus))) return id;
-  signal(poll, {
-    source_id: `issue:${tracker}:${issue.source_id}:${version(issue.updated_at, { ...row, projects })}`,
-    issue_id: id,
-    fact: old === null || old.state !== row.state ? stateFact : `${issue.key} changed`,
-    url: issue.url,
-    step: "opened",
-  });
+  const ver = version(issue.updated_at, { ...row, projects });
+  const change = transition(poll.db, old, issue, stateFact, ver);
+  const text = old === null ? [] : (["title", "body"] as const).filter((field) => old[field] !== issue[field]);
+  const record = (suffix: string, fact: string, action: string | null) =>
+    signal(poll, tracker, { source_id: `issue:${tracker}:${issue.source_id}:${suffix}`, action, issue_id: id, fact, url: issue.url, step: "opened" });
+  if (change !== undefined) record(change.ver, change.fact, change.action);
+  if (text.length > 0) {
+    const { fact, action } = issueEdit(issue.key, text);
+    record(ver, fact, action);
+  } else if (change === undefined) record(ver, `${issue.key} changed`, null);
   return id;
 }
 
@@ -136,9 +171,9 @@ function writeIssue(poll: Writing, tracker: TrackerName, { issue, repo_id, state
 type Linked = { id: number; key: string; source_id: string };
 
 /** The row of the Issue of the Tracker with the ID in a Repo of `repoIds`, the JSON array of the IDs of the Repos of the config, or null. */
-function rowIn(poll: Writing, tracker: TrackerName, sourceId: string, repoIds: string): Linked | null {
+function rowIn(poll: Writing, tracker: TrackerName, sourceId: string, repoIds: string): (Linked & { state: TrackerIssue["state"] }) | null {
   return poll.db
-    .query<Linked, [string, string, string]>("SELECT id, key, source_id FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))")
+    .query<Linked & { state: TrackerIssue["state"] }, [string, string, string]>("SELECT id, key, source_id, state FROM issue WHERE tracker = ? AND source_id = ? AND repo_id IN (SELECT value FROM json_each(?))")
     .get(tracker, sourceId, repoIds);
 }
 
@@ -152,15 +187,16 @@ function writeBlockers(poll: Writing, tracker: TrackerName, issue: TrackerIssue,
   const linked = poll.db
     .query<Linked, [number]>("SELECT issue.id, issue.key, issue.source_id FROM blocked_by JOIN issue ON issue.id = blocked_by.blocker_id WHERE blocked_by.issue_id = ?")
     .all(id);
-  const link = (blocker: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url, step: "ready" });
+  const link = (blocker: Linked, change: "added" | "removed", fact: string, action: string | null) =>
+    signal(poll, tracker, { source_id: `blocked_by:${tracker}:${issue.source_id}:${blocker.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, action, url: issue.url, step: "ready" });
   for (const blocker of wanted.filter((row) => !linked.some((other) => other.id === row.id))) {
     poll.db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (?, ?)", [id, blocker.id]);
-    link(blocker, "added", `${blocker.key} blocks ${issue.key}`);
+    const blocks = blocker.state === "open" && !hasMergedPr(poll.db, blocker.id);
+    link(blocker, "added", `${blocker.key} blocks ${issue.key}`, blocks ? blockerAction : null);
   }
   for (const blocker of linked.filter((row) => !wanted.some((other) => other.id === row.id))) {
     poll.db.run("DELETE FROM blocked_by WHERE issue_id = ? AND blocker_id = ?", [id, blocker.id]);
-    link(blocker, "removed", `${blocker.key} no longer blocks ${issue.key}`);
+    link(blocker, "removed", `${blocker.key} no longer blocks ${issue.key}`, null);
   }
 }
 
@@ -174,7 +210,7 @@ function writeParent(poll: Writing, tracker: TrackerName, issue: TrackerIssue, i
   if ((old?.id ?? null) === (parent?.id ?? null)) return;
   poll.db.run("UPDATE issue SET parent_id = ? WHERE id = ?", [parent?.id ?? null, id]);
   const link = (row: Linked, change: "added" | "removed", fact: string) =>
-    signal(poll, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, url: issue.url, step: "opened" });
+    signal(poll, tracker, { source_id: `parent:${tracker}:${issue.source_id}:${row.source_id}:${change}:${issue.updated_at}`, issue_id: id, fact, action: null, url: issue.url, step: "opened" });
   if (old !== null) link(old, "removed", `${issue.key} is no longer a sub-issue of ${old.key}`);
   if (parent !== null) link(parent, "added", `${issue.key} is a sub-issue of ${parent.key}`);
 }
@@ -201,7 +237,9 @@ export function writeIssues(poll: Writing, tracker: TrackerName, writes: Written
  * Issue for the start of its agent, so a change of only the status gives no signal.
  */
 export function recordIssue(poll: Writing, tracker: TrackerName, issue: TrackerIssue, repoId: number, repoIds: readonly number[], ownStatus = false): number {
-  const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` }, ownStatus);
-  writeLinks(poll, tracker, issue, id, JSON.stringify(repoIds));
-  return id;
+  return recordUnblocked(poll.db, poll.now, () => {
+    const id = writeIssue(poll, tracker, { issue, repo_id: repoId, stateFact: `${issue.key} is ${issue.state}` }, ownStatus);
+    writeLinks(poll, tracker, issue, id, JSON.stringify(repoIds));
+    return id;
+  });
 }

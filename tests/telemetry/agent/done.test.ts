@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { endAsDone, moveAgent, readAgentEnd, readAgents } from "../../../src/core/agent.ts";
+import { endAsDone, moveAgent, readAgentEnd, readAgents, undeliveredSignals } from "../../../src/core/agent.ts";
 import { openDatabase } from "../../../src/core/database.ts";
 import { recordDoneFacts } from "../../../src/core/done.ts";
 import { pullSourceId, recordSignal } from "../../../src/core/signal.ts";
 import { readWork } from "../../../src/core/work.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
+import { signalMessage } from "../../../src/telemetry/prompt.ts";
 import { superviseAgents } from "../../../src/telemetry/supervise.ts";
 import { afterMerge, mergedPull } from "../fake-github.ts";
 import { scene, startAgent } from "../scene.ts";
@@ -52,11 +53,11 @@ async function supervised(landerToml = "rungs = []\n", prefixAfterStart?: string
   const clock = { now: 2_500 };
   const telemetry = superviseAgents({ ...world.control, config: later, now: () => clock.now }, (message) => warnings.push(message), notify, true, () => undefined, async (block) => void closed.push(block));
   const signal = (source: string, observed_at: number, fact: string) =>
-    recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, fact, url: `https://github.com/acme/data/${source}`, step: "review" });
+    recordSignal(world.db, { source_id: source, observed_at, pull_request_id: 1, issue_id: null, origin: "GitHub", fact, action: "Read it, and answer with a change, a reply, or both, unless you wrote it", url: `https://github.com/acme/data/${source}`, step: "review" });
   /** GitHub merges PR 12 as the commit m1, and a poll of telemetry sees it at the time 2000. */
   const merge = () => {
     world.db.run("UPDATE pull_request SET state = 'merged', merge_sha = 'm1', push_runs_read = 1 WHERE id = 1");
-    recordSignal(world.db, { source_id: pullSourceId("acme/data", 12, "merged", "m1"), observed_at: 2_000, pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m1", url: "https://github.com/acme/data/pull/12", step: "merged" });
+    recordSignal(world.db, { source_id: pullSourceId("acme/data", 12, "merged", "m1"), observed_at: 2_000, pull_request_id: 1, issue_id: null, origin: "GitHub", fact: "PR 12 merged as m1", action: null, url: "https://github.com/acme/data/pull/12", step: "merged" });
   };
   const facts = () => world.fake.prompts(agent.session).slice(1);
   /** Whether telemetry wrote the time of the cleanup, which it writes after the last step of the cleanup. */
@@ -79,13 +80,19 @@ test("an agent that started before a change of the branch prefix ends with its d
   expect(await branches()).toEqual(["main"]);
 });
 
-test("in a Repo with no rungs, the agent gets the merge fact and then one done fact, runs and gets signals until its done end, and then its tab closes, its worktree goes with each of its files, its branch is deleted, and its rows stay", async () => {
+test("in a Repo with no rungs, the agent gets only one done signal at merge, runs and gets signals until its done end, and then its tab closes, its worktree goes with each of its files, its branch is deleted, and its rows stay", async () => {
   const { db, control, id, agent, folder, telemetry, closed, warnings, signal, merge, facts, cleaned, branches } = await supervised();
   merge();
   telemetry.reconcile();
   await until(() => facts().length === 1);
   expect(facts()).toEqual([
-    ["[signal 1] PR 12 merged as m1: https://github.com/acme/data/pull/12", "[signal 2] #14 is done: PR 12 merged, and the Repo has no QA rungs: https://github.com/acme/data/pull/12"].join("\n"),
+    [
+      "[Lander] Automatic message, not from the user.",
+      "",
+      "Signal 2 from Lander, for #14: #14 is done: PR 12 merged, and the Repo has no QA rungs.",
+      "Do: Run the after-merge steps, write the closing report, and end with `lander end https://github.com/acme/data/issues/14`, as the first prompt says.",
+      "Link: https://github.com/acme/data/pull/12",
+    ].join("\n"),
   ]);
   telemetry.reconcile();
   await Bun.sleep(50);
@@ -129,29 +136,28 @@ test("a replay of a merge whose release failed: the Issue is not done and its ag
   const { db, fake, id, agent, telemetry, clock, notifications, facts } = await supervised();
   const world: Parameters<typeof afterMerge>[0] = { runs: [{ id: 1, file: "ci.yml", event: "push", progress: "in_progress" }], checks: [{ id: 1, name: "checks", progress: "in_progress" }] };
   const github = afterMerge(world);
-  /** One poll of telemetry the seconds after the merge, with the reconcile after it, and the lines that the agent has then, with no ID of the signal. */
+  /** One poll after the merge, with the reconcile after it, and the facts the agent has received. */
   const poll = async (seconds: number) => {
     clock.now = mergedPull.merged_at + seconds * 1_000;
     await github.poll(db, clock.now);
     telemetry.reconcile();
     await Bun.sleep(50);
-    return facts().flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "").replace(/: https:.*$/, "")));
+    return facts().flatMap((message) => message.split("\n").filter((line) => line.startsWith("Signal ")).map((line) => line.split("for #14: ")[1]));
   };
   const end = () => endAsDone(db, id, "Done", 3_000);
   const refusal = (reason: string) => `Agent 1 cannot end, because its work is not done. #14 is not done yet: ${reason}. End after the done fact of each Issue or request.`;
   fake.report(agent, { kind: "idle" });
 
   // The merge started ci.yml, and its checks run.
-  const running = ["PR 12 merged as bbbbbbb", "check `checks` is running on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` is running on `main` at bbbbbbb"];
-  expect(await poll(10)).toEqual(running);
-  expect(await poll(70)).toEqual(running);
+  expect(await poll(10)).toEqual([]);
+  expect(await poll(70)).toEqual([]);
   expect(end).toThrow(refusal("waiting for CI on the merge commit: workflow `.github/workflows/ci.yml` is running"));
   expect(notifications).toEqual([]);
 
   // The checks passed, and the release failed.
   world.checks = [{ id: 1, name: "checks", progress: "success" }, { id: 2, name: "release", progress: "failure" }];
   world.runs = [{ id: 1, file: "ci.yml", event: "push", progress: "failure" }];
-  const failed = [...running, "check `checks` passed on the merge commit bbbbbbb of PR 12", "check `release` failed on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` failed on `main` at bbbbbbb"];
+  const failed = ["check `release` failed on the merge commit bbbbbbb of PR 12.", "workflow `.github/workflows/ci.yml` failed on `main` at bbbbbbb."];
   expect(await poll(100)).toEqual(failed);
   expect(end).toThrow(refusal("workflow `.github/workflows/ci.yml` failed on the merge commit"));
   expect(notifications.map(({ message }) => message)).toEqual(["#14 One agent for one Issue. It is stuck: its turn ended, and only you can move it. Press t on the board to go to its tab."]);
@@ -159,7 +165,7 @@ test("a replay of a merge whose release failed: the Issue is not done and its ag
   // The second attempt passes between two polls.
   world.checks = [{ id: 1, name: "checks", progress: "success" }, { id: 3, name: "release", progress: "success" }];
   world.runs = [{ id: 1, file: "ci.yml", event: "push", attempt: 2, progress: "success" }];
-  const done = [...failed, "check `release` passed on the merge commit bbbbbbb of PR 12", "workflow `.github/workflows/ci.yml` passed on `main` at bbbbbbb", "#14 is done: PR 12 merged, and the Repo has no QA rungs"];
+  const done = [...failed, "#14 is done: PR 12 merged, and the Repo has no QA rungs."];
   expect(await poll(130)).toEqual(done);
   expect(await poll(160)).toEqual(done);
   expect(github.warnings).toEqual([]);
@@ -190,17 +196,21 @@ test("an Issue that is landed after QA on the last rung gets one done fact, and 
   const { db, id, telemetry, merge, facts } = await supervised(devRung);
   db.run("INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'dev')");
   merge();
-  telemetry.reconcile();
-  await until(() => facts().length === 1);
   expect(() => endAsDone(db, id, "Done", 2_600)).toThrow("Agent 1 cannot end, because its work is not done. #14 is not done yet: waiting for dev. End after the done fact of each Issue or request.");
   db.run("INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1')");
   db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 2_400)");
   telemetry.reconcile();
-  await until(() => facts().length === 2);
-  expect(facts()[1]).toBe("[signal 2] #14 is landed: PR 12 merged, and QA passed on dev: https://github.com/acme/data/pull/12");
+  await until(() => facts().length === 1);
+  expect(facts()[0]).toBe([
+    "[Lander] Automatic message, not from the user.",
+    "",
+    "Signal 2 from Lander, for #14: #14 is landed: PR 12 merged, and QA passed on dev.",
+    "Do: Run the after-merge steps, write the closing report, and end with `lander end https://github.com/acme/data/issues/14`, as the first prompt says.",
+    "Link: https://github.com/acme/data/pull/12",
+  ].join("\n"));
   telemetry.reconcile();
   await Bun.sleep(50);
-  expect(facts()).toHaveLength(2);
+  expect(facts()).toHaveLength(1);
 
   // The done end keeps the QA result of the merge commit.
   endAsDone(db, id, "Done", 2_700);
@@ -303,6 +313,13 @@ test("a request gets one done fact when its PR merges, a fix PR that merges agai
   recordDoneFacts(db, () => 40);
   const first = { source_id: "done:1:m1", step: "done", observed_at: 30, pull_request_id: 1, fact: "The request is done: PR 13 merged, and the Repo has no QA rungs", url: "https://github.com/acme/data/pull/13" };
   expect(facts()).toEqual([first]);
+  expect(signalMessage(undeliveredSignals(db, 1))).toBe([
+    "[Lander] Automatic message, not from the user.",
+    "",
+    "Signal 1 from Lander, for your request: The request is done: PR 13 merged, and the Repo has no QA rungs.",
+    "Do: Run the after-merge steps, write the closing report, and end with `lander end https://github.com/acme/data/pull/13`, as the first prompt says.",
+    "Link: https://github.com/acme/data/pull/13",
+  ].join("\n"));
 
   db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES (2, 'acme/data', 14, 'fix', 1, 50, 'h2', 50, 'merged', 'm2', 1)");
   recordDoneFacts(db, () => 60);

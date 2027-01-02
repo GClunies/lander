@@ -43,7 +43,17 @@ test("a start where the harness asks first writes the agent with its tab and no 
   expect({ contacts, errors }).toEqual({ contacts: [{ kind: "needs_user", reason: "permission" }], errors: [] });
   stop();
 
-  recordSignal(db, { source_id: "comment:1", observed_at: 2_000, pull_request_id: null, issue_id: 1, fact: "alice commented on #14", url: "https://github.com/acme/data/issues/14#issuecomment-1", step: "review" });
+  recordSignal(db, {
+    source_id: "comment:1",
+    observed_at: 2_000,
+    pull_request_id: null,
+    issue_id: 1,
+    origin: "GitHub",
+    fact: "alice commented on #14",
+    action: "Read it",
+    url: "https://github.com/acme/data/issues/14#issuecomment-1",
+    step: "review",
+  });
   telemetry.reconcile();
   await Bun.sleep(20);
   expect(db.query("SELECT signal_id FROM delivery").all()).toEqual([]);
@@ -54,7 +64,7 @@ test("a start where the harness asks first writes the agent with its tab and no 
   expect(fake.prompts(given)).toHaveLength(1);
   telemetry.reconcile();
   await until(() => fake.prompts(given).length === 2);
-  expect(fake.prompts(given)[1]).toBe("[signal 1] alice commented on #14: https://github.com/acme/data/issues/14#issuecomment-1");
+  expect(fake.prompts(given)[1]).toBe("[Lander] Automatic message, not from the user.\n\nSignal 1 from GitHub, for #14: alice commented on #14.\nDo: Read it.\nLink: https://github.com/acme/data/issues/14#issuecomment-1");
   telemetry.stop();
 });
 

@@ -55,7 +55,7 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open',
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (2, 'm1'), (1, 'm2');
     INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (1, 2, 'm1', 'pass', 0);
   `);
-  const signal = db.query("INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const signal = db.query("INSERT INTO signal (origin, source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES ('GitHub', ?, ?, ?, ?, ?, ?, ?)");
   signal.run("s1", "merged", now - 2 * 24 * 60 * minute, 1, null, "PR 101 merged", "https://github.com/acme/data/pull/101");
   signal.run("s2", "pr", now - 2 * 60 * minute, 3, null, "PR 103 opened", "https://github.com/acme/data/pull/103");
   signal.run("s3", "ci", now - 5 * minute, 3, null, "check `test` failed on PR 103", "https://github.com/acme/data/pull/103");

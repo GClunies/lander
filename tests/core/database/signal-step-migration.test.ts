@@ -82,19 +82,19 @@ test("a database of version 37 keeps each signal with its ID, its rung, and its 
     insert.run(at * 2 + 5, source, at, pullRequest, pullRequest === null ? 1 : null, "QA passed on the merge commit m1 of PR 12, which is done and approved", `https://github.com/acme/data/${link}`, source.startsWith("wait:") ? 1 : null);
   }
   first.exec("INSERT INTO delivery (signal_id, agent_id, finished) SELECT id, 1, id % 4 = 1 FROM signal");
-  const old = { signals: first.query("SELECT * FROM signal ORDER BY id").all(), deliveries: first.query("SELECT * FROM delivery ORDER BY signal_id").all() };
+  const old = { signals: first.query("SELECT id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id FROM signal ORDER BY id").all(), deliveries: first.query("SELECT * FROM delivery ORDER BY signal_id").all() };
   first.close();
 
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 41 });
   const steps = db.query<{ source_id: string; step: string }, []>("SELECT source_id, step FROM signal ORDER BY id").all();
-  expect(steps).toEqual(signals.map(([source_id, , , step]) => ({ source_id, step })));
-  expect(db.query("SELECT id, source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id FROM signal ORDER BY id").all()).toEqual(old.signals);
+  expect(steps).toEqual(signals.map(([source, pr, , step]) => ({ source_id: source.startsWith("workflow_run:") || source.startsWith("deployment_status:") ? `${source}:${pr}` : source, step })));
+  expect(db.query("SELECT id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id FROM signal ORDER BY id").all()).toEqual(old.signals);
   expect(db.query("SELECT * FROM delivery ORDER BY signal_id").all()).toEqual(old.deliveries);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
 
-  expect(() => db.run("INSERT INTO signal (source_id, observed_at, fact, url) VALUES ('s1', 1, 'f', 'u')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_NOTNULL" }));
-  expect(() => db.run("INSERT INTO signal (source_id, observed_at, fact, url, step) VALUES ('s1', 1, 'f', 'u', 'agent')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
-  expect(() => db.run("INSERT INTO signal (source_id, observed_at, fact, url, step) VALUES ('issue:github:i14:7', 1, 'f', 'u', 'opened')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE" }));
+  expect(() => db.run("INSERT INTO signal (source_id, observed_at, origin, fact, url) VALUES ('s1', 1, 'GitHub', 'f', 'u')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_NOTNULL" }));
+  expect(() => db.run("INSERT INTO signal (source_id, observed_at, origin, fact, url, step) VALUES ('s1', 1, 'GitHub', 'f', 'u', 'agent')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
+  expect(() => db.run("INSERT INTO signal (source_id, observed_at, origin, fact, url, step) VALUES ('issue:github:i14:7', 1, 'GitHub', 'f', 'u', 'opened')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE" }));
   db.close();
 });

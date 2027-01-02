@@ -1164,3 +1164,139 @@ CREATE TABLE workflow_rerun (
 CREATE UNIQUE INDEX workflow_rerun_pending ON workflow_rerun (workflow_run_id) WHERE outcome IS NULL;
 
 PRAGMA user_version = 40;
+
+CREATE TABLE signal_new (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  observed_at INTEGER NOT NULL,
+  pull_request_id INTEGER REFERENCES pull_request (id),
+  issue_id INTEGER REFERENCES issue (id),
+  origin TEXT NOT NULL CHECK (origin IN ('GitHub', 'Linear', 'Lander')),
+  fact TEXT NOT NULL,
+  action TEXT CHECK (action IS NULL OR length(action) > 0),
+  url TEXT NOT NULL,
+  wait_rung_id INTEGER REFERENCES rung (id),
+  step TEXT NOT NULL CHECK (step IN ('opened', 'ready', 'pr', 'ci', 'review', 'merged', 'qa', 'done')),
+  head_sha TEXT
+) STRICT;
+
+-- Version 40 put the merge instruction in the fact. It also kept no separate event for a change of Issue state, or result for a deployment
+-- status (the deployment row has only its latest state). Recover those old messages here, before new signals carry their own action.
+WITH old AS (
+  SELECT *, substr(source_id, 1, instr(source_id, ':') - 1) AS kind,
+    CASE
+      WHEN source_id GLOB 'workflow_run:*' THEN substr(source_id, 14, instr(substr(source_id, 14), ':') - 1)
+      WHEN source_id GLOB 'check_run:*' AND url GLOB '*/actions/runs/*/job/*' THEN substr(url, instr(url, '/actions/runs/') + 14, instr(url, '/job/') - instr(url, '/actions/runs/') - 14)
+    END AS run,
+    CASE WHEN source_id GLOB 'base:*' THEN substr(source_id, 6 + instr(substr(source_id, 6), ':')) END AS verdict_sha,
+    CASE WHEN source_id GLOB 'thread:*' THEN substr(source_id, 8, instr(substr(source_id, 8), ':') - 1) END AS thread,
+    CASE WHEN source_id GLOB 'blocked_by:*:added:*' THEN substr(source_id, 19, instr(source_id, ':added:') - 19) END AS link,
+    source_id GLOB 'issue:*' AND (fact GLOB '* is closed' OR fact GLOB '* is no longer open' OR fact GLOB '* was trashed' OR fact GLOB '* was archived') AS closes_issue
+  FROM signal
+), merged_issue AS (
+  SELECT DISTINCT work.issue_id FROM work JOIN pull_request ON pull_request.work_id = work.id WHERE pull_request.state = 'merged'
+), resolved AS (
+  SELECT thread, min(id) AS first_id FROM old WHERE source_id GLOB 'thread:*:resolved:*' GROUP BY thread
+), closed AS (
+  SELECT issue_id, min(id) AS first_id FROM old WHERE closes_issue GROUP BY issue_id
+), commands AS (
+  SELECT work.id, first_value(issue.url) OVER (PARTITION BY work.agent_id ORDER BY work.id) AS issue_url,
+    count(*) OVER (PARTITION BY work.agent_id) AS work_count
+  FROM work LEFT JOIN issue ON issue.id = work.issue_id
+), facts AS (
+  SELECT old.*, pull_request.number,
+    CASE
+      WHEN kind = 'mergeable' THEN substr(old.source_id, 11 + instr(substr(old.source_id, 11), ':'))
+      WHEN kind = 'base' THEN substr(verdict_sha, instr(verdict_sha, ':') + 1)
+      WHEN workflow_run.commit_sha IS NOT NULL THEN workflow_run.commit_sha
+      -- These old events have no run ID in the database. Only a unique commit can identify the head.
+      WHEN kind = 'check_run' AND old.source_id GLOB '*:failed' THEN (
+        SELECT min(commit_sha) FROM check_run
+        WHERE check_run.pull_request_id = old.pull_request_id
+          AND old.fact = 'check `' || check_run.name || '` failed on PR ' || pull_request.number
+        HAVING count(DISTINCT commit_sha) = 1)
+      WHEN kind = 'deployment_status' THEN (
+        SELECT min(commit_sha) FROM github_deployment
+        WHERE github_deployment.github_repo = pull_request.github_repo
+          AND instr(old.fact, 'the deployment of ' || substr(commit_sha, 1, 7) || ' to `' || environment || '` ') = 1
+        HAVING count(DISTINCT commit_sha) = 1)
+    END AS commit_sha,
+    CASE WHEN kind IN ('mergeable', 'base') THEN instr(fact, '. ') END AS split,
+    CASE
+      WHEN kind IN ('check_run', 'workflow_run') AND old.source_id GLOB '*:failed'
+        THEN coalesce(workflow_run.commit_sha = pull_request.merge_sha, 0) OR fact GLOB '* on the merge commit *'
+      WHEN kind = 'deployment_status' AND (fact GLOB '* failed' OR fact GLOB '* failed with an error')
+        THEN pull_request.merge_sha IS NOT NULL AND fact GLOB ('the deployment of ' || substr(pull_request.merge_sha, 1, 7) || ' *')
+    END AS failed_after_merge
+  FROM old LEFT JOIN pull_request ON pull_request.id = old.pull_request_id
+    LEFT JOIN workflow_run ON workflow_run.source_id = old.run AND workflow_run.github_repo = pull_request.github_repo
+)
+INSERT INTO signal_new (id, source_id, observed_at, pull_request_id, issue_id, origin, fact, action, url, wait_rung_id, step, head_sha)
+  SELECT s.id,
+    CASE WHEN s.kind IN ('workflow_run', 'deployment_status') AND s.pull_request_id IS NOT NULL
+      THEN s.source_id || ':' || s.pull_request_id ELSE s.source_id END,
+    s.observed_at, s.pull_request_id, s.issue_id,
+    CASE
+      WHEN s.kind IN ('issue', 'project', 'blocked_by', 'parent') AND s.source_id GLOB (s.kind || ':linear:*') THEN 'Linear'
+      WHEN s.kind IN ('ready', 'promote', 'promotion_work', 'deployment', 'wait', 'qa_check', 'done', 'status', 'closed', 'landed_status') THEN 'Lander'
+      ELSE 'GitHub'
+    END,
+    CASE
+      WHEN s.split > 0 THEN replace(substr(s.fact, 1, s.split - 1), 'PR ' || s.number, 'PR ' || s.number || ' at ' || substr(s.commit_sha, 1, 7))
+      WHEN s.kind = 'check_run' AND s.failed_after_merge = 0 AND s.commit_sha IS NOT NULL THEN s.fact || ' at ' || substr(s.commit_sha, 1, 7)
+      ELSE s.fact
+    END,
+    CASE
+      WHEN s.split > 0 THEN substr(s.fact, s.split + 2)
+      WHEN s.kind = 'mergeable' THEN 'Merge the PR as the first prompt says'
+      WHEN s.kind = 'base' THEN 'Update the branch, resolve the conflicts, run the checks, and push'
+      WHEN s.failed_after_merge = 1 THEN 'Find out why it failed, and run it again, open a fix PR, or ask the user'
+      WHEN s.failed_after_merge = 0 THEN 'Find out why it failed, and get it to pass'
+      WHEN s.source_id GLOB 'pull_request:*:closed:*' THEN 'Ask the user how to go on'
+      WHEN s.kind = 'comment' OR s.source_id GLOB 'review:*:changes_requested'
+        OR (s.source_id GLOB 'thread:*:open:*' AND resolved.first_id < s.id) THEN 'Read it, and answer with a change, a reply, or both, unless you wrote it'
+      WHEN blocker.state = 'open' AND NOT EXISTS (SELECT 1 FROM merged_issue WHERE issue_id = blocker.id)
+        THEN 'Do not start it before its blocker is done, and ask the user if you started it already'
+      WHEN s.kind = 'issue' AND (s.closes_issue OR s.source_id GLOB '*:deleted' OR s.source_id GLOB '*:gone:*' OR s.fact GLOB '* moved to *' OR s.fact GLOB '* which the config does not name')
+        AND NOT EXISTS (SELECT 1 FROM merged_issue WHERE issue_id = s.issue_id) THEN 'Ask the user how to go on'
+      WHEN s.kind = 'issue' AND s.fact GLOB '* is open' AND closed.first_id < s.id THEN 'Ask the user how to go on'
+      WHEN s.kind = 'ready' THEN 'Start it'
+      WHEN s.kind = 'promote' THEN 'Promote it'
+      WHEN s.kind = 'promotion_work' THEN 'Get the promotion PR ready to merge, and open no second one'
+      WHEN s.kind = 'deployment' THEN 'Run the QA, and report it with `lander qa report`'
+      WHEN s.kind = 'wait' THEN 'Check why, and tell the user only when something looks wrong'
+      WHEN s.kind = 'qa_check' THEN iif(qa_check_run.exit_code = 0, 'Nothing now: the next rung or the end of the work follows', 'Find the cause, and open a fix PR')
+      WHEN s.kind = 'done' THEN iif(commands.work_count > 1, 'When every Issue is done, run', 'Run') ||
+        ' the after-merge steps, write the closing report, and end with `lander end ' || coalesce(commands.issue_url, s.url) || '`, as the first prompt says'
+    END,
+    s.url, s.wait_rung_id, s.step,
+    CASE WHEN s.kind IN ('mergeable', 'base') OR s.failed_after_merge = 0 THEN s.commit_sha END
+  FROM facts AS s
+    LEFT JOIN resolved ON resolved.thread = s.thread
+    LEFT JOIN closed ON closed.issue_id = s.issue_id
+    LEFT JOIN issue AS blocker ON blocker.tracker = substr(s.source_id, 12, 6) AND blocker.source_id = substr(s.link, instr(s.link, ':') + 1)
+    LEFT JOIN qa_check_run ON s.kind = 'qa_check' AND qa_check_run.qa_run_id = CAST(substr(s.source_id, 10) AS INTEGER)
+    LEFT JOIN commands ON s.kind = 'done' AND commands.id = CAST(substr(s.source_id, 6) AS INTEGER);
+
+DROP TABLE signal;
+
+ALTER TABLE signal_new RENAME TO signal;
+
+-- Version 40 recorded only "changed" and the GitHub revision. Mark pending rows for a history read, but only where one
+-- signal has that revision: a Project edit can reuse the time of a text edit, even one already delivered.
+WITH revisions AS (
+  SELECT min(signal.id) AS id FROM signal JOIN issue ON issue.id = signal.issue_id
+  WHERE signal.source_id GLOB ('issue:github:' || issue.source_id || ':????-??-??T??:??:??Z:*')
+  GROUP BY issue_id, substr(signal.source_id, 1, length('issue:github:' || issue.source_id || ':YYYY-MM-DDTHH:MM:SSZ'))
+  HAVING count(*) = 1
+)
+UPDATE signal SET source_id = 'v40:' || source_id
+WHERE id IN (SELECT id FROM revisions) AND fact GLOB '* changed'
+  AND EXISTS (
+    SELECT 1 FROM work JOIN agent ON agent.id = work.agent_id
+    WHERE work.issue_id = signal.issue_id AND agent.started_at <= signal.observed_at
+      AND NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_id = agent.id)
+      AND NOT EXISTS (SELECT 1 FROM delivery WHERE signal_id = signal.id AND agent_id = agent.id AND finished = 1)
+  );
+
+PRAGMA user_version = 41;
