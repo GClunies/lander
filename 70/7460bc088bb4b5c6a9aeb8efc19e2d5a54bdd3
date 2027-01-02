@@ -1,0 +1,86 @@
+tests/tui/board/follow-up.test.tsx
+  s_eeec612e5d01a4::t_e22a29547465d0 4
+src/telemetry/tracker/write.ts
+  s_eeec612e5d01a4::t_09e36196381a80 2,7,35,62-63,69,72-73,75-76,79,99,103
+  s_dd5e4bb3715f9d::t_0bdbb49c0760a5 8,78
+  s_dd5e4bb3715f9d::t_90aee8c17431fa 70-71
+src/core/sync/write.ts
+  s_eeec612e5d01a4::t_09e36196381a80 183
+tests/tui/board/form/close-issue.test.tsx
+  s_dd5e4bb3715f9d::t_e1e14b0b749ce4 30,47-49
+  s_eeec612e5d01a4::t_912dbbbd983902 1-29,31-46,50-71
+docs/product-intent/board.md
+  s_eeec612e5d01a4::t_9247c4e193daf9 25-27
+  s_dd5e4bb3715f9d::t_ecd4778bc13d5b 28
+src/board/board.tsx
+  s_eeec612e5d01a4::t_aebf319cb07c5d 332-333
+tests/board/panes.test.ts
+  s_dd5e4bb3715f9d::t_e1e14b0b749ce4 87,99-105
+  s_dd5e4bb3715f9d::t_a82c4af4e61299 95-98
+  s_dd5e4bb3715f9d::t_8ff9432dab30b0 84-86
+  s_dd5e4bb3715f9d::t_537198e678a207 88-90,92-94
+  s_dd5e4bb3715f9d::t_5cb3ca13092a12 106-108
+src/board/form/close.ts
+  s_dd5e4bb3715f9d::t_a82c4af4e61299 11,16-20,33,43
+  s_dd5e4bb3715f9d::t_ecd4778bc13d5b 25,27
+  s_dd5e4bb3715f9d::t_0bdbb49c0760a5 2,26
+  s_7a3ff50da7a840::t_cb617cb0d7fae6 1,3-10,12-15,21-24,28-32,34-42
+docs/product-intent/qa.md
+  s_eeec612e5d01a4::t_a969c055cfa3e7 15
+tests/telemetry/qa.test.ts
+  s_dd5e4bb3715f9d::t_0bdbb49c0760a5 166-176
+  s_eeec612e5d01a4::t_09e36196381a80 205
+docs/architecture-intent/board.md
+  s_eeec612e5d01a4::t_15c3efb70bea72 16-17,20
+src/board/writes.ts
+  s_dd5e4bb3715f9d::t_a82c4af4e61299 13,273
+  s_dd5e4bb3715f9d::t_ecd4778bc13d5b 272,274-275
+docs/architecture-intent/qa.md
+  s_eeec612e5d01a4::t_60d4e984ef3c9e 7
+src/core/sync/change.ts
+  s_dd5e4bb3715f9d::t_0bdbb49c0760a5 47-48
+  s_dd5e4bb3715f9d::t_ecd4778bc13d5b 49
+  s_eeec612e5d01a4::t_f11335bf9f1c6b 11,41-46,53
+tests/tui/board/scene.tsx
+  s_eeec612e5d01a4::t_ce1855ee2c006c 135-141
+docs/product-intent/tracker.md
+  s_eeec612e5d01a4::t_6737d362a4688d 11
+tests/telemetry/tracker/write.test.ts
+  s_eeec612e5d01a4::t_09e36196381a80 2,17-18,50,79-80,82,106,188,202
+  s_eeec612e5d01a4::t_4c8988b5d0b05b 3-4,37-49,51-77
+  s_7a3ff50da7a840::t_56d37417e10c5b 78
+tests/tui/board/list/board.test.ts
+  s_eeec612e5d01a4::t_a5605ec8e8d3a7 192-193,195-196,307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "707460bc088bb4b5c6a9aeb8efc19e2d5a54bdd3",
+  "prompts": {},
+  "sessions": {
+    "s_7a3ff50da7a840": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82b6c2dd-6e41-430f-912d-86a59a7702d6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_dd5e4bb3715f9d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-f62106a3-34e7-4e6d-9ed5-6c7a12bf4368",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_eeec612e5d01a4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "agent-69cd0701-b75b-4f66-b54f-bbd2706b18ea",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
