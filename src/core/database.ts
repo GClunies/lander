@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { Database, SQLiteError } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import schema from "./schema.sql" with { type: "text" };
@@ -7,9 +7,8 @@ import schema from "./schema.sql" with { type: "text" };
 const migrations = schema.split(/(?<=^PRAGMA user_version = \d+;\n)/m);
 
 /**
- * Opens a connection to the database file, read-only when `readonly` is true, and runs no migration. Each connection of Lander opens
- * here, so each one has the busy timeout: the board reads the file while telemetry writes it, and a read, a write, and a commit wait for
- * the lock of another connection to end.
+ * Opens a connection, read-only when `readonly` is true, without running migrations or changing the journal mode.
+ * Each connection has a five-second busy timeout because even in WAL mode only one writer can hold the write lock at a time.
  */
 export function connectDatabase(path: string, readonly = false): Database {
   const db = new Database(path, { strict: true, readonly });
@@ -47,7 +46,7 @@ function nextMigration(db: Database): string | undefined {
  */
 export function lacksMigration(path: string): boolean {
   if (!existsSync(path)) return false;
-  const db = connectDatabase(path);
+  const db = connectDatabase(path, true);
   try {
     return nextMigration(db) !== undefined;
   } finally {
@@ -69,15 +68,35 @@ export function openReadOnlyDatabase(path: string): Database | undefined {
 }
 
 /**
- * Opens the database, and runs each migration that the database does not have yet. A migration can rebuild a table that other tables
- * reference, and SQLite drops such a table only with the foreign keys off. So each migration runs with the foreign keys off, and it
- * commits only when `PRAGMA foreign_key_check` finds no row that names a row that does not exist. Then the foreign keys are on.
- * Each migration runs in its own immediate transaction, and that transaction reads `PRAGMA user_version` again under the write lock to
- * pick the migration. So when two processes open the database at the same time, the one that waits for the lock sees the version that the
- * other one committed, and runs only the migrations that are still missing. The commit of a write lock waits for each read of another
- * process to end, and a rollback does not. So a database with no missing migration opens with no write lock, and a transaction that finds
- * no missing migration under the lock rolls back. A database of a newer build throws `NewerDatabase` before any write, also when the other
- * process that this one waits for is a newer build, and then the transaction rolls back.
+ * Switches a file-backed database to WAL mode. When processes open a legacy `delete`-mode database at the same time, SQLite refuses the
+ * lock upgrade with `SQLITE_BUSY` without waiting for `busy_timeout`, so this retries until WAL is active or the timeout expires. A read
+ * after the switch initializes the `-wal` and `-shm` sidecars so later native read-only opens succeed without writing.
+ */
+function enableWal(db: Database): void {
+  const mode = db.query<{ journal_mode: string }, []>("PRAGMA journal_mode");
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    try {
+      const current = mode.get()?.journal_mode;
+      if (current === "wal" || current === "memory") break;
+      if (db.query<{ journal_mode: string }, []>("PRAGMA journal_mode = WAL").get()?.journal_mode === "wal") break;
+    } catch (error) {
+      if (!(error instanceof SQLiteError && error.code === "SQLITE_BUSY") || Date.now() >= deadline) throw error;
+    }
+    if (Date.now() >= deadline) throw new Error("Timed out switching the database to WAL mode.");
+    Bun.sleepSync(10);
+  }
+  db.query("PRAGMA user_version").get();
+}
+
+/**
+ * Opens the database and runs each missing migration in its own immediate transaction. Each transaction checks the schema version
+ * again under the write lock in case another process migrated the file while this one waited. Migrations can rebuild referenced
+ * tables with foreign keys off, so each must pass `PRAGMA foreign_key_check` before it commits.
+ *
+ * A newer schema throws `NewerDatabase` before this build changes the file, including its journal mode. Once the schema is current,
+ * file databases use WAL so telemetry can commit while the board reads. In-memory databases keep their memory journal.
+ * The returned connection enforces foreign keys. The caller closes it.
  */
 export function openDatabase(path: string): Database {
   const db = connectDatabase(path);
@@ -96,6 +115,7 @@ export function openDatabase(path: string): Database {
       if (db.inTransaction) db.exec("ROLLBACK");
     }
   }
+  enableWal(db);
   db.exec("PRAGMA foreign_keys = ON");
   return db;
 }

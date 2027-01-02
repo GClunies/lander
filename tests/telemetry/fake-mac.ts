@@ -87,13 +87,22 @@ export function fakeMac() {
   };
 }
 
-/** Each file and folder under the folder with its size, its time of change, and a hash of its bytes, and each row of each table of the database. */
+/**
+ * Each file and folder under the folder with its size, its time of change, and a hash of its bytes, and each row of each table of the
+ * database. Excludes SQLite's ephemeral `-shm` index file, because reading a WAL database updates `-shm` read-lock metadata without
+ * changing `lander.db`, `lander.db-wal`, or any row.
+ */
 export function snapshot(root: string, database: string) {
-  const files = [...new Bun.Glob("**").scanSync({ cwd: root, dot: true, onlyFiles: false })].sort().map((path) => {
-    const stat = lstatSync(join(root, path));
-    return { path, size: stat.size, changed: stat.mtimeMs, hash: stat.isFile() ? Bun.hash(readFileSync(join(root, path))) : undefined };
-  });
-  const db = connectDatabase(database);
+  const shm = `${database}-shm`;
+  const files = [...new Bun.Glob("**").scanSync({ cwd: root, dot: true, onlyFiles: false })]
+    .filter((path) => join(root, path) !== shm)
+    .sort()
+    .map((path) => {
+      const full = join(root, path);
+      const stat = lstatSync(full);
+      return { path, size: stat.size, changed: stat.mtimeMs, hash: stat.isFile() ? Bun.hash(readFileSync(full)) : undefined };
+    });
+  const db = connectDatabase(database, true);
   try {
     const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
     return { files, rows: tables.map(({ name }) => ({ name, rows: db.query(`SELECT * FROM "${name}"`).all() })) };

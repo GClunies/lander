@@ -81,7 +81,7 @@ test("the subject of a delete names each link to an Issue in a source of the con
   expect(() => readDeleteSubject(db, { kind: "project", id: 99 }, repos)).toThrow("No Project has the ID 99.");
 });
 
-test("a commit of another connection waits until the subject of a delete is read, so no commit tears the subject", () => {
+test("telemetry commits during a delete read without changing the links in its snapshot", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
   const { db, issue } = linked(openDatabase(path));
   const telemetry = connectDatabase(path);
@@ -99,12 +99,11 @@ test("a commit of another connection waits until the subject of a delete is read
   }) as typeof db.query;
   const ledger = issue(12);
   db.query = query;
-  // The read starts with its first statement, so each commit before it lands, and each commit after it waits until the read ends.
-  const landed = commits.indexOf("SQLITE_BUSY");
-  expect(landed).toBeGreaterThan(0);
-  expect(commits.slice(landed).every((commit) => commit === "SQLITE_BUSY")).toBe(true);
-  expect(keys(ledger.links.children)).toEqual(["#9", "#10", ...commits.slice(0, landed).map(() => "#90")]);
-  expect(issue(12).links.children).toEqual(ledger.links.children);
+  // Only the first insert precedes the query that takes the snapshot.
+  expect(commits.length).toBeGreaterThan(1);
+  expect(commits.every((commit) => commit === "done")).toBe(true);
+  expect(keys(ledger.links.children)).toEqual(["#9", "#10", "#90"]);
+  expect(keys(issue(12).links.children)).toEqual(["#9", "#10", ...commits.map(() => "#90")]);
   telemetry.close();
   db.close();
 });
