@@ -1,0 +1,30 @@
+docs/product-intent/board.md
+  s_792389636fb768::t_4d6c46c7197d59 79
+  s_792389636fb768::t_404af71954384f 77-78
+src/core/config/user-file.ts
+  s_792389636fb768::t_51923ba1320afc 188-214,239-240
+tests/board/issue.ts
+  s_792389636fb768::t_77daf142e17b41 24,27-28
+tests/config.test.ts
+  s_792389636fb768::t_4ce284a9cf56e1 356-358
+  s_792389636fb768::t_1885be54d1d8ae 351-355
+  s_792389636fb768::t_fd84c1d6b1600b 359-361
+src/core/work.ts
+  s_792389636fb768::t_cbcd6971ed03a7 3,27-28,35-38,120-122,129-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fefb38380803a8b52ceebc1bd79a9dd1735bb3e0",
+  "prompts": {},
+  "sessions": {
+    "s_792389636fb768": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "29f9627a3c85",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": null
+    }
+  }
+}
