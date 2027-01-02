@@ -11,6 +11,7 @@ tests/tui/board/agent.test.tsx
   s_b4ca9bd3025007::t_b4aad81ebe906e 151
   s_b4ca9bd3025007::t_919cf93732c099 148-150
   s_b4ca9bd3025007::t_425d06bfc98526 152-154
+  s_83e6a7199b71bb::t_ae897a54875ac3 93-94
 docs/product-intent/board.md
   s_b4ca9bd3025007::t_a3f4e06862883f 52
   s_83e6a7199b71bb::t_7ca7a34c093fff 26,51
