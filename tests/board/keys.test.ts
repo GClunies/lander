@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ActionItem } from "../../src/board/form/action.ts";
-import { bottomLines, bottomOf } from "../../src/board/keys.ts";
+import { bottomLines, bottomOf, popupOf } from "../../src/board/keys.ts";
 import type { Line } from "../../src/board/lines.ts";
 import type { Item } from "../../src/board/tree.ts";
 import { issue } from "./issue.ts";
@@ -17,11 +17,11 @@ const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: fa
 const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
 test("the last line is a rule with the keys at the right, and keys that do not fit shrink to the help and the quit", () => {
-  expect(text(bottomLines(bottomOf(list), 72))).toEqual([" ─────────── enter open  / filter  d show closed  ? all keys  q quit ──"]);
+  expect(text(bottomLines(bottomOf(list), 80))).toEqual([" ──────── enter open  / filter  d show closed  c columns  ? all keys  q quit ──"]);
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 
-test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, the keys of the detail pane of an Issue name its fields, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, the keys of the detail pane of an Issue name its fields, only a line of no owner and no Repo names the columns, and a narrow board shrinks the keys of each line and of the detail pane", () => {
   const owner = { kind: "owner", id: "owner:acme", owner: "acme", repos: 2, count: 4, total: 4, closed: 1, open: true } as const;
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, total: 4, closed: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, closed: 0, total: 3, plan: null, open: true } as const;
@@ -34,8 +34,8 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
     [rule("enter open owner  / filter  d show closed  ? all keys  q quit", 80)],
     [rule("enter close Repo  / filter  d show closed  ? all keys  q quit", 80)],
     [rule("enter open Repo  / filter  d show closed  ? all keys  q quit", 80)],
-    [rule("enter open  / filter  d show closed  ? all keys  q quit", 80)],
-    [rule("enter open  / filter  d show closed  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show closed  c columns  ? all keys  q quit", 80)],
+    [rule("enter open  / filter  d show closed  c columns  ? all keys  q quit", 80)],
     [rule("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", 80)],
     [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
   ]);
@@ -52,6 +52,24 @@ test("a notice takes the place of the keys at the left of the rule, and a notice
   const notice = { text: "The selected line waits for no yes to promote.", color: "muted" } as const;
   expect(text(bottomLines(bottomOf({ ...list, notice }), 60))).toEqual([" ── The selected line waits for no yes to promote. ────────"]);
   expect(text(bottomLines(bottomOf({ ...list, notice }), 40))).toEqual([" The selected line waits for no yes to", " promote.", ` ${"─".repeat(38)}`]);
+});
+
+test("the popup of the columns marks each column that shows by a glyph and a color, a low terminal shows the page with the selected column above the keys, and a notice does not hide the keys that close it", () => {
+  const choice = { order: ["phase", "labels", "pr", "agent", "status"], shown: new Set(["phase", "pr"] as const), index: 1 } as const;
+  const mode = (index: number) => ({ kind: "columns", under: { kind: "list" }, choice: { ...choice, index } }) as const;
+  const keys = "enter show or hide  J K move";
+  const lines = popupOf(mode(1))?.lines(30, 18) ?? [];
+  expect(text(lines)).toEqual(["  ✓ Phase", "› · Labels", "  ✓ PR", "  · Agent", "  · Status", keys]);
+  expect(lines.slice(0, 2).map(({ parts, band }) => ({ band, colors: parts.slice(1, 3).map(({ color }) => color), bold: parts[2]?.bold }))).toEqual([
+    { band: false, colors: ["good", "text"], bold: false },
+    { band: true, colors: ["faint", "muted"], bold: true },
+  ]);
+  expect([1, 2, 4].map((index) => text(popupOf(mode(index))?.lines(30, 3) ?? []))).toEqual([
+    ["  ✓ Phase", "› · Labels", keys],
+    ["› ✓ PR", "  · Agent", keys],
+    ["› · Status", keys],
+  ]);
+  expect(text(bottomLines(bottomOf({ ...list, mode: mode(1), notice: { text: "ignored" } }), 80))).toEqual([rule("j k select  esc close", 80)]);
 });
 
 test("a question keeps its keys while a notice shows, shows the key of its answer and the label of each other key, and wraps each key whole with its action", () => {

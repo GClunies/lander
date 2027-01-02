@@ -4,12 +4,12 @@ import { headerLines } from "../../src/board/header/header.ts";
 import type { Line } from "../../src/board/lines.ts";
 import { columnsOf, itemLine, previewLines } from "../../src/board/list.ts";
 import { type Item, itemsOf, type View } from "../../src/board/tree.ts";
-import type { AbsolutePath } from "../../src/core/config/user-file.ts";
+import { type AbsolutePath, type ColumnName, columnNames } from "../../src/core/config/user-file.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { Phase } from "../../src/core/sync/values.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
 import type { AgentState } from "../../src/telemetry/agent.ts";
-import { closedIssue, issue, now } from "./issue.ts";
+import { closedIssue, defaultColumns, issue, now } from "./issue.ts";
 
 const open: View = { folded: new Set(), filter: "", closed: false };
 const ready: Stage = { kind: "ready", reason: "no agent yet" };
@@ -35,15 +35,20 @@ const states = new Map<string, AgentState>([
   ["issue:42", { kind: "needs_you", reason: "stuck" }],
 ]);
 
+/** What the user chose for a screen of the list, and the drafts that wait for the user. */
+type Choices = { view?: View; columns?: readonly ColumnName[]; tags?: ReadonlyMap<string, "warn"> };
+
 /** The lines of the list as the board draws them, each with its item. */
-function screen(shown: Work, size: number, view: View = open, tags: ReadonlyMap<string, "warn"> = new Map()): { item: Item; line: Line }[] {
+function screen(shown: Work, size: number, { view = open, columns = defaultColumns, tags = new Map() }: Choices = {}): { item: Item; line: Line }[] {
   const items = itemsOf(shown, view);
-  const columns = columnsOf(items, states, tags, now, size);
-  return items.map((item) => ({ item, line: itemLine(item, states, tags, columns, now, size, false) }));
+  const widths = columnsOf(items, states, tags, columns, now, size);
+  return items.map((item) => ({ item, line: itemLine(item, states, tags, widths, now, size, false) }));
 }
-const rows = (shown: Work, size: number, view?: View) => screen(shown, size, view).map(({ line }) => text(line).trimEnd());
-/** The headings of the first Repo line with its name cut off, one space between two. */
-const headingsAt = (shown: Work, size: number) => (screen(shown, size)[1]?.line.parts ?? []).flatMap((part) => (part.underline ? [part.text] : []));
+const rows = (shown: Work, size: number, choices?: Choices) => screen(shown, size, choices).map(({ line }) => text(line).trimEnd());
+/** The headings of the first Repo line. */
+const headingsAt = (shown: Work, size: number, choices?: Choices) => (screen(shown, size, choices)[1]?.line.parts ?? []).flatMap((part) => (part.underline ? [part.text] : []));
+/** The headings of the first Repo line, and the width of the titles of the Issues under it, when Phase is the first column. */
+const stepAt = (shown: Work, size: number, choices?: Choices) => [headingsAt(shown, size, choices).join(" "), (rows(shown, size, choices)[3] ?? "").slice(12).indexOf("◑") - 4];
 
 test("each Repo line with an Issue under it holds the headings, and each value stands under its heading", () => {
   expect(rows(work, 120)).toEqual([
@@ -76,13 +81,52 @@ test("at 84, 120, and 160 columns each value starts or ends where its heading do
   }
 });
 
-test("at each width each line is as wide as the board, also with a pending write, a draft, and long texts", () => {
+test("the list shows only the chosen columns in the chosen order, and each of the assignees and the labels stands under its heading", () => {
+  const people: Work = { ...work, issues: work.issues.map((row) => (row.id === 42 ? { ...row, assignees: ["alice", "bob"], labels: ["bug", "good\nfirst"] } : row)) };
+  expect(rows(people, 100, { columns: ["labels", "status", "assignees", "phase"] }).slice(1)).toEqual([
+    "   lander  3 Issues                                 Labels           Status       Assignees   Phase",
+    "     Search      ━━━━━━━━━━  1/4 closed",
+    "       #41  Search by label in each list of the b…                   In review                  ◑",
+    "       #42  Search by status                        bug, good first  In progress  alice, bob    ◑",
+    "       #38  Search by owner                                          Todo                       ◔",
+    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "            Bump the lockfile",
+  ]);
+});
+
+test("with no column the list shows only the ID and the title with the mark of a write and the tag of a draft, and the Repo line has no heading", () => {
+  const writing: Work = { ...work, issues: work.issues.map((row) => (row.id === 42 ? { ...row, write_pending: true } : row)) };
+  expect(rows(writing, 71, { columns: [], tags: new Map([["issue:38", "warn"]]) }).slice(1)).toEqual([
+    "   lander  3 Issues",
+    "     Search      ━━━━━━━━━━  1/4 closed",
+    "       #41  Search by label in each list of the board",
+    "       #42  Search by status                           ◌ write pending",
+    "       #38  Search by owner  draft",
+    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "            Bump the lockfile",
+  ]);
+});
+
+test("a status with a short name shows it in the list and its full name in the preview, and the filter finds the Issue by either in any case", () => {
+  const named: Work = { ...work, issues: work.issues.map((row) => (row.id === 41 ? { ...row, status: "Waiting for the customer", short_status: "Cust QA" } : row)) };
+  const row = rows(named, 120)[3];
+  expect(row).toContain("  ◑    Cust QA  ");
+  expect(row).not.toContain("Waiting");
+  const found = (filter: string) => itemsOf(named, { ...open, filter }).filter((item) => item.kind === "issue");
+  for (const filter of ["cust qa", "CUST", "waiting FOR"]) expect([filter, ...found(filter).map(({ issue }) => issue.key)]).toEqual([filter, "#41"]);
+  const [item] = found("cust");
+  if (item === undefined) throw new Error("The filter finds no Issue.");
+  expect(previewLines(item, named, states, 120).map(text)[2]).toContain("◑ Started · Waiting for the customer · CI failed");
+});
+
+test("at each width each line is as wide as the board, also with each choice of columns, a pending write, a draft, and long texts", () => {
   const word = fc.string({ minLength: 1, maxLength: 40 });
-  const shape = fc.record({ title: word, status: fc.option(word), estimate: fc.option(fc.constantFrom("3", "XL")), write_pending: fc.boolean(), blockers: fc.constantFrom<string[]>([], ["#1"], ["DATA-1000", "#2"]) });
+  const words = fc.array(word, { maxLength: 3 });
+  const shape = fc.record({ title: word, status: fc.option(word), short_status: fc.option(word), assignees: words, labels: words, estimate: fc.option(fc.constantFrom("3", "XL")), write_pending: fc.boolean(), blockers: fc.constantFrom<string[]>([], ["#1"], ["DATA-1000", "#2"]) });
   fc.assert(
-    fc.property(fc.array(shape, { maxLength: 4 }), fc.integer({ min: 20, max: 200 }), word, (shapes, size, project) => {
+    fc.property(fc.array(shape, { maxLength: 4 }), fc.integer({ min: 20, max: 200 }), word, fc.shuffledSubarray([...columnNames]), (shapes, size, project, columns) => {
       const issues = shapes.map((fields, at): IssueWork => ({ ...issue(at + 41, "", ready), ...fields, project_id: 3 }));
-      const drawn = screen({ ...work, projects: [{ id: 3, title: project, url: "" }], issues }, size, { ...open, closed: true }, new Map([["issue:41", "warn"], ["project:3", "warn"]]));
+      const drawn = screen({ ...work, projects: [{ id: 3, title: project, url: "" }], issues }, size, { view: { ...open, closed: true }, columns, tags: new Map([["issue:41", "warn"], ["project:3", "warn"]]) });
       expect(drawn.map(({ line }) => Bun.stringWidth(text(line)))).toEqual(drawn.map(() => size));
     }),
   );
@@ -97,7 +141,7 @@ test("only a Repo line with an Issue under it has the headings, each underlined,
   };
   // data has only a request, and the Issue of web is in a closed group.
   const view: View = { ...open, folded: new Set(["project:3:none"]) };
-  const underlined = screen(more, 160, view).flatMap(({ item, line }) => {
+  const underlined = screen(more, 160, { view }).flatMap(({ item, line }) => {
     const texts = line.parts.flatMap((part) => (part.underline ? [part.text] : []));
     return texts.length === 0 ? [] : [[item.id, ...texts]];
   });
@@ -115,8 +159,7 @@ test("a column with no value in the list takes no room, and its heading goes too
 });
 
 test("when the board gets narrow the title shrinks to 20 cells, then Updated becomes Upd, Est leaves, Status shrinks, Updated leaves, and Status leaves, and then the title shrinks again", () => {
-  const titleAt = (size: number) => (rows(work, size)[3] ?? "").slice(12).indexOf("◑") - 4;
-  const step = (size: number) => [headingsAt(work, size).join(" "), titleAt(size)];
+  const step = (size: number) => stepAt(work, size);
   const all = "Phase Status Est Blockers PR Agent Updated";
   expect(step(101)).toEqual([all, 20]);
   expect(step(100)).toEqual([all.replace("Updated", "Upd"), 23]);
@@ -133,6 +176,34 @@ test("when the board gets narrow the title shrinks to 20 cells, then Updated bec
   expect(step(82)).toEqual(["Phase Blockers PR Agent", 28]);
   expect(step(74)).toEqual(["Phase Blockers PR Agent", 20]);
   expect(step(60)).toEqual(["Phase Blockers PR Agent", 6]);
+});
+
+test("Labels take at most 24 cells, and when the board gets narrow Labels shrink to their heading and leave, then Assignees shrink and leave, and then the other columns give way", () => {
+  const people: Work = { ...work, issues: work.issues.map((row) => (row.id === 41 ? { ...row, assignees: ["alice", "bob", "carol"], labels: ["bug", "board", "search", "performance"] } : row)) };
+  const columns: readonly ColumnName[] = [...defaultColumns, "assignees", "labels"];
+  const step = (size: number) => stepAt(people, size, { columns });
+  const row = (size: number) => rows(people, size, { columns })[3];
+  const all = "Phase Status Est Blockers PR Agent Updated Assignees Labels";
+  const noLabels = all.replace(" Labels", "");
+  const neither = noLabels.replace(" Assignees", "");
+  expect(step(160)).toEqual([all, 34]);
+  expect(row(160)).toEndWith("  alice, bob, carol  bug, board, search, per…");
+  expect(step(146)).toEqual([all, 20]);
+  expect(row(146)).toEndWith("  alice, bob, carol  bug, board, search, per…");
+  expect(step(145)).toEqual([all, 20]);
+  expect(row(145)).toEndWith("  alice, bob, carol  bug, board, search, pe…");
+  expect(step(128)).toEqual([all, 20]);
+  expect(row(128)).toEndWith("  alice, bob, carol  bug, …");
+  expect(step(127)).toEqual([noLabels, 27]);
+  expect(step(120)).toEqual([noLabels, 20]);
+  expect(row(120)).toEndWith("  alice, bob, carol");
+  expect(step(119)).toEqual([noLabels, 20]);
+  expect(row(119)).toEndWith("  alice, bob, car…");
+  expect(step(112)).toEqual([noLabels, 20]);
+  expect(row(112)).toEndWith("  alice, b…");
+  expect(step(111)).toEqual([neither, 30]);
+  expect(step(101)).toEqual([neither, 20]);
+  expect(step(100)).toEqual([neither.replace("Updated", "Upd"), 23]);
 });
 
 test("the mark of a pending write keeps its column after the title with no heading, and on a narrow board it keeps its glyph before a column gives way", () => {

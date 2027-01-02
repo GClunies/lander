@@ -85,6 +85,8 @@ const secondPage = [
     row("review_queue.only_matching", "false · default"),
     row("review_queue.rules", "[] · default"),
     row("repos", '[{ path = "~/repo" }]'),
+    row("board.columns", '["phase", "status", "estimate", "blockers", "pr", "agent"…'),
+    row("linear.status_names", "{} · default"),
     row("theme", "lander · default"),
     row("release_check_minutes", "5 · default"),
   ].map((line, at) => `  │ ${at === 0 ? "›" : " "} ${line}`),
@@ -180,7 +182,7 @@ test(
     await using screen = await openScreen(files.home, { cols, rows });
     await screen.waitFor((l) => l[rows - 1]?.includes("q quit") === true);
     const yesLine = (value: string) => `  │ › ${row("merge answer of repo", value)}`.padEnd(97) + "│";
-    const yesAt = 31;
+    const yesAt = 33;
     const mergeAt = 20;
 
     screen.press(",");

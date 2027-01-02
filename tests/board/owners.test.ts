@@ -4,7 +4,7 @@ import { columnsOf, itemLine, previewLines, spaced } from "../../src/board/list.
 import { type Item, itemsOf, type View } from "../../src/board/tree.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
-import { closedIssue, issue, now } from "./issue.ts";
+import { closedIssue, defaultColumns, issue, now } from "./issue.ts";
 
 const text = (line: Line) => line.parts.map((part) => part.text).join("").trimEnd();
 const ready: Stage = { kind: "ready", reason: "no agent yet" };
@@ -36,7 +36,7 @@ const open: View = { folded: new Set(), filter: "", closed: true };
 const texts = (shown: Work, view: View = open) => itemsOf(shown, view).map((item) => itemText(item, undefined));
 /** The lines of the list as the board draws them at the width, with each blank line as "". */
 function screen(items: Item[], size: number): string[] {
-  const columns = columnsOf(items, new Map(), new Map(), now, size);
+  const columns = columnsOf(items, new Map(), new Map(), defaultColumns, now, size);
   return spaced(items).map((item) => (item === undefined ? "" : text(itemLine(item, new Map(), new Map(), columns, now, size, false))));
 }
 
@@ -81,7 +81,7 @@ test("an owner line has its name in the center and then its counts between two r
   const line = (owner: string | null, size = 72, selected = false) => {
     const item = items.find((shown) => shown.kind === "owner" && shown.owner === owner);
     if (item === undefined) throw new Error(`The list has no line of the owner ${owner}.`);
-    return itemLine(item, new Map(), new Map(), columnsOf(items, new Map(), new Map(), now, size), now, size, selected);
+    return itemLine(item, new Map(), new Map(), columnsOf(items, new Map(), new Map(), defaultColumns, now, size), now, size, selected);
   };
   expect(line("GClunies").parts.slice(3)).toEqual([
     { text: "─".repeat(28), color: "line" },

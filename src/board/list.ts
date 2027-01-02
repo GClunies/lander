@@ -1,3 +1,4 @@
+import type { ColumnName } from "../core/config/user-file.ts";
 import { trackerWords } from "../core/sync/change.ts";
 import type { Work } from "../core/work.ts";
 import type { AgentState } from "../telemetry/agent.ts";
@@ -7,10 +8,10 @@ import type { Token } from "./theme/theme.ts";
 import { type Item, ownerName, projectTitle, requestRow, statusWord } from "./tree.ts";
 
 /**
- * The columns after the title, from left to right, each with its heading. A heading that does not fit in its column shows as `short`. The
- * cells stand under their heading at the side `align`.
+ * Each column that the user can choose, with its heading. A heading that does not fit in its column shows as `short`. The cells stand under
+ * their heading at the side `align`, and take at most `most` cells.
  */
-const headings = {
+export const headings = {
   phase: { name: "Phase", align: "center" },
   status: { name: "Status", align: "left" },
   estimate: { name: "Est", align: "right" },
@@ -18,19 +19,19 @@ const headings = {
   pr: { name: "PR", align: "left" },
   agent: { name: "Agent", align: "left" },
   updated: { name: "Updated", short: "Upd", align: "right" },
-} as const satisfies Record<string, { name: string; short?: string; align: "left" | "center" | "right" }>;
-
-type ColumnId = keyof typeof headings;
-const columnIds = Object.keys(headings) as ColumnId[];
+  assignees: { name: "Assignees", align: "left" },
+  labels: { name: "Labels", align: "left", most: 24 },
+} as const satisfies Record<ColumnName, { name: string; short?: string; align: "left" | "center" | "right"; most?: number }>;
 
 /** A line with cells: its ID, its title, whether a write of it is pending, and its cell in each column. A cell with no part is empty. */
-type Cells = { key: string; title: string; pending: boolean; cells: Record<ColumnId, Part[]> };
+type Cells = { key: string; title: string; pending: boolean; cells: Record<ColumnName, Part[]> };
 
 /**
- * The width of each part of the list. A column of width 0 does not show. `mark` is the column of the mark of a pending write, `project` is
- * the width of the titles of the Project lines, `bar` tells that their bar shows, and `headed` holds the Repos whose line has the headings.
+ * The width of each part of the list. `widths` holds the chosen columns from left to right, and a column of width 0 does not show. `mark` is
+ * the column of the mark of a pending write, `project` is the width of the titles of the Project lines, `bar` tells that their bar shows,
+ * and `headed` holds the Repos whose line has the headings: each Repo with an Issue that shows under it, and none when no column shows.
  */
-type Columns = { key: number; mark: number; widths: Record<ColumnId, number>; project: number; bar: boolean; headed: ReadonlySet<string> };
+type Columns = { key: number; mark: number; widths: ReadonlyMap<ColumnName, number>; project: number; bar: boolean; headed: ReadonlySet<string> };
 
 /** The cells that the title of a row keeps while another column can give way. */
 const titleFloor = 20;
@@ -46,7 +47,7 @@ function cellsOf(item: Extract<Item, { kind: "create" | "issue" | "request" }>, 
   const text = (value: string, color?: Token): Part[] => (value === "" ? [] : [{ text: plain(value), ...(color === undefined ? {} : { color }) }]);
   if (item.kind === "create") {
     const { write } = item;
-    const cells = { phase: text("+ new", "muted"), status: [], estimate: [], blockers: [], pr: [], agent: [], updated: text(ago(write.made_at, now), "faint") };
+    const cells = { phase: text("+ new", "muted"), status: [], estimate: [], blockers: [], pr: [], agent: [], updated: text(ago(write.made_at, now), "faint"), assignees: [], labels: [] };
     return { key: "", title: plain(write.value.title), pending: true, cells };
   }
   const row = item.kind === "issue" ? item.issue : requestRow(item.request);
@@ -58,12 +59,14 @@ function cellsOf(item: Extract<Item, { kind: "create" | "issue" | "request" }>, 
     pending: row.write_pending,
     cells: {
       phase: row.phase === null ? [] : [phaseParts(row.phase)[0]],
-      status: text(statusWord(row), "muted"),
+      status: text(row.short_status ?? statusWord(row), "muted"),
       estimate: text(row.estimate ?? "", "muted"),
       blockers: blocker === undefined ? [] : text(`${blocker}${others.length === 0 ? "" : ` +${others.length}`}`, "muted"),
       pr: pr === undefined ? [] : text(pr.cell, pr.color),
       agent: state === undefined ? [] : agentParts(state),
       updated: text(ago(row.changed_at, now), "faint"),
+      assignees: text(row.assignees.join(", "), "muted"),
+      labels: text(row.labels.join(", "), "muted"),
     },
   };
 }
@@ -74,7 +77,7 @@ function closedText({ closed, total }: { closed: number; total: number }): strin
 
 /** The width of the columns after the title, each with its gap before it. */
 function columnsWidth({ widths }: Pick<Columns, "widths">): number {
-  return columnIds.reduce((sum, id) => sum + (widths[id] === 0 ? 0 : 2 + widths[id]), 0);
+  return [...widths.values()].reduce((sum, width) => sum + (width === 0 ? 0 : 2 + width), 0);
 }
 
 /** The width of a line with cells apart from its title: the margins, the marker, the indent, the ID, the mark of a write, and the columns. */
@@ -83,33 +86,48 @@ function fixedWidth(columns: Pick<Columns, "key" | "mark" | "widths">): number {
 }
 
 /**
- * The width of each column, from the lines of the list and the state of the agent of each line, by the ID of the line. A column is as wide
- * as its heading and its widest cell, and a column with no cell takes no room. When the board gets narrow, the title shrinks to
- * `titleFloor`, and then, one after another until the lines fit: the mark of a write keeps only its glyph, the time shows under its short
- * heading, the estimate leaves, the status shrinks, the time leaves, and the status leaves. The phase, the blockers, the PR, and the agent
- * stay, so on a board that is narrower still the title shrinks again. The bar of the Projects leaves when it would stand under a heading.
+ * The width of each column of `shown`, the columns that the user chose from left to right, from the lines of the list and the state of the
+ * agent of each line, by the ID of the line. A column is as wide as its heading and its widest cell, and a column with no cell takes no
+ * room. When the board gets narrow, the title shrinks to `titleFloor`, and then, one after another until the lines fit: the labels shrink
+ * to their heading and leave, the assignees shrink to their heading and leave, the mark of a write keeps only its glyph, the time shows
+ * under its short heading, the estimate leaves, the status shrinks, the time leaves, and the status leaves. The phase, the blockers, the
+ * PR, and the agent stay, so on a board that is narrower still the title shrinks again. The bar of the Projects leaves when it would stand
+ * under a heading.
  */
-export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, now: number, size: number): Columns {
+export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, shown: readonly ColumnName[], now: number, size: number): Columns {
   const rows = items.flatMap((item) => (item.kind === "create" || item.kind === "issue" || item.kind === "request" ? [cellsOf(item, states.get(item.id), now)] : []));
   const widest = (widths: number[]) => Math.max(0, ...widths);
-  const content = (id: ColumnId) => widest(rows.map(({ cells }) => widthOf(cells[id])));
-  const natural = (id: ColumnId) => (content(id) === 0 ? 0 : Math.max(content(id), headings[id].name.length));
+  const content = (id: ColumnName) => widest(rows.map(({ cells }) => widthOf(cells[id])));
+  const natural = (id: ColumnName) => {
+    const heading = headings[id];
+    const width = content(id);
+    return width === 0 ? 0 : Math.max("most" in heading ? Math.min(width, heading.most) : width, heading.name.length);
+  };
   type Widths = Pick<Columns, "key" | "mark" | "widths">;
   const full: Widths = {
     key: widest(rows.map(({ key }) => Bun.stringWidth(key))),
     mark: rows.some(({ pending }) => pending) ? widthOf(pendingParts()) : 0,
-    widths: Object.fromEntries(columnIds.map((id) => [id, natural(id)])) as Record<ColumnId, number>,
+    widths: new Map(shown.map((id) => [id, natural(id)])),
   };
   const over = (columns: Widths) => fixedWidth(columns) + titleFloor - size;
-  /** Narrows a column to at most the width, so a column that does not show stays away. */
-  const narrow = (id: ColumnId, width: (columns: Widths) => number) => (columns: Widths): Widths => ({ ...columns, widths: { ...columns.widths, [id]: Math.min(columns.widths[id], width(columns)) } });
+  /** Narrows a column to at most the width that `to` gives for its width and the cells that do not fit, so a column that does not show stays away. */
+  const narrow = (id: ColumnName, to: (width: number, excess: number) => number) => (columns: Widths): Widths => ({
+    ...columns,
+    widths: new Map([...columns.widths].map(([name, width]) => [name, name === id ? Math.min(width, to(width, over(columns))) : width])),
+  });
+  const shrink = (id: ColumnName, floor: number) => narrow(id, (width, excess) => Math.max(floor, width - excess));
+  const leave = (id: ColumnName) => narrow(id, () => 0);
   const steps: ((columns: Widths) => Widths)[] = [
+    shrink("labels", headings.labels.name.length),
+    leave("labels"),
+    shrink("assignees", headings.assignees.name.length),
+    leave("assignees"),
     (columns) => ({ ...columns, mark: Math.min(columns.mark, 1) }),
     narrow("updated", () => Math.max(content("updated"), headings.updated.short.length)),
-    narrow("estimate", () => 0),
-    narrow("status", (columns) => Math.max(statusFloor, columns.widths.status - over(columns))),
-    narrow("updated", () => 0),
-    narrow("status", () => 0),
+    leave("estimate"),
+    shrink("status", statusFloor),
+    leave("updated"),
+    leave("status"),
   ];
   const fitted = steps.reduce((columns, step) => (over(columns) <= 0 ? columns : step(columns)), full);
   const projects = items.flatMap((item) => (item.kind === "project" ? [item] : []));
@@ -121,20 +139,15 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
   const left = size - 1 - columnsWidth(fitted);
   const bar = title <= room(left) - 2 - barWidth;
   const most = Math.max(room(left), Math.min(projectFloor, room(size - 1)));
-  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed: headedOf(items) };
+  const headed = new Set(columnsWidth(fitted) === 0 ? [] : items.flatMap((item) => (item.kind === "issue" ? [item.repo] : [])));
+  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed };
 }
 
-/** The Repos whose line has the headings: each Repo with an Issue that shows under it. */
-function headedOf(rows: (Item | undefined)[]): ReadonlySet<string> {
-  return new Set(rows.flatMap((row) => (row?.kind === "issue" ? [row.repo] : [])));
-}
-
-/** The columns after the title, each with its gap before it, and with the parts that `partsOf` gives at their side of the column. */
-function columnParts(columns: Columns, partsOf: (id: ColumnId) => Part[]): Part[] {
-  return columnIds.flatMap((id) => {
-    const width = columns.widths[id];
+/** The columns after the title, each with its gap before it, and with the parts that `partsOf` gives for its width at their side of the column. */
+function columnParts(columns: Columns, partsOf: (id: ColumnName, width: number) => Part[]): Part[] {
+  return [...columns.widths].flatMap(([id, width]) => {
     if (width === 0) return [];
-    const parts = partsOf(id);
+    const parts = partsOf(id, width);
     const room = Math.max(0, width - widthOf(parts));
     const before = { left: 0, center: Math.floor(room / 2), right: room }[headings[id].align];
     return [{ text: " ".repeat(2 + before) }, ...line(parts, width - before).parts];
@@ -247,9 +260,9 @@ function ownerLine(item: Extract<Item, { kind: "owner" }>, size: number, selecte
 function repoLine(item: Extract<Item, { kind: "repo" }>, columns: Columns, size: number, selected: boolean): Line {
   const parts: Part[] = [...marker(selected), { text: plain(item.repo), bold: true }, { text: `  ${counted(item.count, "Issue")}`, color: "muted" }, ...closedMark(item.open)];
   if (!columns.headed.has(item.repo)) return line(parts, size, selected);
-  const headingOf = (id: ColumnId): Part[] => {
+  const headingOf = (id: ColumnName, width: number): Part[] => {
     const heading = headings[id];
-    return [{ text: "short" in heading && columns.widths[id] < heading.name.length ? heading.short : heading.name, underline: true }];
+    return [{ text: "short" in heading && width < heading.name.length ? heading.short : heading.name, underline: true }];
   };
   return line([...line(parts, Math.max(0, size - 1 - columnsWidth(columns))).parts, ...columnParts(columns, headingOf)], size, selected);
 }
@@ -291,11 +304,10 @@ export function spaced(items: Item[]): (Item | undefined)[] {
 
 /**
  * The lines of `rows` that show in a list `height` lines high, and the line `top` that they start from. The list moves from the line
- * `seen` only as far as the line `selected` needs to show. The Repo line with the headings covers the top line while that is a line under
- * it, so the selected line then needs the line below. A list with room for one line shows the selected line, and no Repo line covers it.
+ * `seen` only as far as the line `selected` needs to show. The line of a Repo of `headed`, which has the headings, covers the top line while
+ * that is a line under it, so the selected line then needs the line below. A list with room for one line shows the selected line, and no Repo line covers it.
  */
-export function shownRows(rows: (Item | undefined)[], selected: number, seen: number, height: number): { top: number; shown: (Item | undefined)[] } {
-  const headed = headedOf(rows);
+export function shownRows(rows: (Item | undefined)[], headed: ReadonlySet<string>, selected: number, seen: number, height: number): { top: number; shown: (Item | undefined)[] } {
   /** The Repo line that covers the line `at` when it is the top line. */
   const coverOf = (at: number) => {
     const row = rows[at];

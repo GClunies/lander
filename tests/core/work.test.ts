@@ -54,9 +54,12 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         title: "Board: the repo view",
         state: "open",
         status: null,
+        short_status: null,
         status_position: null,
         phase: null,
         estimate: null,
+        assignees: [],
+        labels: [],
         blockers: [],
         url: "https://github.com/GClunies/lander/issues/9",
         stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
@@ -74,9 +77,12 @@ test("the work has each Repo with the owner of its first GitHub repository, each
         title: "Board chat input",
         state: "open",
         status: null,
+        short_status: null,
         status_position: null,
         phase: null,
         estimate: null,
+        assignees: [],
+        labels: [],
         blockers: ["#9"],
         url: "https://github.com/GClunies/lander/issues/15",
         stage: { kind: "blocked", blockers: ["#9"], reason: "blocked by #9" },
@@ -156,6 +162,24 @@ test("an Issue has the status of its own, never the Status of a GitHub Project, 
     // The T-shirt scale of DATA labels 3 as M, and an estimate that the scale that telemetry read lacks shows its number.
     ["DATA-5", "Todo", 1.5, "planned", "M"],
     ["DATA-6", "Todo", 1.5, "planned", "13"],
+  ]);
+});
+
+test("a Linear Issue has the short name of its status beside the status, and each Issue has the names of its assignees and its labels", async () => {
+  const db = seeded();
+  db.exec(`
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, status, phase, assignees, labels) VALUES
+      (3, 1, 'linear', 'DATA', 'i3', 'DATA-3', 'Retry the export', '', 'https://linear.app/acme/issue/DATA-3', 'open', '{"id":"w1","name":"Waiting for QA"}', 'started', '[{"id":"u1","name":"mona"}]', '["bug","export"]'),
+      (4, 1, 'linear', 'DATA', 'i4', 'DATA-4', 'Size the export', '', 'https://linear.app/acme/issue/DATA-4', 'open', '{"id":"w2","name":"Todo"}', 'planned', '[]', '[]');
+    UPDATE issue SET status = '{"id":"s1","name":"Waiting for QA"}', phase = 'started', assignees = '[{"id":"u2","name":"octocat"},{"id":"u1","name":"mona"}]' WHERE id = 1;
+  `);
+  const { issues } = readWork(db, await configOf('[linear.status_names]\n"Waiting for QA" = "QA"\n'));
+  expect(issues.map(({ key, status, short_status, assignees, labels }) => [key, status, short_status, assignees, labels])).toEqual([
+    // A GitHub Issue has no short name, also with a status of the same name.
+    ["#9", "Waiting for QA", null, ["octocat", "mona"], []],
+    ["#15", null, null, [], []],
+    ["DATA-3", "Waiting for QA", "QA", ["mona"], ["bug", "export"]],
+    ["DATA-4", "Todo", null, [], []],
   ]);
 });
 

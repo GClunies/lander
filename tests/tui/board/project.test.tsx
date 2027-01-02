@@ -39,7 +39,7 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
   expect((await waitFor((lines) => lines[height - 1] === question))[height - 1]).toBe(question);
 
   setup.mockInput.pressKey("n");
-  await waitFor((lines) => lines[height - 1] === keys("enter open  / filter  d show closed  ? all keys  q quit"));
+  await waitFor((lines) => lines[height - 1] === keys("enter open  / filter  d show closed  c columns  ? all keys  q quit"));
   expect(starts).toEqual([]);
 
   setup.mockInput.pressEnter({ shift: true });

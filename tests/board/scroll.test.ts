@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { shownRows, spaced } from "../../src/board/list.ts";
+import { columnsOf, shownRows, spaced } from "../../src/board/list.ts";
 import { type Item, itemsOf, reviewItems, type View } from "../../src/board/tree.ts";
+import type { ColumnName } from "../../src/core/config/user-file.ts";
 import type { Candidate } from "../../src/core/review-queue.ts";
 import type { Work } from "../../src/core/work.ts";
-import { issue, now } from "./issue.ts";
+import { defaultColumns, issue, now } from "./issue.ts";
 
 /** A Repo with Issues in a Project and in `No Project`, and with at most one request and one pending create. */
 type Shape = { owner: string | null; issues: { project_id: number | null; landed: boolean }[]; request: boolean; create: boolean };
@@ -56,7 +57,7 @@ test("for any list, selected line, and height, the Repo line with the headings t
       const items = [...reviewItems({ pullRequests: review ? [pr] : [], agent: undefined, byHand: [] }, shownView), ...itemsOf(workOf(repos), shownView)];
       const rows = spaced(items);
       const selected = rows.indexOf(items[pick % items.length]);
-      const { top, shown } = shownRows(rows, selected, seen, height);
+      const { top, shown } = shownRows(rows, columnsOf(items, new Map(), new Map(), defaultColumns, now, 100).headed, selected, seen, height);
 
       const firsts = height === 1 ? rows : topLines(rows);
       expect(shown).toEqual([firsts[top], ...rows.slice(top + 1, top + height)]);
@@ -71,4 +72,12 @@ test("for any list, selected line, and height, the Repo line with the headings t
     }),
     { numRuns: 1000 },
   );
+});
+
+test("a Repo line with no heading, because the user hid each column or no Issue has a value in one, covers no line", () => {
+  const items = itemsOf(workOf([{ owner: null, issues: [{ project_id: 1, landed: false }, { project_id: 1, landed: false }], request: false, create: false }]), { folded: new Set(), filter: "", closed: false });
+  const rows = spaced(items);
+  const last = rows.length - 1;
+  const firstWith = (columns: readonly ColumnName[]) => shownRows(rows, columnsOf(items, new Map(), new Map(), columns, now, 100).headed, last, 0, 2).shown[0]?.kind;
+  expect([firstWith(["phase"]), firstWith([]), firstWith(["labels"])]).toEqual(["repo", "issue", "issue"]);
 });
