@@ -4,7 +4,7 @@ import { columnsOf, itemLine, previewLines, spaced } from "../../src/board/list.
 import { type Item, itemsOf, type View } from "../../src/board/tree.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { IssueWork, Work } from "../../src/core/work.ts";
-import { issue, now } from "./issue.ts";
+import { closedIssue, issue, now } from "./issue.ts";
 
 const text = (line: Line) => line.parts.map((part) => part.text).join("").trimEnd();
 const ready: Stage = { kind: "ready", reason: "no agent yet" };
@@ -140,6 +140,31 @@ test("the filter hides each owner with no match, opens each owner with a match, 
     "    #12 Step 12 · Done · landed · QA passed on prod",
   ]);
   expect(texts(work, { folded: new Set(), filter: "step 12", closed: false })).toEqual(["crexi · 2 Repos · 1 Issue", "web · 1 Issue", "  No Project · 1/2 done", "    #12 Step 12 · Done · landed · QA passed on prod"]);
+});
+
+test("a filter that matches the title of a Project shows all its Issues in each of its Repos, also the closed ones, and one that matches only an Issue shows only that Issue", () => {
+  const inProject = <T extends Work["issues"][number] | Work["closed"][number]>(row: T, title: string): T => ({ ...row, project_id: 1, title });
+  const search: Work = {
+    ...work,
+    projects: [{ id: 1, title: "Search filters", url: "https://github.com/users/crexi/projects/1" }],
+    issues: [inProject(issueOf(11, 1), "Match by label"), inProject(issueOf(12, 1, landed), "List the unused indexes"), issueOf(13, 1), inProject(issueOf(21, 2), "Keep the text"), issueOf(41, 4, landed)],
+    closed: [inProject(closedIssue(14, ""), "Trim the text")],
+  };
+  const filtered = (filter: string) => texts(search, { ...open, filter, closed: false });
+  expect(filtered("CH FIL")).toEqual([
+    "crexi · 2 Repos · 3 Issues",
+    "web · 3 Issues",
+    "  Search filters · 1/3 done",
+    "    #11 Match by label · Todo · ready · no agent yet",
+    "    #12 List the unused indexes · Done · landed · QA passed on prod",
+    "    #14 Trim the text · Done",
+    "GClunies · 2 Repos · 1 Issue",
+    "lander · 1 Issue",
+    "  Search filters · 0/1 done",
+    "    #21 Keep the text · Todo · ready · no agent yet",
+  ]);
+  expect(filtered("unused")).toEqual(["crexi · 2 Repos · 1 Issue", "web · 1 Issue", "  Search filters · 1/3 done", "    #12 List the unused indexes · Done · landed · QA passed on prod"]);
+  expect(filtered("no project")).toEqual([]);
 });
 
 test("with the closed Issues hidden, an owner line counts the shown Issues of all its Repos, also while the owner or a Repo is closed", () => {
