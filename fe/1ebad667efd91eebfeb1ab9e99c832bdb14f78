@@ -1,0 +1,26 @@
+src/core/config/user-file.ts
+  s_792389636fb768::t_51923ba1320afc 188-214,239-240
+src/core/work.ts
+  s_792389636fb768::t_cbcd6971ed03a7 3,27-28,35-38,120-122,129-135
+tests/board/issue.ts
+  s_792389636fb768::t_77daf142e17b41 24,27-28
+tests/config.test.ts
+  s_792389636fb768::t_1885be54d1d8ae 351-355
+  s_792389636fb768::t_4ce284a9cf56e1 356-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe1ebad667efd91eebfeb1ab9e99c832bdb14f78",
+  "prompts": {},
+  "sessions": {
+    "s_792389636fb768": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "29f9627a3c85",
+        "model": "claude-opus-5.6"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
