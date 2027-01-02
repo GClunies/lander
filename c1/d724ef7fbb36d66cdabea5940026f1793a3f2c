@@ -1,0 +1,45 @@
+tests/core/database/old-migration.test.ts
+  s_e2fd949d83edc4::t_16ddf44c84a301 14,31,51,145,194,231,269
+tests/core/database/status-migration.test.ts
+  s_e2fd949d83edc4::t_82f673510329d9 50
+tests/core/database/follow-up-migration.test.ts
+  s_e2fd949d83edc4::t_3e5028b9e1e3c7 20
+tests/core/database/signal-action-migration.test.ts
+  s_e2fd949d83edc4::t_022ca7b4cc3846 52-185
+tests/core/database/start-status-migration.test.ts
+  s_e2fd949d83edc4::t_1697b93bb8b578 27
+tests/core/database/migration.test.ts
+  s_e2fd949d83edc4::t_c2d50b9d07091c 31,57,91,122,146,191,225,244,283,331,364,434,470
+src/core/schema.sql
+  s_e2fd949d83edc4::t_f54be398a6893c 1167-1302
+tests/core/database/signal-step-migration.test.ts
+  s_e2fd949d83edc4::t_d30b91e1d86d01 89
+scripts/architecture-allowlist.json
+  s_e2fd949d83edc4::t_5defe3c568e1e4 5-6
+tests/core/database/database.test.ts
+  s_e2fd949d83edc4::t_803477795de8b2 80
+docs/data-model.md
+  s_e2fd949d83edc4::t_402c5b5f544541 16-18
+docs/architecture-intent/data-model.md
+  s_e2fd949d83edc4::t_6098f753c1fde7 50-53
+src/telemetry/tracker/issues.ts
+  s_e2fd949d83edc4::t_9625da8531acf9 87-88
+src/telemetry/tracker/github-issues.ts
+  s_e2fd949d83edc4::t_d2088a3b8860f6 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c1d724ef7fbb36d66cdabea5940026f1793a3f2c",
+  "prompts": {},
+  "sessions": {
+    "s_e2fd949d83edc4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "e0ad78517f4d",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
