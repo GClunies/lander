@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { gateSettingOf, type Gates } from "./config/gates.ts";
-import { type Config, repoNames } from "./config/load.ts";
+import { type Config, type ConfigRepos, repoNames } from "./config/load.ts";
 import { ownerOf, type TrackerName } from "./config/user-file.ts";
-import { type AgentEnd, type AgentRow, type EndReason, readAgents, undeliveredSignals } from "./agent.ts";
+import { type AgentEnd, type AgentRow, type EndReason, type IssueRow, readAgents, undeliveredSignals } from "./agent.ts";
 import { doneAt } from "./done.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
@@ -15,7 +15,9 @@ import { type CreateWrite, readWrites } from "./sync/write.ts";
 
 /** A Repo with the owner of `ownerOf`, which `config.toml` gives. */
 type Repo = { id: number; name: string; owner: string | null };
-type Project = { id: number; title: string; url: string };
+
+/** A Project of a Tracker. */
+export type ProjectRow = { id: number; title: string; url: string };
 
 /** One Issue, with its stage and the time of its last change. */
 export type IssueWork = {
@@ -73,7 +75,7 @@ export type RequestWork = Pick<IssueWork, "id" | "repo_id" | "stage" | "older_op
  */
 export type Work = {
   repos: Repo[];
-  projects: Project[];
+  projects: ProjectRow[];
   issues: IssueWork[];
   /** The closed Issues with no `work` row that are in a closed phase. A row whose Issue was deleted, trashed, or moved while it was open keeps its open phase. */
   closed: ClosedIssue[];
@@ -230,7 +232,7 @@ export function readWork(db: Database, config: Config): Work {
   const agents = readAgents(db, config).filter((agent) => repos.some(({ name }) => name === agent.repo) || shownAgents.has(agent.id));
   return {
     repos,
-    projects: db.query<Project, []>("SELECT id, title, url FROM project").all(),
+    projects: db.query<ProjectRow, []>("SELECT id, title, url FROM project").all(),
     issues: issues.map((issue) => {
       const own = readIssueRows(db, issue.id);
       return { ...issue, blockers: issue.state === "open" ? openBlockers(own) : [], ...progressOf(db, config, own) };
@@ -306,4 +308,43 @@ export function readIssueDetail(db: Database, config: Config, issueId: number): 
           .get(issueId, work?.agent_id ?? null) ?? undefined,
     };
   })();
+}
+
+/**
+ * An Issue of a new Project agent, with the name of its Repo, the keys of the Issues that block it in the Tracker,
+ * and whether it is ready: no open Issue with no merged PR blocks it now.
+ */
+export type ProjectIssue = Omit<IssueRow, "agent_id"> & { blockers: string[]; ready: boolean };
+
+/**
+ * The Project whose title or URL is the reference and that has an Issue in one of the Repos. No such Project, and a title of more than one
+ * Project, throw the reason, which names the URL of each.
+ */
+export function findProject(db: Database, reference: string, repos: ConfigRepos): ProjectRow {
+  const [project, ...others] = db
+    .query<ProjectRow, [string, string]>(
+      `SELECT id, title, url FROM project WHERE (title = ?1 OR url = ?1)
+        AND EXISTS (SELECT 1 FROM issue_project JOIN issue ON issue.id = issue_project.issue_id JOIN repo ON repo.id = issue.repo_id WHERE issue_project.project_id = project.id AND repo.name IN (SELECT value FROM json_each(?2)))
+      ORDER BY id`,
+    )
+    .all(reference, repoNames(repos));
+  if (project === undefined) throw new Error(`No Project has the title or the URL ${reference}.`);
+  if (others.length > 0) throw new Error(`${others.length + 1} Projects have the title ${reference}. Give the URL of one: ${[project, ...others].map(({ url }) => url).join(", ")}.`);
+  return project;
+}
+
+/** The open Issues of the Project in the Repos of the config that no agent has, oldest first. */
+export function projectIssues(db: Database, projectId: number, repos: ConfigRepos): ProjectIssue[] {
+  return db
+    .query<Omit<ProjectIssue, "blockers" | "ready">, [number, string]>(
+      `SELECT issue.id, repo.name AS repo, issue.key, issue.title, issue.body, issue.url FROM issue JOIN repo ON repo.id = issue.repo_id
+      WHERE EXISTS (SELECT 1 FROM issue_project WHERE issue_project.issue_id = issue.id AND issue_project.project_id = ?) AND issue.state = 'open' AND repo.name IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM work WHERE work.issue_id = issue.id)
+      ORDER BY issue.id`,
+    )
+    .all(projectId, repoNames(repos))
+    .map((issue) => {
+      const { blockers } = readIssueRows(db, issue.id);
+      const keys = blockers.toSorted((a, b) => a.issue.id - b.issue.id).map((blocker) => blocker.issue.key);
+      return { ...issue, blockers: keys, ready: openBlockers({ blockers }).length === 0 };
+    });
 }

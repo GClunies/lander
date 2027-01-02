@@ -1,4 +1,4 @@
-import { findProject } from "../../core/project.ts";
+import { findProject } from "../../core/work.ts";
 import { readProjectValues } from "../../core/sync/values.ts";
 import { addEdit, type ProjectChange } from "../../core/sync/write.ts";
 import type { Control } from "../../telemetry/agent.ts";

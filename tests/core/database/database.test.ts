@@ -148,18 +148,30 @@ test("the watch calls back once after each commit of another connection, and not
   const board = openUserDatabase(home);
   const telemetry = openUserDatabase(home);
   let changes = 0;
+  const versions: unknown[] = [];
   const stop = watchDatabase(board, () => changes++, () => {
     throw new Error("The database is not newer.");
+  }, (read) => {
+    const version = read();
+    versions.push(version);
+    return version;
   });
+  const initial = versions.slice();
   await Bun.sleep(600);
+  const idleSamples = versions.length;
   expect(changes).toBe(0);
   telemetry.run("INSERT INTO repo (name) VALUES ('lander')");
   await Bun.sleep(600);
   expect(changes).toBe(1);
   stop();
+  expect(initial).toEqual([expect.any(Number)]);
+  expect(idleSamples).toBeGreaterThan(1);
+  expect(versions.at(-1)).not.toBe(versions[0]);
+  const samples = versions.length;
   telemetry.run("INSERT INTO repo (name) VALUES ('data')");
   await Bun.sleep(600);
   expect(changes).toBe(1);
+  expect(versions).toHaveLength(samples);
 });
 
 /** The schema version of the migrations of this build. */

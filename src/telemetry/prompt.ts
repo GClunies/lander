@@ -3,7 +3,7 @@ import type { Config } from "../core/config/load.ts";
 import { installCommand } from "../core/config/skills.ts";
 import { type HarnessName, landerWriting, type SkillName } from "../core/config/user-file.ts";
 import type { IssueRow, SignalRow } from "../core/agent.ts";
-import type { ProjectIssue, ProjectRow } from "../core/project.ts";
+import type { ProjectIssue, ProjectRow } from "../core/work.ts";
 import { kindOf } from "../core/config/kind-of.ts";
 import type { RungSettings } from "../core/rungs/rungs.ts";
 import type { FactsWrite } from "./pull-request/facts.ts";

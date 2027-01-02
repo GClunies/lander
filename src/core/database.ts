@@ -141,12 +141,19 @@ export function openUserDatabase(home: string): Database {
  * Calls `onChange` after each commit of another connection to the database, for example a write of telemetry. The returned function stops
  * the watch. When a commit of a newer build of Lander migrates the database, the watch stops, the connection takes no more writes, so no
  * write of this process commits on a schema that it does not know, and `onNewer` gets the error in place of `onChange`.
+ * `measureVersion` wraps the initial read of `data_version` and each poll, and must return the result of the read.
  */
-export function watchDatabase(db: Database, onChange: () => void, onNewer: (error: NewerDatabase) => void): () => void {
+export function watchDatabase(
+  db: Database,
+  onChange: () => void,
+  onNewer: (error: NewerDatabase) => void,
+  measureVersion: <T>(read: () => T) => T = (read) => read(),
+): () => void {
   const version = db.query<{ data_version: number }, []>("PRAGMA data_version");
-  let seen = version.get()?.data_version;
+  const read = () => version.get()?.data_version;
+  let seen = measureVersion(read);
   const timer = setInterval(() => {
-    const now = version.get()?.data_version;
+    const now = measureVersion(read);
     if (now === seen) return;
     seen = now;
     try {

@@ -8,9 +8,76 @@ import { type ColumnChoice, choiceLines } from "./config/columns.ts";
 import { type Menu, menuKeys, menuLines, menuTitle } from "./config/menu.ts";
 import type { Token } from "./theme/theme.ts";
 import type { Item, Opened } from "./tree.ts";
+import type { boardWrites } from "./writes.ts";
 
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
+
+/** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
+type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
+
+type Actions = {
+  move: (delta: number) => void;
+  scroll: (delta: number) => void;
+  closeGroup: () => void;
+  openGroup: () => void;
+  enter: () => void;
+  writes: ReturnType<typeof boardWrites>;
+  clearFilter: () => void;
+  closePane: () => void;
+  filter: () => void;
+  toggleClosed: () => void;
+  columns: () => void;
+  reload: () => void;
+  menu: () => void;
+  help: () => void;
+  quit: () => void;
+  startSelected: () => void;
+  startShown: () => void;
+  selectedTab: () => void;
+  paneTab: () => void;
+  skip: () => void;
+  promote: () => void;
+  endSelected: () => void;
+  showTexts: () => void;
+  upgrade: () => void;
+};
+
+/** The board handles keys and draws the help from the same bindings. */
+export function boardBindings(actions: Actions): Binding[] {
+  return [
+    { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => actions.move(1), detail: () => actions.scroll(1), help: () => actions.scroll(1) },
+    { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => actions.move(-1), detail: () => actions.scroll(-1), help: () => actions.scroll(-1) },
+    { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: actions.closeGroup },
+    { keys: ["l", "right"], label: "l →", does: "open the selected group", list: actions.openGroup },
+    { keys: ["return"], label: "enter", does: "open or close an owner or Repo, open a Project or Issue, edit a field, show or hide Lifecycle steps, or start the selected action", list: actions.enter, detail: actions.writes.enter },
+    { keys: ["a"], label: "a", does: "show all actions for a follow-up or a failed workflow run in Lifecycle", detail: actions.writes.openActions },
+    { keys: ["tab"], label: "tab", does: "select the next field, Lifecycle heading, re-run, Close the Issue, or follow-up", detail: () => actions.writes.moveField(1) },
+    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field, Lifecycle heading, re-run, Close the Issue, or follow-up", detail: () => actions.writes.moveField(-1) },
+    { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: actions.clearFilter, detail: actions.closePane },
+    { keys: ["/"], label: "/", does: "filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it", list: actions.filter },
+    { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: actions.toggleClosed },
+    { keys: ["c"], label: "c", does: "choose the columns of the board and their order", list: actions.columns },
+    { keys: ["R"], label: "R", does: "read the database again", list: actions.reload, detail: actions.reload },
+    { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: actions.menu, detail: actions.menu },
+    { keys: ["?"], label: "?", does: "show all keys", list: actions.help, detail: actions.help },
+    { keys: ["q"], label: "q", does: "quit", list: actions.quit, detail: actions.quit, help: actions.quit },
+    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, or the review of the PR of the review queue", list: actions.startSelected, detail: actions.startShown },
+    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: actions.selectedTab, detail: actions.paneTab },
+    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: actions.skip },
+    { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: actions.promote },
+    { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: actions.endSelected },
+    { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: actions.showTexts },
+    { keys: ["e"], label: "e", does: "open the selected Issue in the detail pane with its first field selected, edit the selected field there, or edit the summary or the body of the selected Project", list: actions.writes.edit, detail: actions.writes.edit },
+    { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: actions.writes.create },
+    { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: actions.writes.remove, detail: actions.writes.remove },
+    { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: actions.writes.resend },
+    { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: actions.writes.revert },
+    { keys: ["u"], label: "u", does: "upgrade Lander to the release that the header names", list: actions.upgrade, detail: actions.upgrade },
+    { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
+    { keys: [], label: "click", does: "select a line and do what enter does, or press a button or Lifecycle" },
+  ];
+}
 
 /** The detail pane of an Issue, with its selected field or item, or the heading of its Lifecycle. */
 export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; field: Stop } };
