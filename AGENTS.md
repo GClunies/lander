@@ -9,7 +9,7 @@ Lander is a terminal program that executes software work with agents. These rule
 
 ## The Bun version
 
-Put `mise exec --` before each `bun` command of this repository, for example `mise exec -- bun run lint`. It runs the Bun version that `package.json` pins. The shell of a harness can put another Bun first on the PATH.
+Put `mise exec --` before each `bun` command of this repository, for example `mise exec -- bun run lint`. It runs the Bun version that `package.json` pins. The shell of a harness can put another Bun first on the PATH. If mise is not installed, run the commands without `mise exec --`, and first make sure that `bun --version` prints the pinned version.
 
 ## Before a PR
 
