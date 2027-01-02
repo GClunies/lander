@@ -1,6 +1,7 @@
 src/board/keys.ts
   s_b4ca9bd3025007::t_883ccfb96b824a 2,112,115-119,121-135,142-143,168-175,179-181,186,191-192,204-206
   s_29ebf087d1f4d0::t_60a4bf75bfa9e1 3,113
+  s_83e6a7199b71bb::t_55862e58cf6758 166
 src/board/pane/panes.ts
   s_b4ca9bd3025007::t_485c8d400d8b24 16,210
 src/board/board.tsx
@@ -12,6 +13,7 @@ tests/tui/board/agent.test.tsx
   s_b4ca9bd3025007::t_425d06bfc98526 140-142
 docs/product-intent/board.md
   s_b4ca9bd3025007::t_a3f4e06862883f 52
+  s_83e6a7199b71bb::t_7ca7a34c093fff 26,51
 tests/board/keys.test.ts
   s_b4ca9bd3025007::t_841e32006e37dc 16-17
   s_b4ca9bd3025007::t_bef4a624979207 32,34,44,49-77,116,122
@@ -21,11 +23,15 @@ src/board/lines.ts
 tests/board/lifecycle.test.ts
   s_b4ca9bd3025007::t_55da481ec26874 3,75,81,83,88,94,100,106,112,118,124,135,141,183,189,195,204-215,217-219,225,231,237
   s_29ebf087d1f4d0::t_fb00039d1b9cd8 54,151,216
+  s_83e6a7199b71bb::t_c6d73b31b9a19f 153,159
 tests/board/panes.test.ts
   s_b4ca9bd3025007::t_9e9dbcf2908d63 126,175
 src/board/pane/lifecycle.ts
   s_b4ca9bd3025007::t_8d2a9ecc9812ec 197-203,206-207,210,338,374
   s_29ebf087d1f4d0::t_60a4bf75bfa9e1 55-56
+  s_83e6a7199b71bb::t_e7aaba5cb1cbf6 11,220,227,339-340,376-377
+src/board/README.md
+  s_83e6a7199b71bb::t_6daa6f260f28a5 3
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -38,6 +44,14 @@ src/board/pane/lifecycle.ts
         "tool": "opencode",
         "id": "agent-48cddaa4-b167-47eb-9d62-268166cf5c98",
         "model": "gpt-6.3-astra"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_83e6a7199b71bb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "36735d2bf2a1",
+        "model": "gemini-4-neon"
       },
       "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
     },
