@@ -11,8 +11,8 @@ import { phaseParts } from "../theme/phase.ts";
 /** A field of an Issue that the board edits. The state is not one, because a pick of the status opens or closes the Issue. */
 export type Field = Exclude<keyof (typeof editable)["github"] | keyof (typeof editable)["linear"], "state">;
 
-/** What `tab` selects in the detail pane of an Issue: a field, or an item that offers actions. */
-export type Stop = Field | ItemId;
+/** What `tab` selects in the detail pane of an Issue: a field, the heading of its Lifecycle, or an item that offers actions. */
+export type Stop = Field | "lifecycle" | ItemId;
 
 /** A field of an Issue that the detail pane shows: one that the board edits, or the phase, which follows the status and takes no edit. */
 type Shown = Field | "phase";

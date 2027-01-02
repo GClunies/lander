@@ -17,7 +17,7 @@ async function ended(): Promise<Shown> {
   shown.setup.mockInput.pressKey("R");
   select(shown, github);
   shown.setup.mockInput.pressEnter();
-  const running = await shown.waitFor((lines) => lines.includes("  Signals"));
+  const running = await shown.waitFor((lines) => lines.some((line) => line.startsWith("  ▸ Lifecycle")));
   expect(running).not.toContain("  Follow-up");
   shown.db.exec("INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (1, 3, 'done', 'Done')");
   shown.setup.mockInput.pressKey("R");
@@ -43,8 +43,8 @@ const creates = ({ db }: Shown) => readWrites(db, "pending").flatMap((write) => 
 test("enter on a follow-up asks with its title, esc writes nothing, and a yes creates the Issue with the edited title, which a failed create keeps", async () => {
   using shown = await ended();
   const { setup, db, waitFor } = shown;
-  // The fields of a GitHub Issue come first: the title, six fields, and then the follow-ups.
-  for (let step = 0; step < 7; step += 1) setup.mockInput.pressTab();
+  // The fields of a GitHub Issue come first: the title, six fields, the heading of the Lifecycle, and then the follow-ups.
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
   await waitFor((lines) => lines.includes(`› · ${open}`) && lines.at(-1) === rule);
   setup.mockInput.pressEnter();
   const popup = await waitFor((lines) => lines.some((line) => line.includes("New Issue in data")));
@@ -90,7 +90,7 @@ test("tab scrolls to the buttons of a follow-up whose text is higher than the pa
   using shown = await ended();
   const { db, setup, waitFor } = shown;
   db.run("UPDATE follow_up SET body = ? WHERE id = 1", [Array.from({ length: 60 }, (_, at) => `Step ${at + 1}.`).join("\n")]);
-  for (let step = 0; step < 7; step += 1) setup.mockInput.pressTab();
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
   const lines = await waitFor((pane) => pane.includes("       enter Create the Issue    a Other actions"));
   expect(lines).toContain("    Step 60.");
 }, 20_000);

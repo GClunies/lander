@@ -3,7 +3,7 @@ import { openDatabase, userDatabaseFile } from "../../../../src/core/database.ts
 import { readIssueValues } from "../../../../src/core/sync/values.ts";
 import { addEdit } from "../../../../src/core/sync/write.ts";
 import { board, github, height, row, select, selectedCell, titleRule, width } from "../scene.tsx";
-import { edit, githubAt, newest, paneKeys, underLeft, underRight } from "./fields.ts";
+import { edit, githubAt, newest, paneKeys, readyLifecycle, underLeft, underRight } from "./fields.ts";
 
 /** The detail pane of #14 when it opens. */
 const githubPane = [
@@ -17,11 +17,17 @@ const githubPane = [
   row("  Blockers   none", "  Assignees  none"),
   row("", "  Milestone  none"),
   "",
-  "  Signals",
-  "  none",
+  ...readyLifecycle(),
   "",
   "  Description",
   "  Write one agent row.",
+];
+
+/** The Lifecycle of #14 after it closed with no agent. */
+const closedLifecycle = [
+  `  ▸ Lifecycle${"1 of 10 steps · 0 signals".padStart(width - 14)}`,
+  "  · Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+  "  ⊘ Closed in GitHub with no agent.",
 ];
 
 /** The fields of a GitHub Issue that tab selects, in its order. The phase takes no edit, so tab skips it. */
@@ -33,10 +39,11 @@ const githubStops = [
   "› Blockers   none",
   "› Assignees  none",
   "› Milestone  none",
+  "› ▸ Lifecycle",
   "› Description",
 ];
 
-test("enter and e open the detail pane of a GitHub Issue with its key, its title, its fields, its signals, and its description, tab and shift+tab move the selection in reading order past the phase and wrap, and j and k scroll", async () => {
+test("enter and e open the detail pane of a GitHub Issue with its key, its title, its fields, its Lifecycle, and its description, tab and shift+tab move the selection in reading order past the phase and wrap, and j and k scroll", async () => {
   using shown = await board();
   const { setup, waitFor } = shown;
   select(shown, github);
@@ -50,7 +57,7 @@ test("enter and e open the detail pane of a GitHub Issue with its key, its title
     setup.mockInput.pressTab();
     await waitFor((lines) => selectedCell(lines) === stop);
   }
-  for (const stop of ["› Description", "› Milestone  none"]) {
+  for (const stop of ["› Description", "› ▸ Lifecycle", "› Milestone  none"]) {
     setup.mockInput.pressTab({ shift: true });
     await waitFor((lines) => selectedCell(lines) === stop);
   }
@@ -70,7 +77,7 @@ test("enter and e open the detail pane of a GitHub Issue with its key, its title
   expect(opened.some((line) => line.includes("╭"))).toBe(false);
 }, 20_000);
 
-test("the detail pane of an Issue that closes and leaves the list keeps its key, its title, and its fields with the values that telemetry reads, and its description", async () => {
+test("the detail pane of an Issue that closes and leaves the list keeps its key, its title, and its fields with the values that telemetry reads, its Lifecycle that says so, and its description", async () => {
   using shown = await board();
   const { setup, waitFor, home } = shown;
   select(shown, github);
@@ -84,7 +91,9 @@ test("the detail pane of an Issue that closes and leaves the list keeps its key,
   expect(closed.slice(3, height - 1).filter((line, at) => at < githubPane.length || line !== "")).toEqual([
     ...githubPane.slice(0, 5),
     row("  Status     Done", "  Phase      ✓ Completed"),
-    ...githubPane.slice(6, -1),
+    ...githubPane.slice(6, 10),
+    ...closedLifecycle,
+    ...githubPane.slice(13, -1),
     "  Write one row for each agent.",
   ]);
   // Each field that enter opens shows in the pane.
@@ -167,7 +176,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");
   await waitFor((lines) => !lines.some((line) => line.includes("Failed:")));
-  telemetry.run("INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('s1', ?, 2, '#15 changed', 'https://github.com/acme/data/issues/15')", [Date.now()]);
+  telemetry.run("INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('s1', 'opened', ?, 2, '#15 changed', 'https://github.com/acme/data/issues/15')", [Date.now()]);
   await Bun.sleep(300);
   await setup.renderOnce();
   expect(setup.captureCharFrame().includes("Failed:")).toBe(false);
@@ -191,7 +200,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   setup.mockInput.pressEnter();
   const detail = await waitFor((lines) => lines[height - 1] === paneKeys);
   // From the title to the description, the pane has no list of the writes.
-  expect(detail.slice(5, 27)).toEqual([
+  expect(detail.slice(5, 28)).toEqual([
     "› One agent for one Issue",
     titleRule,
     '  ↷ skipped  title "One agent for one Issue!"',
@@ -205,8 +214,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
     row("  Blockers   none", "  Assignees  none"),
     row("", "  Milestone  none"),
     "",
-    "  Signals",
-    "  none",
+    ...readyLifecycle(),
     "",
     "  Drafts",
     '  Title    kept      The title on GitHub is "One agent per Issue", not the title that Lander read.',
@@ -216,4 +224,55 @@ test("a write of the board that telemetry settles as failed or skipped shows its
     "  Write one agent row.",
   ]);
   telemetry.close();
+}, 20_000);
+
+test("the Lifecycle of an Issue is closed at first, and enter and a click on its heading open and close it for this run, and only for that Issue", async () => {
+  using shown = await board();
+  const { setup, db, waitFor } = shown;
+  const insert = db.query("INSERT INTO signal (source_id, observed_at, issue_id, fact, url, step) VALUES (?, ?, ?, ?, '', ?)");
+  // The steps show the time zone of the machine.
+  const opened = new Date(2026, 0, 1, 9, 5).getTime();
+  insert.run("issue:github:i14:1", opened, 1, "#14 is open", "opened");
+  insert.run("blocked_by:github:i14:i15:removed:2", opened + 60_000, 1, "#15 no longer blocks #14", "ready");
+  setup.mockInput.pressKey("R");
+  select(shown, github);
+  setup.mockInput.pressEnter();
+  const closed = await waitFor((lines) => lines.some((line) => line.includes("▸ Lifecycle")));
+  const heading = closed.findIndex((line) => line.includes("▸ Lifecycle"));
+  expect(closed.slice(heading, heading + 5)).toEqual([...readyLifecycle("2 signals"), "", "  Description"]);
+
+  for (let step = 0; step < githubAt.lifecycle; step += 1) setup.mockInput.pressTab();
+  await waitFor((lines) => lines[height - 1]?.includes("enter show steps") === true);
+  setup.mockInput.pressEnter();
+  const open = await waitFor((lines) => lines[heading]?.startsWith("› ▾ Lifecycle") === true);
+  expect(open[height - 1]).toContain("enter hide steps");
+  const steps = open.slice(heading + 4, heading + 16).map((line) => line.replace(/ +/g, " ").trim());
+  expect(steps).toEqual(["✓ Opened Jan 1 09:05 in GitHub, acme/data", "09:05 #14 is open", "◔ Ready 09:06 nothing blocks it", "09:06 #15 no longer blocks #14", "○ Agent", "○ PR", "○ CI", "○ Review", "○ Merged", "○ QA", "○ Done", "○ Agent ended"]);
+
+  // e edits a field, and the heading is none.
+  setup.mockInput.pressKey("e");
+  await setup.renderOnce();
+  expect(setup.captureCharFrame()).toContain("▾ Lifecycle");
+
+  await setup.mockMouse.click(6, heading);
+  await waitFor((lines) => lines[heading]?.startsWith("› ▸ Lifecycle") === true);
+  await setup.mockMouse.click(6, heading + 1);
+  await setup.renderOnce();
+  expect(setup.captureCharFrame()).toContain("▸ Lifecycle");
+  await setup.mockMouse.click(6, heading);
+  await waitFor((lines) => lines[heading]?.startsWith("› ▾ Lifecycle") === true);
+
+  // The Lifecycle of #14 stays open for this run, and the one of #15 is closed.
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.startsWith("  ▾ Lifecycle")));
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.some((line) => line.startsWith(" ›") && line.includes("#14")));
+  while (!setup.captureCharFrame().split("\n").some((line) => line.startsWith(" ›") && line.includes("#15"))) {
+    setup.mockInput.pressKey("j");
+    await setup.renderOnce();
+  }
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.startsWith("  ▸ Lifecycle")));
 }, 20_000);

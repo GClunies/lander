@@ -75,7 +75,7 @@ test("a deleted Issue gives the reason deleted, and an agent with a PR stays aft
   await endAll();
   expect(rowsOf(world).running).toHaveLength(1);
   db.run("DELETE FROM pull_request");
-  recordSignal(db, { source_id: deletedIssueSignal("github", "i14"), observed_at: 1, pull_request_id: null, issue_id: 1, fact: "#14 was deleted", url: "https://github.com/acme/data/issues/14" });
+  recordSignal(db, { source_id: deletedIssueSignal("github", "i14"), observed_at: 1, pull_request_id: null, issue_id: 1, fact: "#14 was deleted", url: "https://github.com/acme/data/issues/14", step: "opened" });
   await endAll();
   expect(rowsOf(world).ends).toEqual([{ agent_id: world.agent.id, issue_id: 1, ended_at: 1_000, reason: "deleted" }]);
   expect(world.notifications[0]?.message).toStartWith("#14 was deleted with no PR of the agent.");
@@ -151,7 +151,7 @@ test("the end of an agent of a Project names each of its Issues and writes one e
   const world = await billing("", false);
   const agent = await startAgent(world.control, { kind: "project", reference: "Billing", repo: undefined });
   world.db.run("UPDATE issue SET state = 'closed' WHERE id IN (21, 22)");
-  recordSignal(world.db, { source_id: deletedIssueSignal("github", "i22"), observed_at: 1, pull_request_id: null, issue_id: 22, fact: "#22 was deleted", url: "https://github.com/acme/data/issues/22" });
+  recordSignal(world.db, { source_id: deletedIssueSignal("github", "i22"), observed_at: 1, pull_request_id: null, issue_id: 22, fact: "#22 was deleted", url: "https://github.com/acme/data/issues/22", step: "opened" });
   const notifications: Notification[] = [];
   const endAll = () => endAbandonedAgents(world.control, false, async () => undefined, async (notification) => void notifications.push(notification), () => undefined);
   await endAll();
@@ -175,7 +175,7 @@ test("lander metrics counts an Issue of a Project done at its merge while its ag
     "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES ('acme/data', 12, 'change', (SELECT id FROM work WHERE issue_id = 21), 1000, 'h', 1000, 'merged', 'm', 1500, 1)",
   );
   // Telemetry writes the signal of the merge with its row, and the done time is when it saw the merge.
-  const merge = { pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12" };
+  const merge = { pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12", step: "merged" } as const;
   recordSignal(world.db, { ...merge, source_id: pullSourceId("acme/data", 12, "merged", "m"), observed_at: 1_500 });
   expect(outcomeOf(world)).toEqual(["1", "0", "2"]);
   await (await prepareEnd(world.control, agent.id, async () => undefined)).end();

@@ -47,6 +47,7 @@ export function recordDoneFacts(db: Database, now: () => number): void {
       issue_id: null,
       fact: `${key ?? "The request"} is ${result.kind === "landed" ? "landed" : "done"}: ${why}`,
       url: `https://github.com/${merged.github_repo}/pull/${merged.number}`,
+      step: "done",
     });
   }
 }

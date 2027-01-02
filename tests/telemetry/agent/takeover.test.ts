@@ -97,11 +97,11 @@ describe("the PR that a start for a PR names", () => {
     ]);
     // The facts of the head come with the row, each observed at the start, so the agent gets each one, and no reconcile before the
     // first poll finds the PR mergeable.
-    expect(db.query("SELECT source_id, observed_at, pull_request_id, fact FROM signal ORDER BY id").all()).toEqual([
-      { source_id: `pull_request:Acme/Data#7:open:${head}`, observed_at: 1_000, pull_request_id: 1, fact: "PR 7 is open, with the head commit aaaaaaa" },
-      { source_id: "check_run:Acme/Data#7:1:failed", observed_at: 1_000, pull_request_id: 1, fact: "check `test` failed on PR 7" },
-      { source_id: "thread:t1:open:1", observed_at: 1_000, pull_request_id: 1, fact: "a review thread on PR 7 is open" },
-      { source_id: "comment:c1:2026-12-10T10:05:00Z", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
+    expect(db.query("SELECT source_id, step, observed_at, pull_request_id, fact FROM signal ORDER BY id").all()).toEqual([
+      { source_id: `pull_request:Acme/Data#7:open:${head}`, step: "pr", observed_at: 1_000, pull_request_id: 1, fact: "PR 7 is open, with the head commit aaaaaaa" },
+      { source_id: "check_run:Acme/Data#7:1:failed", step: "ci", observed_at: 1_000, pull_request_id: 1, fact: "check `test` failed on PR 7" },
+      { source_id: "thread:t1:open:1", step: "review", observed_at: 1_000, pull_request_id: 1, fact: "a review thread on PR 7 is open" },
+      { source_id: "comment:c1:2026-12-10T10:05:00Z", step: "review", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
     ]);
     expect(stage(readWorkRows(db, 1)).kind).toBe("ci");
     recordMergeableFacts(db, control.config, () => 1_500);
@@ -114,16 +114,16 @@ describe("the PR that a start for a PR names", () => {
     world.threads = [thread(true)];
     await pollPullRequests(db, github.github, () => undefined, () => 2_000);
     recordMergeableFacts(db, control.config, () => 2_000);
-    expect(db.query("SELECT fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
-      { fact: "check `test` passed on PR 7" },
-      { fact: "a review thread on PR 7 is resolved" },
-      { fact: "PR 7 is mergeable: CI passed, and each review thread has an answer. Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with `lander merge answer https://github.com/Acme/Data/pull/7 pr|repo|no`" },
+    expect(db.query("SELECT step, fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
+      { step: "ci", fact: "check `test` passed on PR 7" },
+      { step: "review", fact: "a review thread on PR 7 is resolved" },
+      { step: "merged", fact: "PR 7 is mergeable: CI passed, and each review thread has an answer. Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with `lander merge answer https://github.com/Acme/Data/pull/7 pr|repo|no`" },
     ]);
 
     world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" });
     const afterTheMerge = Date.parse("2026-12-10T11:01:00Z");
     await pollPullRequests(db, github.github, () => undefined, () => afterTheMerge);
-    expect(db.query("SELECT fact FROM signal WHERE observed_at = ?").all(afterTheMerge)).toEqual([{ fact: "PR 7 merged as bbbbbbb" }]);
+    expect(db.query("SELECT step, fact FROM signal WHERE observed_at = ?").all(afterTheMerge)).toEqual([{ step: "merged", fact: "PR 7 merged as bbbbbbb" }]);
     expect(readWork(db, control.config).requests.map(({ stage }) => stage.kind)).toEqual(["no-qa-rungs"]);
   });
 

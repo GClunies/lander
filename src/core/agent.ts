@@ -323,7 +323,7 @@ export function forgetAgent(db: Database, id: number): void {
 const kept = ["agent_end", "agent_state", "agent_resume", "follow_up"];
 
 /** Why an agent ended: its Issue closed or was deleted in its Tracker, or the user ended it by hand. */
-type EndReason = "closed" | "deleted" | "by_hand";
+export type EndReason = "closed" | "deleted" | "by_hand";
 
 /**
  * An agent of Issues that can end: its tab, which is null for an agent from before migration 4, its worktree and its branch, and each of its

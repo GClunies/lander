@@ -80,7 +80,7 @@ test(
     await screen.waitFor((l) => l[5]?.startsWith(" ›   Billing") === true && l[rows - 1]?.includes("enter open") === true);
     screen.press("jj\r");
     const issue = trimmed(await screen.waitFor((l) => l[5]?.startsWith("› Show the invoice total") === true));
-    // The key and the PR come first, then the title, which is selected, the fields of the Linear Issue, its signals, and its description.
+    // The key and the PR come first, then the title, which is selected, the fields of the Linear Issue, its Lifecycle, which says that no agent runs because its agent has no tab, and its description.
     expect(issue.slice(3, 22)).toEqual([
       "  DATA-3 · data · Linear · PR 103 open",
       "",
@@ -94,9 +94,9 @@ test(
       row("  Blockers   none", "  Due date   none"),
       "  Team       DATA",
       "",
-      "  Signals",
-      "   5m  check `test` failed on PR 103",
-      "   2h  PR 103 opened",
+      `  ▸ Lifecycle${"5 of 10 steps · 2 signals".padStart(cols - 14)}`,
+      "  ✓ Agent › ✓ PR 103 › ✕ CI › · Review › · Merged › · QA › · Done",
+      `  ✕ CI failed on PR 103: check \`test\` failed. No agent runs on it.`,
       "",
       "  Description",
       "  The invoice page shows the total of each line.",
@@ -190,10 +190,10 @@ test(
       "   h ←     close the group of the selected line",
       "   l →     open the selected group",
       "   enter   open or close the selected owner or Repo, open the Project or Issue in the detail pane,",
-      "           or edit the selected field there",
+      "           or edit a field or open Lifecycle there",
       "   a       open each action of the selected follow-up, and enter starts the proposed one",
-      "   tab     select the next field or follow-up in the detail pane, and the first after the last",
-      "   ⇧tab    select the previous field or follow-up in the detail pane, and the last before the first",
+      "   tab     in the detail pane, select the next field, Lifecycle, or follow-up, and wrap around",
+      "   ⇧tab    in the detail pane, select the previous field, Lifecycle, or follow-up, and wrap around",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it",
       "   d       show or hide the closed Issues",
@@ -304,7 +304,7 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(8, 10)).toEqual(["   enter   open or close the selected owner or Repo, open the Project or Issue", "           in the detail pane, or edit the selected field there"]);
+    expect(first.slice(8, 10)).toEqual(["   enter   open or close the selected owner or Repo, open the Project or Issue", "           in the detail pane, or edit a field or open Lifecycle there"]);
     expect(first[23]).toBe(hints);
 
     // The twenty-third j shows the last line, on the line above the next setup step.
@@ -316,7 +316,7 @@ test(
       "   u       upgrade Lander to the release that the header names",
       "   wheel   move the selection with the scroll of the list, or scroll the detail",
       "           pane, the help, or the text of a popup",
-      "   click   select a line, and do what enter does on it, or press a button",
+      "   click   select a line and do what enter does, or press a button or Lifecycle",
       " Next: name a QA skill for the rungs of lander. Ask your agent to tune Lander.",
       hints,
     ]);
@@ -381,17 +381,17 @@ test(
     // The last line of the pane is above the rule, and the first line is under the two lines of the header and its blank line.
     const last = rows - 2;
     screen.press("jjjjjjj\r");
-    await screen.waitFor((l) => l[3]?.startsWith("  DATA-9 · data") === true && l[last]?.startsWith("  Step 10.") === true);
+    await screen.waitFor((l) => l[3]?.startsWith("  DATA-9 · data") === true && l[last]?.startsWith("  Step 9.") === true);
     screen.press("j");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true)).slice(3, 5)).toEqual(["", "› Fix the typo in the footer"]);
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 10.") === true)).slice(3, 5)).toEqual(["", "› Fix the typo in the footer"]);
     screen.press("jj");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(titleRule);
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[3]).toBe(titleRule);
     screen.press("k");
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[3]).toBe("› Fix the typo in the footer");
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 11.") === true))[3]).toBe("› Fix the typo in the footer");
     screen.press(wheel("down", 10).repeat(2));
-    await screen.waitFor((l) => l[last]?.startsWith("  Step 14.") === true);
+    await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true);
     screen.press(wheel("up", 10));
-    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 13.") === true))[3]).toBe(titleRule);
+    expect(trimmed(await screen.waitFor((l) => l[last]?.startsWith("  Step 12.") === true))[3]).toBe(titleRule);
   },
   { timeout: 20_000 },
 );

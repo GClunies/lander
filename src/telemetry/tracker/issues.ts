@@ -171,7 +171,7 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], u
       else {
         // Only the state changes, so the row keeps its history.
         poll.db.run("UPDATE issue SET state = 'closed' WHERE id = ?", [row.id]);
-        signal(poll, { ...verdict.close, issue_id: row.id, url: row.url });
+        signal(poll, { ...verdict.close, issue_id: row.id, url: row.url, step: "opened" });
       }
     }
     writeIssues(poll, tracker.name, writes, repoIds);

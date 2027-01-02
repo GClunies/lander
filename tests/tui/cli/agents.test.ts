@@ -125,7 +125,7 @@ test(
       INSERT INTO blocked_by (issue_id, blocker_id) VALUES (2, 1);
       INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (1, 'acme/data', 12, 'change', 1, 1, 'h1', 1, 'open');
       INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, 'h1', 'test', 'failed');
-      INSERT INTO signal (source_id, observed_at, pull_request_id, fact, url) VALUES ('s1', ${Date.now()}, 1, 'PR 12 opened', 'https://github.com/acme/data/pull/12');
+      INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES ('s1', 'pr', ${Date.now()}, 1, 'PR 12 opened', 'https://github.com/acme/data/pull/12');
     `);
     db.close();
     await using screen = await openScreen(world.folder, { cols: 84, wrapper: ["env", `PATH=${world.path}`] });

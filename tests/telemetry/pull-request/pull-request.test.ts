@@ -46,7 +46,7 @@ describe("a poll of GClunies/lander PR 29", async () => {
     ]);
   });
 
-  test("writes one signal for each change, with a fact for the agent", () => {
+  test("writes one signal for each change, with a fact for the agent, and under the step that its commit or its kind gives", () => {
     expect(signals(db)).toEqual([
       "GClunies commented on PR 29",
       "PR 29 merged as 0787d90",
@@ -57,6 +57,13 @@ describe("a poll of GClunies/lander PR 29", async () => {
       "workflow `.github/workflows/ci.yml` passed on `feat/data-model` at da7a11b",
       "workflow `.github/workflows/ci.yml` passed on `main` at 0787d90",
     ]);
+    expect(db.query("SELECT step, count(*) AS n, group_concat(DISTINCT url GLOB '*/actions/runs/*') AS of_ci FROM signal GROUP BY step ORDER BY step").all()).toEqual([
+      { step: "ci", n: 3, of_ci: "1" },
+      { step: "merged", n: 1, of_ci: "0" },
+      { step: "qa", n: 3, of_ci: "1" },
+      { step: "review", n: 1, of_ci: "0" },
+    ]);
+    expect(db.query("SELECT step FROM signal WHERE fact GLOB '*0787d90*' AND fact NOT GLOB 'PR *'").all()).toEqual([{ step: "qa" }, { step: "qa" }, { step: "qa" }]);
     expect(github.warnings).toEqual([]);
   });
 
@@ -110,6 +117,14 @@ describe("reviews, threads, and comments", () => {
       { author: "copilot-pull-request-reviewer[bot]", author_kind: "bot", state: "commented" },
       { author: "NullVoxPopuli", author_kind: "person", state: "approved" },
     ]);
+  });
+
+  test("each signal of a review, of a review thread, and of a comment stands under Review", async () => {
+    const responses = await recording("devopness-devopness-4014");
+    const db = seed("devopness/devopness", 4014);
+    await fakeGitHub((request) => responses[request]).poll(db);
+    const kinds = "SELECT DISTINCT substr(source_id, 1, instr(source_id, ':') - 1) AS kind, step FROM signal WHERE kind IN ('review', 'thread', 'comment') ORDER BY kind";
+    expect(db.query(kinds).all()).toEqual(["comment", "review", "thread"].map((kind) => ({ kind, step: "review" })));
   });
 
   test("the kind of an author comes from the account type, not from the login", async () => {
@@ -253,6 +268,7 @@ test("a deployment of the merge commit has the state of its newest status", asyn
   ]);
   expect(db.query("SELECT DISTINCT commit_sha FROM github_deployment").all()).toEqual([{ commit_sha: "5d5a27a28d8331acc33d43871679b0c13b092f7a" }]);
   expect(signals(db)).toContain("the deployment of 5d5a27a to `staging` succeeded");
+  expect(db.query("SELECT DISTINCT step FROM signal WHERE source_id GLOB 'deployment_status:*'").all()).toEqual([{ step: "qa" }]);
 });
 
 test("a response that does not fit gives a warning that names the request, and the poll goes on", async () => {

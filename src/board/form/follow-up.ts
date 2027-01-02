@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { Config } from "../../core/config/load.ts";
 import { createFollowUp, dismissFollowUp, type FollowUp, readFollowUps } from "../../core/sync/follow-up.ts";
 import { readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
 import { readIssueDetail } from "../../core/work.ts";
@@ -49,9 +50,9 @@ export function followUpItem(followUp: FollowUp, { key, tracker, source }: Store
 }
 
 /** The items of the detail pane of the Issue, from the top, each with its actions, which a follow-up that the user used has not. */
-export function paneItems(db: Database, issueId: number): { id: ItemId; actions: ActionItem | undefined }[] {
+export function paneItems(db: Database, config: Config, issueId: number): { id: ItemId; actions: ActionItem | undefined }[] {
   const issue = readIssueValues(db, issueId);
-  const { repo } = readIssueDetail(db, issueId);
+  const { repo } = readIssueDetail(db, config, issueId);
   return readFollowUps(db, issueId).map((followUp) => ({ id: followUpId(followUp), actions: followUpItem(followUp, issue, repo) }));
 }
 

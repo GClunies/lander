@@ -89,7 +89,7 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
   setup.renderer.destroy();
 });
 
-test("the detail pane of an Issue shows no comment of its agent, and t there goes to the tab of the agent", async () => {
+test("the detail pane of an Issue shows no comment of its agent, its Lifecycle says that the stopped agent needs the user, and t there goes to the tab of the agent", async () => {
   const { setup, db, focused, waitFor, agent } = await board(30);
   await waitFor((lines) => lines[6]?.includes("#14") === true);
   setup.mockInput.pressKey("j");
@@ -99,9 +99,18 @@ test("the detail pane of an Issue shows no comment of its agent, and t there goe
   await waitFor((lines) => lines[6]?.includes("needs you") === true);
   db.run("INSERT INTO comment (source_id, issue_id, agent_id, author, author_kind, body, posted_at) SELECT 'IC_plan', issue_id, agent_id, 'me', 'person', 'Retry only the failed batch.', ? FROM work", [Date.now()]);
   setup.mockInput.pressEnter();
-  const pane = await waitFor((lines) => lines.includes("  Signals"));
-  const signals = pane.indexOf("  Signals");
-  expect(pane.slice(signals - 2, signals + 4)).toEqual([row("", "  Milestone  none"), "", "  Signals", "  none", "", "  Description"]);
+  const pane = await waitFor((lines) => lines.some((line) => line.startsWith("  ▸ Lifecycle")));
+  const lifecycle = pane.findIndex((line) => line.startsWith("  ▸ Lifecycle"));
+  // The agent is idle with no PR, so the sentence says that it needs the user, and names the key that the test presses.
+  expect(pane.slice(lifecycle - 2, lifecycle + 5)).toEqual([
+    row("", "  Milestone  none"),
+    "",
+    `  ▸ Lifecycle${"3 of 10 steps · 0 signals".padStart(width - 14)}`,
+    "  ■ Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
+    `  ■ Needs you: the agent stopped. No PR yet.${"t go to the agent tab".padStart(width - 45)}`,
+    "",
+    "  Description",
+  ]);
   expect(pane.join("\n")).not.toContain("Retry only the failed batch.");
   setup.mockInput.pressKey("t");
   await waitFor(() => focused.length > 0);

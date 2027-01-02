@@ -21,7 +21,8 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - A `qa_run` row is the QA report of an agent for the merge commit that is live on a rung. `lander qa report` writes it only while the stage of the Issue or request is QA on that rung, with one `evidence` row for each command that the QA ran. `qa_run.reported_at` is the time of the report. Migration 13 rebuilds the `qa_run` table for this column, because SQLite cannot add a column with no default and no null. Each report from before migration 13 has the time of the migration.
 - `qa_run.qa_check` is the `qa_check` that the rung had in the `.lander.toml` when the report came, or null. A `qa_check_run` row is the one run of that command for the report: its exit code, or the failure `timeout` or `launch` when it did not end. Only telemetry writes it, after a passing report, so a run for one commit or rung never passes another. Each report from before migration 28 has no QA check.
 - While a merge commit waits for a rung, telemetry writes a signal with the source ID `wait:<rung ID>:<commit>:<n>` after each 30 minutes of the wait, where `n` counts the intervals. The wait for the first rung starts at the `observed_at` of the signal of the merge. The wait for each other rung starts at the pass on the rung before it: the `ran_at` of the `qa_check_run` row of the QA pass, or its `reported_at` when it has no QA check. A promotion that waits for the yes of the user waits from the later of that time and the yes: the `said_at` of its `promote_yes` row, or the `submitted_at` of the first approval of a promotion PR to the rung that carries the Issue or request. No column stores the wait: the rows give it.
-- `signal.wait_rung_id` is the rung of the wait for a signal of a wait, and null for a signal of a change. The age on the board counts only the signals of a change, and the detail pane shows only the newest signal of each wait of a PR for a rung. Each signal from before migration 13 is a change.
+- `signal.wait_rung_id` is the rung of the wait for a signal of a wait, and null for a signal of a change. The age on the board counts only the signals of a change. Each signal from before migration 13 is a change.
+- `signal.step` is the step of the Lifecycle in the detail pane that the signal stands under: `opened`, `ready`, `pr`, `ci`, `review`, `merged`, `qa`, or `done`. The producer of the signal gives it, and each signal of a promotion PR gets `qa`, because a promotion is work after the merge. It changes no stage and no delivery. Migration 38 rebuilds `signal` with it, and each row keeps its ID. It fills each older row from the start of its `source_id`. For a check and a workflow run, the commit of the stored `workflow_run` row tells the merge commit from the head commit. A check whose URL names no stored run gets `ci`, because no row tells its commit. A run on a merge commit that is also the head commit gets `ci`. Each signal of a deployment gets `qa`.
 - A `write` row is one write of Lander to an Issue or a Project in a Tracker. Its `source_id` is unique. A write of the user from the board or the CLI has `edit:<UUID>`, `create:<UUID>`, or `delete:<UUID>`. A write that telemetry derives has the ID that names it, so each poll derives it one time: `start_status:<tracker>:<ID of the Issue>:<ID of the agent>` for the started status of an Issue whose agent started, `status:<tracker>:<ID of the Issue>:<ID of the rung>:<merge commit>` for the `status` of a rung, `closed:<tracker>:<ID of the Issue>` for the close of a landed Issue, which is a write of the `state` of a GitHub Issue and of the `status` of a Linear Issue, the first done state of its team, and `landed_status:<tracker>:<ID of the Issue>` for the status "Done" of a landed GitHub Issue.
 - `write.base` is the value of the field that the user saw when the board or the CLI read the Issue for the write, or that Lander had stored when telemetry derived it, and `write.value` is the new value, each as JSON. A create has no base, and its value holds the fields of the new Issue. Before the send, telemetry reads the Issue from the Tracker: a current value that is not the base makes the write skipped, because a person changed the value after Lander read it. A write that adds or removes one element of a list compares only that element. The value of a write of the field `status` holds the `name` of the status, and its `project` names where the write goes: null for the status of the Issue itself, which the started status sets on both Trackers, a GitHub Project with its ID and name for the item in that Project, or `each` for each item in an open GitHub Project whose Status field has the option. Only telemetry writes `each`, for the `status` of a rung and for the status "Done" of a landed GitHub Issue.
 - `write.outcome` is null while the write is pending, and then done, skipped, or failed. A skipped or failed write has a `reason`. The outcome is a fact of the answer of the Tracker, and no other row gives it.
@@ -188,19 +189,6 @@ erDiagram
     TEXT output
   }
   qa_run ||--o{ evidence : "qa_run_id"
-  signal {
-    INTEGER id PK
-    TEXT source_id UK "the ID of the change, so a second write changes nothing"
-    INTEGER observed_at
-    INTEGER pull_request_id FK
-    INTEGER issue_id FK
-    TEXT fact "the sentence that the agent gets"
-    TEXT url
-    INTEGER wait_rung_id FK "the rung that the merge commit waits for, for a fact of the wait, or null for a change"
-  }
-  pull_request |o--o{ signal : "pull_request_id"
-  issue |o--o{ signal : "issue_id"
-  rung |o--o{ signal : "wait_rung_id"
   delivery {
     INTEGER signal_id PK, FK
     INTEGER agent_id PK, FK "the agent that gets the signal"
@@ -437,6 +425,20 @@ erDiagram
   issue ||--o{ follow_up : "issue_id"
   agent ||--o{ follow_up : "agent_id"
   write |o--o| follow_up : "write_id"
+  signal {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the change, so a second write changes nothing"
+    INTEGER observed_at
+    INTEGER pull_request_id FK
+    INTEGER issue_id FK
+    TEXT fact "the sentence that the agent gets"
+    TEXT url
+    INTEGER wait_rung_id FK "the rung that the merge commit waits for, for a fact of the wait, or null for a change"
+    TEXT step "the step of the Lifecycle that the signal stands under"
+  }
+  pull_request |o--o{ signal : "pull_request_id"
+  issue |o--o{ signal : "issue_id"
+  rung |o--o{ signal : "wait_rung_id"
 ```
 
 ## Stages

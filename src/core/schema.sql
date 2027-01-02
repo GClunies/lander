@@ -1079,3 +1079,46 @@ CREATE TABLE follow_up (
 ) STRICT;
 
 PRAGMA user_version = 37;
+
+CREATE TABLE signal_new (
+  id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL UNIQUE,
+  observed_at INTEGER NOT NULL,
+  pull_request_id INTEGER REFERENCES pull_request (id),
+  issue_id INTEGER REFERENCES issue (id),
+  fact TEXT NOT NULL,
+  url TEXT NOT NULL,
+  wait_rung_id INTEGER REFERENCES rung (id),
+  step TEXT NOT NULL CHECK (step IN ('opened', 'ready', 'pr', 'ci', 'review', 'merged', 'qa', 'done'))
+) STRICT;
+
+-- The step of an old signal comes from its source ID, whose text before the first colon names its kind. A run of CI belongs to QA when it ran on
+-- a merge commit that is not the head commit. The source ID of a check names no commit, and its URL names its workflow run, whose row has the commit. A check whose
+-- URL names no stored run stands under CI, because no row tells its commit.
+-- The time of the signal is no proof, because telemetry can see a check of the head commit after the merge. The kinds status, closed, and
+-- landed_status are of old builds, which wrote a signal for each write to a Tracker.
+INSERT INTO signal_new (id, source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id, step)
+  SELECT signal.id, signal.source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id, CASE
+    WHEN pull_request.role = 'promotion' THEN 'qa'
+    WHEN signal.kind IN ('blocked_by', 'ready') THEN 'ready'
+    WHEN signal.kind = 'mergeable' OR signal.source_id GLOB 'pull_request:*:merged:*' THEN 'merged'
+    WHEN signal.kind IN ('pull_request', 'base') THEN 'pr'
+    WHEN signal.kind IN ('check_run', 'workflow_run') THEN iif(workflow_run.commit_sha = pull_request.merge_sha AND workflow_run.commit_sha <> pull_request.head_sha, 'qa', 'ci')
+    WHEN signal.kind IN ('comment', 'thread', 'review') THEN 'review'
+    WHEN signal.kind IN ('promote', 'deployment', 'deployment_status', 'wait', 'qa_check', 'status') THEN 'qa'
+    WHEN signal.kind IN ('done', 'closed', 'landed_status') THEN 'done'
+    ELSE 'opened'
+  END
+  FROM (
+    SELECT *, substr(source_id, 1, instr(source_id, ':') - 1) AS kind, CASE
+      WHEN source_id GLOB 'workflow_run:*' THEN substr(source_id, 14, instr(substr(source_id, 14), ':') - 1)
+      WHEN source_id GLOB 'check_run:*' AND url GLOB '*/actions/runs/*/job/*' THEN substr(url, instr(url, '/actions/runs/') + 14, instr(url, '/job/') - instr(url, '/actions/runs/') - 14)
+    END AS run
+    FROM signal
+  ) AS signal LEFT JOIN pull_request ON pull_request.id = signal.pull_request_id LEFT JOIN workflow_run ON workflow_run.source_id = signal.run AND workflow_run.github_repo = pull_request.github_repo;
+
+DROP TABLE signal;
+
+ALTER TABLE signal_new RENAME TO signal;
+
+PRAGMA user_version = 38;

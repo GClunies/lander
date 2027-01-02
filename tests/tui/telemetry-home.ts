@@ -89,7 +89,7 @@ export async function agentHome() {
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', '04f6829ec2fe', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 12, 'change', 1, 1500, 'h12', 1500, 'closed');
-    INSERT INTO signal (source_id, observed_at, issue_id, fact, url) VALUES ('check', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
+    INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('check', 'ci', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
   `);
   db.close();
   const prompts = join(folder, "prompts");

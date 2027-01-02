@@ -55,13 +55,13 @@ It rounds each total to cents.', 'https://linear.app/acme/issue/DATA-3', 'open',
     INSERT INTO deployment (rung_id, commit_sha) VALUES (1, 'm1'), (2, 'm1'), (1, 'm2');
     INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0), (1, 2, 'm1', 'pass', 0);
   `);
-  const signal = db.query("INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES (?, ?, ?, ?, ?, ?)");
-  signal.run("s1", now - 2 * 24 * 60 * minute, 1, null, "PR 101 merged", "https://github.com/acme/data/pull/101");
-  signal.run("s2", now - 2 * 60 * minute, 3, null, "PR 103 opened", "https://github.com/acme/data/pull/103");
-  signal.run("s3", now - 5 * minute, 3, null, "check `test` failed on PR 103", "https://github.com/acme/data/pull/103");
-  signal.run("s4", now - 3 * 60 * minute, 5, null, "alice approved PR 104", "https://github.com/acme/data/pull/104");
+  const signal = db.query("INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  signal.run("s1", "merged", now - 2 * 24 * 60 * minute, 1, null, "PR 101 merged", "https://github.com/acme/data/pull/101");
+  signal.run("s2", "pr", now - 2 * 60 * minute, 3, null, "PR 103 opened", "https://github.com/acme/data/pull/103");
+  signal.run("s3", "ci", now - 5 * minute, 3, null, "check `test` failed on PR 103", "https://github.com/acme/data/pull/103");
+  signal.run("s4", "review", now - 3 * 60 * minute, 5, null, "alice approved PR 104", "https://github.com/acme/data/pull/104");
   db.run("UPDATE issue SET body = ? WHERE id = 5", [Array.from({ length: 30 }, (_, step) => `Step ${step + 1}.`).join("\n")]);
-  signal.run("s5", opened, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
+  signal.run("s5", "opened", opened, null, 7, "#11 opened", "https://github.com/GClunies/lander/issues/11");
   db.close();
   return home;
 }

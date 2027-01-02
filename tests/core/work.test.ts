@@ -4,6 +4,7 @@ import { endAsDone } from "../../src/core/agent.ts";
 import { openDatabase } from "../../src/core/database.ts";
 import { checkConfig } from "../../src/core/config/load.ts";
 import { addCreate, deriveWrite } from "../../src/core/sync/write.ts";
+import { endAgent } from "../../src/core/agent.ts";
 import { readIssueDetail, readWork } from "../../src/core/work.ts";
 import { scratchFolder } from "../scratch.ts";
 
@@ -32,11 +33,11 @@ function seeded() {
       (1, 'GClunies/lander', 12, 'change', 1, 10, 'h1', 10, 'closed', NULL),
       (2, 'GClunies/lander', 13, 'fix', 1, 20, 'h2', 20, 'open', NULL);
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'h2', 'test', 'running');
-    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES
-      ('s1', 100, NULL, 1, 'Issue #9 opened', 'https://github.com/GClunies/lander/issues/9'),
-      ('s2', 300, 2, NULL, 'check \`test\` started on PR 13', 'https://github.com/GClunies/lander/pull/13'),
-      ('s3', 200, 1, NULL, 'PR 12 closed', 'https://github.com/GClunies/lander/pull/12'),
-      ('s4', 900, NULL, 2, 'Issue #15 opened', 'https://github.com/GClunies/lander/issues/15');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES
+      ('s1', 'opened', 100, NULL, 1, 'Issue #9 opened', 'https://github.com/GClunies/lander/issues/9'),
+      ('s2', 'ci', 300, 2, NULL, 'check \`test\` started on PR 13', 'https://github.com/GClunies/lander/pull/13'),
+      ('s3', 'pr', 200, 1, NULL, 'PR 12 closed', 'https://github.com/GClunies/lander/pull/12'),
+      ('s4', 'opened', 900, NULL, 2, 'Issue #15 opened', 'https://github.com/GClunies/lander/issues/15');
   `);
   return db;
 }
@@ -110,7 +111,7 @@ test("the work has each request, with its stage and its agent, and each agent th
     INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Fix the typo in the README'), (3, 3, 'Bump the version');
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
       (3, 'GClunies/lander', 14, 'change', 3, 30, 'h3', 30, 'merged', 'm3', 1);
-    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES ('s5', 'merged', 400, 3, NULL, 'PR 14 merged as m3', 'https://github.com/GClunies/lander/pull/14');
   `);
   const work = readWork(db, await configOf());
   expect(work.requests).toEqual([
@@ -280,7 +281,7 @@ test("an Issue with no signal has no time of change", async () => {
   expect(readWork(db, await configOf()).issues.map((issue) => issue.changed_at)).toEqual([null, null]);
 });
 
-test("a fact of a wait for a rung changes no age, and the detail of the Issue shows only the newest fact of each wait", async () => {
+test("a fact of a wait for a rung changes no age, and the detail of the Issue shows each fact of each wait", async () => {
   const db = seeded();
   const url13 = "https://github.com/GClunies/lander/pull/13";
   const url14 = "https://github.com/GClunies/lander/pull/14";
@@ -290,37 +291,115 @@ test("a fact of a wait for a rung changes no age, and the detail of the Issue sh
     INSERT INTO work (id, agent_id, request) VALUES (2, 2, 'Bump the version');
     INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
       (3, 'GClunies/lander', 14, 'change', 2, 30, 'h3', 30, 'merged', 'm3', 1);
-    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES
-      ('s5', 400, 3, NULL, 'PR 14 merged as m3', '${url14}', NULL),
-      ('w1', 1000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 30 minutes', '${url13}', 1),
-      ('w2', 2000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 60 minutes', '${url13}', 1),
-      ('w3', 3000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on prod after 30 minutes', '${url13}', 2),
-      ('w4', 4000, 3, NULL, 'the merge commit m3 of PR 14 is still not live on dev after 30 minutes', '${url14}', 1);
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id) VALUES
+      ('s5', 'merged', 400, 3, NULL, 'PR 14 merged as m3', '${url14}', NULL),
+      ('w1', 'qa', 1000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 30 minutes', '${url13}', 1),
+      ('w2', 'qa', 2000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on dev after 60 minutes', '${url13}', 1),
+      ('w3', 'qa', 3000, 2, NULL, 'the merge commit h2 of PR 13 is still not live on prod after 30 minutes', '${url13}', 2),
+      ('w4', 'qa', 4000, 3, NULL, 'the merge commit m3 of PR 14 is still not live on dev after 30 minutes', '${url14}', 1);
   `);
-  const work = readWork(db, await configOf());
+  const config = await configOf();
+  const work = readWork(db, config);
   expect(work.issues.find((issue) => issue.id === 1)?.changed_at).toBe(300);
   expect(work.requests.map((request) => request.changed_at)).toEqual([400]);
-  expect(readIssueDetail(db, 1).signals).toEqual([
-    { observed_at: 3000, fact: "the merge commit h2 of PR 13 is still not live on prod after 30 minutes", url: url13 },
-    { observed_at: 2000, fact: "the merge commit h2 of PR 13 is still not live on dev after 60 minutes", url: url13 },
-    { observed_at: 300, fact: "check `test` started on PR 13", url: url13 },
-    { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
-    { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
+  expect(readIssueDetail(db, config, 1).signals).toEqual([
+    { step: "opened", observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
+    { step: "pr", observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
+    { step: "ci", observed_at: 300, fact: "check `test` started on PR 13", url: url13 },
+    { step: "qa", observed_at: 1000, fact: "the merge commit h2 of PR 13 is still not live on dev after 30 minutes", url: url13 },
+    { step: "qa", observed_at: 2000, fact: "the merge commit h2 of PR 13 is still not live on dev after 60 minutes", url: url13 },
+    { step: "qa", observed_at: 3000, fact: "the merge commit h2 of PR 13 is still not live on prod after 30 minutes", url: url13 },
   ]);
 });
 
-test("the detail of an Issue has its Repo and its URL, and its PRs and its signals, newest first, and no signal of another Issue", () => {
-  expect(readIssueDetail(seeded(), 1)).toEqual({
+test("the detail of an Issue has its stage, its PRs newest first, its newest PR with the checks of its head commit and its review threads, its signals oldest first with their steps, and no signal of another Issue", async () => {
+  const db = seeded();
+  db.exec(`
+    UPDATE agent SET started_at = 50 WHERE id = 1;
+    UPDATE pull_request SET base_branch = 'main' WHERE id = 2;
+    INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'h2', 'lint', 'passed'), (2, 'h0', 'old', 'failed'), (1, 'h1', 'test', 'failed');
+    INSERT INTO thread (source_id, pull_request_id, resolved) VALUES ('t1', 2, 0), ('t2', 2, 1), ('t3', 1, 0);
+  `);
+  expect(readIssueDetail(db, await configOf(), 1)).toEqual({
     repo: "lander",
     url: "https://github.com/GClunies/lander/issues/9",
+    stage: { kind: "ci", failed: false, reason: "waiting for CI: check `test` is running" },
+    older_open: false,
+    merge: null,
+    agent_id: 1,
     pullRequests: [
       { number: 13, url: "https://github.com/GClunies/lander/pull/13", state: "open" },
       { number: 12, url: "https://github.com/GClunies/lander/pull/12", state: "closed" },
     ],
+    blockers: [],
+    newest: {
+      number: 13,
+      head_sha: "h2",
+      merge_sha: null,
+      base_branch: "main",
+      ci: [
+        { kind: "check", name: "lint", state: "passed" },
+        { kind: "check", name: "test", state: "running" },
+      ],
+      merge_runs: [],
+      rungs: [],
+      threads: 2,
+      qa_at: null,
+    },
     signals: [
-      { observed_at: 300, fact: "check `test` started on PR 13", url: "https://github.com/GClunies/lander/pull/13" },
-      { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
-      { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
+      { step: "opened", observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
+      { step: "pr", observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
+      { step: "ci", observed_at: 300, fact: "check `test` started on PR 13", url: "https://github.com/GClunies/lander/pull/13" },
     ],
+    started_at: 50,
+    done_at: null,
+    ended: undefined,
   });
+});
+
+test("the detail of an Issue with no agent has no PR, no start, and no time of done", async () => {
+  expect(readIssueDetail(seeded(), await configOf(), 2)).toMatchObject({
+    stage: { kind: "blocked", blockers: ["#9"] },
+    agent_id: null,
+    pullRequests: [],
+    newest: null,
+    started_at: null,
+    done_at: null,
+  });
+});
+
+test("the detail of an Issue has the runs that decide its stage: the required checks of the head commit, and the push runs of the merge commit, and no other check, with each rung, its newest QA report, and the time of done", async () => {
+  const db = seeded();
+  const config = await configOf();
+  const merge = "INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES";
+  db.exec(`
+    INSERT INTO required_check (pull_request_id, name) VALUES (2, 'title');
+    INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (2, 'm2', 'nightly', 'failed');
+    ${merge} ('7', 'GClunies/lander', 'release.yml', 'push', 'main', 'm2', 'passed'), ('8', 'GClunies/lander', 'audit.yml', 'schedule', 'main', 'm2', 'failed');
+  `);
+  expect(readIssueDetail(db, config, 1)).toMatchObject({ stage: { kind: "ci", failed: false }, newest: { ci: [{ kind: "check", name: "title", state: "missing" }], merge_runs: [], rungs: [] } });
+
+  db.exec(`
+    UPDATE pull_request SET state = 'merged', merge_sha = 'm2', push_runs_read = 1 WHERE id = 2;
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES ('pull_request:GClunies/lander#13:merged:m2', 'merged', 500, 2, 'PR 13 merged', 'u');
+  `);
+  const runs = [{ kind: "workflow", name: "release.yml", state: "passed" }] as const;
+  expect(readIssueDetail(db, config, 1)).toMatchObject({ stage: { kind: "no-qa-rungs" }, newest: { merge_sha: "m2", merge_runs: runs, rungs: [], qa_at: null }, done_at: 500 });
+
+  db.exec(`
+    INSERT INTO rung (id, repo_id, name) VALUES (1, 1, 'prod'), (2, 1, 'dev'), (3, 1, 'staging');
+    INSERT INTO deployment (rung_id, commit_sha) VALUES (2, 'm2'), (3, 'm2');
+    INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 2, 'm2', 'pass', 700);
+  `);
+  const rungs = [["dev", "passed"], ["staging", "running"], ["prod", "queued"]].map(([name, state]) => ({ kind: "rung", name, state }));
+  expect(readIssueDetail(db, config, 1)).toMatchObject({ stage: { kind: "qa", rung: "staging" }, newest: { merge_runs: runs, rungs, qa_at: 700 }, done_at: null });
+});
+
+test("the detail of an Issue has the last end of its agent after an end by hand, and an Issue that is open keeps its blocker while its PR is open", async () => {
+  const db = seeded();
+  const config = await configOf();
+  db.run("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (1, 2)");
+  expect(readIssueDetail(db, config, 1)).toMatchObject({ stage: { kind: "ci" }, blockers: ["#15"], ended: undefined });
+  expect(endAgent(db, 1, null, true, 900)).toBe("ended");
+  expect(readIssueDetail(db, config, 1)).toMatchObject({ agent_id: null, newest: null, ended: { reason: "by_hand", ended_at: 900 } });
 });

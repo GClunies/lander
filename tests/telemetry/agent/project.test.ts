@@ -142,5 +142,5 @@ test("a PR that telemetry links after its merge makes the Issues that it unblock
   const { db, control } = await billing();
   await startAgent(control, project);
   await linkPullRequest(db, mergedGitHub(), () => 2_000, () => 1, { github_repo: "acme/data", number: 31 });
-  expect(db.query("SELECT issue_id, fact FROM signal WHERE issue_id IS NOT NULL").all()).toEqual([{ issue_id: 23, fact: "#23 is ready, because no Issue blocks it now" }]);
+  expect(db.query("SELECT issue_id, step, fact FROM signal WHERE issue_id IS NOT NULL").all()).toEqual([{ issue_id: 23, step: "ready", fact: "#23 is ready, because no Issue blocks it now" }]);
 });

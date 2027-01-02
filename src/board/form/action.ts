@@ -16,12 +16,12 @@ export function isItemId(stop: string): stop is ItemId {
  */
 export type ActionItem = { id: ItemId; title: string; text: string; proposal: string; proposed: { label: string; confirm: () => Step }; others: Choice[] };
 
-/** What a click on a button presses: a key of the popup, or a key on an item of the detail pane, which the click selects first. */
-export type Button = { key: "return" | "escape" } | { key: "return" | "a"; item: ItemId };
+/** What a click presses: a key of the popup, or a key on an item or on the heading of the Lifecycle in the detail pane, which the click selects first. */
+export type Button = { key: "return" | "escape" } | { key: "return" | "a"; item: ItemId | "lifecycle" };
 
 /** A button: its label on its own background, with the name of its key in front while the key works. */
 export function buttonParts(key: string | undefined, label: string, button: Button): Part[] {
-  const part = (text: string, look: Partial<Part> = {}): Part => ({ text, button, whole: true, ...look });
+  const part = (text: string, look: Partial<Part> = {}): Part => ({ text, button, chip: true, whole: true, ...look });
   return [part(" "), ...(key === undefined ? [] : [part(`${key} `, { color: "accent", bold: true })]), part(`${label} `)];
 }
 

@@ -148,13 +148,13 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   );
   const detail = createMemo(() => {
     const shown = shownDetail();
-    return shown === undefined ? [] : detailSections(db, shown.target, field()?.open, data().work, data().now, { width: size().width, height: popupHeight() });
+    return shown === undefined ? [] : detailSections({ db, config: control().config, work: data().work, inputs: inputs(), now: data().now }, shown.target, field()?.open, writes.unfolded(), { width: size().width, height: popupHeight() });
   });
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
   const room = () => popupRoom(size().width, popupHeight());
-  const writes = boardWrites({ db, repos: () => control().config.repos, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
+  const writes = boardWrites({ db, config: () => control().config, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
@@ -327,10 +327,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, open the Project or Issue in the detail pane, or edit the selected field there", list: enter, detail: writes.enter },
+    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, open the Project or Issue in the detail pane, or edit a field or open Lifecycle there", list: enter, detail: writes.enter },
     { keys: ["a"], label: "a", does: "open each action of the selected follow-up, and enter starts the proposed one", detail: writes.openActions },
-    { keys: ["tab"], label: "tab", does: "select the next field or follow-up in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
-    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field or follow-up in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
+    { keys: ["tab"], label: "tab", does: "in the detail pane, select the next field, Lifecycle, or follow-up, and wrap around", detail: () => writes.moveField(1) },
+    { keys: ["shift+tab"], label: "⇧tab", does: "in the detail pane, select the previous field, Lifecycle, or follow-up, and wrap around", detail: () => writes.moveField(-1) },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: () => setClosed(!closed()) },
@@ -352,7 +352,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
     { keys: ["u"], label: "u", does: "upgrade Lander to the release that the header names", list: upgrade.press, detail: upgrade.press },
     { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
-    { keys: [], label: "click", does: "select a line, and do what enter does on it, or press a button" },
+    { keys: [], label: "click", does: "select a line and do what enter does, or press a button or Lifecycle" },
   ];
   const helpLines = () => keyLines(bindings, size().width);
 
@@ -411,7 +411,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected(), item: writes.item() }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected(), item: writes.item(), unfolded: writes.unfolded() }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {

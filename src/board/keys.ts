@@ -11,7 +11,7 @@ import type { Item, Opened } from "./tree.ts";
 /** A key that the board reads, as OpenTUI gives it. */
 export type Key = Parameters<Parameters<typeof useKeyboard>[0]>[0];
 
-/** The detail pane of an Issue, with its selected field or item. */
+/** The detail pane of an Issue, with its selected field or item, or the heading of its Lifecycle. */
 export type IssuePane = { kind: "detail"; target: { kind: "issue"; id: number; field: Stop } };
 /** The detail pane shows an Issue, a Project, or the last texts of an agent. */
 export type Pane = { kind: "list" } | { kind: "filter" } | { kind: "detail"; target: IssuePane["target"] | Extract<Opened, { kind: "project" }> | { kind: "texts"; id: number } };
@@ -108,8 +108,8 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the filter, whether the closed Issues show, the selected line, and the selected item of the detail pane while it offers actions. */
-type View = { mode: Mode; notice: Notice | undefined; filter: string; closed: boolean; selected: Item | undefined; item: ActionItem | undefined };
+/** What the keys of the board depend on: the mode, the notice, the filter, whether the closed Issues show, the selected line, the selected item of the detail pane while it offers actions, and the IDs of the Issues whose Lifecycle is open. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; closed: boolean; selected: Item | undefined; item: ActionItem | undefined; unfolded: ReadonlySet<number> };
 
 /**
  * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
@@ -122,9 +122,9 @@ const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 /**
  * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, an open field, and a question keep
  * their keys. On an owner line or a Repo line `enter` names the close or the open of the line, the keys of the detail pane and of the help
- * name the wheel, and the keys of the detail pane of an Issue name the fields, or the actions of the selected item.
+ * name the wheel, and the keys of the detail pane of an Issue name the fields, the actions of the selected item, or on the heading of the Lifecycle what `enter` does with its steps.
  */
-export function bottomOf({ mode, notice, filter, closed, selected, item }: View): Bottom {
+export function bottomOf({ mode, notice, filter, closed, selected, item, unfolded }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
   if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "columns" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
@@ -147,7 +147,8 @@ export function bottomOf({ mode, notice, filter, closed, selected, item }: View)
       return mode.question === undefined ? keys(hintParts([["ctrl+s", mode.act.kind === "create" ? "create" : "save"], ["esc", "leave"]])) : asked(mode.question);
     case "detail": {
       if (item !== undefined) return keys(hintParts([["enter", item.proposed.label], ["a", "other actions"], ["tab", "next"], ["esc", "close"]]), true);
-      const fields: Hint[] = mode.target.kind !== "issue" ? [] : isItemId(mode.target.field) ? [["tab", "field"]] : [["tab", "field"], ["enter", "edit"]];
+      const enter = mode.target.kind === "issue" && mode.target.field === "lifecycle" ? `${unfolded.has(mode.target.id) ? "hide" : "show"} steps` : "edit";
+      const fields: Hint[] = mode.target.kind !== "issue" ? [] : isItemId(mode.target.field) ? [["tab", "field"]] : [["tab", "field"], ["enter", enter]];
       return keys(hintParts([...fields, ["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
     }
     case "list":

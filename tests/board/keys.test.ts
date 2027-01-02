@@ -12,7 +12,7 @@ const line: Item = {
   repo: "data",
   issue: issue(1, "Add invoice export", { kind: "ready", reason: "no agent yet" }),
 };
-const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: false, selected: line, item: undefined } as const;
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: false, selected: line, item: undefined, unfolded: new Set<number>() } as const;
 /** The rule `size` wide with `keys` set into it at the right. */
 const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
@@ -21,7 +21,7 @@ test("the last line is a rule with the keys at the right, and keys that do not f
   expect(text(bottomLines(bottomOf(list), 40))).toEqual([" ──────────────── ? all keys  q quit ──"]);
 });
 
-test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, the keys of the detail pane of an Issue name its fields, only a line of no owner and no Repo names the columns, and a narrow board shrinks the keys of each line and of the detail pane", () => {
+test("the keys of an owner line and of a Repo line name what enter does on it, the keys of the detail pane and the help name the wheel, the keys of the detail pane of an Issue name its fields, or on the heading of its Lifecycle what enter does with the steps, only a line of no owner and no Repo names the columns, and a narrow board shrinks the keys of each line and of the detail pane", () => {
   const owner = { kind: "owner", id: "owner:acme", owner: "acme", repos: 2, count: 4, total: 4, closed: 1, open: true } as const;
   const repo = { kind: "repo", id: "repo:1", repo: "data", count: 4, total: 4, closed: 1, open: true } as const;
   const project = { kind: "project", id: "project:1:1", projectId: 1, repo: "data", title: "Billing", done: 0, closed: 0, total: 3, plan: null, open: true } as const;
@@ -39,6 +39,9 @@ test("the keys of an owner line and of a Repo line name what enter does on it, t
     [rule("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit", 80)],
     [rule("j k wheel scroll  esc close  ? all keys  q quit", 80)],
   ]);
+  const lifecycle = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "lifecycle" } } } as const;
+  expect(text(bottomLines(bottomOf(lifecycle), 84))).toEqual([rule("tab field  enter show steps  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
+  expect(text(bottomLines(bottomOf({ ...lifecycle, unfolded: new Set([1]) }), 84))).toEqual([rule("tab field  enter hide steps  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
   expect(text(bottomLines(bottomOf(help), 80))).toEqual([rule("j k wheel scroll  other key close  q quit", 80)]);
   expect(views.map((view) => text(bottomLines(bottomOf(view), 40)))).toEqual(views.map(() => [rule("? all keys  q quit", 40)]));
 });

@@ -21,7 +21,7 @@ import type { Item } from "./tree.ts";
 /** What the keys `e`, `enter` and `tab` on a field, `n`, `x`, `r`, and `v` need from the board: with the state of telemetry, and the room inside the popup for a scroll of its text. */
 type Context = {
   db: Database;
-  repos: () => Config["repos"];
+  config: Accessor<Config>;
   work: Accessor<Work>;
   selected: () => Item | undefined;
   mode: Accessor<Mode>;
@@ -87,7 +87,7 @@ export function boardWrites(context: Context) {
    */
   const pendingText = (write: Write, rewire: number) => {
     const after = rewire === 0 ? "" : `, after ${rewire} ${rewire === 1 ? "write that re-wires" : "writes that re-wire"} its links`;
-    const note = moveNote(db, context.repos(), write);
+    const note = moveNote(db, context.config().repos, write);
     return [`Pending: ${described(write)}${after}.`, ...(note === undefined ? [] : [note]), `Telemetry sends ${rewire === 0 ? "it" : "them"}.`].join(" ");
   };
   /** Tracks the writes that the board added. More than one write is a delete, last, after the writes that re-wire its links. */
@@ -142,13 +142,13 @@ export function boardWrites(context: Context) {
     return { ...pane, target };
   };
 
-  /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field or the item `delta` places down, from the last to the first and back. The items are above the body, the last field. */
+  /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field, the heading of the Lifecycle, or the item `delta` places down, from the last to the first and back. The heading and the items are above the body, the last field. */
   const moveField = (delta: number) => {
     const pane = issuePane();
     if (pane === undefined) return;
     const { id } = pane.target;
     const fields = fieldsOf(readIssueValues(db, id).tracker);
-    const stops: Stop[] = [...fields.slice(0, -1), ...paneItems(db, id).map((item) => item.id), ...fields.slice(-1)];
+    const stops: Stop[] = [...fields.slice(0, -1), "lifecycle", ...paneItems(db, context.config(), id).map((item) => item.id), ...fields.slice(-1)];
     const field = stops.at((stops.indexOf(pane.target.field) + delta) % stops.length);
     if (field !== undefined) context.setMode({ ...pane, target: { ...pane.target, field } });
   };
@@ -156,7 +156,7 @@ export function boardWrites(context: Context) {
   /** The selected item of the detail pane of an Issue, while it offers actions. */
   const item = (): ActionItem | undefined => {
     const pane = issuePane();
-    return pane === undefined ? undefined : paneItems(db, pane.target.id).find(({ id }) => id === pane.target.field)?.actions;
+    return pane === undefined ? undefined : paneItems(db, context.config(), pane.target.id).find(({ id }) => id === pane.target.field)?.actions;
   };
 
   /** Opens a form of the selected item over the detail pane. Gives false when no item that offers actions is selected. */
@@ -168,15 +168,20 @@ export function boardWrites(context: Context) {
     return true;
   };
 
-  /** `enter` in the detail pane of an Issue: opens the confirm of the proposed action of the selected item, or the selected field. */
+  // The IDs of the Issues whose Lifecycle is open, for this run.
+  const [unfolded, setUnfolded] = createSignal<ReadonlySet<number>>(new Set());
+
+  /** `enter` in the detail pane of an Issue: opens or closes the Lifecycle on its heading, or opens the confirm of the proposed action of the selected item, or the selected field. */
   const enter = () => {
+    const target = issuePane()?.target;
+    if (target?.field === "lifecycle") return void setUnfolded(unfolded().symmetricDifference(new Set([target.id])));
     if (!openItem(confirmForm)) openField();
   };
 
   /** `a` in the detail pane of an Issue: opens the list of each action of the selected item. */
   const openActions = () => void openItem(actionsForm);
 
-  /** Opens the text field or the list of the selected field in its row, or the editor on the body. An item is no field, so it opens nothing. */
+  /** Opens the text field or the list of the selected field in its row, or the editor on the body. An item and the heading of the Lifecycle are no fields, so they open nothing. */
   const openField = () => {
     const pane = issuePane();
     if (pane === undefined) return;
@@ -185,7 +190,7 @@ export function boardWrites(context: Context) {
     if (field === undefined) return;
     const step = fieldStep(issue, field, {
       options: readOptions(db, issue.tracker, issue.source),
-      teams: () => readTeams(db, context.repos()),
+      teams: () => readTeams(db, context.config().repos),
       blockers: () => candidates(issue),
       texts: () => issueTexts(db, issue.id),
     });
@@ -217,7 +222,7 @@ export function boardWrites(context: Context) {
   const create = () => {
     const item = context.selected();
     const under = context.mode();
-    const repo = item === undefined || item.kind === "owner" ? undefined : context.repos().find(({ name }) => name === item.repo);
+    const repo = item === undefined || item.kind === "owner" ? undefined : context.config().repos.find(({ name }) => name === item.repo);
     if (item === undefined || !["repo", "create", "project", "issue", "request"].includes(item.kind) || repo === undefined || "under" in under) return;
     const sources = [...repo.github.map((source) => ({ tracker: "github" as const, source })), ...repo.linear.map((source) => ({ tracker: "linear" as const, source }))];
     if (sources.length === 0) return context.notify({ text: `The Repo ${repo.name} has no GitHub repository and no Linear team in config.toml.`, color: "bad" });
@@ -235,7 +240,7 @@ export function boardWrites(context: Context) {
     if (target === undefined) return;
     const refused = otherBuild(context.telemetry());
     if (refused !== undefined) return context.notify({ text: refused, color: "bad" });
-    const prompt = deletePrompt(db, readDeleteSubject(db, target, context.repos()));
+    const prompt = deletePrompt(db, readDeleteSubject(db, target, context.config().repos));
     if (prompt.kind === "form") return context.setMode({ kind: "form", under, form: prompt.form });
     const yes = () => {
       const ids = addDeletes(prompt.add);
@@ -248,7 +253,7 @@ export function boardWrites(context: Context) {
   /** Adds the writes of an edit, of the save of a draft, of a delete, or of an action of an item, and gives their IDs, or the reason that the board or `src/core` refused them. */
   const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" | "action" }>): number[] | string => {
     if (done.kind === "edit") return attempt(() => [addEdit(db, done.issue, done.change, Date.now())]);
-    if (done.kind === "action") return attempt(() => done.run(db, context.repos(), Date.now()));
+    if (done.kind === "action") return attempt(() => done.run(db, context.config().repos, Date.now()));
     if (done.kind === "save") return attempt(() => [saveDraft(db, done.draft, Date.now())]);
     return addDeletes(done.add);
   };
@@ -296,7 +301,7 @@ export function boardWrites(context: Context) {
     const add = () =>
       done.kind === "editor"
         ? saveDraft(db, { ...done.draft, text }, Date.now())
-        : addCreate(db, context.repos(), done.target, { ...unsetFields, title: done.title, body: text, projects: done.projects }, Date.now());
+        : addCreate(db, context.config().repos, done.target, { ...unsetFields, title: done.title, body: text, projects: done.projects }, Date.now());
     const ids = attempt(() => [add()]);
     if (typeof ids === "string") return context.notify({ text: ids, color: "bad" });
     context.setMode(pane.under);
@@ -385,7 +390,7 @@ export function boardWrites(context: Context) {
     if (pressed.kind === "act") act(pane, pressed.act);
   };
 
-  /** A click on a button does what its key does: in the popup that shows, or on the item of the detail pane, which it selects first. */
+  /** A click on a button does what its key does: in the popup that shows, or on the item or the heading of the detail pane, which it selects first. */
   const pressButton = (button: Button | undefined) => {
     const pane = context.mode();
     if (button === undefined) return;
@@ -446,5 +451,5 @@ export function boardWrites(context: Context) {
       context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
     });
 
-  return { edit, moveField, item, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
+  return { edit, moveField, item, unfolded, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
 }

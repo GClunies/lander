@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { openDatabase, userDatabaseFile } from "../../../../src/core/database.ts";
 import { readWrites } from "../../../../src/core/sync/write.ts";
 import { board, github, height, keys, linear, row, select, selectedCell, titleRule, width } from "../scene.tsx";
-import { edit, githubAt, newest, paneKeys, underLeft, underRight } from "./fields.ts";
+import { edit, githubAt, newest, paneKeys, readyLifecycle, underLeft, underRight } from "./fields.ts";
 
 test("each field of a GitHub Issue adds its write from the detail pane, which the field and the line show as pending, and the field shows the value that telemetry reads", async () => {
   using shown = await board();
@@ -103,7 +103,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
   select(shown, linear);
   setup.mockInput.pressEnter();
   const pane = await waitFor((lines) => lines[5] === "› Rate limit the login");
-  expect(pane.slice(3, 20)).toEqual([
+  expect(pane.slice(3, 21)).toEqual([
     "  DATA-1 · data · Linear",
     "",
     "› Rate limit the login",
@@ -116,8 +116,7 @@ test("each field of a Linear Issue adds its write from the detail pane, and a re
     row("  Blockers   none", "  Due date   none"),
     "  Team       DATA",
     "",
-    "  Signals",
-    "  none",
+    ...readyLifecycle(),
     "",
     "  Description",
     "  none",

@@ -91,6 +91,7 @@ export function recordMergeableFact(db: Database, config: MergeConfig, row: Merg
     issue_id: null,
     fact: `PR ${row.number} is mergeable: CI passed, and each review thread has an answer. ${todo(mergeActionOf(db, config, row.id), url)}`,
     url,
+    step: "merged",
   });
 }
 
@@ -125,6 +126,7 @@ function recordBaseFact(db: Database, pullRequestId: number, now: () => number):
     issue_id: null,
     fact: baseFacts[result.kind](row.number, result.base),
     url: `https://github.com/${row.github_repo}/pull/${row.number}`,
+    step: "pr",
   });
 }
 

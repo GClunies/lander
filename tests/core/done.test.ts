@@ -46,10 +46,10 @@ function seeded() {
       ('w1', 'acme/data', '.github/workflows/ci.yml', 'main', '${m13}', 'passed'),
       ('w2', 'acme/data', '.github/workflows/ci.yml', 'fix', 'h13', 'failed'),
       ('w3', 'acme/web', '.github/workflows/ci.yml', 'typo', 'h20', 'passed');
-    INSERT INTO signal (source_id, observed_at, pull_request_id, issue_id, fact, url) VALUES
-      ('pull_request:acme/data#13:merged:${m13}', 500, 2, NULL, 'PR 13 merged', 'https://github.com/acme/data/pull/13'),
-      ('pull_request:acme/web#20:merged:${m20}', 2000, 3, NULL, 'PR 20 merged', 'https://github.com/acme/web/pull/20'),
-      ('pull_request:acme/old#50:merged:${m50}', 2500, 5, NULL, 'PR 50 merged', 'https://github.com/acme/old/pull/50');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES
+      ('pull_request:acme/data#13:merged:${m13}', 'merged', 500, 2, NULL, 'PR 13 merged', 'https://github.com/acme/data/pull/13'),
+      ('pull_request:acme/web#20:merged:${m20}', 'merged', 2000, 3, NULL, 'PR 20 merged', 'https://github.com/acme/web/pull/20'),
+      ('pull_request:acme/old#50:merged:${m50}', 'merged', 2500, 5, NULL, 'PR 50 merged', 'https://github.com/acme/old/pull/50');
   `);
   return db;
 }

@@ -445,7 +445,7 @@ test("a move to a team that no Repo names is done, a later write of the Issue wr
   expect(shownKeys(world.db, world.config, "data")).toContain("DATA-155");
   await world.poll();
   expect(world.row()).toEqual({ id: world.id, repo: "data", source: "DATA", key: "DATA-155", state: "closed" });
-  expect(world.db.query("SELECT fact FROM signal WHERE issue_id = ? ORDER BY id DESC LIMIT 1").get(world.id)).toEqual({ fact: "DATA-155 moved to OPS as OPS-12" });
+  expect(world.db.query("SELECT step, fact FROM signal WHERE issue_id = ? ORDER BY id DESC LIMIT 1").get(world.id)).toEqual({ step: "opened", fact: "DATA-155 moved to OPS as OPS-12" });
   expect(shownKeys(world.db, world.config, "data")).not.toContain("DATA-155");
   expect(world.warnings).toEqual([]);
 });

@@ -244,6 +244,8 @@ The line of each Repo names the columns of its Issues:
 
 Lander also computes a stage for each Issue, which `lander status` shows, and the preview of the selected Issue gives its reason. The stage is `○ ready` before an agent starts, `○ blocked` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview, and the `PR` column says `CI failed`. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it, or its work is done and only its end moves it, for example while it waits for your yes to end. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
 
+The detail pane of an Issue shows the same in its `Lifecycle` section: one line with the steps from the agent to done, and one sentence that says what happens now and who acts, for example `The release job failed on main after the merge. The agent works on it.` To see each step with its time and its signals, press `enter` on the heading or click it.
+
 Or start an agent from a shell:
 
 ```sh
@@ -296,10 +298,10 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, or starts the proposed action of the selected follow-up, and a click with `cmd` on the key or on a PR opens it in the browser. |
+| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, shows or hides the steps on the heading `Lifecycle`, or starts the proposed action of the selected follow-up, and a click with `cmd` on the key or on a PR opens it in the browser. |
 | `a` | Open each action of the selected follow-up in the detail pane. |
-| `tab` | Select the next field or follow-up of the Issue in the detail pane. |
-| `⇧tab` | Select the previous field or follow-up of the Issue in the detail pane. |
+| `tab` | Select the next field, `Lifecycle`, or the next follow-up of the Issue in the detail pane. |
+| `⇧tab` | Select the previous field, `Lifecycle`, or the previous follow-up of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID, title, status, the short name of the status, phase, and Project, closed Issues too. A match on a Project shows all of its Issues. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |
