@@ -16,7 +16,7 @@ import type { TelemetryState, TelemetryWatch } from "../telemetry/process/backgr
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
 import { agentInputsOf, agentStatesOf, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { headerLines } from "./header/header.ts";
-import { columnsOf, itemLine, previewLines, spaced } from "./list.ts";
+import { columnsOf, itemLine, previewLines, shownRows, spaced } from "./list.ts";
 import { boardMenu } from "./menu.ts";
 import { DetailPane } from "./pane/detail.tsx";
 import { detailSections, keyLines } from "./pane/panes.ts";
@@ -320,7 +320,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** Selects the line `at` of the shown list, and does what enter does on it. In the filter, the click keeps the filter as enter does. */
   const click = (at: number) => {
     const pane = mode();
-    const item = rows()[top() + at];
+    const item = view().shown[at];
     if ((pane.kind !== "list" && pane.kind !== "filter") || item === undefined) return;
     select(item.id);
     setMode({ kind: "list" });
@@ -411,9 +411,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     }
     const columns = columnsOf(items(), states(), data().drafts, data().now, width);
     const chosen = selected();
-    return rows()
-      .slice(top(), top() + height())
-      .map((item) => (item === undefined ? line([], width) : itemLine(item, states(), data().drafts, columns, data().now, width, item === chosen)));
+    return view().shown.map((item) => (item === undefined ? line([], width) : itemLine(item, states(), data().drafts, columns, data().now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -440,11 +438,12 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
 
   /** The lines of the popup and its border, between the header and the rule. */
   const popupHeight = () => size().height - header().length - bottom().length;
-  // The list scrolls over its lines with their blank lines. It shows from `seenTop`, moved only as far as the selected line needs.
+  // The list scrolls over its lines with their blank lines. The draw and the click both read the lines of `view`.
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
-  const top = createMemo(() => Math.max(0, Math.min(Math.min(Math.max(seenTop(), at() - height() + 1), at()), rows().length - height())));
+  const view = createMemo(() => shownRows(rows(), at(), seenTop(), height()));
+  const top = () => view().top;
 
   return (
     <Colors.Provider value={theme}>
