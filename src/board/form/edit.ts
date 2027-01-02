@@ -8,6 +8,9 @@ import type { CreateTarget } from "../../core/sync/write.ts";
 import { broken, capital, fit, type Hint, type Line, line, type Part, plain, popupMarker } from "../lines.ts";
 import { buttonParts } from "./action.ts";
 
+/** The writes of an item action and, when the user chose to start an agent after the create, the ID of that follow-up. */
+export type ActionResult = number[] | { writeId: number; followUpId: number };
+
 /**
  * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
  * `name` in its Tracker from the text of its draft, open the editor for the body of a new Issue, or add the writes of a delete. An edit carries the Issue
@@ -20,7 +23,7 @@ export type Act =
   | { kind: "editor"; draft: DraftText; name: string; tracker: TrackerName }
   | { kind: "create"; target: CreateTarget; title: string; projects: Named[] }
   | { kind: "delete"; add: (now: number) => number[] }
-  | { kind: "action"; run: (db: Database, repos: Config["repos"], now: number) => number[] };
+  | { kind: "action"; run: (db: Database, repos: Config["repos"], now: number) => ActionResult };
 
 /**
  * A line of a list of the form: its label, the value of a field, whether it is the current value, what enter on it does, and the word

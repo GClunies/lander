@@ -35,8 +35,8 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.
          A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
 `;
-const followUpUsage = `Usage: lander follow-up <issue> --title <title> --body-file <file>|-
-         Adds what the agent of the Issue leaves open: the body says what is open, and the title is the title of the Issue that it proposes. The detail pane of the Issue shows it after the end of the agent.
+const followUpUsage = `Usage: lander follow-up <issue> --title <title> --body-file <file>|- [--action start|create]
+         Adds what the agent leaves open. The body says what is open. The title names the proposed Issue. The default is create. Use --action start to propose starting an agent on the new Issue.
 `;
 const projectUsage = `Usage: lander project edit <project> [--summary <text>] [--body-file <file>|-]
          Give one flag or both. For an empty text, GitHub keeps the summary and the body of a Project, and Linear keeps its body. An empty Linear summary clears it.
@@ -167,6 +167,7 @@ test.each<[string, ...string[]]>([
   [followUpUsage, "follow-up", "--title", "Describe the export", "--body-file", "-"],
   [followUpUsage, "follow-up", "#14", "--title", "Describe the export"],
   [followUpUsage, "follow-up", "#14", "--body-file", "-"],
+  [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--body-file", "-", "--action", "foo"],
   [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--body-file"],
   [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--title", "Test the export", "--body-file", "-"],
   [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--body-file", "-", "--label", "docs"],

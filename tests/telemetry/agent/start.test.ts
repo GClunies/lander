@@ -33,7 +33,7 @@ function endRules(each: string, command: string, followUp: string | undefined, g
     ...(followUp === undefined
       ? []
       : [
-          `${gate === "ask" ? "After the yes and before you run it" : "Before you run it"}, add each thing that is still open as one follow-up, because Lander takes no follow-up after the end. Run \`lander follow-up ${followUp} --title <title> --body-file -\` one time for each, with the body on stdin. The body says what is open, and the title is the title of the Issue that the follow-up proposes. Each follow-up proposes work for Lander or an agent, never a step for the user. File no Issue for it unless the user asks.`,
+          `${gate === "ask" ? "After the yes and before you run it" : "Before you run it"}, add each thing that is still open as one follow-up, because Lander takes no follow-up after the end. Run \`lander follow-up ${followUp} --title <title> --body-file - [--action start|create]\` once for each, with the body on stdin. The default is \`create\`. Pass \`--action start\` to propose starting an agent on the new Issue. The body says what is open, and the title is the title of the Issue that the follow-up proposes. Each follow-up proposes work for Lander or an agent, never a step for the user. File no Issue for it unless the user asks.`,
         ]),
     "Lander refuses the end while some of the work is not done. After the end, when your turn ends, Lander closes this tab, removes your worktree, and deletes its branch, so do not do these yourself.",
   ];

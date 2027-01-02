@@ -14,7 +14,7 @@ export function isItemId(stop: string): stop is ItemId {
  * action does. The proposed action changes something outside the board, so it opens its confirm. `others` are the other actions, and `title`
  * is the title of the popup that lists each action.
  */
-export type ActionItem = { id: ItemId; title: string; text: string; proposal: string; proposed: { label: string; confirm: () => Step }; others: Choice[] };
+export type ActionItem = { id: ItemId; title: string; text: string; proposal: string; proposed: { label: string; menuLabel?: string; confirm: () => Step }; others: Choice[] };
 
 /** What a click presses: a key of the popup, or a key on an item or on the heading of the Lifecycle in the detail pane, which the click selects first. */
 export type Button = { key: "return" | "escape" } | { key: "return" | "a"; item: ItemId | "lifecycle" };
@@ -42,6 +42,6 @@ export function confirmForm({ proposed }: ActionItem): Form {
 
 /** The popup that lists each action of the item, with the proposed one first. */
 export function actionsForm({ title, text, proposed, others }: ActionItem): Form {
-  const first: Choice = { label: proposed.label, value: { text: "proposed", color: "faint" }, current: false, choose: proposed.confirm };
+  const first: Choice = { label: proposed.menuLabel ?? proposed.label, value: { text: "proposed", color: "faint" }, current: false, choose: proposed.confirm };
   return { step: { kind: "list", title, about: { paragraphs: [{ text, color: "muted" }], top: 0 }, choices: [first, ...others], index: 0, filter: undefined }, back: undefined, error: "" };
 }

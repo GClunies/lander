@@ -1122,3 +1122,8 @@ DROP TABLE signal;
 ALTER TABLE signal_new RENAME TO signal;
 
 PRAGMA user_version = 38;
+
+ALTER TABLE follow_up ADD COLUMN action TEXT NOT NULL DEFAULT 'create' CHECK (action IN ('create', 'start'));
+ALTER TABLE follow_up ADD COLUMN start_agent INTEGER NOT NULL DEFAULT 0 CHECK (start_agent IN (0, 1));
+
+PRAGMA user_version = 39;

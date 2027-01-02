@@ -2,6 +2,7 @@ import { testRender } from "@opentui/solid";
 import { Board, boardRenderer } from "../../../src/board/board.tsx";
 import { loadConfig } from "../../../src/core/config/load.ts";
 import { openUserDatabase } from "../../../src/core/database.ts";
+import type { Control } from "../../../src/telemetry/agent.ts";
 import type { TelemetryWatch } from "../../../src/telemetry/process/background.ts";
 import { noTelemetry, scene } from "../../telemetry/scene.ts";
 
@@ -59,7 +60,7 @@ const seed = `
  * and the watch of telemetry gives no state, unless the options give another size or watch. `restart` ends the board and gives a new one
  * on the same files.
  */
-export async function board(options: { width?: number; height?: number; telemetry?: TelemetryWatch; toml?: string } = {}) {
+export async function board(options: { width?: number; height?: number; telemetry?: TelemetryWatch; toml?: string; faultsOf?: Control["faultsOf"] } = {}) {
   const { width: cols = width, height: rows = height, telemetry = noTelemetry, toml = "" } = options;
   const world = await scene();
   await Bun.write(world.configFile, `${toml}[[repos]]\npath = "${world.repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`);
@@ -74,7 +75,8 @@ export async function board(options: { width?: number; height?: number; telemetr
   /** Draws the board with the config of config.toml, as a start of `lander` does. */
   const open = async () => {
     const config = await loadConfig(world.configFile);
-    const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { ...boardRenderer, width: cols, height: rows, kittyKeyboard: true });
+    const control = { ...world.control, config, db, faultsOf: options.faultsOf ?? world.control.faultsOf };
+    const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={control} {...tabs} />, { ...boardRenderer, width: cols, height: rows, kittyKeyboard: true });
     const frame = () => setup.captureCharFrame().split("\n").slice(0, rows).map((line) => line.trimEnd());
     const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
       for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {

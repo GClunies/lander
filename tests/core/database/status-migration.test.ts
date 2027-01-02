@@ -47,7 +47,7 @@ test("a database of version 33 keeps each Issue row with its links and its histo
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
   expect(kept(db)).toEqual(before);
   expect(db.query("SELECT id, status, status_position, phase FROM issue ORDER BY id").all()).toEqual([
     { id: 2, status: null, status_position: null, phase: null },

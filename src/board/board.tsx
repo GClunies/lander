@@ -8,7 +8,8 @@ import type { AgentRow } from "../core/agent.ts";
 import { sayPromoteYes } from "../core/promote.ts";
 import { readReviewQueue } from "../core/review-queue.ts";
 import { readDraftWrites } from "../core/sync/draft.ts";
-import { readWork } from "../core/work.ts";
+import { readIssueValues } from "../core/sync/values.ts";
+import { readIssueDetail, readWork } from "../core/work.ts";
 import type { RexBlockId } from "../harness/contract.ts";
 import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch/launch.ts";
@@ -24,13 +25,13 @@ import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
 import { Editor } from "./editor/editor.tsx";
 import { draftTags } from "./form/draft.ts";
-import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, type Pane, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
 import { removeLibraryCopies } from "./library.ts";
 import { NewerFrame, upgradeKey } from "./header/newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
-import { boardWrites } from "./writes.ts";
+import { boardWrites, type StartHooks } from "./writes.ts";
 
 /** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
@@ -42,20 +43,13 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
-  // The agent of the user sets up and tunes config.toml while the board runs, and the board then uses the new config with no restart.
   const [control, setControl] = createSignal(props.control);
   const read = () => {
     const { config } = control();
-    return {
-      work: readWork(db, config),
-      review: readReviewQueue(db, config.review_queue, config.repos),
-      drafts: draftTags(readDraftWrites(db)),
-      now: Date.now(),
-    };
+    return { work: readWork(db, config), review: readReviewQueue(db, config.review_queue, config.repos), drafts: draftTags(readDraftWrites(db)), now: Date.now() };
   };
   const [data, setData] = createSignal(read());
-  // A start, a resume, or a read of the config that runs when the board ends still calls `reload`, and after a newer build migrated the
-  // database, its read would run the SQL of this build on the new schema.
+  // A late callback must not read a database that a newer build has migrated.
   let open = true;
   onCleanup(() => (open = false));
   const reload = () => {
@@ -67,9 +61,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
   // With no config.toml, the empty list names the setup.
   const [configured, setConfigured] = createSignal(true);
-  // The follow gives the config that it read last, so a config that is not the config of the control is a change. A change that fails
-  // the check of the loader keeps the config before it, and its error shows one time. A read that fails shows its error, and the next
-  // read reads the files again.
+  // The loader keeps the last valid config, so only a new object needs a reload.
   const following = followConfig(props.configFile, fail);
   const readConfig = async () => {
     const [exists, configNow] = await Promise.all([Bun.file(props.configFile).exists(), following]);
@@ -80,9 +72,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     reload();
   };
   readConfig().catch(fail);
-  // The board cannot see the screen of its terminal, so it draws its full frame again on each tick and when its pane gets the focus.
-  // A resize that ends at the size it started from makes OpenTUI write each cell. The size comes from the terminal, so a real resize
-  // that waits keeps its size. A stdout with no size has no resize, and OpenTUI then uses the size of the renderer, as this does.
+  // Resizing back to the terminal's current size makes OpenTUI repaint every cell without losing a pending resize.
   const repaint = () => {
     const { columns = renderer.terminalWidth, rows = renderer.terminalHeight } = process.stdout;
     renderer.requestResize(columns, rows + 1);
@@ -148,61 +138,84 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   );
   const detail = createMemo(() => {
     const shown = shownDetail();
-    return shown === undefined ? [] : detailSections({ db, config: control().config, work: data().work, inputs: inputs(), now: data().now }, shown.target, field()?.open, writes.unfolded(), { width: size().width, height: popupHeight() });
+    return shown === undefined ? [] : detailSections({ db, config: control().config, work: data().work, inputs: inputs(), now: data().now, followUp: writes.followUpLive() }, shown.target, field()?.open, writes.unfolded(), { width: size().width, height: popupHeight() });
   });
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
   const room = () => popupRoom(size().width, popupHeight());
-  const writes = boardWrites({ db, config: () => control().config, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room });
+  const writes = boardWrites({ db, config: () => control().config, work: () => data().work, selected, mode, setMode, notify: setNotice, reload, telemetry, room, startIssue });
   /** The agent of the selected line, if it runs. */
   const selectedAgent = () => {
     const item = selected();
     const agentId = item === undefined ? null : agentIdOf(item);
     return data().work.agents.find((row) => row.id === agentId);
   };
-  /** Reads the rows of a start when its tab opens, and again when its harness gives the session, or shows the reason when it gives none. */
-  const watchStart = ({ session }: Launched) => {
+  /** Show the tab at once and read again when the harness gives its session or fails. */
+  const started = (text: (id: number) => string, onFail?: StartHooks["onFail"]) => ({ id, session }: Launched) => {
+    setNotice({ text: text(id) });
     reload();
-    session.then(reload, (error: Error) => {
+    session.then(reload, onFail ?? ((error: Error) => {
       fail(error);
       reload();
-    });
-  };
-  /** Shows a start in place of the keys when its tab opens, and watches its session. */
-  const started = (text: (id: number) => string) => (launched: Launched) => {
-    setNotice({ text: text(launched.id) });
-    watchStart(launched);
+    }));
   };
   const reviews = boardReviews({ db, control, selected, starting, setStarting, notify: setNotice, fail, reload, started, goTo: (row) => goTo(row), close: props.close });
-  /** Runs the start of the line `id`, and shows the result in place of the keys. `name` names the target. */
-  const launch = (id: string, name: string, prepared: PreparedStart) => {
-    setStarting(new Set([...starting(), id]));
-    setNotice({ text: `Starting an agent for ${name}…`, color: "muted" });
-    prepared
-      .start()
-      .then(started((id) => `Agent ${id} runs for ${name}.`), fail)
-      .finally(() => startEnded(id));
+  const [queuedQuestions, setQueuedQuestions] = createSignal<{ text: string; yes: () => void }[]>([]);
+  createEffect(() => {
+    const [question, ...rest] = queuedQuestions();
+    const under = mode();
+    if (!open || !question || (under.kind !== "list" && under.kind !== "detail")) return;
+    setQueuedQuestions(rest);
+    setMode({ kind: "question", under, text: question.text, answers: [{ key: "y", label: "yes", does: question.yes }], other: "no" });
+  });
+  const startTarget = (chosen: ReturnType<typeof startOf>, hooks?: StartHooks) => {
+    if (chosen === undefined || starting().has(chosen.id)) return hooks?.onEnd();
+    const { id, name, target } = chosen;
+    const onFail = hooks?.onFail ?? fail;
+    const launch = (prepared: PreparedStart) => {
+      setStarting(new Set([...starting(), id]));
+      setNotice({ text: `Starting an agent for ${name}…`, color: "muted" });
+      prepared.start().then(started((agent) => `Agent ${agent} runs for ${name}.`, hooks?.onFail), onFail).finally(() => {
+        startEnded(id);
+        hooks?.onEnd();
+      });
+    };
+    prepareAgent(control(), target).then((prepared) => {
+      if (!open) return hooks?.onEnd();
+      if (prepared.question === undefined) return launch(prepared);
+      hooks?.onEnd();
+      const yes = () => {
+        hooks?.onStart();
+        launch(prepared);
+      };
+      setQueuedQuestions([...queuedQuestions(), { text: prepared.question, yes }]);
+    }, (error: Error) => {
+      hooks?.onEnd();
+      onFail(error);
+    });
   };
-  /** Starts an agent for the Issue with no agent or the Project, after a yes when the start has a question, which goes back to the pane `under`. */
-  const start = (opened: Opened | undefined, under: Pane) => {
-    const chosen = opened === undefined ? undefined : startOf(data().work, opened);
-    if (chosen === undefined || starting().has(chosen.id)) return;
-    prepareAgent(control(), chosen.target).then((prepared) => {
-      if (prepared.question === undefined) launch(chosen.id, chosen.name, prepared);
-      else setMode({ kind: "question", under, text: prepared.question, answers: [{ key: "y", label: "yes", does: () => launch(chosen.id, chosen.name, prepared) }], other: "no" });
-    }, fail);
-  };
-  /** Starts an agent for the selected line, or the review of the PR of the review queue. */
+  const start = (opened: Opened | undefined) => startTarget(opened === undefined ? undefined : startOf(data().work, opened));
+  function startIssue(issueId: number, hooks: StartHooks) {
+    const { issues, closed } = data().work;
+    const closedIssue = closed.find(({ id }) => id === issueId);
+    if (closedIssue) {
+      hooks.onEnd();
+      return hooks.onFail(new Error(`The Issue ${closedIssue.key} is closed, so Lander started no agent.`));
+    }
+    const issue = issues.find(({ id }) => id === issueId);
+    const name = issue?.key ?? readIssueValues(db, issueId).key;
+    const reference = issue?.url ?? readIssueDetail(db, control().config, issueId).url;
+    startTarget({ id: `issue:${issueId}`, name, target: { kind: "issue", reference } }, hooks);
+  }
   const startSelected = () => {
     const item = selected();
     if (item?.kind === "review") reviews.start(item);
-    else start(openedOf(item), { kind: "list" });
+    else start(openedOf(item));
   };
-  /** Starts an agent for the Issue or Project of the detail pane, and the question of the start goes back to the pane. */
   const startShown = () => {
     const pane = mode();
-    if (pane.kind === "detail" && pane.target.kind !== "texts") start(pane.target, pane);
+    if (pane.kind === "detail" && pane.target.kind !== "texts") start(pane.target);
   };
   /** Moves the focus to the tab of the agent. The last contact of its watch tells if the agent is lost, so the key waits for no status. */
   const goTo = (row: AgentRow) => {

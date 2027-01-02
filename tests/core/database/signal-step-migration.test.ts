@@ -86,7 +86,7 @@ test("a database of version 37 keeps each signal with its ID, its rung, and its 
   first.close();
 
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
   const steps = db.query<{ source_id: string; step: string }, []>("SELECT source_id, step FROM signal ORDER BY id").all();
   expect(steps).toEqual(signals.map(([source_id, , , step]) => ({ source_id, step })));
   expect(db.query("SELECT id, source_id, observed_at, pull_request_id, issue_id, fact, url, wait_rung_id FROM signal ORDER BY id").all()).toEqual(old.signals);
