@@ -123,7 +123,7 @@ test.each([84, 120])("the detail pane of an Issue shows its key with its PRs, it
     "",
     `  ▸ Lifecycle${"2 of 10 steps · 1 signal".padStart(width - 14)}`,
     "  · Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
-    `  ◔ Ready. Nothing blocks it.${"⇧enter start an agent".padStart(width - 30)}`,
+    "  ◔ Ready. Nothing blocks it.",
     "",
     "  Description",
   ]);
@@ -172,7 +172,7 @@ test("the detail pane of an Issue shows its follow-ups between its Lifecycle and
   const rows = paneRows(sections);
   const proposed = '    → Proposed: create an Issue, "Name the export limit"';
   expect(rows.slice(rows.indexOf("  Follow-up") - 2, rows.indexOf("  Description"))).toEqual([
-    `  ◔ Ready. Nothing blocks it.${"⇧enter start an agent".padStart(54)}`,
+    "  ◔ Ready. Nothing blocks it.",
     "",
     "  Follow-up",
     "› · The guide does not name the limit of an export.",

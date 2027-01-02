@@ -2,14 +2,14 @@ import type { Database } from "bun:sqlite";
 import { readWrites } from "../../../../src/core/sync/write.ts";
 import { keys, type Shown, width } from "../scene.tsx";
 
-/** The last line of the board while the detail pane of an Issue shows with no open field. */
-export const paneKeys = keys("tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit");
+/** The last line of the board while the detail pane of a ready Issue shows with no open field. */
+export const paneKeys = keys("⇧enter start  tab field  enter edit  j k wheel scroll  esc close  ? all keys  q quit");
 
 /** The folded Lifecycle of an Issue that no agent has and that no Issue blocks, with its count of signals. */
 export const readyLifecycle = (signals = "0 signals") => [
   `  ▸ Lifecycle${`2 of 10 steps · ${signals}`.padStart(width - 14)}`,
   "  · Agent › · PR › · CI › · Review › · Merged › · QA › · Done",
-  `  ◔ Ready. Nothing blocks it.${"⇧enter start an agent".padStart(width - 30)}`,
+  "  ◔ Ready. Nothing blocks it.",
 ];
 
 /** A line of an open field, from the column of the values of the left or the right column of the fields. */

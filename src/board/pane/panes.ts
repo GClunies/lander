@@ -13,7 +13,7 @@ import type { Form } from "../form/edit.ts";
 import { type Block, fieldBlocks, type Stop } from "../form/fields.ts";
 import { emptyFollowUpLive, followUpId, followUpItem, followUpLines, type FollowUpLive } from "../form/follow-up.ts";
 import type { Pane } from "../keys.ts";
-import { type AgentInputs, agentStateOf, ago, fit, type Hint, hintParts, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
+import { type AgentInputs, ago, fit, type Hint, hintParts, issueContext, type Line, line, outcomeParts, type Part, plain, stageParts, textLine, wrap, wrapParts } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 import { byKey } from "../tree.ts";
 import { lifecycleLines, type RunningAgent } from "./lifecycle.ts";
@@ -207,8 +207,7 @@ export function detailSections({ db, config, work, inputs, now, followUp = empty
   if (target.kind === "project") return projectSections(readProjectValues(db, id), work, readWrites(db, { project: id }), draftsOf(projectTexts(db, id)), now, width);
   if (target.kind === "texts") return [{ kind: "lines", lines: textsLines(id, readAgentEnd(db, id), readAgentTexts(db, id), now, width) }];
   const detail = readIssueDetail(db, config, id);
-  const row = inputs.agents.find((other) => other.id === detail.agent_id);
-  const agent = row === undefined || detail.stage === null ? undefined : { state: agentStateOf(row.id, detail, inputs), session: row.session !== null, allDone: inputs.done.has(row.id) };
+  const { agent } = issueContext(detail.stage === null ? undefined : detail, inputs);
   const rows = { stored: readIssueValues(db, id), detail, agent, followUps: readFollowUps(db, id), writes: readWrites(db, { issue: id }), drafts: draftsOf(issueTexts(db, id)) };
   return issueSections(rows, { selected: target.field, open, unfolded: unfolded.has(id), followUp }, now, size);
 }

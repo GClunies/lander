@@ -1,5 +1,6 @@
 import type { useKeyboard } from "@opentui/solid";
-import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
+import type { Stage } from "../core/stage.ts";
+import { type AgentContext, type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } from "./lines.ts";
 import { type Act, type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
 import { type ActionItem, isItemId } from "./form/action.ts";
 import type { Stop } from "./form/fields.ts";
@@ -108,24 +109,38 @@ export function edited(text: string, key: Key): string {
   return text;
 }
 
-/** What the keys of the board depend on: the mode, the notice, the filter, whether the closed Issues show, the selected line, the selected item of the detail pane while it offers actions, and the IDs of the Issues whose Lifecycle is open. */
-type View = { mode: Mode; notice: Notice | undefined; filter: string; closed: boolean; selected: Item | undefined; item: ActionItem | undefined; unfolded: ReadonlySet<number> };
+/** The Issue in the pane can differ from the selected line after a refresh of the list. */
+type View = { mode: Mode; notice: Notice | undefined; filter: string; closed: boolean; selected: Item | undefined; issue?: { stage: Stage["kind"] | null; agent: Pick<AgentContext, "state" | "session"> | undefined }; item: ActionItem | undefined; unfolded: ReadonlySet<number> };
 
-/**
- * What the last line of the board holds: a notice at the left, or the keys of the mode at the right. `shrinks` tells that the keys
- * shrink to `? all keys  q quit` when they do not fit, as the keys of the list and of the detail pane do.
- */
-type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly shrinks: boolean };
+/** A notice at the left of the rule, or keys at the right with shorter forms in order of preference. */
+type Bottom = { readonly notice: Part[] } | { readonly keys: Part[]; readonly fallbacks: readonly Part[][] };
 
-const short = hintParts([["?", "all keys"], ["q", "quit"]]);
+const common: Hint[] = [["?", "all keys"], ["q", "quit"]];
+const short = hintParts(common);
+
+function issueAction(issue: View["issue"]): Hint[] {
+  if (issue === undefined || issue.stage === null) return [];
+  if (issue.agent === undefined) return issue.stage === "ready" ? [["⇧enter", "start"]] : [];
+  const { state, session } = issue.agent;
+  if (state?.kind !== "needs_you" || state.reason === "stuck") return [["t", "agent tab"]];
+  switch (state.reason) {
+    case "question":
+    case "permission":
+      return [["t", "answer"]];
+    case "auth":
+      return [["t", "sign in"]];
+    case "lost":
+      return [["t", session ? "resume" : "remove agent"]];
+  }
+}
 
 /**
  * The last line of the mode: the notice until the next key, and else the keys. The filter, a popup, an open field, and a question keep
  * their keys. On an owner line or a Repo line `enter` names the close or the open of the line, the keys of the detail pane and of the help
  * name the wheel, and the keys of the detail pane of an Issue name the fields, the actions of the selected item, or on the heading of the Lifecycle what `enter` does with its steps.
  */
-export function bottomOf({ mode, notice, filter, closed, selected, item, unfolded }: View): Bottom {
-  const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
+export function bottomOf({ mode, notice, filter, closed, selected, issue, item, unfolded }: View): Bottom {
+  const keys = (parts: Part[], ...fallbacks: Part[][]): Bottom => ({ keys: parts, fallbacks });
   const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
   if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "columns" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   const asked = ({ text, answers }: Question, more: Hint[] = []) => keys([{ text, color: "warn" }, { text: "  " }, ...hintParts([...answers.map(({ key, label }): Hint => [key === "escape" ? "esc" : key, label]), ...more])]);
@@ -148,29 +163,33 @@ export function bottomOf({ mode, notice, filter, closed, selected, item, unfolde
     case "detail": {
       if (item !== undefined) {
         const others: Hint[] = item.others.length > 0 ? [["a", "other actions"]] : [];
-        return keys(hintParts([["enter", item.proposed.label], ...others, ["tab", "next"], ["esc", "close"]]), true);
+        return keys(hintParts([["enter", item.proposed.label], ...others, ["tab", "next"], ["esc", "close"]]), short);
       }
-      const enter = mode.target.kind === "issue" && mode.target.field === "lifecycle" ? `${unfolded.has(mode.target.id) ? "hide" : "show"} steps` : "edit";
-      const fields: Hint[] = mode.target.kind !== "issue" ? [] : isItemId(mode.target.field) ? [["tab", "field"]] : [["tab", "field"], ["enter", enter]];
-      return keys(hintParts([...fields, ["j k wheel", "scroll"], ["esc", "close"], ["?", "all keys"], ["q", "quit"]]), true);
+      const tail: Hint[] = [["esc", "close"], ...common];
+      const scroll: Hint = ["j k wheel", "scroll"];
+      if (mode.target.kind !== "issue") return keys(hintParts([scroll, ...tail]), short);
+      const { field, id } = mode.target;
+      const action = issueAction(issue);
+      const fields: Hint[] = [...action, ["tab", "field"]];
+      if (!isItemId(field)) fields.push(["enter", field === "lifecycle" ? `${unfolded.has(id) ? "hide" : "show"} steps` : "edit"]);
+      return keys(hintParts([...fields, scroll, ...tail]), hintParts([...fields, ...tail]), hintParts([...action, ...tail]), short);
     }
     case "list":
       // A kept filter does not shrink, so the list never shows filtered with no sign of the filter.
-      if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ["?", "all keys"], ["q", "quit"]])]);
-      if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["s", "skip"], ["?", "all keys"], ["q", "quit"]]), true);
-      if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
+      if (filter !== "") return keys([{ text: `/${filter}`, color: "accent" }, { text: "  " }, ...hintParts([["esc", "clear"], ...common])]);
+      if (selected?.kind === "review") return keys(hintParts([["⇧enter", "review"], ["t", "tab"], ["s", "skip"], ...common]), short);
+      if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ...common]), short);
       const group = selected?.kind === "owner" || selected?.kind === "repo" ? selected : undefined;
       const enter = group === undefined ? "open" : `${group.open ? "close" : "open"} ${group.kind === "owner" ? "owner" : "Repo"}`;
       // With the long `enter` of an owner line, one more key does not fit in 80 cells, so the line of a group does not name `c`.
       const columns: Hint[] = group === undefined ? [["c", "columns"]] : [];
-      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${closed ? "hide" : "show"} closed`], ...columns, ["?", "all keys"], ["q", "quit"]]), true);
+      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${closed ? "hide" : "show"} closed`], ...columns, ...common]), short);
   }
 }
 
 /**
- * The last lines of the board, `size` wide: a faint rule with the notice set in at the left, or the keys at the right. Keys that shrink
- * and do not fit shrink to `? all keys  q quit`. Another text that does not fit, such as a long notice, wraps whole onto the lines above
- * a bare rule, each key on one line with its action.
+ * The last lines of the board, `size` wide: a faint rule with the notice at the left or the longest keys that fit at the right.
+ * Text with no shorter form wraps above a bare rule, each key on one line with its action.
  */
 export function bottomLines(bottom: Bottom, size: number): Line[] {
   const edge = (text: string): Part => ({ text, color: "line" });
@@ -182,7 +201,8 @@ export function bottomLines(bottom: Bottom, size: number): Line[] {
   };
   const text = "notice" in bottom ? bottom.notice : bottom.keys;
   // The rule keeps "──" and one cell of margin at each end.
-  if (widthOf(padded(text)) + 6 <= size) return ["notice" in bottom ? rule(text, []) : rule([], text)];
-  if ("keys" in bottom && bottom.shrinks) return [rule([], short)];
+  const fits = (parts: Part[]) => widthOf(padded(parts)) + 6 <= size;
+  if (fits(text)) return ["notice" in bottom ? rule(text, []) : rule([], text)];
+  if ("keys" in bottom && bottom.fallbacks.length > 0) return [rule([], bottom.fallbacks.find(fits) ?? short)];
   return [...wrapParts(text, size - 2).map((parts) => line([{ text: " " }, ...parts], size)), rule([], [])];
 }
