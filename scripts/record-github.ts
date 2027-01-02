@@ -22,6 +22,7 @@ const pullPath = `/repos/${repo}/pulls/${number}`;
 /** A GitHub that records each response. With a head, it shows the PR as open at that commit, and does not record the PR. */
 function recorder(head: string | undefined): GitHub {
   return {
+    ...github,
     async get(path, shape) {
       const body = await github.get(path, shape);
       if (path === pullPath && head !== undefined) {

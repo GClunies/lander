@@ -127,21 +127,18 @@ export const protection = z.object({
   repository: z.object({ ref: z.object({ refUpdateRule: z.object({ requiredStatusCheckContexts: z.array(z.string()).nullable() }).nullable() }).nullable() }),
 });
 
-export const workflowRuns = z.object({
-  workflow_runs: z.array(
-    z.object({
-      id: z.number(),
-      path: z.string(),
-      event: z.string(),
-      head_branch: z.string(),
-      head_sha: sha,
-      status: ciStatus,
-      conclusion: ciConclusion,
-      run_attempt: z.number(),
-      html_url: z.string(),
-    }),
-  ),
+export const workflowRun = z.object({
+  id: z.number(),
+  path: z.string(),
+  event: z.string(),
+  head_branch: z.string(),
+  head_sha: sha,
+  status: ciStatus,
+  conclusion: ciConclusion,
+  run_attempt: z.int().positive(),
+  html_url: z.string(),
 });
+export const workflowRuns = z.object({ workflow_runs: z.array(workflowRun) });
 
 export const deployments = z.array(z.object({ id: z.number(), sha, environment: z.string() }));
 

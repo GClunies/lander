@@ -7,7 +7,8 @@ import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
 import { type CiState, readIssueRows, type RungName, rungNames, readWorkRows, type UnstartedRows, type WorkRows } from "./rows.ts";
 import type { SignalStep } from "./signal.ts";
-import { ciOf, type Counted, countedWorkflows, newestPullRequest, olderPullRequestOpen, openBlockers, stage, type Stage } from "./stage.ts";
+import { ciOf, type Counted, newestPullRequest, olderPullRequestOpen, openBlockers, stage, type Stage } from "./stage.ts";
+import type { MergeWorkflowRun } from "./sync/rerun.ts";
 import { estimateLabel, type Phase } from "./sync/values.ts";
 import { type CreateWrite, readWrites } from "./sync/write.ts";
 
@@ -111,7 +112,7 @@ export type IssueDetail = (Progress | Pick<ClosedIssue, keyof Progress>) & {
     merge_sha: string | null;
     base_branch: string | null;
     ci: NamedRun[];
-    merge_runs: NamedRun[];
+    merge_runs: MergeWorkflowRun[];
     rungs: NamedRun[];
     threads: number;
     qa_at: number | null;
@@ -147,6 +148,32 @@ function progressOf(db: Database, config: Config, rows: WorkRows | UnstartedRows
   return { stage: now, older_open: "pullRequests" in rows && olderPullRequestOpen(rows.pullRequests), merge: mergeKindOf(db, config, now) };
 }
 
+type MergeRunRow = Omit<MergeWorkflowRun, "rerun"> & (
+  | { rerun_id: number | null; outcome: null | "done"; reason: null }
+  | { rerun_id: number; outcome: "skipped" | "failed"; reason: string }
+);
+
+function mergeRuns(db: Database, pullRequestId: number): MergeWorkflowRun[] {
+  return db
+    .query<MergeRunRow, [number]>(
+      `SELECT 'workflow' AS kind, run.id, run.source_id, run.github_repo, run.workflow AS name, run.state, run.attempt, run.url,
+        rerun.id AS rerun_id, rerun.outcome, rerun.reason
+      FROM workflow_run AS run JOIN pull_request AS pr ON pr.github_repo = run.github_repo AND pr.merge_sha = run.commit_sha
+      LEFT JOIN workflow_rerun AS rerun ON rerun.id = (
+        SELECT id FROM workflow_rerun WHERE workflow_run_id = run.id AND (outcome IS NULL OR attempt = run.attempt) ORDER BY id DESC LIMIT 1
+      )
+      WHERE pr.id = ? AND run.event = 'push'`,
+    )
+    .all(pullRequestId)
+    .map(({ rerun_id, outcome, reason, ...run }): MergeWorkflowRun => {
+      const url = run.url || `https://github.com/${run.github_repo}/actions/runs/${run.source_id}`;
+      if (rerun_id === null || outcome === "done") return { ...run, url, rerun: null };
+      const rerun = reason === null ? { id: rerun_id, outcome: null, reason } : { id: rerun_id, outcome, reason };
+      return { ...run, url, rerun };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+}
+
 /** The newest PR of the rows, as `IssueDetail` describes it. */
 function newestOf(db: Database, rows: WorkRows | UnstartedRows): IssueDetail["newest"] {
   const newest = "pullRequests" in rows ? newestPullRequest(rows.pullRequests) : undefined;
@@ -165,7 +192,7 @@ function newestOf(db: Database, rows: WorkRows | UnstartedRows): IssueDetail["ne
     merge_sha,
     base_branch,
     ci: byName(ciOf(rows, newest)),
-    merge_runs: byName(countedWorkflows(rows.mergeRuns, newest)),
+    merge_runs: merge_sha === null || newest.push_runs_read === null ? [] : mergeRuns(db, id),
     rungs: merge_sha === null ? [] : rows.rungs.toSorted((a, b) => rungNames.indexOf(a.name) - rungNames.indexOf(b.name)).map((rung) => ({ kind: "rung", name: rung.name, state: rungState(rung.id) })),
     threads: rows.threads.filter((thread) => thread.pull_request_id === id).length,
     qa_at: db.query<{ at: number | null }, [number, string | null]>("SELECT max(reported_at) AS at FROM qa_run WHERE work_id = (SELECT work_id FROM pull_request WHERE id = ?) AND commit_sha = ?").get(id, merge_sha)?.at ?? null,
@@ -272,7 +299,7 @@ export function readIssueDetail(db: Database, config: Config, issueId: number): 
       done_at: work === null ? null : (doneAt(db, work.id) ?? null),
       ended:
         db
-          .query<LastEnd, [number, number | null]>("SELECT reason, ended_at FROM agent_end WHERE CASE WHEN ?2 IS NULL THEN issue_id = ?1 ELSE agent_id = ?2 AND issue_id IS NULL END ORDER BY ended_at DESC, id DESC LIMIT 1")
+          .query<LastEnd, [number, number | null]>("SELECT reason, ended_at FROM agent_end WHERE CASE WHEN ?2 IS NULL THEN issue_id = ?1 ELSE agent_id = ?2 AND (issue_id IS NULL OR issue_id = ?1) END ORDER BY ended_at DESC, id DESC LIMIT 1")
           .get(issueId, work?.agent_id ?? null) ?? undefined,
     };
   })();

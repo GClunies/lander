@@ -11,7 +11,7 @@ test("a database of version 1 gets the new tables and keeps its rows", () => {
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'workflow_run'").all()).toEqual([{ name: "workflow_run" }]);
   db.close();
@@ -28,7 +28,7 @@ test("a database of version 2 keeps its rows, and its Issues have no labels", ()
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT id, harness FROM agent").all()).toEqual([{ id: 1, harness: "fake" }]);
   expect(db.query("SELECT key, labels FROM issue").all()).toEqual([{ key: "#33", labels: "[]" }]);
   db.close();
@@ -48,7 +48,7 @@ test("a database of version 8 keeps its agents and the rows that name them, and 
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT id, harness, session, block, folder, started_at, branch FROM agent").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1", block: "block:1", folder: "/tmp/lander-14", started_at: 5, branch: null },
   ]);
@@ -142,7 +142,7 @@ test("a database of version 13 keeps each row of its renamed tables and columns,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT id, harness, session FROM agent ORDER BY id").all()).toEqual([
     { id: 1, harness: "flywheel", session: "s1" },
     { id: 2, harness: "flywheel", session: null },
@@ -191,7 +191,7 @@ test("a database of version 14 keeps each Issue with its source and its Project,
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT id, tracker, source, key, labels, assignees, milestone, status, priority, due_date FROM issue ORDER BY id").all()).toEqual([
     { id: 1, tracker: "github", source: "acme/data", key: "#14", labels: '["bug"]', assignees: "[]", milestone: null, status: null, priority: null, due_date: null },
     { id: 2, tracker: "linear", source: "DATA", key: "DATA-7", labels: "[]", assignees: "[]", milestone: null, status: null, priority: null, due_date: null },
@@ -228,7 +228,7 @@ test("a database of version 17 keeps each write with each of its columns and its
   const before = first.query("SELECT * FROM write ORDER BY id").all();
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT id, source_id, issue_id, repo_id, tracker, source, field, kind, base, value, made_at, sent_at, settled_at, outcome, reason FROM write ORDER BY id").all()).toEqual(before);
   expect(db.query("SELECT DISTINCT project_id FROM write").all()).toEqual([{ project_id: null }]);
   expect(db.query("SELECT id, parent_id FROM issue").all()).toEqual([{ id: 1, parent_id: null }]);
@@ -266,11 +266,42 @@ test("a database of version 18 loses each plan agent and its plan table, and kee
   const before = kept(first);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT name FROM pragma_table_list WHERE name = 'plan'").all()).toEqual([]);
   expect(db.query("SELECT id FROM agent").all()).toEqual([{ id: 1 }]);
   expect(db.query("SELECT agent_id FROM delivery").all()).toEqual([{ agent_id: 1 }]);
   expect(kept(db)).toEqual(before);
   expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  db.close();
+});
+
+test("migration 40 keeps the highest attempt and latest URL of each run and allows only one pending re-run per run", () => {
+  const path = join(scratchFolder("lander-db-"), "lander.db");
+  const first = connectDatabase(path);
+  const end = "PRAGMA user_version = 39;\n";
+  first.exec(schema.slice(0, schema.indexOf(end) + end.length));
+  first.exec(`
+    INSERT INTO workflow_run (id, source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES
+      (1, '70', 'acme/data', 'test.yml', 'push', 'main', 'm', 'failed'),
+      (2, '7', 'acme/data', 'ship.yml', 'push', 'main', 'm', 'failed');
+    INSERT INTO signal (source_id, step, observed_at, fact, url) VALUES
+      ('workflow_run:70:10:failed', 'qa', 1, 'failed', 'old'),
+      ('workflow_run:70:2:running', 'qa', 2, 'running', 'latest');
+  `);
+  first.close();
+  const db = openDatabase(path);
+  expect(db.query("SELECT attempt, url FROM workflow_run ORDER BY id").all()).toEqual([
+    { attempt: 10, url: "latest" },
+    { attempt: 1, url: "https://github.com/acme/data/actions/runs/7" },
+  ]);
+  const add = "INSERT INTO workflow_rerun (workflow_run_id, attempt, made_at) VALUES (1, 10, 3)";
+  db.run(add);
+  expect(() => db.run(add)).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_UNIQUE" }));
+  expect(() => db.run("INSERT INTO workflow_rerun (workflow_run_id, attempt, made_at) VALUES (9, 1, 3)")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
+  for (const change of ["attempt = 0", "accepted_at = 4", "outcome = 'done'", "settled_at = 4", "reason = 'busy'", "settled_at = 4, outcome = 'failed'", "settled_at = 4, outcome = 'done', reason = 'busy'"]) {
+    expect(() => db.run(`UPDATE workflow_rerun SET ${change}`)).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_CHECK" }));
+  }
+  db.run("UPDATE workflow_rerun SET settled_at = 4, outcome = 'failed', reason = 'busy'");
+  expect(db.run(add).changes).toBe(1);
   db.close();
 });

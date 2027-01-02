@@ -17,7 +17,7 @@ test("a database of version 38 keeps each follow-up as a proposal to create only
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(db.query("SELECT title, body, action, start_agent FROM follow_up").all()).toEqual([{ title: "Docs", body: "The guide is old.", action: "create", start_agent: 0 }]);
   expect(() => db.exec("UPDATE follow_up SET action = 'other'")).toThrow("CHECK constraint failed");
   expect(() => db.exec("UPDATE follow_up SET start_agent = 2")).toThrow("CHECK constraint failed");

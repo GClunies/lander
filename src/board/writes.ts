@@ -2,19 +2,21 @@ import type { Database } from "bun:sqlite";
 import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 import type { Config } from "../core/config/load.ts";
 import { readDeleteSubject } from "../core/sync/delete.ts";
-import { discardDraft, saveDraft, storeDraft } from "../core/sync/draft.ts";
+import { saveDraft, storeDraft } from "../core/sync/draft.ts";
+import { readReruns } from "../core/sync/rerun.ts";
 import { type Named, readIssueValues, readOptions, readProjectValues, readTeams, type StoredIssue, type Target } from "../core/sync/values.ts";
-import { trackerWords } from "../core/sync/change.ts";
-import { addCreate, addEdit, moveNote, readWrites, unsetFields, type Write, writeText } from "../core/sync/write.ts";
+import { addEdit, moveNote, readWrites, type Write, writeText } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
+import { boardEditor } from "./editor/writes.ts";
 import { deletePrompt } from "./form/delete.ts";
 import { type ActionItem, actionsForm, type Button, confirmForm } from "./form/action.ts";
-import { type Drafted, draftsOf, draftState, issueTexts, projectForm, projectTexts } from "./form/draft.ts";
+import { issueTexts, projectForm, projectTexts } from "./form/draft.ts";
 import { type Act, type ActionResult, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { fieldsOf, fieldStep, type Stop } from "./form/fields.ts";
 import { type FollowUpLive, paneItems } from "./form/follow-up.ts";
-import { type Answer, answerOf, type EditorAct, type IssuePane, type Key, type Mode, type Notice, type Pane, paneOf } from "./keys.ts";
+import { lifecycleItemId, rerunNotice } from "./form/rerun.ts";
+import { type IssuePane, type Mode, type Notice, type Pane, paneOf } from "./keys.ts";
 import { capital } from "./lines.ts";
 import type { Item } from "./tree.ts";
 
@@ -48,8 +50,8 @@ function otherBuild(state: TelemetryState): string | undefined {
   return state.kind === "restarting" ? `${why} Press x again when the header shows telemetry live.` : undefined;
 }
 
-/** Gives the write IDs or action result, or the reason that `src/core` refused the writes. */
-function attempt<T extends ActionResult>(add: () => T): T | string {
+/** Adds the rows, or gives the reason that `src/core` refused them. */
+function attempt<T>(add: () => T): T | string {
   try {
     return add();
   } catch (error) {
@@ -58,8 +60,6 @@ function attempt<T extends ActionResult>(add: () => T): T | string {
   }
 }
 
-/** The editor pane of the board. */
-type EditorPane = Extract<Mode, { kind: "editor" }>;
 /** A form over the pane: a popup, or the open field of an Issue in its detail pane. */
 type FormPane = Extract<Mode, { kind: "form" | "field" }>;
 
@@ -89,6 +89,7 @@ export function boardWrites(context: Context) {
   const [pendingStarts, setPendingStarts] = createSignal<ReadonlyMap<number, number>>(new Map());
   const [startingFollowUps, setStartingFollowUps] = createSignal<ReadonlySet<number>>(new Set());
   const [followUpFailures, setFollowUpFailures] = createSignal<ReadonlyMap<number, string>>(new Map());
+  const [myReruns, setMyReruns] = createSignal<ReadonlySet<number>>(new Set());
   const followUpLive = createMemo<FollowUpLive>(() => ({ waiting: new Set(pendingStarts().values()), starting: startingFollowUps(), failures: followUpFailures() }));
   const start = (followUpId: number, issueId: number) => {
     const onStart = () => setStartingFollowUps(new Set([...startingFollowUps(), followUpId]));
@@ -120,24 +121,37 @@ export function boardWrites(context: Context) {
     // The watch of the database sees only the commits of other connections.
     context.reload();
   };
+  const madeReruns = (ids: number[]) => {
+    setMyReruns(new Set([...myReruns(), ...ids]));
+    context.notify({ text: `Pending: ${rerunNotice(readReruns(db, { ids }))}. Telemetry sends it.` });
+    context.reload();
+  };
+  const refused = (description: string, outcome: "failed" | "skipped", reason: string) =>
+    context.notify({ text: `${capital(outcome)}: ${description}. ${reason}`, color: outcome === "skipped" ? "warn" : "bad" });
   createEffect(
     on(
       context.work,
       () => {
         const ids = [...mine()];
         const settled = ids.length === 0 ? [] : readWrites(db, { ids }).filter((write) => write.outcome !== null);
-        if (settled.length === 0) return;
-        setMine(new Set(ids.filter((id) => !settled.some((write) => write.id === id))));
-        const waiting = new Map(pendingStarts());
-        for (const write of settled) {
-          const followUpId = waiting.get(write.id);
-          if (followUpId === undefined) continue;
-          waiting.delete(write.id);
-          if (write.outcome === "done" && write.issue_id !== null) start(followUpId, write.issue_id);
+        if (settled.length > 0) {
+          setMine(mine().difference(new Set(settled.map(({ id }) => id))));
+          const waiting = new Map(pendingStarts());
+          for (const write of settled) {
+            const followUpId = waiting.get(write.id);
+            if (followUpId === undefined) continue;
+            waiting.delete(write.id);
+            if (write.outcome === "done" && write.issue_id !== null) start(followUpId, write.issue_id);
+          }
+          if (waiting.size !== pendingStarts().size) setPendingStarts(waiting);
+          const shown = settled.findLast((write): write is Settled => write.outcome === "skipped" || write.outcome === "failed");
+          if (shown !== undefined) refused(described(shown), shown.outcome, shown.reason);
         }
-        if (waiting.size !== pendingStarts().size) setPendingStarts(waiting);
-        const shown = settled.findLast((write): write is Settled => write.outcome === "skipped" || write.outcome === "failed");
-        if (shown !== undefined) context.notify({ text: `${shown.outcome === "skipped" ? "Skipped" : "Failed"}: ${described(shown)}. ${shown.reason}`, color: shown.outcome === "skipped" ? "warn" : "bad" });
+        const reruns = readReruns(db, { ids: [...myReruns()] }).filter((run) => run.outcome !== null);
+        if (reruns.length === 0) return;
+        setMyReruns(myReruns().difference(new Set(reruns.map(({ id }) => id))));
+        const run = reruns.findLast((row) => row.reason !== null);
+        if (run !== undefined) refused(rerunNotice([run]), run.outcome, run.reason);
       },
       { defer: true },
     ),
@@ -171,6 +185,15 @@ export function boardWrites(context: Context) {
     const { target } = pane;
     return { ...pane, target };
   };
+
+  createEffect(
+    on([context.work, issuePane], ([, pane]) => {
+      if (pane?.target.field !== lifecycleItemId) return;
+      if (!paneItems(db, context.config(), pane.target.id).some(({ id }) => id === lifecycleItemId)) {
+        context.setMode({ ...pane, target: { ...pane.target, field: "lifecycle" } });
+      }
+    }),
+  );
 
   /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field, the heading of the Lifecycle, or the item `delta` places down, from the last to the first and back. The heading and the items are above the body, the last field. */
   const moveField = (delta: number) => {
@@ -280,15 +303,17 @@ export function boardWrites(context: Context) {
     context.setMode({ kind: "question", under, text: prompt.text, answers: [{ key: "y", label: "yes", does: yes }], other: "no" });
   };
 
-  /** Adds the writes of an edit, of the save of a draft, of a delete, or of an action of an item, and gives their IDs, or the reason that the board or `src/core` refused them. */
-  const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" | "action" }>): number[] | string => {
-    if (done.kind === "edit") return attempt(() => [addEdit(db, done.issue, done.change, Date.now())]);
-    if (done.kind === "save") return attempt(() => [saveDraft(db, done.draft, Date.now())]);
-    if (done.kind === "delete") return addDeletes(done.add);
-    const result = attempt(() => done.run(db, context.config().repos, Date.now()));
-    if (typeof result === "string" || Array.isArray(result)) return result;
-    setPendingStarts(new Map(pendingStarts()).set(result.writeId, result.followUpId));
-    return [result.writeId];
+  /** Adds the rows of a form, or gives the reason that the board or `src/core` refused them. */
+  const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" | "action" }>): ActionResult | string => {
+    if (done.kind === "action") {
+      const result = attempt(() => done.run(db, context.config().repos, Date.now()));
+      if (typeof result !== "string" && result.kind === "writes" && result.start !== undefined) {
+        setPendingStarts(new Map(pendingStarts()).set(result.start.writeId, result.start.followUpId));
+      }
+      return result;
+    }
+    const ids = done.kind === "delete" ? addDeletes(done.add) : attempt(() => [done.kind === "edit" ? addEdit(db, done.issue, done.change, Date.now()) : saveDraft(db, done.draft, Date.now())]);
+    return typeof ids === "string" ? ids : { kind: "writes", ids };
   };
 
   /**
@@ -297,99 +322,14 @@ export function boardWrites(context: Context) {
    */
   const act = (pane: FormPane, done: Act) => {
     if (done.kind === "editor" || done.kind === "create") return context.setMode({ kind: "editor", under: pane.under, act: done, question: undefined });
-    const ids = added(done);
-    if (typeof ids === "string") return context.setMode({ ...pane, form: { ...pane.form, error: ids } });
+    const result = added(done);
+    if (typeof result === "string") return context.setMode({ ...pane, form: { ...pane.form, error: result } });
     context.setMode(pane.under);
-    made(ids);
+    if (result.kind === "reruns") madeReruns(result.ids);
+    else made(result.ids);
   };
 
-  /** What the editor of the act edits, for example `Body of #14`, `Summary of the Project "Billing"`, or `Body of the new Issue "Refunds"`, and its text. */
-  const editing = (done: EditorAct) =>
-    done.kind === "editor" ? { title: `${capital(done.draft.field)} of ${done.name}`, start: done.draft.text } : { title: `Body of the new Issue "${done.title}"`, start: "" };
-
-  /**
-   * Stores each change of the text of a draft, so a board that closes, also with ctrl+c or a close of its tab, loses no text. A change
-   * back to the base drops the draft. It reads no work again, which takes long on a large board.
-   */
-  const changed = (done: EditorAct, text: string) => {
-    if (done.kind === "editor") storeDraft(db, { ...done.draft, text }, Date.now());
-  };
-
-  /** Leaves the editor for the pane under it, which reads its drafts again. */
-  const leave = (pane: EditorPane) => {
-    context.setMode(pane.under);
-    context.reload();
-  };
-
-  /**
-   * ctrl+s: saves the draft with its base, or adds the create of the new Issue with the body, which can stay empty, and leaves the editor.
-   * A text that is its base adds no write. A write that `src/core` refuses keeps the editor with the reason in the notice.
-   */
-  const save = (pane: EditorPane, text: string) => {
-    const done = pane.act;
-    if (done.kind === "editor" && text === done.draft.base) {
-      leave(pane);
-      return context.notify({ text: `The ${done.draft.field} of ${done.name} did not change, so Lander wrote nothing.`, color: "muted" });
-    }
-    const add = () =>
-      done.kind === "editor"
-        ? saveDraft(db, { ...done.draft, text }, Date.now())
-        : addCreate(db, context.config().repos, done.target, { ...unsetFields, title: done.title, body: text, projects: done.projects }, Date.now());
-    const ids = attempt(() => [add()]);
-    if (typeof ids === "string") return context.notify({ text: ids, color: "bad" });
-    context.setMode(pane.under);
-    made(ids);
-  };
-
-  /**
-   * esc: leaves at once when the text is the text that the editor opened with, or its base, which has no draft, and else asks, over the
-   * editor: save as ctrl+s does, keep the draft, discard the draft, or go on. The body of a new Issue keeps no draft, so it always asks, to
-   * create the Issue, to discard it, or to go on. Each answer reads the text that the editor shows when it acts, and keep stores that
-   * text itself, because the change of a key in the same read of the terminal comes after the answer, when the editor has closed.
-   */
-  const escape = (pane: EditorPane, text: () => string) => {
-    const done = pane.act;
-    const shown = text();
-    if (done.kind === "editor" && (shown === done.draft.text || shown === done.draft.base)) return leave(pane);
-    const editor = { ...pane, question: undefined };
-    const back: Answer = { key: "escape", label: "keep editing", does: () => context.setMode(editor) };
-    const saveNow = () => {
-      context.setMode(editor);
-      save(editor, text());
-    };
-    const saved: Answer = { key: "s", label: done.kind === "editor" ? `save to ${trackerWords[done.tracker]}` : "create the Issue", does: saveNow };
-    if (done.kind === "create") return context.setMode({ ...pane, question: { text: "The new Issue is not created.", answers: [saved, { key: "x", label: "discard", does: () => leave(pane) }, back] } });
-    const keep = () => {
-      changed(done, text());
-      leave(pane);
-    };
-    const discard = () => {
-      discardDraft(db, done.draft.target, done.draft.field);
-      leave(pane);
-    };
-    const answers = [saved, { key: "d", label: "keep as a draft", does: keep }, { key: "x", label: "discard", does: discard }, back];
-    context.setMode({ ...pane, question: { text: "Your changes are not saved.", answers } });
-  };
-
-  /** The editor of the editor pane: its title, its text, and what it does with each change, ctrl+s, and esc. */
-  const editor = (pane: EditorPane) => ({ ...editing(pane.act), changed: (text: string) => changed(pane.act, text), save: (text: string) => save(pane, text), leave: (text: () => string) => escape(pane, text) });
-
-  /**
-   * The editor pane of the mode, or undefined. The question of the editor changes the mode and keeps its act, so this gives the same pane
-   * until the act changes, and the editor stays with its text and its cursor.
-   */
-  const shown = createMemo<EditorPane | undefined>((last) => {
-    const pane = context.mode();
-    if (pane.kind !== "editor") return undefined;
-    return last?.act === pane.act ? last : pane;
-  });
-
-  /** A key in the editor pane. The editor reads each key itself, and while it asks, only the key of an answer acts. */
-  const pressEditor = (pane: EditorPane, key: Key) => {
-    if (pane.question === undefined) return;
-    key.preventDefault();
-    answerOf(pane.question.answers, key)?.does();
-  };
+  const editing = boardEditor({ ...context, made, attempt });
 
   /** Scrolls the text of the form by `delta` lines, for `j` and `k` and for the wheel. */
   const scroll = (pane: FormPane, delta: number) => {
@@ -438,51 +378,5 @@ export function boardWrites(context: Context) {
     else enter();
   };
 
-  /**
-   * Gives the draft of the Issue or the Project of the detail pane to `then`, after a question of which text when it has more than one.
-   * While the save of the draft is pending, telemetry sends it, so `then` does not run and a notice says so.
-   */
-  const withDraft = (verb: string, then: (text: Drafted, under: Pane) => void) => {
-    const under = context.mode();
-    if (under.kind !== "detail" || under.target.kind === "texts") return;
-    const drafts = draftsOf(under.target.kind === "issue" ? issueTexts(db, under.target.id) : projectTexts(db, under.target.id));
-    const chosen = (text: Drafted) => {
-      if (draftState(text).word !== "saving") return then(text, under);
-      context.notify({ text: `The save of the ${text.stored.field} of ${text.name} is pending. Telemetry sends it.`, color: "muted" });
-    };
-    const [only] = drafts;
-    if (only === undefined) return context.notify({ text: "The detail pane has no draft.", color: "muted" });
-    if (drafts.length === 1) return chosen(only);
-    const answers = drafts.map((text): Answer => ({ key: text.stored.field.charAt(0), label: text.stored.field, does: () => chosen(text) }));
-    context.setMode({ kind: "question", under, text: `${verb} which text?`, answers, other: "cancel" });
-  };
-
-  /**
-   * `r` in the detail pane: saves the draft again, with no editor. When the text of the field changed in its Tracker since the base of the
-   * draft, it asks first, and a yes moves the base to the text of the Tracker, so the save overwrites that change knowingly.
-   */
-  const resend = () =>
-    withDraft("Resend", ({ draft, stored, tracker }, under) => {
-      const send = (base: string) => {
-        const ids = attempt(() => [saveDraft(db, { ...draft, base }, Date.now())]);
-        if (typeof ids === "string") context.notify({ text: ids, color: "bad" });
-        else made(ids);
-      };
-      if (stored.text === draft.base) return send(draft.base);
-      const text = `${trackerWords[tracker]} changed the ${draft.field} since you started. Overwrite it with your text?`;
-      context.setMode({ kind: "question", under, text, answers: [{ key: "y", label: "yes", does: () => send(stored.text) }], other: "no" });
-    });
-
-  /** `v` in the detail pane: discards the draft after a yes, so the field keeps the text of its Tracker. */
-  const revert = () =>
-    withDraft("Revert", ({ draft, name }, under) => {
-      const discard = () => {
-        discardDraft(db, draft.target, draft.field);
-        context.notify({ text: `Lander discarded your text of the ${draft.field} of ${name}.`, color: "muted" });
-        context.reload();
-      };
-      context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
-    });
-
-  return { edit, moveField, item, unfolded, followUpLive, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
+  return { edit, moveField, item, unfolded, followUpLive, enter, openActions, create, remove, press, pressButton, scroll, ...editing };
 }

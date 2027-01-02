@@ -219,7 +219,7 @@ async function attempt<T>(failed: (failure: FailedRead) => void, githubRepo: str
  * Issue or request ended and the PR is closed, or it is merged and the stage of its Issue or request is final. Then no agent gets its
  * signals, and no stage waits for a new fact of it. A merged PR is settled only when telemetry knows its merge time, which `lander metrics`
  * counts, and no check run or workflow run of its merge commit is queued or running, so `lander landed` shows the CI of the merge commit
- * as it ended. A promotion PR is never finished. The rows of a finished PR stay.
+ * as it ended. A pending re-run keeps its PR in the poll. A promotion PR is never finished. The rows of a finished PR stay.
  */
 function unfinishedPullRequests(db: Database): PullRequest[] {
   const waiting = "state IN ('queued', 'running') AND commit_sha = pull_request.merge_sha";
@@ -229,7 +229,9 @@ function unfinishedPullRequests(db: Database): PullRequest[] {
         EXISTS (SELECT 1 FROM work JOIN agent_end USING (agent_id) WHERE work.id = pull_request.work_id) AS ended,
         state = 'closed' OR (state = 'merged' AND merged_at IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM check_run WHERE pull_request_id = pull_request.id AND ${waiting})
-          AND NOT EXISTS (SELECT 1 FROM workflow_run WHERE workflow_run.github_repo = pull_request.github_repo AND ${waiting})) AS settled
+          AND NOT EXISTS (SELECT 1 FROM workflow_run WHERE workflow_run.github_repo = pull_request.github_repo AND ${waiting})
+          AND NOT EXISTS (SELECT 1 FROM workflow_rerun JOIN workflow_run ON workflow_run.id = workflow_rerun.workflow_run_id
+            WHERE workflow_run.github_repo = pull_request.github_repo AND workflow_run.commit_sha = pull_request.merge_sha AND workflow_rerun.outcome IS NULL)) AS settled
       FROM pull_request ORDER BY pull_request.id`,
     )
     .all()

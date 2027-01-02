@@ -8,14 +8,14 @@ import type { CreateTarget } from "../../core/sync/write.ts";
 import { broken, capital, fit, type Hint, type Line, line, type Part, plain, popupMarker } from "../lines.ts";
 import { buttonParts } from "./action.ts";
 
-/** The writes of an item action and, when the user chose to start an agent after the create, the ID of that follow-up. */
-export type ActionResult = number[] | { writeId: number; followUpId: number };
+/** The rows that an action added, grouped by the table that telemetry reads, and the follow-up to start an agent on after a create. */
+export type ActionResult = { kind: "writes"; ids: number[]; start?: { writeId: number; followUpId: number } } | { kind: "reruns"; ids: number[] };
 
 /**
  * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
  * `name` in its Tracker from the text of its draft, open the editor for the body of a new Issue, or add the writes of a delete. An edit carries the Issue
  * as the form read it, and a draft its base, so the write keeps the value that the user saw as its base, and a delete adds its writes with
- * the links that the user saw. An action of an item of the detail pane gives the IDs of the writes that it added, or none.
+ * the links that the user saw. An action of an item gives the IDs of the writes or re-runs that it added, or none.
  */
 export type Act =
   | { kind: "edit"; issue: StoredIssue; change: Change }
@@ -46,6 +46,7 @@ type About = { paragraphs: Paragraph[]; top: number };
  * does after a yes, and a button for the yes and one for the no.
  */
 export type Step =
+  | { kind: "confirm"; title: string; says: string; done: string; ends: () => Act }
   | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string }
   | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText; confirms?: Confirms };
 
@@ -121,6 +122,7 @@ export function pressForm(form: Form, name: string, typed: (text: string) => str
   if (name === "escape") {
     return form.back === undefined ? { kind: "close" } : { kind: "form", form: { ...form.back, error: "" } };
   }
+  if (step.kind === "confirm") return name === "return" ? { kind: "act", act: step.ends() } : next(step);
   if (step.kind === "text") {
     if (name !== "return") return next({ ...step, text: typed(step.text) });
     const reason = step.refuse?.(step.text);
@@ -131,7 +133,7 @@ export function pressForm(form: Form, name: string, typed: (text: string) => str
     const chosen = choices[step.index]?.choose();
     if (chosen === undefined) return next(step);
     if (chosen.kind === "close") return chosen;
-    if (chosen.kind === "list" || chosen.kind === "text") return { kind: "form", form: { step: chosen, back: form, error: "" } };
+    if (chosen.kind === "list" || chosen.kind === "text" || chosen.kind === "confirm") return { kind: "form", form: { step: chosen, back: form, error: "" } };
     return { kind: "act", act: chosen };
   }
   const scroll = scrolled(step) ? scrolls[name] : undefined;
@@ -151,14 +153,14 @@ export function formTitle(form: Form): string {
 /** What `esc` does in the form. */
 function backWord({ step, back }: Form): string {
   if (back !== undefined) return "back";
-  return step.kind === "text" && step.confirms !== undefined ? "cancel" : "close";
+  return step.kind === "confirm" || (step.kind === "text" && step.confirms !== undefined) ? "cancel" : "close";
 }
 
 /** The keys of the form, for the bottom line of the board. */
 export function formKeys(form: Form): Hint[] {
   const { step } = form;
   const back: Hint = ["esc", backWord(form)];
-  if (step.kind === "text") return [["enter", step.done], back];
+  if (step.kind !== "list") return [["enter", step.done], back];
   if (scrolled(step)) return [["↑ ↓", "move"], ["j k", "scroll"], ["enter", "choose"], back];
   if (step.filter === undefined) return [["j k", "move"], ["enter", "choose"], back];
   return [["↑ ↓", "move"], ["type", "filter"], ["enter", shownChoices(step)[step.index]?.does ?? "pick"], back];
@@ -239,12 +241,15 @@ function roomOf(form: Form, step: ListStep, size: number, height: number): numbe
   return Math.max(1, height - headLines(step, size).length - errorLines(form, size).length);
 }
 
+function confirmButtons(form: Form, done: string, size: number): Line {
+  return line([...buttonParts("enter", capital(done), { key: "return" }), { text: "  " }, ...buttonParts("esc", capital(backWord(form)), { key: "escape" })], size);
+}
+
 /** The lines of a text step: the end of the text with the cursor, and in a confirm the label over it, and what Lander does and the buttons under it. */
 function textLines(form: Form, { text, confirms, done }: Extract<Step, { kind: "text" }>, size: number): Line[] {
   const input = line([{ text: tail(`${plain(text)}▏`, size) }], size);
   if (confirms === undefined) return [input];
-  const buttons = [...buttonParts("enter", capital(done), { key: "return" }), { text: "  " }, ...buttonParts("esc", capital(backWord(form)), { key: "escape" })];
-  return [line([{ text: confirms.label, color: "muted" }], size), input, ...broken(confirms.says, size).map((says) => line([{ text: says }], size)), line(buttons, size)];
+  return [line([{ text: confirms.label, color: "muted" }], size), input, ...broken(confirms.says, size).map((says) => line([{ text: says }], size)), confirmButtons(form, done, size)];
 }
 
 /**
@@ -254,6 +259,7 @@ function textLines(form: Form, { text, confirms, done }: Extract<Step, { kind: "
 export function formLines(form: Form, size: number, height: number): Line[] {
   const { step } = form;
   const error = errorLines(form, size);
+  if (step.kind === "confirm") return [...broken(step.says, size).map((text) => line([{ text }], size)), line([], size), confirmButtons(form, step.done, size), ...error];
   if (step.kind === "text") return [...textLines(form, step, size), ...error];
   const page = pageOf(step, size, roomOf(form, step, size, height));
   return [...headLines(step, size), ...page.text, ...(page.text.length === 0 ? [] : [line([], size)]), ...page.choices, ...error];

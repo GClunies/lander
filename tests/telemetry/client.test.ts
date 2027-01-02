@@ -45,6 +45,62 @@ describe("conditional requests", () => {
   });
 });
 
+describe("REST POST", () => {
+  const path = "/repos/o/r/actions/runs/7/rerun-failed-jobs";
+
+  test("sends no body, reads the token again after a 401 and discards the 201 body", async () => {
+    const tokens = ["gho_old", "gho_new"];
+    const created = new Response("Created", { status: 201 });
+    const { fetch, sent } = answers(new Response(null, { status: 401 }), created);
+    const github = connectGitHub(async () => tokens.shift() ?? "", fetch, () => 0);
+    await expect(github.post(path)).rejects.toBeInstanceOf(Refused);
+    await github.post(path);
+    expect(sent.map((s) => s.init.headers.Authorization)).toEqual(["Bearer gho_old", "Bearer gho_new"]);
+    expect(sent[1]).toMatchObject({ url: `https://api.github.com${path}`, init: { method: "POST" } });
+    expect(sent[1]?.init.body).toBeUndefined();
+    expect(created.bodyUsed).toBe(true);
+  });
+
+  test.each([
+    { status: 403, message: "Resource not accessible by integration", kind: "signIn" },
+    { status: 403, message: "This workflow run is too old to re-run.", kind: "signIn" },
+    { status: 422, message: "The workflow run is not complete.", kind: "refused" },
+    { status: 404, message: "Not Found", kind: "notFound" },
+  ])("$status preserves the reason: $message", async ({ status, message, kind }) => {
+    const github = connectGitHub(token, answers(Response.json({ message }, { status })).fetch, () => 0);
+    const error = await github.post(path).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(status === 404 ? NotFound : Refused);
+    expect(error).toMatchObject({ request: `POST ${path}`, problem: message, kind });
+  });
+
+  test("a refusal without a message gives the HTTP status", async () => {
+    const { fetch } = answers(new Response("Invalid", { status: 400 }), Response.json({ message: 1 }, { status: 400 }));
+    const github = connectGitHub(token, fetch, () => 0);
+    for (let i = 0; i < 2; i++) {
+      await expect(github.post(path)).rejects.toEqual(new Refused(`POST ${path}`, "GitHub answered 400.", "refused"));
+    }
+  });
+
+  test.each([403, 429])("a %i with retry-after stops reads and writes", async (status) => {
+    const { fetch, sent } = answers(new Response(null, { status, headers: { "retry-after": "30" } }));
+    const github = connectGitHub(token, fetch, () => 1_000);
+    await expect(github.post(path)).rejects.toEqual(new RateLimited(31_000));
+    await expect(github.get("/a", shape)).rejects.toEqual(new RateLimited(31_000));
+    expect(sent).toHaveLength(1);
+  });
+
+  test.each([
+    { name: "server", fetch: async () => Response.json({ message: "Service unavailable" }, { status: 503 }), problem: "GitHub answered 503." },
+    { name: "network", fetch: () => Promise.reject(new TypeError("fetch failed")), problem: "the request failed: TypeError: fetch failed" },
+  ])("a $name failure is not a refusal", async ({ fetch, problem }) => {
+    const github = connectGitHub(token, fetch, () => 0);
+    const error = await github.post(path).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(GitHubError);
+    expect(error).not.toBeInstanceOf(Refused);
+    expect(error).toMatchObject({ kind: "unavailable", problem });
+  });
+});
+
 describe("the rate limit", () => {
   test("after a response with no requests left, no request goes out before the reset", async () => {
     let now = 1_000;

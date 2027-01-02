@@ -35,7 +35,7 @@ function tables(db: ReturnType<typeof openDatabase>) {
 
 test("the migrations create the tables of the Brief, the promotion link, the GitHub facts of commits, the tables of the review queue, the tables of the sync with the Trackers, the end records and the history of agents, the claims of starts, the merge answers of the user, the runs of QA checks, and the follow-ups of agents, each one STRICT", () => {
   const found = tables(openDatabase(":memory:"));
-  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_work", "workflow_run", "github_deployment", "required_check", "review_candidate", "review_skip", "review_agent", "promote_yes", "review_claim", "issue_project", "option", "write", "draft", "agent_end", "agent_state", "agent_resume", "issue_claim", "takeover_claim", "merge_answer", "merge_repo_yes", "qa_check_run", "follow_up"].toSorted());
+  expect(found.map((t) => t.name).toSorted()).toEqual([...brief, "promotion_work", "workflow_run", "workflow_rerun", "github_deployment", "required_check", "review_candidate", "review_skip", "review_agent", "promote_yes", "review_claim", "issue_project", "option", "write", "draft", "agent_end", "agent_state", "agent_resume", "issue_claim", "takeover_claim", "merge_answer", "merge_repo_yes", "qa_check_run", "follow_up"].toSorted());
   expect(found.filter((t) => t.strict !== 1)).toEqual([]);
 });
 
@@ -77,7 +77,7 @@ test("a second open switches a current database from delete to WAL and keeps its
   const second = openDatabase(path);
   expect(second.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 40 });
   expect(second.query("PRAGMA foreign_key_check").all()).toEqual([]);
   second.close();
 });

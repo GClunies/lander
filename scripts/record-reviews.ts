@@ -27,6 +27,7 @@ if (repository.isPrivate) {
 
 const recording: Record<string, unknown> = {};
 const recorder: GitHub = {
+  ...github,
   async get(path, shape) {
     const body = await github.get(path, shape);
     recording[`GET ${path}`] = body;

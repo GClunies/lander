@@ -19,15 +19,15 @@ export class GitHubError extends Error {
 }
 
 /**
- * GitHub answered the request with GraphQL errors, for example a value that a mutation does not accept, or a missing permission.
- * Another send gets the same answer. The kind is `signIn` when an error has the type INSUFFICIENT_SCOPES, a scope that the token
+ * GitHub refused a REST POST with a 4xx status or answered a GraphQL request with errors.
+ * For GraphQL the kind is `signIn` when an error has the type INSUFFICIENT_SCOPES, a scope that the token
  * lacks, `notFound` when an error has the type FORBIDDEN, an object that the sign-in has no access to, `unavailable` when each
  * error has no type, no locations, and no extensions, the server error of GitHub `Something went wrong while executing your query`,
  * and `refused` otherwise.
  */
 export class Refused extends GitHubError {}
 
-/** GitHub has no object for a request: each error of a GraphQL response has the type NOT_FOUND, for example a PR number that no PR has. */
+/** A REST POST gave 404 or each error of a GraphQL response has the type NOT_FOUND. */
 export class NotFound extends Refused {
   constructor(request: string, problem: string) {
     super(request, problem, "notFound");
@@ -44,9 +44,11 @@ export class RateLimited extends Error {
   }
 }
 
-/** The REST API and the GraphQL API of GitHub. Each call parses the response into its shape, or throws a GitHubError. */
+/** The REST API and the GraphQL API of GitHub. A failed call throws GitHubError or RateLimited. */
 export type GitHub = {
   get<S extends z.ZodType>(path: string, shape: S): Promise<z.output<S>>;
+  /** Send a REST POST with no body. Ignore the response on success and throw Refused for a 4xx other than a rate limit. */
+  post(path: string): Promise<void>;
   /**
    * With `nullWhenNotFound`, a response with data whose errors each have the type NOT_FOUND gives its data, with null in
    * place of each object that GitHub did not find, for example a deleted Issue in `nodes(ids:)`. Without it, or with no
@@ -65,6 +67,7 @@ type Fetch = (url: string, init: Init) => Promise<Response>;
 
 const api = "https://api.github.com";
 const minute = 60_000;
+const restError = z.object({ message: z.string() });
 // GitHub leaves out `data` when an error stops the whole request, for example a query that does not parse.
 const graphqlError = z.object({
   type: z.string().optional(),
@@ -141,11 +144,10 @@ export function connectGitHub(token: (() => Promise<string>) | null, fetch: Fetc
     }
   }
 
-  async function send<T>(request: string, url: string, init: Omit<Init, "headers">, parse: (body: unknown) => T): Promise<T> {
+  async function send(request: string, url: string, init: Omit<Init, "headers">, etag?: string): Promise<Response> {
     if (now() < waitUntil) throw new RateLimited(waitUntil);
     const headers: Record<string, string> = { Accept: "application/vnd.github+json", ...(await authorization()), "X-GitHub-Api-Version": "2022-11-28" };
-    const cached = init.method === "GET" ? cache.get(url) : undefined;
-    if (cached !== undefined) headers["If-None-Match"] = cached.etag;
+    if (etag !== undefined) headers["If-None-Match"] = etag;
     const response = await fetch(url, { ...init, headers }).catch((error: unknown) => {
       throw new GitHubError(request, `the request failed: ${String(error)}`, "unavailable");
     });
@@ -153,6 +155,12 @@ export function connectGitHub(token: (() => Promise<string>) | null, fetch: Fetc
     if (until > now()) waitUntil = until;
     if (until > now() && !response.ok) throw new RateLimited(until);
     if (response.status === 401) signIn = undefined;
+    return response;
+  }
+
+  async function readJson<T>(request: string, url: string, init: Omit<Init, "headers">, parse: (body: unknown) => T): Promise<T> {
+    const cached = init.method === "GET" ? cache.get(url) : undefined;
+    const response = await send(request, url, init, cached?.etag);
     let body: unknown;
     if (response.status === 304 && cached !== undefined) body = cached.body;
     else if (!response.ok) throw new GitHubError(request, `GitHub answered ${response.status}.`, statusKind(response.status));
@@ -169,11 +177,25 @@ export function connectGitHub(token: (() => Promise<string>) | null, fetch: Fetc
   return {
     get(path, shape) {
       const request = `GET ${path}`;
-      return send(request, `${api}${path}`, { method: "GET" }, (body) => fit(request, shape, body));
+      return readJson(request, `${api}${path}`, { method: "GET" }, (body) => fit(request, shape, body));
+    },
+    async post(path) {
+      const request = `POST ${path}`;
+      const response = await send(request, `${api}${path}`, { method: "POST" });
+      if (response.ok) {
+        await response.body?.cancel();
+        return;
+      }
+      const { status } = response;
+      const fallback = `GitHub answered ${status}.`;
+      if (status < 400 || status >= 500) throw new GitHubError(request, fallback, statusKind(status));
+      const body = await response.json().catch(() => null);
+      const problem = restError.safeParse(body).data?.message ?? fallback;
+      throw status === 404 ? new NotFound(request, problem) : new Refused(request, problem, statusKind(status));
     },
     graphql(query, variables, shape, options = {}) {
       const request = `POST /graphql ${JSON.stringify(variables)}`;
-      return send(request, `${api}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }, (body) => {
+      return readJson(request, `${api}/graphql`, { method: "POST", body: JSON.stringify({ query, variables }) }, (body) => {
         const { data, errors } = fit(request, graphqlBody, body);
         const notFound = errors.every((error) => error.type === "NOT_FOUND");
         const partial = notFound && options.nullWhenNotFound === true && data !== undefined && data !== null;
@@ -191,7 +213,7 @@ export function connectGitHub(token: (() => Promise<string>) | null, fetch: Fetc
   };
 }
 
-// A 403 that is not a rate limit is a token that lacks a permission. The rate limit comes first: `send` throws RateLimited before this.
+// The rate limit comes first: `send` throws RateLimited before this.
 function statusKind(status: number): FailureKind {
   if (status === 401 || status === 403) return "signIn";
   if (status === 404) return "notFound";
