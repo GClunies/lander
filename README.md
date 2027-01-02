@@ -69,7 +69,7 @@ The agent asks one question at a time and gives its recommended answer first. Yo
 
 Lander reads two files:
 
-- `~/.config/lander/config.toml` holds your choices: the harness and its command, the skills of each harness, the gates, the review queue, and your Repos.
+- `~/.config/lander/config.toml` holds your choices: the harness and its command, the skills of each harness, the gates, the review queue, your Repos, the columns of the board, and the short names of your Linear statuses.
 - `.lander.toml` in each Repo holds the rungs of the Repo and its gates. The team commits this file.
 
 This `config.toml` is enough to start:
@@ -113,6 +113,7 @@ Each Issue has a status and a phase, and Lander shows both in the detail pane of
 | Duplicate | `duplicate` | `duplicate` |
 
 - A Linear team can give its statuses any name, because the phase does not come from the name. A review status and a QA status are both in the phase Started.
+- To show a long Linear status under a short name in the list of the board, give it one in `[linear.status_names]` of `config.toml`, for example `"Waiting for QA" = "QA"`. The detail pane keeps the name of Linear, and Lander never sends the short name to Linear.
 - An open GitHub Issue with no status is in Backlog, and a closed one is in Completed.
 - To change the status, edit the field `Status` in the detail pane, or run `lander issue edit <issue> --status <status>`. On a GitHub Issue, "Done" closes the Issue, and "Todo" opens it again. To set "Duplicate", use GitHub, because GitHub needs the other Issue for it.
 - To change the Status of a GitHub Issue in one GitHub Project, run `lander issue edit <issue> --status <status> --status-project <project>`.
@@ -239,7 +240,7 @@ The line of each Repo names the columns of its Issues:
          #38  Search by owner          ◔    Todo           3  #41 +1                                 5h
 ```
 
-`Phase` shows the symbol of the phase, and the header names each symbol with its count. `Status` is the status of the Issue in GitHub or Linear. `Blockers` shows the first open blocker and the count of the others. `PR` says `CI failed`, `conflict`, `can merge`, or `open`. A column with no value does not show, and on a narrow board `Est`, `Updated`, and `Status` leave. In a Project, the Issues that are furthest come first.
+`Phase` shows the symbol of the phase, and the header names each symbol with its count. `Status` is the status of the Issue in GitHub or Linear, or its short name from `config.toml`. `Blockers` shows the first open blocker and the count of the others. `PR` says `CI failed`, `conflict`, `can merge`, or `open`. Press `c` to choose the columns and their order. `Assignees` and `Labels` are hidden at first. A column with no value does not show, and on a narrow board `Labels` and `Assignees` leave first, and then `Est`, `Updated`, and `Status`. In a Project, the Issues that are furthest come first.
 
 Lander also computes a stage for each Issue, which `lander status` shows, and the preview of the selected Issue gives its reason. The stage is `○ ready` before an agent starts, `○ blocked` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview, and the `PR` column says `CI failed`. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it, or its work is done and only its end moves it, for example while it waits for your yes to end. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
 
@@ -300,8 +301,9 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `tab` | Select the next field or follow-up of the Issue in the detail pane. |
 | `⇧tab` | Select the previous field or follow-up of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
-| `/` | Filter the Issues by ID, title, status, phase, and Project, closed Issues too. A match on a Project shows all of its Issues. `enter` keeps the filter, and `esc` clears it. |
+| `/` | Filter the Issues by ID, title, status, the short name of the status, phase, and Project, closed Issues too. A match on a Project shows all of its Issues. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |
+| `c` | Choose the columns of the board. `enter` shows or hides the selected column, `J` and `K` move it down and up, and `esc` closes the popup. Each change is saved at once in `config.toml`. |
 | `R` | Read the database again. |
 | `,` | Open the config menu, to change the settings of `config.toml`. |
 | `?` | Show all keys. |

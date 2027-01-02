@@ -60,6 +60,8 @@ test("the settings are the keys of config.toml in the order of the definition, w
     { key: "review_queue.only_matching", text: "false", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.rules", text: "[]", isDefault: true, options: [] },
     { key: "repos", text: "[]", isDefault: true, options: [] },
+    { key: "board.columns", text: '["phase", "status", "estimate", "blockers", "pr", "agent", "updated"]', isDefault: true, options: [] },
+    { key: "linear.status_names", text: "{}", isDefault: true, options: [] },
     { key: "theme", text: "lander", isDefault: true, options: ["lander", "system"] },
     { key: "release_check_minutes", text: "5", isDefault: true, options: [] },
   ]);
@@ -90,6 +92,36 @@ test("a change keeps the comments and the order of the file", async () => {
   await change(file, "agent.auto_resume", "true");
   await change(file, "harness.flywheel.work_skill", "pstack:poteto-mode");
   expect(await text()).toBe(commented.replace("= false", "= true").replace('"grilling"', '"pstack:poteto-mode"'));
+});
+
+test("a change of the columns or of the short names keeps the comments and the order of the file", async () => {
+  const start = `[board]
+columns = ["phase", "status"] # mine
+
+[linear.status_names]
+# The review
+"Waiting for Code Review" = "In Review" # long
+"Waiting for QA" = "QA"
+
+[agent]
+auto_resume = false # resume by hand
+`;
+  const { file, text } = await folder(start);
+  await change(file, "board.columns", '["status", "phase", "labels"]');
+  const names = '{ "Waiting for Code Review" = "Review", "Waiting for QA" = "QA", "Ready for Release" = "Ready" }';
+  await change(file, "linear.status_names", names);
+  const changed = start
+    .replace('["phase", "status"]', '["status", "phase", "labels"]')
+    .replace('"In Review"', '"Review"')
+    .replace('= "QA"\n', '= "QA"\n"Ready for Release" = "Ready"\n');
+  expect(await text()).toBe(changed);
+  expect(find(await readSettings(file), "linear.status_names")).toMatchObject({ text: names, isDefault: false });
+
+  await change(file, "board.columns", "[]");
+  expect(find(await readSettings(file), "board.columns")).toMatchObject({ text: "[]", isDefault: false });
+  await change(file, "linear.status_names", "");
+  expect(find(await readSettings(file), "linear.status_names")).toMatchObject({ text: "{}", isDefault: true });
+  expect(await text()).toEndWith("\n[agent]\nauto_resume = false # resume by hand\n");
 });
 
 test("a key that takes a string gets the text, and another key gets the TOML value of the text", async () => {

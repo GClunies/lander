@@ -132,12 +132,12 @@ function patched(old: string, before: unknown, next: Record<string, unknown>): s
 }
 
 /**
- * Sets one key of `config.toml` to a text from the menu, and gives the new settings. The key takes the text as a string
+ * Sets one key of `config.toml` to a text from the board, and gives the new settings. The key takes the text as a string
  * when its check takes a string, and else as a TOML value, for example `40`. An empty text removes the key, so the key
  * gets its default. The new text goes through the check of the loader before it replaces the file, and the file keeps its
  * comments and its order. A bad value throws the ConfigError of the loader and writes nothing.
  */
-export async function changeSetting(file: string, setting: Setting, text: string): Promise<Setting[]> {
+export async function changeSetting(file: string, setting: Pick<Setting, "path" | "field">, text: string): Promise<Setting[]> {
   const old = await readText(file);
   const before = readToml(file, old);
   const next = patched(old, before, withValue(before, setting.path, valueOf(setting.field, text)));

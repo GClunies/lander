@@ -7,7 +7,7 @@ import type { AbsolutePath } from "../../src/core/config/user-file.ts";
 import type { Stage } from "../../src/core/stage.ts";
 import type { Work } from "../../src/core/work.ts";
 import type { AgentState, Contact } from "../../src/telemetry/agent.ts";
-import { issue, now } from "./issue.ts";
+import { defaultColumns, issue, now } from "./issue.ts";
 
 const text = (lines: Line[]) => lines.map((line) => line.parts.map((part) => part.text).join("").trimEnd());
 
@@ -30,7 +30,7 @@ function statesOf(lines: Item[], shown: Work, contacts: ReadonlyMap<number, Cont
 
 /** The text of each line of the list at the width, with the state of the agent of each line. */
 function listText(lines: Item[], states: ReadonlyMap<string, AgentState>, size: number): string[] {
-  const columns = columnsOf(lines, states, new Map(), now, size);
+  const columns = columnsOf(lines, states, new Map(), defaultColumns, now, size);
   return text(lines.map((item) => itemLine(item, states, new Map(), columns, now, size, false)));
 }
 
@@ -70,7 +70,7 @@ test("a row whose newest write is pending shows the mark in a column of its own 
     ],
   };
   const lines = itemsOf(writing, { folded: new Set(), filter: "", closed: true });
-  const columns = columnsOf(lines, new Map(), new Map(), now, 80);
+  const columns = columnsOf(lines, new Map(), new Map(), defaultColumns, now, 80);
   expect(text(lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 80, false))).slice(3)).toEqual([
     "       #1  Add invoice export           ◌ write pending    ◔    Todo        now",
     "       #2  Backfill invoice totals                         ◔    Todo        now",
@@ -82,10 +82,10 @@ test("a row whose newest write is pending shows the mark in a column of its own 
   // The tag of a draft stays in the title column, also when the title has less room than the tag, so each column keeps its place.
   const tags = new Map([["issue:2", "warn" as const]]);
   for (const size of [40, 44, 46, 50, 80]) {
-    const [pending = "", drafted = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, now, size), now, size, false))).slice(3);
+    const [pending = "", drafted = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, defaultColumns, now, size), now, size, false))).slice(3);
     expect(drafted.indexOf("◔")).toBe(pending.indexOf("◔"));
   }
-  const [, wide = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, now, 80), now, 80, false))).slice(3);
+  const [, wide = ""] = text(lines.map((item) => itemLine(item, new Map(), tags, columnsOf(lines, new Map(), tags, defaultColumns, now, 80), now, 80, false))).slice(3);
   expect(wide).toBe("       #2  Backfill invoice to…  draft                     ◔    Todo        now");
 });
 
@@ -253,7 +253,7 @@ test("a PR that conflicts with its base branch reads conflict in the color bad, 
     ],
   };
   const lines = itemsOf(base, { folded: new Set(), filter: "", closed: true });
-  const columns = columnsOf(lines, new Map(), new Map(), now, 100);
+  const columns = columnsOf(lines, new Map(), new Map(), defaultColumns, now, 100);
   const shown = lines.map((item) => itemLine(item, new Map(), new Map(), columns, now, 100, false));
   expect(shown.slice(3).map(({ parts }) => parts.filter(({ text: cell }) => cell === "conflict" || cell === "open").map(({ text: cell, color }) => `${cell} ${color}`))).toEqual([["conflict bad"], ["open muted"]]);
   const [, , , first, second] = lines;
@@ -270,7 +270,7 @@ test("a failed workflow run that the merge started reads CI failed in its row, a
   const lines = itemsOf(failed, { folded: new Set(), filter: "", closed: true });
   const item = lines.at(-1);
   if (item === undefined) throw new Error("The list has no line.");
-  expect(text([itemLine(item, new Map(), new Map(), columnsOf(lines, new Map(), new Map(), now, 100), now, 100, false)])).toEqual(["       #1  Add invoice export                                       ◔    Todo    CI failed      now"]);
+  expect(text([itemLine(item, new Map(), new Map(), columnsOf(lines, new Map(), new Map(), defaultColumns, now, 100), now, 100, false)])).toEqual(["       #1  Add invoice export                                       ◔    Todo    CI failed      now"]);
   expect(text(previewLines(item, failed, new Map(), 160))[2]).toBe("   ◔ Planned · Todo · CI failed after the merge · no agent · workflow `.github/workflows/release.yml` failed on the merge commit");
   expect(itemText(item, undefined)).toBe("    #1 Add invoice export · Todo · CI failed · workflow `.github/workflows/release.yml` failed on the merge commit");
 });

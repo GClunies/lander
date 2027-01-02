@@ -197,6 +197,22 @@ export function broken(text: string, size: number): string[] {
   return text.split(/\r?\n/).flatMap((paragraph) => wrapParts([{ text: plain(paragraph) }], size).map((parts) => parts.map((part) => part.text).join("")));
 }
 
+/**
+ * The most UTF-8 bytes of the title and the body of an alert. OpenTUI 0.9.17 writes no OSC 777 at all for a longer one, because the
+ * sequence must fit in its control packet of 4,096 bytes: a body of 4,050 characters printed, and one of 4,100 did not.
+ */
+const alertBytes = 4000;
+const ellipsis = "…";
+
+/** The body of an alert, cut at a code point and ended with an ellipsis when the title and the body do not fit in `alertBytes`. */
+export function alertBody(title: string, message: string): string {
+  const encoder = new TextEncoder();
+  const room = alertBytes - encoder.encode(title).length;
+  if (encoder.encode(message).length <= room) return message;
+  const { read } = encoder.encodeInto(message, new Uint8Array(room - encoder.encode(ellipsis).length));
+  return `${message.slice(0, read)}${ellipsis}`;
+}
+
 /** The age of a time, for example "now", "5m", "3h", or "2d". */
 export function ago(time: number | null, now: number): string {
   if (time === null) return "";
@@ -222,6 +238,18 @@ export function line(parts: Part[], size: number, band = false): Line {
 /** A line of one text, one cell in from the left edge. */
 export function textLine(text: string, size: number, color?: Token, bold?: boolean): Line {
   return line([{ text: " " }, { text, ...(color === undefined ? {} : { color }), ...(bold ? { bold } : {}) }], size);
+}
+
+/** The start of a line of a popup: the marker of the selected line, or its room. */
+export function popupMarker(selected: boolean): Part {
+  return selected ? { text: "› ", color: "accent", bold: true } : { text: "  " };
+}
+
+/** The page of the rows with the selected row, in `room` lines, and at least one line high. */
+export function pageOf(rows: readonly Line[], selected: number, room: number): Line[] {
+  const size = Math.max(1, room);
+  const top = Math.floor(selected / size) * size;
+  return rows.slice(top, top + size);
 }
 
 /** A key and what it does, for example `["enter", "open"]`. */

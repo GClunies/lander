@@ -87,6 +87,13 @@ rules = [
 path = "~/repos/data"
 github = ["crexi/data"]
 linear = ["DATA"]
+
+[board]
+columns = ["phase", "status", "blockers", "pr", "agent", "labels"]
+
+[linear.status_names]
+"Waiting for Code Review" = "In Review"
+"Waiting for QA" = "QA"
 ```
 
 | Key | Example | Default | Value |
@@ -108,6 +115,8 @@ linear = ["DATA"]
 | `repos.path` | `path = "~/repos/data"` | None. The key is necessary. | The folder of the Repo. It is an absolute path, or a path that starts with `~/`. The name of the folder is the name of the Repo on the board, so each Repo has a different folder name. |
 | `repos.github` | `github = ["crexi/data"]` | `[]` | The GitHub repositories whose Issues belong to the Repo, each as `"owner/name"`. |
 | `repos.linear` | `linear = ["DATA"]` | `[]` | The Linear teams whose Issues belong to the Repo, each by its team key. |
+| `board.columns` | `columns = ["phase", "status", "labels"]` | `["phase", "status", "estimate", "blockers", "pr", "agent", "updated"]` | The columns of the board after the ID and the title, from left to right: `"phase"`, `"status"`, `"estimate"`, `"blockers"`, `"pr"`, `"agent"`, `"updated"`, `"assignees"`, and `"labels"`, each at most one time. The ID and the title always show, and an empty list shows only them. A column with no value in the list, or with no room on a narrow board, does not show. Press `c` on the board to show, hide, and move the columns. Each change there is saved at once in this key. |
+| `linear.status_names` | `"Waiting for QA" = "QA"` | No short names | A table with a short name for each long status of Linear: the key is the name of the status in Linear, and the value is its short name. Write the name of the status as Linear does, also in upper case and lower case. It is one table for every Linear team. A status that is not in the table keeps its name. Only the list of the board shows the short name. The preview, the detail pane, and `lander status` show the name of Linear, and the filter `/` finds an Issue by both names. Lander never sends a short name to Linear. The status of a GitHub Issue takes no short name. |
 | `theme` | `theme = "system"` | `"lander"` | The colors of the board. `"lander"` is the built-in dark theme of Lander. `"system"` takes the colors of the terminal theme: the background and the text color of the terminal, and the other colors from its ANSI colors, each made readable with a contrast of at least 4.5:1. The board follows each change of the terminal theme with no restart. A terminal that does not report its colors gets the built-in theme. The key goes above the first table of the file. |
 | `release_check_minutes` | `release_check_minutes = 10` | `5` | The minutes between two reads of the latest release of Lander, a whole number of 1 or more. When a newer release exists, the header of the board shows its version and the number of its merged PRs, and `lander doctor` prints a note. Press `u` on the board or run `lander upgrade` to install it. Telemetry reads the release with no sign-in, and it uses each change of the key from its next wait, with no restart. A source build reads no release. The key goes above the first table of the file. |
 

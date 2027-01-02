@@ -39,7 +39,7 @@ test("a disk of the data folder with less than 5 GiB free is a fault of lander d
   expect(await doctorFindings(disk(0))).toEqual({
     faults: [
       {
-        fault: `${config}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".`,
+        fault: `${config}: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "board", "linear", "theme", "release_check_minutes".`,
         repair: `$EDITOR '${config}'`,
       },
       full("0"),

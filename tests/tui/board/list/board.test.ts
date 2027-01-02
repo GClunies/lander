@@ -183,7 +183,7 @@ test(
 
     screen.press("?");
     const help = trimmed(await screen.waitFor((l) => l[3]?.trimEnd() === " Keys"));
-    expect(help.slice(3, 20)).toEqual([
+    expect(help.slice(3, 21)).toEqual([
       " Keys",
       "   j ↓     move down, or scroll the detail pane or the help down",
       "   k ↑     move up, or scroll the detail pane or the help up",
@@ -197,12 +197,13 @@ test(
       "   esc     close the detail pane, or clear the filter",
       "   /       filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it",
       "   d       show or hide the closed Issues",
+      "   c       choose the columns of the board and their order",
       "   R       read the database again",
       "   ,       open the config menu, to change config.toml or clear a merge answer",
       "   ?       show all keys",
       "   q       quit",
     ]);
-    screen.press("jjjjj");
+    screen.press("jjjjjj");
     const more = trimmed(await screen.waitFor((l) => l.some((line) => line.startsWith("   r       "))));
     expect(more.filter((line) => /^ {3}(e|E|n|x|r) /.test(line))).toEqual([
       "   E       end the agent of the selected Issue and close its tab, after a yes",
@@ -211,7 +212,7 @@ test(
       "   x       delete the selected Issue or Project in its Tracker, after a prompt",
       "   r       resend your text of a draft in the detail pane",
     ]);
-    expect(help.some((line) => /^ {3}(c|p|\+|-) /.test(line))).toBe(false);
+    expect(help.some((line) => /^ {3}(p|\+|-) /.test(line))).toBe(false);
     // The agent asks the user in its tab for a merge and for a draft review, so y says yes only to a promotion, and m does nothing.
     expect(help.filter((line) => /^ {3}(y|m) /.test(line))).toEqual(["   y       say yes to the promotion to prod when its Repo asks for the yes"]);
     // The rung of lander has no QA skill, so the next setup step is to name one, pinned above the rule.
@@ -306,8 +307,8 @@ test(
     expect(first.slice(8, 10)).toEqual(["   enter   open or close the selected owner or Repo, open the Project or Issue", "           in the detail pane, or edit the selected field there"]);
     expect(first[23]).toBe(hints);
 
-    // The twenty-first j shows the last line, on the line above the next setup step.
-    screen.press("j".repeat(21));
+    // The twenty-third j shows the last line, on the line above the next setup step.
+    screen.press("j".repeat(23));
     const last = trimmed(await screen.waitFor((l) => l[21]?.startsWith("   click ") === true));
     expect(last.slice(16)).toEqual([
       "   r       resend your text of a draft in the detail pane",
@@ -326,7 +327,7 @@ test(
     // The wheel scrolls the help as j and k do, and a turn past an end does not count.
     screen.press(wheel("down", 10).repeat(3));
     await screen.waitFor((l) => l[21]?.startsWith("   click ") === true);
-    screen.press(wheel("up", 10).repeat(21));
+    screen.press(wheel("up", 10).repeat(22));
     await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true);
     screen.press(wheel("down", 10));
     expect(trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") !== true))[3]).toStartWith("   j ↓");

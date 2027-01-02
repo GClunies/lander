@@ -185,6 +185,33 @@ const wholeMinutes: Field<number> = {
   parse: (value, at) => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : fail(at, wholeMinutes.form)),
 };
 
+/** Each column of the board after the ID and the title, which always show. */
+export const columnNames = ["phase", "status", "estimate", "blockers", "pr", "agent", "updated", "assignees", "labels"] as const;
+export type ColumnName = (typeof columnNames)[number];
+
+/** The columns of the board from left to right, each at most one time. An empty list shows only the ID and the title. */
+const columns: Field<readonly ColumnName[]> = {
+  form: `a list of columns from ${quoted(columnNames)}, for example columns = ["phase", "status"]`,
+  parse(value, at) {
+    if (!Array.isArray(value)) return fail(at, columns.form);
+    return value.map((entry, index) => {
+      const name = columnNames.find((column) => column === entry) ?? fail(child(at, index), `one of ${quoted(columnNames)}, not ${JSON.stringify(entry)}`);
+      return value.indexOf(name) === index ? name : fail(child(at, index), `a column that the list does not have yet, not "${name}" again`);
+    });
+  },
+};
+
+const shortName = text('a short name for the status, for example "In Review"');
+
+/** The short name of a Linear status in the list of the board, by the name of the status in Linear, for each Linear team. */
+const statusNames: Field<ReadonlyMap<string, string>> = {
+  form: 'a table with a short name for each Linear status, for example { "Waiting for QA" = "QA" }',
+  parse(value, at) {
+    const raw = value === undefined ? {} : isTable(value) ? value : fail(at, statusNames.form);
+    return new Map(Object.entries(raw).map(([status, name]) => [status, shortName.parse(name, child(at, JSON.stringify(status)))]));
+  },
+};
+
 /** The keys of `~/.config/lander/config.toml`, the choices of the user. */
 export const userFile = table(
   {
@@ -209,6 +236,8 @@ export const userFile = table(
       rules: withDefault(list(rule, 'a list of rules, for example rules = [{ title = "^fix" }]'), []),
     }),
     repos: withDefault(repos, []),
+    board: table({ columns: withDefault(columns, ["phase", "status", "estimate", "blockers", "pr", "agent", "updated"]) }),
+    linear: table({ status_names: statusNames }),
     theme: withDefault(choice(["lander", "system"]), "lander"),
     release_check_minutes: withDefault(wholeMinutes, 5),
   },

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type Config, repoNames } from "./config/load.ts";
-import { ownerOf } from "./config/user-file.ts";
+import { ownerOf, type TrackerName } from "./config/user-file.ts";
 import { type AgentRow, readAgents, undeliveredSignals } from "./agent.ts";
 import { type MergeAction, mergeKindOf } from "./merge.ts";
 import { withPromoteGate } from "./promote.ts";
@@ -24,12 +24,18 @@ export type IssueWork = {
   state: "open" | "closed";
   /** The name of the status of the Issue itself, or null for a GitHub Issue with none. It never decides the stage. */
   status: string | null;
+  /** The short name that `[linear.status_names]` gives the status of a Linear Issue, which only the list and the filter of the board use, or null with none. */
+  short_status: string | null;
   /** The place of the status among the statuses of its phase in the Tracker, where a later place is further, or null with no status. */
   status_position: number | null;
   /** The phase, or null for an Issue that Lander has not read since migration 34. */
   phase: Phase | null;
   /** The label of the estimate of a Linear Issue, or null. */
   estimate: string | null;
+  /** The names of the people that the Issue is assigned to. */
+  assignees: string[];
+  /** The names of the labels. */
+  labels: string[];
   /** The keys of the open blockers of an open Issue, oldest first. */
   blockers: string[];
   url: string;
@@ -109,15 +115,22 @@ export function readWork(db: Database, config: Config): Work {
   };
   // One read gives the open and the closed Issues, so an Issue that closes at that time is in one of the two lists.
   const rows = db
-    .query<Omit<IssueWork, "blockers" | "stage" | "older_open" | "merge" | "write_pending"> & { write_pending: number }, [string, string]>(
-      `SELECT id, repo_id, ${shownProject} AS project_id, key, title, state, json_extract(status, '$.name') AS status, status_position, phase, ${estimateLabel} AS estimate, url,
+    .query<Omit<IssueWork, "short_status" | "assignees" | "labels" | "blockers" | "stage" | "older_open" | "merge" | "write_pending"> & { tracker: TrackerName; assignees: string; labels: string; write_pending: number }, [string, string]>(
+      `SELECT id, repo_id, tracker, ${shownProject} AS project_id, key, title, state, json_extract(status, '$.name') AS status, status_position, phase, ${estimateLabel} AS estimate, url, labels,
+        (SELECT json_group_array(value ->> 'name') FROM json_each(issue.assignees)) AS assignees,
         (SELECT max(observed_at) FROM signal WHERE signal.wait_rung_id IS NULL AND (signal.issue_id = issue.id OR signal.pull_request_id IN (${pullRequestsOf("issue.id")}))) AS changed_at,
         (SELECT agent_id FROM work WHERE work.issue_id = issue.id) AS agent_id,
         coalesce((SELECT outcome IS NULL FROM write WHERE write.issue_id = issue.id AND write.value IS NOT NULL ORDER BY write.id DESC LIMIT 1), 0) AS write_pending
       FROM issue WHERE ${shownIssue} OR (issue.repo_id IN (SELECT value FROM json_each(?)) AND issue.phase IN ('completed', 'cancelled', 'duplicate'))`,
     )
     .all(repoIds, repoIds)
-    .map((issue) => ({ ...issue, write_pending: issue.write_pending === 1 }));
+    .map(({ tracker, assignees, labels, ...issue }) => ({
+      ...issue,
+      short_status: tracker === "linear" && issue.status !== null ? (config.linear.status_names.get(issue.status) ?? null) : null,
+      assignees: JSON.parse(assignees) as string[],
+      labels: JSON.parse(labels) as string[],
+      write_pending: issue.write_pending === 1,
+    }));
   const hasStage = ({ state, agent_id }: (typeof rows)[number]) => state === "open" || agent_id !== null;
   const issues = rows.filter(hasStage);
   const shownAgents = new Set(issues.map((issue) => issue.agent_id));

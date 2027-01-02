@@ -1,8 +1,12 @@
+import type { ColumnName } from "../../src/core/config/user-file.ts";
 import { isFinal, type Stage } from "../../src/core/stage.ts";
 import type { ClosedIssue, IssueWork } from "../../src/core/work.ts";
 
 /** The time of the last read of the board in its tests, which is also the time of the newest signal of each Issue. */
 export const now = 1_000_000_000;
+
+/** The columns of a board with no setting for them. */
+export const defaultColumns: readonly ColumnName[] = ["phase", "status", "estimate", "blockers", "pr", "agent", "updated"];
 
 /**
  * An Issue of the first Repo with no Project, as `readWork` gives it: an Issue in a final stage is closed as Done, and each other Issue is
@@ -17,8 +21,11 @@ export function issue(id: number, title: string, stage: Stage): IssueWork {
     key: `#${id}`,
     title,
     ...tracked,
+    short_status: null,
     status_position: 1,
     estimate: null,
+    assignees: [],
+    labels: [],
     blockers: stage.kind === "blocked" ? stage.blockers : [],
     url: `https://github.com/acme/data/issues/${id}`,
     stage,

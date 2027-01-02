@@ -100,8 +100,8 @@ export const list = [
 ];
 /** The rule on the last line of the screen, with the key hints set into it at the right. */
 export const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
-/** The rule of the list, with the action of `enter` on the selected line. */
-export const listBottom = (enter = "open") => bottom(`enter ${enter}  / filter  d show closed  ? all keys  q quit`);
+/** The rule of the list, with the action of `enter` on the selected line. An owner line and a Repo line, which `enter` opens or closes by name, do not name `c`. */
+export const listBottom = (enter = "open") => bottom(`enter ${enter}  / filter  d show closed  ${enter === "open" ? "c columns  " : ""}? all keys  q quit`);
 /**
  * The lines `from` up to `to` of the list `lines`, with the marker on its line `chosen`. The Repo line `cover` takes the place of the line
  * `from`. In the list of the seeded Repos, line 0 is the owner line, line 1 is the Repo data, and line 9 is the Repo lander.

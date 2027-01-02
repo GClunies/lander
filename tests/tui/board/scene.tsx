@@ -1,6 +1,6 @@
 import { testRender } from "@opentui/solid";
 import { Board, boardRenderer } from "../../../src/board/board.tsx";
-import { checkConfig } from "../../../src/core/config/load.ts";
+import { loadConfig } from "../../../src/core/config/load.ts";
 import { openUserDatabase } from "../../../src/core/database.ts";
 import type { TelemetryWatch } from "../../../src/telemetry/process/background.ts";
 import { noTelemetry, scene } from "../../telemetry/scene.ts";
@@ -55,15 +55,14 @@ const seed = `
 
 /**
  * The board of the scene with the seed, in the database file of its home folder, so that another connection can write as telemetry does.
- * The Repo names the sources of the seed, acme/data and DATA. The board is `width` by `height` cells, and the watch of telemetry gives no
- * state, unless the options give another size or watch.
+ * The Repo names the sources of the seed, acme/data and DATA, after the text `toml` of config.toml. The board is `width` by `height` cells,
+ * and the watch of telemetry gives no state, unless the options give another size or watch. `restart` ends the board and gives a new one
+ * on the same files.
  */
-export async function board(options: { width?: number; height?: number; telemetry?: TelemetryWatch } = {}) {
-  const { width: cols = width, height: rows = height, telemetry = noTelemetry } = options;
+export async function board(options: { width?: number; height?: number; telemetry?: TelemetryWatch; toml?: string } = {}) {
+  const { width: cols = width, height: rows = height, telemetry = noTelemetry, toml = "" } = options;
   const world = await scene();
-  const configText = `[[repos]]\npath = "${world.repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`;
-  await Bun.write(world.configFile, configText);
-  const config = await checkConfig(world.configFile, configText);
+  await Bun.write(world.configFile, `${toml}[[repos]]\npath = "${world.repo}"\ngithub = ["acme/data"]\nlinear = ["DATA"]\n`);
   const db = openUserDatabase(world.home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data');
@@ -72,23 +71,33 @@ export async function board(options: { width?: number; height?: number; telemetr
     ${seed}
   `);
   const tabs = { focus: async () => undefined, close: async () => undefined };
-  const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { ...boardRenderer, width: cols, height: rows, kittyKeyboard: true });
-  const frame = () => setup.captureCharFrame().split("\n").slice(0, rows).map((line) => line.trimEnd());
-  const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
-    for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
-      await setup.renderOnce();
-      if (done(frame())) return frame();
-    }
-    throw new Error(`The board did not match:\n${frame().join("\n")}`);
+  /** Draws the board with the config of config.toml, as a start of `lander` does. */
+  const open = async () => {
+    const config = await loadConfig(world.configFile);
+    const setup = await testRender(() => <Board telemetry={telemetry} configFile={world.configFile} control={{ ...world.control, config, db }} {...tabs} />, { ...boardRenderer, width: cols, height: rows, kittyKeyboard: true });
+    const frame = () => setup.captureCharFrame().split("\n").slice(0, rows).map((line) => line.trimEnd());
+    const waitFor = async (done: (lines: string[]) => boolean): Promise<string[]> => {
+      for (const deadline = Date.now() + 5_000; Date.now() < deadline; await Bun.sleep(10)) {
+        await setup.renderOnce();
+        if (done(frame())) return frame();
+      }
+      throw new Error(`The board did not match:\n${frame().join("\n")}`);
+    };
+    await waitFor((lines) => lines.some((line) => line.includes("DATA-2")));
+    return { setup, waitFor };
   };
-  await waitFor((lines) => lines.some((line) => line.includes("DATA-2")));
+  let shown = await open();
   return {
     ...world,
     db,
-    setup,
-    waitFor,
+    ...shown,
+    async restart() {
+      shown.setup.renderer.destroy();
+      shown = await open();
+      return shown;
+    },
     [Symbol.dispose]() {
-      setup.renderer.destroy();
+      shown.setup.renderer.destroy();
       db.close();
     },
   };

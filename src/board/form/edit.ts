@@ -5,7 +5,7 @@ import type { DraftText } from "../../core/sync/draft.ts";
 import type { Named, StoredIssue } from "../../core/sync/values.ts";
 import type { Change } from "../../core/sync/change.ts";
 import type { CreateTarget } from "../../core/sync/write.ts";
-import { broken, capital, fit, type Hint, type Line, line, type Part, plain } from "../lines.ts";
+import { broken, capital, fit, type Hint, type Line, line, type Part, plain, popupMarker } from "../lines.ts";
 import { buttonParts } from "./action.ts";
 
 /**
@@ -198,7 +198,6 @@ function pageOf(step: ListStep, size: number, room: number): { text: Line[]; cho
     const pad: Part[] = indented ? [{ text: " ".repeat(indent) }] : [];
     return broken(part.text, size - (indented ? indent : 0)).map((shown) => line([...pad, { ...part, text: shown }], size));
   });
-  const marker = (selected: boolean): Part => (selected ? { text: "› ", color: "accent", bold: true } : { text: "  " });
   const choices = shownChoices(step);
   const width = (parts: Part[]) => parts.reduce((sum, { text }) => sum + Bun.stringWidth(text), 0);
   const empty = step.choices.length === 0 ? (step.empty ?? "No values to pick. Telemetry reads them on each poll.") : "No value matches the filter.";
@@ -207,7 +206,7 @@ function pageOf(step: ListStep, size: number, room: number): { text: Line[]; cho
       ? broken(empty, size - 2).map((text) => line([{ text: `  ${text}`, color: "muted" }], size))
       : choices.map((choice, at) => {
           const current: Part = choice.current ? { text: "● ", color: "accent" } : { text: "  " };
-          const lead = [marker(at === step.index), ...(step.filter === undefined ? [] : [current])];
+          const lead = [popupMarker(at === step.index), ...(step.filter === undefined ? [] : [current])];
           const value = choice.value === undefined ? [] : [{ text: "  " }, choice.value];
           // A long label gives way to the value, for example the mark `leaves the board` of a team, down to half of the line.
           const labelRoom = Math.max(size - width(lead) - width(value), Math.floor(size / 2) - width(lead));

@@ -14,10 +14,11 @@ import { prepareEnd } from "../telemetry/end.ts";
 import type { Launched } from "../telemetry/launch/launch.ts";
 import type { TelemetryState, TelemetryWatch } from "../telemetry/process/background.ts";
 import { type Contact, type Control, goToAgent, type PreparedStart, prepareAgent, watchAgents } from "../telemetry/agent.ts";
-import { agentInputsOf, agentStatesOf, type Line, line, textLine, wrapParts } from "./lines.ts";
+import { agentInputsOf, agentStatesOf, alertBody, type Line, line, textLine, wrapParts } from "./lines.ts";
 import { headerLines } from "./header/header.ts";
 import { columnsOf, itemLine, previewLines, shownRows, spaced } from "./list.ts";
-import { boardMenu } from "./menu.ts";
+import { boardColumns } from "./config/columns.ts";
+import { boardMenu } from "./config/menu.ts";
 import { DetailPane } from "./pane/detail.tsx";
 import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
@@ -35,22 +36,6 @@ import { boardWrites } from "./writes.ts";
 type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
 /** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
-
-/**
- * The most UTF-8 bytes of the title and the body of an alert. OpenTUI 0.9.17 writes no OSC 777 at all for a longer one, because the
- * sequence must fit in its control packet of 4,096 bytes: a body of 4,050 characters printed, and one of 4,100 did not.
- */
-const alertBytes = 4000;
-const ellipsis = "…";
-
-/** The body of an alert, cut at a code point and ended with an ellipsis when the title and the body do not fit in `alertBytes`. */
-function fitted(title: string, message: string): string {
-  const encoder = new TextEncoder();
-  const room = alertBytes - encoder.encode(title).length;
-  if (encoder.encode(message).length <= room) return message;
-  const { read } = encoder.encodeInto(message, new Uint8Array(room - encoder.encode(ellipsis).length));
-  return `${message.slice(0, read)}${ellipsis}`;
-}
 
 /** The board on a database whose version this build knows. `onNewer` runs when another build migrates the database to a newer version. */
 function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
@@ -77,7 +62,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (open) setData(read());
   };
   onCleanup(watchDatabase(db, reload, props.onNewer));
-  const telemetry = from<TelemetryState>((set) => props.telemetry(set, ({ title, message }) => void renderer.triggerNotification(fitted(title, message), title)), { kind: "waiting" });
+  const telemetry = from<TelemetryState>((set) => props.telemetry(set, ({ title, message }) => void renderer.triggerNotification(alertBody(title, message), title)), { kind: "waiting" });
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
   // With no config.toml, the empty list names the setup.
@@ -335,6 +320,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     return control().config;
   };
   const menu = boardMenu({ db, configFile: props.configFile, config: rereadConfig, reload, mode, setMode });
+  const columns = boardColumns({ configFile: props.configFile, config: rereadConfig, mode, setMode, fail });
 
   const bindings: Binding[] = [
     { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
@@ -348,6 +334,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: () => setClosed(!closed()) },
+    { keys: ["c"], label: "c", does: "choose the columns of the board and their order", list: columns.open },
     { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
     { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },
     { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
@@ -387,6 +374,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") menu.press(pane, nameOf(key), (text) => edited(text, key));
+    else if (pane.kind === "columns") columns.press(pane, nameOf(key));
     else if (pane.kind === "form" || pane.kind === "field") writes.press(pane, nameOf(key), (text) => edited(text, key));
     else if (pane.kind === "question") {
       setMode(pane.under);
@@ -409,9 +397,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       const hint = configured() ? [] : [line([{ text: "   " }, { text: "New here? ", color: "muted" }, { text: "Ask your agent to set up Lander.", color: "accent" }], width)];
       return [textLine("  No Repos yet.", width, "muted"), ...hint];
     }
-    const columns = columnsOf(items(), states(), data().drafts, data().now, width);
     const chosen = selected();
-    return view().shown.map((item) => (item === undefined ? line([], width) : itemLine(item, states(), data().drafts, columns, data().now, width, item === chosen)));
+    return view().shown.map((item) => (item === undefined ? line([], width) : itemLine(item, states(), data().drafts, columnWidths(), data().now, width, item === chosen)));
   };
 
   /** The next setup step, pinned above the rule while the help shows, so that it shows at any place of the scroll. */
@@ -442,7 +429,8 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
-  const view = createMemo(() => shownRows(rows(), at(), seenTop(), height()));
+  const columnWidths = createMemo(() => columnsOf(items(), states(), data().drafts, control().config.board.columns, data().now, size().width));
+  const view = createMemo(() => shownRows(rows(), columnWidths().headed, at(), seenTop(), height()));
   const top = () => view().top;
 
   return (

@@ -50,18 +50,19 @@ export function Row(props: { line: Line; band?: Token; onPress?: (button: Button
   );
 }
 
-/** A popup over the list, the config menu or a form: from the line `top`, under the header, and at most `height` lines high, above the rule. `onPress` gets each click on its lines. */
+/** A popup over the list, the config menu, the columns, or a form: from the line `top`, under the header, and at most `height` lines high, above the rule. `onPress` gets each click on its lines. */
 export function Popup(props: { content: PopupContent; top: number; height: number; onPress: (button: Button | undefined) => void }) {
   const size = useTerminalDimensions();
   const theme = useContext(Colors);
   const room = () => popupRoom(size().width, props.height);
-  const width = () => room().width + 4;
-  const lines = () => props.content.lines(room().width, room().height);
+  const inner = () => Math.min(room().width, props.content.width ?? room().width);
+  const width = () => inner() + 4;
+  const lines = () => props.content.lines(inner(), room().height);
   return (
     <box
       position="absolute"
       top={props.top}
-      left={Math.floor((size().width - width()) / 2)}
+      left={props.content.width === undefined ? Math.floor((size().width - width()) / 2) : 2}
       width={width()}
       height={lines().length + 2}
       border

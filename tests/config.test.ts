@@ -46,6 +46,8 @@ const defaultHarnesses = {
   openai: { command: "codex", ...noSkills },
 };
 
+const defaultColumns = ["phase", "status", "estimate", "blockers", "pr", "agent", "updated"];
+
 test("reads each key of the config.toml example in docs/configuration.md", async () => {
   const example = docsExample("~/.config/lander/config.toml").replace('"~/repos/data"', '"<root>/repo"');
   const { root, config } = await load({ config: example, repo: "rungs = []\n" });
@@ -75,6 +77,13 @@ test("reads each key of the config.toml example in docs/configuration.md", async
       ],
     },
     repos: [{ name: "repo", path: join(root, "repo"), github: ["crexi/data"], linear: ["DATA"], rungs: [], ...noRepoGates }],
+    board: { columns: ["phase", "status", "blockers", "pr", "agent", "labels"] },
+    linear: {
+      status_names: new Map([
+        ["Waiting for Code Review", "In Review"],
+        ["Waiting for QA", "QA"],
+      ]),
+    },
     theme: "system",
     release_check_minutes: 10,
   });
@@ -89,6 +98,8 @@ test("starts with the defaults when config.toml does not exist", async () => {
     gates: noGates,
     review_queue: { enabled: true, only_matching: false, rules: [] },
     repos: [],
+    board: { columns: defaultColumns },
+    linear: { status_names: new Map() },
     theme: "lander",
     release_check_minutes: 5,
   });
@@ -103,6 +114,12 @@ test("the loader keeps each command as the user wrote it", async () => {
 test("enabled = false turns off the review queue", async () => {
   const config = await load({ config: "[review_queue]\nenabled = false\n" }).then((loaded) => loaded.config);
   expect(config.review_queue.enabled).toBe(false);
+});
+
+test("an empty list of columns is a choice, and no list gives the default columns", async () => {
+  const columns = async (config: string) => (await (await load({ config })).config).board.columns;
+  expect<unknown>(await columns("[board]\ncolumns = []\n")).toEqual([]);
+  expect<unknown>(await columns("[board]\n")).toEqual(defaultColumns);
 });
 
 test("a skill key with no value gives the built-in behavior, or lander-writing for writing_skill", async () => {
@@ -224,7 +241,7 @@ test("a rung reads its QA check", async () => {
 test.each([
   {
     config: '[chat]\nharness = "claude"\n',
-    message: '<root>/config.toml: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".',
+    message: '<root>/config.toml: chat must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "board", "linear", "theme", "release_check_minutes".',
   },
   {
     config: '[mission]\nharness = "claude"\n', // terminology: keep, the old key that the error names
@@ -309,7 +326,7 @@ test.each([
   },
   {
     config: 'colour = "blue"\n',
-    message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "theme", "release_check_minutes".',
+    message: '<root>/config.toml: colour must be one of the keys "agent", "harness", "notifications", "gates", "review_queue", "repos", "board", "linear", "theme", "release_check_minutes".',
   },
   {
     config: '[agent]\nauto_resume = "no"\n',
@@ -331,6 +348,19 @@ test.each([
     config: `release_check_minutes = ${value}\n`,
     message: "<root>/config.toml: release_check_minutes must be a whole number of minutes, 1 or more, for example 5.",
   })),
+  ...[
+    { columns: '["phase", "priority"]', error: '[1] must be one of "phase", "status", "estimate", "blockers", "pr", "agent", "updated", "assignees", "labels", not "priority".' },
+    { columns: '["phase", "status", "phase"]', error: '[2] must be a column that the list does not have yet, not "phase" again.' },
+    { columns: '"phase"', error: ' must be a list of columns from "phase", "status", "estimate", "blockers", "pr", "agent", "updated", "assignees", "labels", for example columns = ["phase", "status"].' },
+  ].map(({ columns, error }) => ({ config: `[board]\ncolumns = ${columns}\n`, message: `<root>/config.toml: board.columns${error}` })),
+  ...['""', '"  "', "3"].map((name) => ({
+    config: `[linear.status_names]\n"Waiting for QA" = ${name}\n`,
+    message: '<root>/config.toml: linear.status_names."Waiting for QA" must be a short name for the status, for example "In Review".',
+  })),
+  {
+    config: '[linear]\nstatus_names = "QA"\n',
+    message: '<root>/config.toml: linear.status_names must be a table with a short name for each Linear status, for example { "Waiting for QA" = "QA" }.',
+  },
   {
     config: '[gates]\nmerge = "maybe"\n',
     message: '<root>/config.toml: gates.merge must be one of "ask", "auto".',

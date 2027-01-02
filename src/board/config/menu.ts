@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { ConfigError } from "../core/config/field.ts";
-import type { Config } from "../core/config/load.ts";
-import { changeSetting, readSettings, type Setting } from "../core/config/settings.ts";
-import { clearRepoYes, readRepoYeses, type RepoYes } from "../core/merge.ts";
-import type { Mode } from "./keys.ts";
-import { broken, type Hint, type Line, line, type Part } from "./lines.ts";
+import { ConfigError } from "../../core/config/field.ts";
+import type { Config } from "../../core/config/load.ts";
+import { changeSetting, readSettings, type Setting } from "../../core/config/settings.ts";
+import { clearRepoYes, readRepoYeses, type RepoYes } from "../../core/merge.ts";
+import type { Mode } from "../keys.ts";
+import { broken, type Hint, type Line, line, pageOf, type Part, popupMarker } from "../lines.ts";
 
 /** A change of the selected row: the list of its values with the selected one, or the text that the user types. */
 type Change = { kind: "list"; option: number } | { kind: "text"; text: string };
@@ -117,13 +117,12 @@ function valueText(text: string): string {
 
 /** The lines of the list of rows, of the list of values, or of the text input, and the line that is selected. */
 function linesOf(menu: Menu, view: View, size: number): { rows: Line[]; selected: number } {
-  const marker = (selected: boolean): Part => (selected ? { text: "› ", color: "accent", bold: true } : { text: "  " });
   const { change } = menu;
   if (change?.kind === "text") return { rows: [line([{ text: `${change.text}▏` }], size)], selected: 0 };
   if (change?.kind === "list") {
     const rows = view.options.map((option, at) => {
       const current: Part = option === view.current ? { text: "● ", color: "accent" } : { text: "  " };
-      return line([marker(at === change.option), current, { text: valueText(option), bold: at === change.option }], size, at === change.option);
+      return line([popupMarker(at === change.option), current, { text: valueText(option), bold: at === change.option }], size, at === change.option);
     });
     return { rows, selected: change.option };
   }
@@ -131,7 +130,7 @@ function linesOf(menu: Menu, view: View, size: number): { rows: Line[]; selected
   const width = Math.max(0, ...menu.settings.map(({ key }) => key.length));
   const rows = rowsOf(menu)
     .map(viewOf)
-    .map(({ key, value }, at) => line([marker(at === menu.index), { text: `${key.padEnd(width)}  `, bold: at === menu.index }, value], size, at === menu.index));
+    .map(({ key, value }, at) => line([popupMarker(at === menu.index), { text: `${key.padEnd(width)}  `, bold: at === menu.index }, value], size, at === menu.index));
   return { rows, selected: menu.index };
 }
 
@@ -143,9 +142,7 @@ export function menuLines(menu: Menu, size: number, height: number): Line[] {
   const view = viewOf(row);
   const notes = [line([], size), ...broken(view.note, size).map((text) => line([{ text, color: "muted" }], size)), ...error];
   const { rows, selected } = linesOf(menu, view, size);
-  const room = Math.max(1, height - notes.length);
-  const top = Math.floor(selected / room) * room;
-  return [...rows.slice(top, top + room), ...notes];
+  return [...pageOf(rows, selected, height - notes.length), ...notes];
 }
 
 /**

@@ -3,7 +3,8 @@ import { type Hint, hintParts, type Line, line, type Part, widthOf, wrapParts } 
 import { type Act, type Form, formKeys, formLines, formTitle } from "./form/edit.ts";
 import { type ActionItem, isItemId } from "./form/action.ts";
 import type { Stop } from "./form/fields.ts";
-import { type Menu, menuKeys, menuLines, menuTitle } from "./menu.ts";
+import { type ColumnChoice, choiceLines } from "./config/columns.ts";
+import { type Menu, menuKeys, menuLines, menuTitle } from "./config/menu.ts";
 import type { Token } from "./theme/theme.ts";
 import type { Item, Opened } from "./tree.ts";
 
@@ -22,7 +23,7 @@ export function paneOf(opened: Opened): Extract<Pane, { kind: "detail" }> {
 /** The act of a form that opens the editor: a text of an Issue or a Project with its draft, or the body of a new Issue. */
 export type EditorAct = Extract<Act, { kind: "editor" | "create" }>;
 /**
- * What the board shows and how it reads keys. The help, the config menu, the form of an edit of a Project, of a new Issue, or of a delete,
+ * What the board shows and how it reads keys. The help, the config menu, the choice of the columns, the form of an edit of a Project, of a new Issue, or of a delete,
  * the open field of an Issue, the editor, and a question go back to the pane under them. The key of an answer of the question does what the answer does, and each other key closes
  * the question with the label `other`, for example "no". The editor takes the place of the pane, and its question shows over it, so
  * the text and the cursor stay, and only the key of an answer acts.
@@ -31,6 +32,7 @@ export type Mode =
   | Pane
   | { kind: "help"; under: Pane; offset: number }
   | { kind: "config"; under: Pane; menu: Menu }
+  | { kind: "columns"; under: Pane; choice: ColumnChoice }
   | { kind: "form"; under: Pane; form: Form }
   | { kind: "field"; under: IssuePane; form: Form }
   | { kind: "editor"; under: Pane; act: EditorAct; question: Question | undefined }
@@ -42,10 +44,13 @@ export type Answer = { key: string; label: string; does: () => void };
 /** A text at the left of the last line in place of the keys, until the next key, for example the result of an agent start. */
 export type Notice = { text: string; color?: Token };
 
-/** The lines of a popup with its title. `lines` gives the lines at most `width` cells wide and `height` lines high. */
-export type PopupContent = { title: string; lines: (width: number, height: number) => Line[] };
+/**
+ * The lines of a popup with its title. `lines` gives the lines at most `width` cells wide and `height` lines high. A popup with a `width`
+ * of its own is that many cells wide inside its border and its padding and stands at the left, so the end of each line of the list shows.
+ */
+export type PopupContent = { title: string; width?: number; lines: (width: number, height: number) => Line[] };
 
-/** The cells inside the border and the padding of the popup, in a terminal `columns` wide with `height` lines between the header and the rule. */
+/** The most cells inside the border and the padding of a popup, in a terminal `columns` wide with `height` lines between the header and the rule. */
 export function popupRoom(columns: number, height: number): { width: number; height: number } {
   return { width: Math.min(columns - 4, 100) - 4, height: height - 2 };
 }
@@ -63,6 +68,7 @@ export function placeOf(mode: Mode): Pane | Extract<Mode, { kind: "help" | "edit
     case "editor":
       return mode;
     case "config":
+    case "columns":
     case "form":
     case "field":
     case "question":
@@ -76,9 +82,11 @@ export function detailOf(mode: Mode): Extract<Pane, { kind: "detail" }> | undefi
   return shown.kind === "detail" ? shown : undefined;
 }
 
-/** The popup of the mode: the config menu, or the form of an edit of a Project, of a new Issue, of a delete, or of an action. The open field of an Issue shows in its pane. */
+/** The popup of the mode: the config menu, the choice of the columns, or the form of an edit of a Project, of a new Issue, of a delete, or of an action. The open field of an Issue shows in its pane. */
 export function popupOf(mode: Mode): PopupContent | undefined {
   if (mode.kind === "config") return { title: menuTitle(mode.menu), lines: (width, height) => menuLines(mode.menu, width, height) };
+  // The width holds the keys on the last line of the popup.
+  if (mode.kind === "columns") return { title: " Columns ", width: 30, lines: (width, height) => choiceLines(mode.choice, width, height) };
   return mode.kind === "form" ? { title: formTitle(mode.form), lines: (width, height) => formLines(mode.form, width, height) } : undefined;
 }
 
@@ -119,7 +127,7 @@ const short = hintParts([["?", "all keys"], ["q", "quit"]]);
 export function bottomOf({ mode, notice, filter, closed, selected, item }: View): Bottom {
   const keys = (parts: Part[], shrinks = false): Bottom => ({ keys: parts, shrinks });
   const asks = mode.kind === "question" || (mode.kind === "editor" && mode.question !== undefined);
-  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
+  if (notice !== undefined && mode.kind !== "filter" && mode.kind !== "config" && mode.kind !== "columns" && mode.kind !== "form" && mode.kind !== "field" && !asks) return { notice: [{ text: notice.text, color: notice.color ?? "text" }] };
   const asked = ({ text, answers }: Question, more: Hint[] = []) => keys([{ text, color: "warn" }, { text: "  " }, ...hintParts([...answers.map(({ key, label }): Hint => [key === "escape" ? "esc" : key, label]), ...more])]);
   switch (mode.kind) {
     case "filter":
@@ -128,6 +136,8 @@ export function bottomOf({ mode, notice, filter, closed, selected, item }: View)
       return keys(hintParts([["j k wheel", "scroll"], ["other key", "close"], ["q", "quit"]]));
     case "config":
       return keys(hintParts(menuKeys(mode.menu)));
+    case "columns":
+      return keys(hintParts([["j k", "select"], ["esc", "close"]]));
     case "form":
     case "field":
       return keys(hintParts(formKeys(mode.form)));
@@ -147,7 +157,9 @@ export function bottomOf({ mode, notice, filter, closed, selected, item }: View)
       if (selected?.kind === "hand") return keys(hintParts([["t", "tab"], ["s", "end"], ["?", "all keys"], ["q", "quit"]]), true);
       const group = selected?.kind === "owner" || selected?.kind === "repo" ? selected : undefined;
       const enter = group === undefined ? "open" : `${group.open ? "close" : "open"} ${group.kind === "owner" ? "owner" : "Repo"}`;
-      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${closed ? "hide" : "show"} closed`], ["?", "all keys"], ["q", "quit"]]), true);
+      // With the long `enter` of an owner line, one more key does not fit in 80 cells, so the line of a group does not name `c`.
+      const columns: Hint[] = group === undefined ? [["c", "columns"]] : [];
+      return keys(hintParts([["enter", enter], ["/", "filter"], ["d", `${closed ? "hide" : "show"} closed`], ...columns, ["?", "all keys"], ["q", "quit"]]), true);
   }
 }
 
