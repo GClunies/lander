@@ -2,11 +2,12 @@
 // A fake rex for the tests of src/harness/rex.ts. It writes the arguments of each call as one JSON line to the file `calls` in the folder
 // LANDER_FAKE_REX, and `session.list` gives the file `sessions.json` there. A new window or a new session gets one new block. The client
 // action fails with the message of the file `client-error` there, as Rex fails it when the app has Remote Control off. With the file
-// `gone` there, the tab is gone: Rex fails its close and its inspect. `session.view` gives the session from the file `views.json` there,
-// a map from session ID to view, and fails for a session that the map has not, and `session kill` closes nothing. With the file
-// `sessions-after.json` there, the session closes before a new window opens: the new window fails with `session_not_found`, and
-// `sessions-after.json` becomes the list of sessions.
-import { appendFileSync, existsSync, readFileSync, renameSync } from "node:fs";
+// `gone` there, the tab is gone: Rex fails its close and its inspect. `blocks.json` maps a block ID to its `block inspect` reply, or
+// `null` to fail inspection for that block only. `do` writes `REX_CLIENT` from its environment to `rex-client`. `session.view` gives
+// the session from the file `views.json` there, a map from session ID to view, and fails for a session that the map has not, and
+// `session kill` closes nothing. With the file `sessions-after.json` there, the session closes before a new window opens: the new
+// window fails with `session_not_found`, and `sessions-after.json` becomes the list of sessions.
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const folder = Bun.env.LANDER_FAKE_REX ?? "";
@@ -37,9 +38,19 @@ else if (has("api", "session.create")) answer({ session_id: "session:made", init
 else if (has("block", "focus")) process.exit(0);
 else if (has("block", "close") || has("block", "inspect")) {
   if (gone) fail("the block is gone", 1);
-  if (has("block", "inspect")) answer({ session_id: "session:of-tab", block: { block_id: args.at(-2), window_id: "window:of-tab" } });
-} else if (has("do") && existsSync(clientError)) {
-  console.error(readFileSync(clientError, "utf8"));
-  process.exit(1);
-}
-else if (!has("do")) process.exit(1);
+  if (has("block", "inspect")) {
+    const id = args.at(-2) ?? "";
+    const blocksFile = join(folder, "blocks.json");
+    const blocks = existsSync(blocksFile) ? JSON.parse(readFileSync(blocksFile, "utf8")) : {};
+    if (Object.hasOwn(blocks, id)) {
+      if (blocks[id] === null) fail("the block is gone", 1);
+      answer(blocks[id]);
+    } else answer({ session_id: "session:of-tab", block: { block_id: id, window_id: "window:of-tab" } });
+  }
+} else if (has("do")) {
+  writeFileSync(join(folder, "rex-client"), Bun.env.REX_CLIENT ?? "");
+  if (existsSync(clientError)) {
+    console.error(readFileSync(clientError, "utf8"));
+    process.exit(1);
+  }
+} else process.exit(1);

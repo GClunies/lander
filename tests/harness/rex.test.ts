@@ -42,11 +42,15 @@ function rexIn(folder: string): string {
 function rexWith(sessions: readonly Session[]) {
   const folder = scratchFolder("lander-rex-");
   writeFileSync(join(folder, "sessions.json"), JSON.stringify({ sessions }));
+  const base = { ...Bun.env };
+  delete base.REX_BLOCK;
+  delete base.REX_CLIENT;
   return {
     folder,
-    run: (call: string): Promise<string> =>
+    run: (call: string, env?: Record<string, string | undefined>): Promise<string> =>
       runScript(`import { closeEmptySessions, closeTab, focusTab, openTab } from ${rexModule};\ntry { console.log(String(await ${call})); } catch (error) { console.log(error.message); }`, {
-        ...Bun.env,
+        ...base,
+        ...env,
         PATH: `${join(import.meta.dir, "bin")}:${Bun.env.PATH}`,
         LANDER_FAKE_REX: folder,
       }),
@@ -241,18 +245,51 @@ test("closeTab closes the tab, and a tab that Rex cannot find is closed already"
   expect(gone.calls()).toEqual([close, ["block", "inspect", "-s", "block:tab", "block:tab", "--json"]]);
 });
 
-test("focusTab focuses the tab, then has the Rex app show the session and the window of the tab", async () => {
+const pane = "block:board";
+const inspectPane = ["block", "inspect", "-s", pane, pane, "--json"];
+const selectTab = ["do", "session.select", "session_id=session:of-tab", "window_id=window:of-tab"];
+const selectOnBoard = ["-C", "client:board", ...selectTab];
+const board = { block: { owner: "client:board" } };
+
+test.each<[string, Record<string, string | undefined>, string[][], string[]]>([
+  ["REX_BLOCK is unset", {}, [], selectTab],
+  ["REX_BLOCK is empty", { REX_BLOCK: "" }, [], selectTab],
+  ["REX_CLIENT is set", { REX_BLOCK: pane, REX_CLIENT: "client:other" }, [], selectTab],
+  ["REX_CLIENT is a non-empty space", { REX_BLOCK: pane, REX_CLIENT: " " }, [], selectTab],
+  ["only REX_BLOCK is set", { REX_BLOCK: pane }, [inspectPane], selectOnBoard],
+  ["REX_CLIENT is empty and REX_BLOCK is set", { REX_BLOCK: pane, REX_CLIENT: "" }, [inspectPane], selectOnBoard],
+])("focusTab focuses the tab and shows its session and window when %s", async (_, env, inspections, select) => {
   const rex = rexWith([]);
-  expect(await rex.run(`focusTab("block:tab")`)).toBe("undefined");
+  writeFileSync(join(rex.folder, "blocks.json"), JSON.stringify({ [pane]: board }));
+  expect(await rex.run(`focusTab("block:tab")`, env)).toBe("undefined");
   expect(rex.calls()).toEqual([
     ["block", "focus", "-s", "block:tab", "block:tab"],
     ["block", "inspect", "-s", "block:tab", "block:tab", "--json"],
-    ["do", "session.select", "session_id=session:of-tab", "window_id=window:of-tab"],
+    ...inspections,
+    select,
   ]);
+  expect(readFileSync(join(rex.folder, "rex-client"), "utf8")).toBe(env.REX_CLIENT ?? "");
 });
 
-test("focusTab fails with the message of Rex when the Rex app cannot show the tab", async () => {
+test.each([
+  ["inspection fails", null],
+  ["the pane has no Rex client ID", { block: {} }],
+  ["the Rex client ID is empty", { block: { owner: "" } }],
+])("focusTab falls back to untargeted session.select when %s", async (_, view) => {
   const rex = rexWith([]);
+  writeFileSync(join(rex.folder, "blocks.json"), JSON.stringify({ [pane]: view }));
+  expect(await rex.run(`focusTab("block:tab")`, { REX_BLOCK: pane })).toBe("undefined");
+  expect(rex.calls().slice(-2)).toEqual([inspectPane, selectTab]);
+});
+
+test.each([
+  ["targeted to the invoking pane client", board, { REX_BLOCK: pane }, [inspectPane, selectOnBoard]],
+  ["untargeted after inspection fails", null, { REX_BLOCK: pane }, [inspectPane, selectTab]],
+  ["untargeted when REX_BLOCK is unset", board, {}, [selectTab]],
+])("focusTab fails with the message of Rex when session.select fails %s", async (_, view, env, tail) => {
+  const rex = rexWith([]);
+  writeFileSync(join(rex.folder, "blocks.json"), JSON.stringify({ [pane]: view }));
   writeFileSync(join(rex.folder, "client-error"), "Error: the client action session.select needs Remote Control\n");
-  expect(await rex.run(`focusTab("block:tab")`)).toBe("The Rex app did not show the tab block:tab: Error: the client action session.select needs Remote Control");
+  expect(await rex.run(`focusTab("block:tab")`, env)).toBe("The Rex app did not show the tab block:tab: Error: the client action session.select needs Remote Control");
+  expect(rex.calls().slice(-tail.length)).toEqual(tail);
 });

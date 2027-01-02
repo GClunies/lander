@@ -146,19 +146,40 @@ export async function typeInto(block: RexBlockId, data: string): Promise<void> {
   if (code !== 0) throw new Error(`Rex typed no text into the tab ${block}: ${errors.trim()}`);
 }
 
+/** The session, window, and Rex client IDs of a Rex block from `rex block inspect --json`. */
+type InspectedBlock = {
+  readonly sessionId: string | undefined;
+  readonly windowId: string | undefined;
+  readonly clientId: string | undefined;
+};
+
+/** Inspects a Rex block at the boundary and returns its non-empty session, window, and Rex client IDs. */
+async function inspectBlock(block: string): Promise<{ readonly data: InspectedBlock | undefined; readonly errors: string }> {
+  const inspected = await rex("block", "inspect", "-s", block, block, "--json");
+  const raw: unknown = inspected.code === 0 ? JSON.parse(inspected.output) : undefined;
+  if (!isTable(raw) || !isTable(raw.block)) return { data: undefined, errors: inspected.errors };
+  const nonEmpty = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+  return {
+    data: { sessionId: nonEmpty(raw.session_id), windowId: nonEmpty(raw.block.window_id), clientId: nonEmpty(raw.block.owner) },
+    errors: inspected.errors,
+  };
+}
+
 /**
- * Moves the focus of Rex to the tab, and has the Rex app show its session and its window. `block focus` does not make the app show
- * another session, and the client action `session.select` does. A client action fails when the app has Remote Control off, or when more
- * than one app is connected, and the error gives the message of Rex.
+ * Moves the focus of Rex to the tab and runs the client action `session.select` for its session and window, because `block focus`
+ * does not make the Rex app show another session. When `REX_CLIENT` is non-empty, it omits `-C` without inspecting `REX_BLOCK` so
+ * Rex honors `REX_CLIENT`. When `REX_CLIENT` is unset or empty and `REX_BLOCK` is non-empty, it inspects `REX_BLOCK` right before
+ * `session.select` and passes `-C` with its `.block.owner` client ID when non-empty. Otherwise it runs untargeted `session.select`.
+ * A client action fails when the app has Remote Control off, or when more than one app is connected and no client was targeted, and
+ * the error gives the message of Rex.
  */
 export async function focusTab(block: RexBlockId): Promise<void> {
   const focused = await rex("block", "focus", "-s", block, block);
   if (focused.code !== 0) throw new Error(`Rex could not focus the tab ${block}: ${focused.errors.trim()}`);
-  const inspected = await rex("block", "inspect", "-s", block, block, "--json");
-  const tab: unknown = inspected.code === 0 ? JSON.parse(inspected.output) : undefined;
-  const windowId = isTable(tab) && isTable(tab.block) ? tab.block.window_id : undefined;
-  if (!isTable(tab) || typeof tab.session_id !== "string" || typeof windowId !== "string") throw new Error(`Rex could not inspect the tab ${block}: ${inspected.errors.trim()}`);
-  const shown = await rex("do", "session.select", `session_id=${tab.session_id}`, `window_id=${windowId}`);
+  const { data: tab, errors } = await inspectBlock(block);
+  if (tab?.sessionId === undefined || tab.windowId === undefined) throw new Error(`Rex could not inspect the tab ${block}: ${errors.trim()}`);
+  const client = !Bun.env.REX_CLIENT && Bun.env.REX_BLOCK ? (await inspectBlock(Bun.env.REX_BLOCK)).data?.clientId : undefined;
+  const shown = await rex(...(client === undefined ? [] : ["-C", client]), "do", "session.select", `session_id=${tab.sessionId}`, `window_id=${tab.windowId}`);
   if (shown.code !== 0) throw new Error(`The Rex app did not show the tab ${block}: ${shown.errors.trim()}`);
 }
 
