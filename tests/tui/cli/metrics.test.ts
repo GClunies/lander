@@ -26,7 +26,7 @@ function agent(world: Awaited<ReturnType<typeof scene>>, id: number, harness: st
 
 /** Writes the signal of the merge of the PR of acme/data, which telemetry writes with the merge, at the time that telemetry saw it. */
 function mergeSignal(world: Awaited<ReturnType<typeof scene>>, id: number, number: number, sha: string, observedAt: number) {
-  const pull = { pull_request_id: id, issue_id: null, fact: `PR ${number} merged as ${sha}`, url: `https://github.com/acme/data/pull/${number}`, step: "merged" } as const;
+  const pull = { origin: "GitHub", action: null, pull_request_id: id, issue_id: null, fact: `PR ${number} merged as ${sha}`, url: `https://github.com/acme/data/pull/${number}`, step: "merged" } as const;
   recordSignal(world.db, { ...pull, source_id: pullSourceId("acme/data", number, "merged", sha), observed_at: observedAt });
 }
 

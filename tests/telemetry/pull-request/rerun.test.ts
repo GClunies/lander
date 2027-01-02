@@ -45,7 +45,7 @@ test("one confirm sends only the failed jobs and the poll follows the next attem
   expect(requests).toEqual([`GET ${path}`, post, `GET ${path}`]);
   expect(result()).toMatchObject({ outcome: "done", accepted_at: expect.any(Number), sent_at: expect.any(Number) });
   expect(stored()).toEqual({ attempt: 2, state: "running" });
-  expect(db.query("SELECT step FROM signal WHERE source_id = 'workflow_run:17:2:running'").get()).toEqual({ step: "qa" });
+  expect(db.query("SELECT step FROM signal WHERE source_id = 'workflow_run:17:2:running:1'").get()).toEqual({ step: "qa" });
   run.attempt = 2;
   run.progress = "success";
   await polls.poll(db);

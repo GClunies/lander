@@ -48,7 +48,9 @@ test(
       observed_at: Date.now(),
       pull_request_id: null,
       issue_id: 40,
-      fact: "Reply with the word two and nothing else",
+      origin: "GitHub",
+      fact: "A comment on #40 asks for a reply",
+      action: "Reply with the word two and nothing else",
       url: "https://github.com/acme/data/issues/40#issuecomment-1",
       step: "review",
     });

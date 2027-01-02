@@ -9,6 +9,7 @@ import { prepareAgent, resumeAgent, type Target } from "../../../src/telemetry/a
 import { prepareEnd } from "../../../src/telemetry/end.ts";
 import { writeTrackers } from "../../../src/telemetry/tracker/write.ts";
 import { scene, startAgent } from "../scene.ts";
+import { signals } from "../tracker/issues/given.ts";
 import { inStatus, syncWorld, trackerIssue } from "../tracker/model.ts";
 
 const issue = (reference: string): Target => ({ kind: "issue", reference });
@@ -170,15 +171,16 @@ test("a status that the user sets in Lander after the start stays, also when it 
   expect(statusOf("github", "i14")).toBe("Backlog");
 });
 
-test("the started status gives the agent no signal, and a later change of a person gives one", async () => {
+test("the started status gives no signal, and a later status change by a person gives one only to the board", async () => {
   const { db, control, write, setAndRead } = await starting();
   const { id } = await startAgent(control, issue("#14"));
-  const facts = () => undeliveredSignals(db, id).map(({ fact }) => fact);
-  const before = facts();
+  const before = signals(db);
+  const pending = undeliveredSignals(db, id);
   await write();
-  expect(facts()).toEqual(before);
+  expect(signals(db)).toEqual(before);
   setAndRead("github", "i14", "Backlog");
-  expect(facts()).toEqual([...before, "#14 changed"]);
+  expect(signals(db)).toEqual([...before, "#14 changed"]);
+  expect(undeliveredSignals(db, id)).toEqual(pending);
 });
 
 test("a blocked Issue of a Project keeps its status after its PR closes with no merge", async () => {

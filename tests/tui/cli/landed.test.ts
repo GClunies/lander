@@ -37,9 +37,9 @@ async function landedHome() {
     INSERT INTO evidence (qa_run_id, command, output) VALUES (1, 'bun test', '12 pass'), (2, 'curl -fsS https://example.com/health', 'ok');
     INSERT INTO check_run (pull_request_id, commit_sha, name, state) VALUES (1, '${merge14}', 'test', 'failed'), (2, 'h20', 'test', 'passed');
     INSERT INTO workflow_run (source_id, github_repo, workflow, branch, commit_sha, state) VALUES ('w1', 'acme/data', '.github/workflows/ci.yml', 'main', '${merge14}', 'passed');
-    INSERT INTO signal (source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES
-      ('pull_request:acme/data#12:merged:${merge14}', 'merged', ${Date.parse("2026-12-24T12:00:00Z")}, 1, NULL, 'PR 12 merged', 'https://github.com/acme/data/pull/12'),
-      ('pull_request:acme/web#20:merged:${merge20}', 'merged', ${Date.parse("2026-12-23T09:30:00Z")}, 2, NULL, 'PR 20 merged', 'https://github.com/acme/web/pull/20');
+    INSERT INTO signal (origin, source_id, step, observed_at, pull_request_id, issue_id, fact, url) VALUES
+      ('GitHub', 'pull_request:acme/data#12:merged:${merge14}', 'merged', ${Date.parse("2026-12-24T12:00:00Z")}, 1, NULL, 'PR 12 merged', 'https://github.com/acme/data/pull/12'),
+      ('GitHub', 'pull_request:acme/web#20:merged:${merge20}', 'merged', ${Date.parse("2026-12-23T09:30:00Z")}, 2, NULL, 'PR 20 merged', 'https://github.com/acme/web/pull/20');
   `);
   db.close();
   return home;

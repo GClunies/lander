@@ -48,6 +48,7 @@ export const reviews = z.array(
       node_id: z.string(),
       user,
       state: z.enum(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"]),
+      body: z.string().nullish(),
       submitted_at: time,
       html_url: z.string(),
     }),

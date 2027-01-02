@@ -176,7 +176,7 @@ Turn on these built-in workflows of a GitHub Project, in the Workflows menu of t
 lander
 ```
 
-The board opens. When telemetry does not run, the board starts it in the background. Telemetry polls GitHub and Linear every 60 seconds, and it delivers each new signal to its agent. It keeps running after you quit the board with `q`, and after you close the tab of the board. So each agent gets its signals also when no board is open.
+The board opens. When telemetry does not run, the board starts it in the background. Telemetry polls GitHub and Linear every 60 seconds. It stores each signal and shows it on the board. It sends a signal to your agent only when the agent must act. It keeps running after you quit the board with `q`, and after you close the tab of the board. So each agent gets its signals also when no board is open.
 
 One telemetry process runs at a time. Telemetry that the board starts has no terminal. It writes its output and its warnings to `~/.local/share/lander/telemetry.log`. Before each poll, a log of more than 1,000,000 bytes keeps only its newer half.
 
@@ -188,7 +188,19 @@ These commands control telemetry:
 | `lander telemetry stop` | Stops telemetry cleanly. Telemetry starts no new poll, delivery, or resume. It waits up to 30 seconds for each delivery and resume that runs. The command prints what telemetry waits for, and it waits until telemetry stops. |
 | `lander telemetry` | Runs telemetry in the foreground of the terminal. A second start prints `Telemetry runs already.` and stops. |
 
-A stop loses no signal. Each line of a delivery starts with the ID of its signal, for example `[signal 7]`. If telemetry stops during a delivery, it cannot know if the harness got the fact. So the next telemetry process delivers the signal again, and the line ends with `(can be a repeat: telemetry stopped during its delivery)`. An agent can get one fact two times, but it never misses a fact, and it can tell a repeat from a new signal with the same text.
+Each message starts with one line that tells you who sent it. A blank line separates the signals in the message.
+
+```text
+[Lander] Automatic message, not from the user.
+
+Signal <id> from <origin>, for <target>: <fact>
+Do: <next step>
+Link: <url>
+```
+
+The origin is GitHub, Linear, or Lander. The target is the Issue key or `your request`. For a promotion PR, the signal names each Issue that the PR carries for that agent. A fact about the head commit of a PR names the commit. If a push replaces it, the agent gets no CI signal for the old commit. A failed run on the merge commit still goes to the agent.
+
+If telemetry stops during a delivery, it cannot know if the harness got the signal. When it sends the signal again, it keeps the same ID and adds `(can be a repeat: telemetry stopped during its delivery)` at the end of the `Signal` line.
 
 The header of the board shows a line when telemetry needs you:
 
@@ -248,7 +260,9 @@ The line of each Repo names the columns of its Issues:
 
 `Phase` shows the symbol of the phase, and the header names each symbol with its count. `Status` is the status of the Issue in GitHub or Linear, or its short name from `config.toml`. `Blockers` shows the first open blocker and the count of the others. `PR` says `CI failed`, `conflict`, `can merge`, or `open`. Press `c` to choose the columns and their order. `Assignees` and `Labels` are hidden at first. A column with no value does not show, and on a narrow board `Labels` and `Assignees` leave first, and then `Est`, `Updated`, and `Status`. On a Project line, the bar leaves first and then a long title is cut before the first column, down to no title when only the count fits. In a Project, the Issues that are furthest come first.
 
-Lander also computes a stage for each Issue, which `lander status` shows, and the preview of the selected Issue gives its reason. The stage is `○ ready` before an agent starts, `○ blocked` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview, and the `PR` column says `CI failed`. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab. `● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. A stuck agent stopped its turn, has each signal, and its stage waits for it, or its work is done and only its end moves it, for example while it waits for your yes to end. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends the agent no message, so you choose what to say.
+Lander also computes a stage for each Issue, which `lander status` shows, and the preview of the selected Issue gives its reason. The stage is `○ ready` before an agent starts, `○ blocked` while an open Issue blocks it, and `◐ started` while its agent has no open PR. Each later stage, from `◑ CI` to `✓ landed`, means that a PR is open or merged. After the merge, the Issue waits for each workflow run of the event `push` on the merge commit. It shows `◑ CI` while such a run is the last thing that it waits for, and `◑ CI failed` as soon as one fails, with the name of the workflow in the preview, and the `PR` column says `CI failed`. Then the agent finds out why the run failed, and runs it again, opens a fix PR, or asks you in its tab.
+
+`● working` means that the agent moves forward. `needs you` means that only you can move the agent, and its glyph gives the reason: `?` a question, `!` a permission or a sign-in, `■` stuck, and `✕` lost contact. An idle agent shows `■ needs you` when no signal waits for delivery and the work waits for the agent, for example while it waits for your yes to end. A signal that needs no action never counts as waiting for delivery. Select the line to see the whole reason in the preview, and press `t` to go to the tab of the agent. Lander sends no message just because the agent is stuck, so you choose what to say.
 
 The detail pane of an Issue shows the same in its `Lifecycle` section: one line with the steps from the agent to done, and one sentence that says what happens now and who acts, for example `The release job failed on main after the merge. The agent works on it.` To see each step with its time and its signals, press `enter` on the heading or click it.
 

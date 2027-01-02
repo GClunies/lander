@@ -35,9 +35,16 @@ export async function until<T>(check: () => T | undefined, what: string): Promis
 }
 
 export const flywheel = join(import.meta.dir, "..", "harness", "flywheel");
-/** The line of the signal of #14, as the agent gets it, and the same line with the mark of a fact that can be a repeat. */
-export const signalLine = "[signal 1] check `test` failed on PR 12: https://github.com/acme/data/pull/12";
-export const markedLine = `${signalLine} (can be a repeat: telemetry stopped during its delivery)`;
+/** The message of #14, with the repeat mark only when the first delivery stopped. */
+const message = (mark: string) => [
+  "[Lander] Automatic message, not from the user.",
+  "",
+  `Signal 1 from GitHub, for #14: check \`test\` failed on PR 12 at h12.${mark}`,
+  "Do: Find out why it failed, and get it to pass.",
+  "Link: https://github.com/acme/data/pull/12",
+].join("\n");
+export const signalLine = message("");
+export const markedLine = message(" (can be a repeat: telemetry stopped during its delivery)");
 /** The delivery row of the signal of #14 while its send runs, and after the harness has the fact. */
 export const sending = [{ signal_id: 1, agent_id: 1, finished: 0 }];
 export const delivered = [{ signal_id: 1, agent_id: 1, finished: 1 }];
@@ -89,7 +96,8 @@ export async function agentHome() {
     INSERT INTO agent (id, repo_id, harness, session, block, folder, started_at) VALUES (1, 1, 'flywheel', '04f6829ec2fe', 'block-14', '${repo}', 1000);
     INSERT INTO work (agent_id, issue_id) VALUES (1, 1);
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 12, 'change', 1, 1500, 'h12', 1500, 'closed');
-    INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('check', 'ci', 2000, 1, 'check \`test\` failed on PR 12', 'https://github.com/acme/data/pull/12');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, fact, action, head_sha, url)
+      VALUES ('check', 'ci', 2000, 1, 'GitHub', 'check \`test\` failed on PR 12 at h12', 'Find out why it failed, and get it to pass', 'h12', 'https://github.com/acme/data/pull/12');
   `);
   db.close();
   const prompts = join(folder, "prompts");

@@ -131,7 +131,9 @@ function link(poll: Poll, promotion: Promotion, merged: MergedPullRequest): void
       observed_at: poll.now(),
       pull_request_id: promotion.id,
       issue_id: null,
+      origin: "Lander",
       fact: `promotion PR ${promotion.number} to ${promotion.rung} carries PR ${merged.number}`,
+      action: "Get the promotion PR ready to merge, and open no second one",
       url: promotion.url,
       step: "qa",
     });
@@ -180,7 +182,9 @@ function recordDeployment(poll: Poll, { next, pullRequest }: Climbing): void {
       observed_at: poll.now(),
       pull_request_id: next.pull_request_id,
       issue_id: null,
+      origin: "Lander",
       fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is live on ${next.rung.name}`,
+      action: "Run the QA, and report it with `lander qa report`",
       url: pullRequest.url,
       step: "qa",
     });
@@ -254,7 +258,9 @@ function recordWait(poll: Poll, config: Config, climb: Climbing): void {
       observed_at: now,
       pull_request_id: next.pull_request_id,
       issue_id: null,
+      origin: "Lander",
       fact: `the merge commit ${short(next.commit)} of PR ${pullRequest.number} is still not live on ${next.rung.name} after ${(intervals * waitInterval) / 60_000} minutes`,
+      action: "Check why, and tell the user only when something looks wrong",
       url: pullRequest.url,
       step: "qa",
     }, next.rung.id);

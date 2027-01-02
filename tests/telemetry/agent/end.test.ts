@@ -8,6 +8,11 @@ import { readWork } from "../../../src/core/work.ts";
 import type { RexBlockId } from "../../../src/harness/contract.ts";
 import { endAbandonedAgents, prepareEnd } from "../../../src/telemetry/end.ts";
 import type { Notification } from "../../../src/telemetry/notify.ts";
+import { superviseAgents } from "../../../src/telemetry/supervise.ts";
+import { pollIssues, sourceMarks } from "../../../src/telemetry/tracker/issues.ts";
+import { fakeGitHub, githubComments } from "../fake-github.ts";
+import { noLinear } from "../tracker/fake-linear.ts";
+import { githubNode, openRead } from "../tracker/issues/given.ts";
 import { billing, epochDays, metricsOf, row, scene, startAgent } from "../scene.ts";
 
 const git = ["-c", "user.name=lander", "-c", "user.email=lander@example.invalid"];
@@ -47,6 +52,32 @@ function rowsOf({ db, control }: Pick<Awaited<ReturnType<typeof scene>>, "db" | 
   };
 }
 
+test("a closed Issue with an open unmerged PR keeps its agent and delivers the ask-the-user signal", async () => {
+  const world = await ended(await scene("", "rungs = []\n", ["acme/data"]));
+  const { db, control, endAll, fake, agent, closeTab } = world;
+  db.run("UPDATE issue SET state = 'open' WHERE id = 1");
+  db.run(
+    "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES ('acme/data', 12, 'change', 1, 1000, 'h1', 1000, 'open')",
+  );
+  const issue = githubNode("acme/data", 14, { id: "i14", state: "CLOSED", title: "One agent for one Issue", body: "## Acceptance criteria\n\n- [ ] A start writes one agent row." });
+  const github = fakeGitHub((request) => {
+    if (request.startsWith("GET /repos/")) return [];
+    if (request.startsWith('POST /graphql {"owner":')) return openRead([]);
+    if (request.startsWith('POST /graphql {"ids":')) return { data: { nodes: [issue] } };
+    return githubComments(request);
+  });
+  await pollIssues(db, { github: github.github, linear: noLinear }, control.config.repos, sourceMarks(), github.failed, control.now);
+  expect(github.failures).toEqual([]);
+  await endAll();
+  const telemetry = superviseAgents(control, () => undefined, undefined, true, () => undefined, closeTab);
+  telemetry.reconcile();
+  await Bun.sleep(30);
+  await telemetry.stop().ended;
+  expect(fake.prompts(agent.agent.session)[1]).toContain("#14 is closed.\nDo: Ask the user how to go on.");
+  await endAll();
+  expect(rowsOf(world).running).toEqual([agent.id]);
+});
+
 test("a poll ends the agent of a closed Issue with no PR: it closes the tab, keeps the branch, writes one end record, keeps the agent row and removes its work, the Issue leaves the work, and lander metrics shows it given up", async () => {
   const world = await ended(await scene());
   const { db, control, agent, folder, sha, closed, notifications, endAll } = world;
@@ -75,7 +106,7 @@ test("a deleted Issue gives the reason deleted, and an agent with a PR stays aft
   await endAll();
   expect(rowsOf(world).running).toHaveLength(1);
   db.run("DELETE FROM pull_request");
-  recordSignal(db, { source_id: deletedIssueSignal("github", "i14"), observed_at: 1, pull_request_id: null, issue_id: 1, fact: "#14 was deleted", url: "https://github.com/acme/data/issues/14", step: "opened" });
+  recordSignal(db, { origin: "GitHub", action: "Ask the user how to go on", source_id: deletedIssueSignal("github", "i14"), observed_at: 1, pull_request_id: null, issue_id: 1, fact: "#14 was deleted", url: "https://github.com/acme/data/issues/14", step: "opened" });
   await endAll();
   expect(rowsOf(world).ends).toEqual([{ agent_id: world.agent.id, issue_id: 1, ended_at: 1_000, reason: "deleted" }]);
   expect(world.notifications[0]?.message).toStartWith("#14 was deleted with no PR of the agent.");
@@ -151,7 +182,7 @@ test("the end of an agent of a Project names each of its Issues and writes one e
   const world = await billing("", false);
   const agent = await startAgent(world.control, { kind: "project", reference: "Billing", repo: undefined });
   world.db.run("UPDATE issue SET state = 'closed' WHERE id IN (21, 22)");
-  recordSignal(world.db, { source_id: deletedIssueSignal("github", "i22"), observed_at: 1, pull_request_id: null, issue_id: 22, fact: "#22 was deleted", url: "https://github.com/acme/data/issues/22", step: "opened" });
+  recordSignal(world.db, { origin: "GitHub", action: "Ask the user how to go on", source_id: deletedIssueSignal("github", "i22"), observed_at: 1, pull_request_id: null, issue_id: 22, fact: "#22 was deleted", url: "https://github.com/acme/data/issues/22", step: "opened" });
   const notifications: Notification[] = [];
   const endAll = () => endAbandonedAgents(world.control, false, async () => undefined, async (notification) => void notifications.push(notification), () => undefined);
   await endAll();
@@ -175,7 +206,7 @@ test("lander metrics counts an Issue of a Project done at its merge while its ag
     "INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read) VALUES ('acme/data', 12, 'change', (SELECT id FROM work WHERE issue_id = 21), 1000, 'h', 1000, 'merged', 'm', 1500, 1)",
   );
   // Telemetry writes the signal of the merge with its row, and the done time is when it saw the merge.
-  const merge = { pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12", step: "merged" } as const;
+  const merge = { origin: "GitHub", action: null, pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12", step: "merged" } as const;
   recordSignal(world.db, { ...merge, source_id: pullSourceId("acme/data", 12, "merged", "m"), observed_at: 1_500 });
   world.db.exec(`
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read)

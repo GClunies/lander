@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
+import { recordUnblocked } from "../../core/project.ts";
 import { followedId, readWorkRows } from "../../core/rows.ts";
 import { deletedIssueSignal } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import { shownIssue, shownProject } from "../../core/work.ts";
 import { type GitHub, GitHubError } from "../github.ts";
-import { githubIssues } from "./github-issues.ts";
-import { signal, version, writeClosedStatus, writeIssues, writeProject, type Writing, type Written } from "./issue-rows.ts";
+import { githubEditTimes, githubIssues } from "./github-issues.ts";
+import { closeAction, issueEdit, signal, version, writeClosedStatus, writeIssues, writeProject, type Writing, type Written } from "./issue-rows.ts";
 import { type Linear, LinearRequestError } from "./linear.ts";
 import { linearIssues } from "./linear-issues.ts";
 import type { FailedRead } from "../process/background.ts";
@@ -79,6 +80,29 @@ async function attempt<T>(poll: Reading, reads: readonly Omit<FailedRead, "error
   }
 }
 
+/** A failed history read leaves the old revisions for the next poll. A successful one settles metadata changes too. */
+async function restoreEdits(poll: Reading, sources: Source[]): Promise<void> {
+  const pending = poll.db.query<{ id: number; source: string; source_id: string; key: string; revision: string }, []>(
+    `SELECT signal.id, issue.source, issue.source_id, issue.key,
+      substr(signal.source_id, length('v40:issue:github:' || issue.source_id || ':') + 1, 20) AS revision
+    FROM signal JOIN issue ON issue.id = signal.issue_id WHERE signal.source_id GLOB 'v40:issue:github:*'`,
+  ).all();
+  const followed = new Set(sources.map(({ source }) => source.toLowerCase()));
+  for (const [sourceId, rows] of Map.groupBy(pending, (row) => row.source_id)) {
+    const source = rows[0]?.source;
+    if (source === undefined || !followed.has(source.toLowerCase())) continue;
+    const history = await attempt(poll, [{ tracker: "github", source, read: "Issues" }], () => githubEditTimes(poll.github, sourceId));
+    if (history === undefined) continue;
+    poll.db.transaction(() => {
+      for (const { id, key, revision } of rows) {
+        const fields = (["title", "body"] as const).filter((field) => history[field].has(revision));
+        const edit = fields.length === 0 ? null : issueEdit(key, fields);
+        poll.db.run("UPDATE signal SET source_id = substr(source_id, 5), fact = coalesce(?, fact), action = ? WHERE id = ?", [edit?.fact ?? null, edit?.action ?? null, id]);
+      }
+    })();
+  }
+}
+
 /** Writes each new PR of each Issue that has an agent, so that telemetry follows the PR. An Issue with no agent has no PR row. */
 async function linkPullRequests(poll: Reading, tracker: TrackerName, issues: TrackerIssue[]): Promise<void> {
   const workOf = poll.db.query<{ id: number }, [string, string]>(
@@ -127,7 +151,7 @@ function closeGone(poll: Writing, tracker: TrackerName, row: Gone, answer: Curre
     issue.source_id === row.source_id && issue.key === row.key
       ? `${row.key} is in ${issue.source}, which the config does not name`
       : `${row.key} moved to ${issue.source} as ${issue.key}`;
-  return { close: { source_id: `${id}:${version(issue.updated_at, values)}`, fact } };
+  return { close: { source_id: `${id}:closed:${version(issue.updated_at, values)}`, fact } };
 }
 
 /**
@@ -162,7 +186,7 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], u
   // The read by ID reads the rows of each source at once, so a failure is a failed read of the Issues of each of them.
   const goneReads = [...new Set(gone.map((row) => row.source))].map((source) => ({ tracker: tracker.name, source, read: "Issues" as const }));
   const answers = gone.length === 0 ? new Map<string, Current>() : await attempt(poll, goneReads, () => tracker.current(gone.map((row) => row.source_id)));
-  const written = poll.db.transaction(() => {
+  const written = recordUnblocked(poll.db, poll.now, () => {
     const writes = [...open];
     for (const row of gone) {
       const verdict = closeGone(poll, tracker.name, row, answers?.get(row.source_id), reads);
@@ -171,12 +195,12 @@ async function pollTracker(poll: Reading, tracker: Tracker, sources: Source[], u
       else {
         // Only the state changes, so the row keeps its history.
         poll.db.run("UPDATE issue SET state = 'closed' WHERE id = ?", [row.id]);
-        signal(poll, { ...verdict.close, issue_id: row.id, url: row.url, step: "opened" });
+        signal(poll, tracker.name, { ...verdict.close, issue_id: row.id, action: closeAction(poll.db, row.id), url: row.url, step: "opened" });
       }
     }
     writeIssues(poll, tracker.name, writes, repoIds);
     return writes;
-  }).immediate();
+  });
   await linkPullRequests(poll, tracker.name, written.map(({ issue }) => issue));
 }
 
@@ -334,6 +358,7 @@ export async function pollIssues(
     const full = checked.filter((source) => !source.unchanged);
     const unchanged = new Set(checked.filter((source) => source.unchanged).map(({ source }) => source.toLowerCase()));
     // A Tracker with no source can still have rows in a Repo of the config, which close. With no row, it sends no request.
+    if (tracker.name === "github" && full.length > 0) await restoreEdits(poll, full);
     await pollTracker(poll, tracker, full, unchanged, repoIds);
     await refreshClosed(poll, tracker, full);
     if (full.length > 0) await pollProjects(poll, tracker, repoIds);

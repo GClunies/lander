@@ -50,9 +50,9 @@ describe("a poll of GClunies/lander PR 29", async () => {
     expect(signals(db)).toEqual([
       "GClunies commented on PR 29",
       "PR 29 merged as 0787d90",
-      "check `checks` passed on PR 29",
+      "check `checks` passed on PR 29 at da7a11b",
       "check `checks` passed on the merge commit 0787d90 of PR 29",
-      "check `title` passed on PR 29",
+      "check `title` passed on PR 29 at da7a11b",
       "check `title` was skipped on the merge commit 0787d90 of PR 29",
       "workflow `.github/workflows/ci.yml` passed on `feat/data-model` at da7a11b",
       "workflow `.github/workflows/ci.yml` passed on `main` at 0787d90",
@@ -87,7 +87,7 @@ test("a PR whose head commit is the merge commit of another PR gets the signals 
   db.run("INSERT INTO pull_request (id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state) VALUES (2, 'GClunies/lander', 30, 'change', 1, 0, ?, 0, 'open')", [merge]);
   await fakeGitHub((request) => responses[request]).poll(db);
   const checks = db.query<{ fact: string }, []>("SELECT fact FROM signal WHERE fact LIKE 'check %' AND pull_request_id = 2 ORDER BY fact").all();
-  expect(checks.map(({ fact }) => fact)).toEqual(["check `checks` passed on PR 30", "check `title` was skipped on PR 30"]);
+  expect(checks.map(({ fact }) => fact)).toEqual(["check `checks` passed on PR 30 at 0787d90", "check `title` was skipped on PR 30 at 0787d90"]);
   expect(signals(db).filter((fact) => fact.includes("on the merge commit 0787d90 of PR 29"))).toHaveLength(2);
 });
 

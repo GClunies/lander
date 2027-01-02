@@ -18,8 +18,8 @@ async function selectFailure(shown: Shown) {
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
     INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, base_branch, merge_sha, push_runs_read)
       VALUES ('acme/data', 12, 'change', 1, 1, 'h1', 1, 'merged', 'main', '${sha}', 1);
-    INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url)
-      VALUES ('pull_request:acme/data#12:merged:${sha}', 'merged', 2, 1, 'PR 12 merged', 'https://github.com/acme/data/pull/12');
+    INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, fact, url)
+      VALUES ('pull_request:acme/data#12:merged:${sha}', 'merged', 2, 1, 'GitHub', 'PR 12 merged', 'https://github.com/acme/data/pull/12');
     INSERT INTO workflow_run (id, source_id, github_repo, workflow, branch, commit_sha, event, state, url)
       VALUES (7, '416', 'acme/data', '${workflow}', 'main', '${sha}', 'push', 'failed', '${url}');
   `);

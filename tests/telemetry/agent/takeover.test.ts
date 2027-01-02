@@ -83,7 +83,7 @@ describe("the PR that a start for a PR names", () => {
       "Lander follows this PR. Its head branch is `fix-migration-race` of the GitHub repository bob/data. Bring that branch into your worktree, and push each change of the PR to it. Open no new PR for this change.",
       "Lander follows another PR for this work, for example a fix PR, only when its head branch is `lander/pr-acme-data-7`, the branch of your worktree. Open each other PR from that branch.",
       "",
-      "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
+      "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander watches GitHub and Linear for you, and sends you a signal when your Issue or PR needs action. Each message starts with `[Lander] Automatic message, not from the user.`, then one block for each signal, with a blank line between blocks: `Signal <id> from <origin>, for <work>: <fact>`, `Do: <next step>`, and `Link: <url>`. A Signal line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
     ]);
     // A PR has no acceptance criteria to owe, so its agent gets no rule that it owes each Issue.
     expect(starts[0]?.prompt).not.toContain("You owe each Issue");
@@ -95,11 +95,11 @@ describe("the PR that a start for a PR names", () => {
     expect(db.query("SELECT id, github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha FROM pull_request").all()).toEqual([
       { id: 1, github_repo: "Acme/Data", number: 7, role: "change", work_id: 1, opened_at: Date.parse("2026-12-10T10:00:00Z"), head_sha: head, head_committed_at: Date.parse("2026-12-10T10:00:00Z"), state: "open", merge_sha: null },
     ]);
-    // The facts of the head come with the row, each observed at the start, so the agent gets each one, and no reconcile before the
+    // The facts of the head come with the row, each observed at the start, so the agent gets each one that needs action, and no reconcile before the
     // first poll finds the PR mergeable.
     expect(db.query("SELECT source_id, step, observed_at, pull_request_id, fact FROM signal ORDER BY id").all()).toEqual([
       { source_id: `pull_request:Acme/Data#7:open:${head}`, step: "pr", observed_at: 1_000, pull_request_id: 1, fact: "PR 7 is open, with the head commit aaaaaaa" },
-      { source_id: "check_run:Acme/Data#7:1:failed", step: "ci", observed_at: 1_000, pull_request_id: 1, fact: "check `test` failed on PR 7" },
+      { source_id: "check_run:Acme/Data#7:1:failed", step: "ci", observed_at: 1_000, pull_request_id: 1, fact: "check `test` failed on PR 7 at aaaaaaa" },
       { source_id: "thread:t1:open:1", step: "review", observed_at: 1_000, pull_request_id: 1, fact: "a review thread on PR 7 is open" },
       { source_id: "comment:c1:2026-12-10T10:05:00Z", step: "review", observed_at: 1_000, pull_request_id: 1, fact: "carol commented in a review thread on PR 7" },
     ]);
@@ -115,9 +115,9 @@ describe("the PR that a start for a PR names", () => {
     await pollPullRequests(db, github.github, () => undefined, () => 2_000);
     recordMergeableFacts(db, control.config, () => 2_000);
     expect(db.query("SELECT step, fact FROM signal WHERE observed_at = 2000 ORDER BY id").all()).toEqual([
-      { step: "ci", fact: "check `test` passed on PR 7" },
+      { step: "ci", fact: "check `test` passed on PR 7 at aaaaaaa" },
       { step: "review", fact: "a review thread on PR 7 is resolved" },
-      { step: "merged", fact: "PR 7 is mergeable: CI passed, and each review thread has an answer. Ask the user whether to turn on auto-merge, with the answers this PR only, every PR of this Repo, and no, then record the answer with `lander merge answer https://github.com/Acme/Data/pull/7 pr|repo|no`" },
+      { step: "merged", fact: "PR 7 at aaaaaaa is mergeable: CI passed, and each review thread has an answer" },
     ]);
 
     world.pull = pull7({ state: "closed", merged: true, merge_commit_sha: merge, merged_at: "2026-12-10T11:00:00Z" });

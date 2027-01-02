@@ -49,7 +49,7 @@ async function until(done: () => boolean): Promise<void> {
 
 /** The signal that telemetry writes when it sees the merge of the PR of acme/data. */
 function mergeSignal(db: Database, pullRequestId: number, number: number, commit: string): void {
-  db.run("INSERT INTO signal (source_id, step, observed_at, pull_request_id, fact, url) VALUES (?, 'merged', 1500, ?, ?, ?)", [
+  db.run("INSERT INTO signal (source_id, step, observed_at, pull_request_id, origin, action, fact, url) VALUES (?, 'merged', 1500, ?, 'GitHub', NULL, ?, ?)", [
     `pull_request:acme/data#${number}:merged:${commit}`,
     pullRequestId,
     `PR ${number} merged as ${commit.slice(0, 7)}`,
@@ -158,8 +158,7 @@ async function climbing(toml = '[gates]\npromote_prod = "auto"\n\n[harness.flywh
     await Bun.sleep(30);
   };
   const stageOf = () => readWork(scenery.db, scenery.control.config).issues[0]?.stage;
-  /** The fact and the link of each line of each delivery, with no ID of the signal, because the order of the signals of a climb does not matter here. */
-  const facts = () => scenery.fake.prompts(agent.session).slice(1).flatMap((message) => message.split("\n").map((line) => line.replace(/^\[signal \d+\] /, "")));
+  const facts = () => scenery.fake.prompts(agent.session).slice(1);
   return { ...scenery, id, world, github, merge, warnings, telemetry, poll, stageOf, facts, writes };
 }
 
@@ -210,7 +209,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   world.branches.develop?.push(merge);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa", rung: "dev", climb: rung(1, "dev"), reason: "live on dev, waiting for the QA report" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 is live on dev: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((message) => message.includes("the merge commit aaaaaaa of PR 12 is live on dev.")));
   // The status of each rung goes out one time, so the next poll writes nothing.
   await poll();
   expect(writes).toEqual(["In QA (dev) on i14"]);
@@ -218,7 +217,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   expect(recordQaReport(db, { reference: issueUrl, rung: "dev", result: "pass", evidence }, control.config.repos, 3_000)).toEqual({ key: "#14", commit: merge });
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "dev", next: rung(2, "staging"), waits: { kind: "agent" }, reason: "QA passed on dev, waiting for staging" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to staging: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((message) => message.includes("the merge commit aaaaaaa of PR 12 can go to staging.\nDo: Promote it.")));
 
   world.branches.staging?.push(merge);
   await poll();
@@ -226,7 +225,7 @@ test("a pass on each rung in order moves the Issue to the promotion of the next 
   recordQaReport(db, { reference: "#14", rung: "staging", result: "pass", evidence: [{ command: "./scripts/qa.sh", output: "12 checks passed" }, ...evidence] }, control.config.repos, 3_000);
   await poll();
   expect(stageOf()).toEqual({ kind: "qa-passed", rung: "staging", next: rung(3, "prod"), waits: { kind: "agent" }, reason: "QA passed on staging, waiting for prod" });
-  await until(() => facts().includes("the merge commit aaaaaaa of PR 12 can go to prod: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((message) => message.includes("the merge commit aaaaaaa of PR 12 can go to prod.\nDo: Promote it.")));
 
   world.branches.main?.push(merge);
   await poll();
@@ -363,7 +362,19 @@ test("telemetry runs the QA check of the rung only after a passing QA report for
   expect(db.query("SELECT qa_run_id, exit_code, failure, ran_at FROM qa_check_run").all()).toEqual([{ qa_run_id: 1, exit_code: 0, failure: null, ran_at: 2_000 }]);
   expect(db.query("SELECT step FROM signal WHERE source_id = 'qa_check:1'").get()).toEqual({ step: "qa" });
   expect(db.query("SELECT command, output FROM evidence").all()).toEqual([{ command: evidence[0].command, output: evidence[0].output }]);
-  await until(() => facts().includes("the QA check passed on dev for the merge commit aaaaaaa of PR 12: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((message) => message.includes("the QA check passed")));
+  const signalId = (source: string) => db.query<{ id: number }, [string]>("SELECT id FROM signal WHERE source_id = ?").get(source)?.id;
+  expect(facts()).toContain([
+    "[Lander] Automatic message, not from the user.",
+    "",
+    `Signal ${signalId("qa_check:1")} from Lander, for #14: the QA check passed on dev for the merge commit aaaaaaa of PR 12.`,
+    "Do: Nothing now: the next rung or the end of the work follows.",
+    "Link: https://github.com/acme/data/pull/12",
+    "",
+    `Signal ${signalId(`deployment:2:${merge}`)} from Lander, for #14: the merge commit aaaaaaa of PR 12 is live on staging.`,
+    "Do: Run the QA, and report it with `lander qa report`.",
+    "Link: https://github.com/acme/data/pull/12",
+  ].join("\n"));
   // The pass of the QA check lets the merge commit go on in the same poll, and staging holds it already.
   expect(stageOf()).toEqual({ kind: "qa", rung: "staging", climb: { ...dev, rung: { id: 2, name: "staging" as const } }, reason: "live on staging, waiting for the QA report" });
 
@@ -382,7 +393,15 @@ test("a QA check that exits with another code than 0 is a QA failure with its ex
   expect(await checks()).toEqual([merge]);
   expect(db.query("SELECT exit_code, failure FROM qa_check_run").all()).toEqual([{ exit_code: 3, failure: null }]);
   expect(stageOf()).toEqual({ kind: "qa-failed", rung: "dev", reason: "the QA check failed on dev with exit code 3, waiting for a fix PR" });
-  await until(() => facts().includes("the QA check failed on dev with exit code 3 for the merge commit aaaaaaa of PR 12: https://github.com/acme/data/pull/12"));
+  await until(() => facts().some((message) => message.includes("the QA check failed")));
+  const signal = db.query<{ id: number }, []>("SELECT id FROM signal WHERE source_id = 'qa_check:1'").get();
+  expect(facts()).toContain([
+    "[Lander] Automatic message, not from the user.",
+    "",
+    `Signal ${signal?.id} from Lander, for #14: the QA check failed on dev with exit code 3 for the merge commit aaaaaaa of PR 12.`,
+    "Do: Find the cause, and open a fix PR.",
+    "Link: https://github.com/acme/data/pull/12",
+  ].join("\n"));
   expect(warnings).toEqual([]);
   telemetry.stop();
 }, 30_000);

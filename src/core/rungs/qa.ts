@@ -66,7 +66,9 @@ export function recordQaCheck(db: Database, { qa_run_id, climb, pullRequest }: Q
     observed_at: ranAt,
     pull_request_id: climb.pull_request_id,
     issue_id: null,
+    origin: "Lander",
     fact: `the QA check ${checkPhrase(end, climb.rung.name)} for the merge commit ${climb.commit.slice(0, 7)} of PR ${pullRequest.number}`,
+    action: end.exit_code === 0 ? "Nothing now: the next rung or the end of the work follows" : "Find the cause, and open a fix PR",
     url: pullRequest.url,
     step: "qa",
   });

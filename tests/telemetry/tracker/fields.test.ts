@@ -90,7 +90,7 @@ describe("a change of each field of a GitHub Issue in GitHub", async () => {
       due_date: null,
       estimate: null,
     });
-    expect(db.query("SELECT step, fact FROM signal WHERE observed_at = 2 AND fact LIKE '%#15%' ORDER BY id").all()).toEqual([{ step: "opened", fact: "#15 changed" }, { step: "ready", fact: "#16 blocks #15" }, { step: "opened", fact: "#15 is a sub-issue of #16" }]);
+    expect(db.query("SELECT step, fact FROM signal WHERE observed_at = 2 AND fact LIKE '%#15%' ORDER BY id").all()).toEqual([{ step: "opened", fact: "the title and body of #15 changed" }, { step: "ready", fact: "#16 blocks #15" }, { step: "opened", fact: "#15 is a sub-issue of #16" }]);
     // The board shows #15 under its first Project only, so the read of the text of the Projects by ID leaves out Roadmap.
     const asked = github.requests.findLast(({ request }) => request.startsWith('POST /graphql {"ids":'))?.request;
     expect(asked).toBe(`POST /graphql {"ids":["${lander.id}"]}`);
@@ -230,7 +230,7 @@ describe("a change of each field of a Linear Issue in Linear", async () => {
       due_date: "2026-12-31",
       estimate: { id: "5", name: "5" },
     });
-    expect(lastSignal(db)).toBe("DATA-132 changed");
+    expect(lastSignal(db)).toBe("the title and body of DATA-132 changed");
     const changes = totalChanges(db);
     await poll();
     expect(totalChanges(db)).toBe(changes);

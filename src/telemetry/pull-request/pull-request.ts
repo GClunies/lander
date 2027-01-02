@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import type { Config } from "../../core/config/load.ts";
 import { recordMergeVerdict } from "../../core/merge.ts";
-import { readyAfterMerge } from "../../core/project.ts";
+import { recordUnblocked } from "../../core/project.ts";
 import { followedId, type MergeVerdict, type PullRequestRow, readWorkRows } from "../../core/rows.ts";
-import { pullSourceId, recordSignal, type SignalStep } from "../../core/signal.ts";
+import { pullSourceId, type SignalStep } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import { type GitHub, GitHubError, ownerAndName } from "../github.ts";
 import type { FailedRead } from "../process/background.ts";
@@ -26,24 +26,6 @@ export function writeIfFollowed(db: Database, id: number, write: () => void): vo
   db.transaction(() => {
     if (db.query<{ id: number }, [number]>("SELECT id FROM pull_request WHERE id = ?").get(id) !== null) write();
   }).immediate();
-}
-
-/**
- * Writes one signal for each Issue of an agent that the merge of the PR makes ready, so that its agent gets the fact.
- * Call it in the transaction of the write of the merge. A PR merges one time, so the signal is written one time.
- */
-function readySignals(db: Database, now: () => number, pullRequestId: number): void {
-  for (const issue of readyAfterMerge(db, pullRequestId)) {
-    recordSignal(db, {
-      source_id: `ready:${issue.id}:${pullRequestId}`,
-      observed_at: now(),
-      pull_request_id: null,
-      issue_id: issue.id,
-      fact: `${issue.key} is ready, because no Issue blocks it now`,
-      url: issue.url,
-      step: "ready",
-    });
-  }
 }
 
 function pullState(number: number, pull: z.output<typeof shapes.pull>): { state: "open" | "closed" | "merged"; merge_sha: string | null; merged_at: number | null; fact: string; step: SignalStep } {
@@ -91,7 +73,7 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
     number,
     opened_at: Date.parse(pull.created_at),
     row: { state, head_sha: pull.head.sha, head_committed_at: Date.parse(commit.committer.date), merge_sha, merged_at },
-    change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), fact, url: pull.html_url, step },
+    change: { source_id: pullSourceId(githubRepo, number, state, merge_sha ?? pull.head.sha), origin: "GitHub", fact, action: state === "closed" ? "Ask the user how to go on" : null, url: pull.html_url, step },
     title: pull.title,
     body: pull.body ?? "",
     base: pull.base.ref,
@@ -107,7 +89,7 @@ export async function readPull(github: GitHub, githubRepo: string, number: numbe
 async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Promise<PullRequest & PullFacts> {
   const pull = await readPull(poll.github, pr.github_repo, pr.number);
   const { row, change, base } = pull;
-  poll.db.transaction(() => {
+  recordUnblocked(poll.db, poll.now, () => {
     const { changes } = poll.db
       .query<never, typeof row & { id: number }>(
         "UPDATE pull_request SET state = $state, head_sha = $head_sha, head_committed_at = $head_committed_at, merge_sha = $merge_sha WHERE id = $id AND (state, head_sha, head_committed_at, merge_sha) IS NOT ($state, $head_sha, $head_committed_at, $merge_sha)",
@@ -116,9 +98,8 @@ async function pullRequestState(poll: Omit<Poll, "warn">, pr: PullRequest): Prom
     // After the write of the state, because only a merged PR has a merge time.
     poll.db.query<never, [number | null, number]>("UPDATE pull_request SET merged_at = ?1 WHERE id = ?2 AND merged_at IS NOT ?1").run(row.merged_at, pr.id);
     signal({ db: poll.db, now: poll.now, id: pr.id }, changes, change);
-    if (changes > 0 && row.state === "merged") readySignals(poll.db, poll.now, pr.id);
     recordMergeVerdict(poll.db, pr.id, pull, poll.now);
-  }).immediate();
+  });
   return { ...pr, head_sha: row.head_sha, merge_sha: row.merge_sha, base: row.state === "open" ? base : null };
 }
 
@@ -150,18 +131,17 @@ function recordPullRequest(db: Database, workId: number, pr: PullRead, now: () =
  */
 export async function linkPullRequest(db: Database, github: GitHub, now: () => number, workOf: () => number | undefined, ref: PullRequestRef): Promise<void> {
   const read = await readPull(github, ref.github_repo, ref.number);
-  db.transaction(() => {
+  recordUnblocked(db, now, () => {
     const workId = workOf();
     if (workId === undefined) return;
-    const id = recordPullRequest(db, workId, read, now);
-    if (id !== undefined && read.row.state === "merged") readySignals(db, now, id);
-  }).immediate();
+    recordPullRequest(db, workId, read, now);
+  });
 }
 
 /**
  * Writes the open PR that a start takes over as the change PR of the request, with the signal of its state and the facts of its head that
  * the start read, each observed at the start of the agent. So the first reconcile of telemetry sees the CI and the review threads of
- * that head, and the agent gets each fact. Call it in the transaction of the request. It throws when Lander follows the PR already, for
+ * that head, and the agent gets each fact that needs action. Call it in the transaction of the request. It throws when Lander follows the PR already, for
  * example after a Tracker linked it during the start, so that the transaction writes no request without its PR.
  */
 export function takeOver(db: Database, workId: number, pull: PullRead, facts: FactsWrite, startedAt: number): void {

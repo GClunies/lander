@@ -11,9 +11,17 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - Times are milliseconds since the Unix epoch, in UTC.
 - The rungs of a Repo climb in the order dev, staging, prod. A Repo with no `rung` rows has no QA rungs.
 - A `signal` row has a unique `source_id`, so a second write of the same signal changes nothing.
-- The `delivery` row of a signal and an agent gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so the next delivery sends the fact again with the mark of a repeat. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
+- `signal.origin` names the source of the fact: `GitHub`, `Linear`, or `Lander`. The producer writes the fact in `signal.fact` and the next step in `signal.action`. A null action keeps the signal on the board but out of delivery. A nonempty action gives the text of the `Do:` line.
+- `signal.head_sha` names the head commit that the signal needs for delivery. Telemetry skips a signal when that commit differs from `pull_request.head_sha`. A signal that does not depend on the head commit has null here, so a failure on the merge commit still reaches the agent.
+- Migration 41 rebuilds `signal` once to add `origin`, `action`, and `head_sha`. It keeps the signal IDs, links to rungs, and delivery records, so an earlier signal that still needs action and has no finished delivery can reach its agent after the upgrade. Only this backfill reads the v40 fact formats to recover instructions, Issue changes, and failure details that the old rows did not store separately. It uses source IDs and related rows to identify commits and leaves the head null when it cannot identify one.
+- A workflow run or deployment can concern more than one PR. The signal source IDs are `workflow_run:<run ID>:<attempt>:<state>:<PR ID>` and `deployment_status:<status node ID>:<PR ID>`, where the PR ID is `pull_request.id`. Migration 41 appends that ID to old source IDs with a PR.
+- A v40 GitHub Issue signal that says only that the Issue changed cannot distinguish a text edit from a Project change. Migration 41 prefixes its source ID with `v40:` only if the signal is pending for a running agent and no other signal for that Issue shares the revision, even one already delivered. For a source that Lander follows, `restoreEdits` checks the revision against GitHub history. A failed read leaves the prefix for the next poll. A successful read removes it and gives the signal a new fact and an action only if the title, body, or both changed.
+- Before delivery, `undeliveredSignals` checks the current base verdict for `base:` and calls `currentMergeStage` for held `mergeable:` and `unanswered:` signals. The stage must still be `mergeable` or `in-review`, respectively, for an open promotion PR or for the newest PR of the work if it is open. A close, move, or deletion of an Issue needs no action if telemetry has since read a merged PR for its work.
+- `currentBlockerAction` allows only the latest `ready:` signal for an open Issue with no PR and no active blocker, and only the latest `blocked_by:` signal for each pair still linked by an active blocker. A blocker is active while it is open and has no merged PR. These delivery checks leave the signals on the board.
+- A done signal has source ID `done:<work ID>:<merge commit>` and links to the merged PR. Its action gives the exact `lander end` command with the first Issue URL in work ID order or the merged PR URL for a request. An agent with several Issues waits until all are done before it runs the after-merge steps, writes its closing report, and ends.
+- The `delivery` row of a signal and an agent gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so if the signal still needs delivery, telemetry sends it again with the mark of a repeat at the end of the `Signal` line. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. Telemetry also writes a `check_run` row for each check of the head commit and of the merge commit of each PR, with the commit that the check ran on. Only the rows of the head commit decide CI before the merge. After the merge, only the `workflow_run` rows of the merge commit with the event `push` change a stage, and no `check_run` row of the merge commit does. The `state` of a skipped run is `passed`, and its signal says that it was skipped. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
-- `workflow_run.event` is the event that started the run, for example `push`. Telemetry writes it with the row and never changes it, so a row from before migration 35 has none, also after a new attempt of its run. A new attempt keeps the row of its run and changes its `state`, and each state of each attempt that telemetry reads gives one signal.
+- `workflow_run.event` is the event that started the run, for example `push`. Telemetry writes it with the row and never changes it, so a row from before migration 35 has none, also after a new attempt of its run. A new attempt keeps the row of its run and changes its `state`, and each state of each attempt that telemetry reads gives one signal per PR.
 - `workflow_run.attempt` and `workflow_run.url` hold the latest attempt number and the link to the run. A `workflow_rerun` row names the failed attempt that the user confirmed. Each run has at most one pending re-run. Telemetry records the send before it calls GitHub and the acceptance when GitHub accepts the request. After a restart it checks the run rather than sending the same request again.
 - `pull_request.push_runs_read` is 1 when a read of the push runs of the merge commit that started 60 seconds or more after `merged_at` succeeded, and 0 before that. GitHub starts the runs of a merge some seconds after it, so before such a read, no run can mean that no run has started yet. `stage` has no clock, so the row holds this fact. Migration 35 sets it to null for each PR that merged before it, and the runs of such a PR decide no stage, so no Issue that was done opens again.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
@@ -431,20 +439,6 @@ erDiagram
   issue ||--o{ follow_up : "issue_id"
   agent ||--o{ follow_up : "agent_id"
   write |o--o| follow_up : "write_id"
-  signal {
-    INTEGER id PK
-    TEXT source_id UK "the ID of the change, so a second write changes nothing"
-    INTEGER observed_at
-    INTEGER pull_request_id FK
-    INTEGER issue_id FK
-    TEXT fact "the sentence that the agent gets"
-    TEXT url
-    INTEGER wait_rung_id FK "the rung that the merge commit waits for, for a fact of the wait, or null for a change"
-    TEXT step "the step of the Lifecycle that the signal stands under"
-  }
-  pull_request |o--o{ signal : "pull_request_id"
-  issue |o--o{ signal : "issue_id"
-  rung |o--o{ signal : "wait_rung_id"
   workflow_rerun {
     INTEGER id PK
     INTEGER workflow_run_id FK
@@ -457,6 +451,23 @@ erDiagram
     TEXT reason "why the request was skipped or failed"
   }
   workflow_run ||--o{ workflow_rerun : "workflow_run_id"
+  signal {
+    INTEGER id PK
+    TEXT source_id UK "the ID of the change, so a second write changes nothing"
+    INTEGER observed_at
+    INTEGER pull_request_id FK
+    INTEGER issue_id FK
+    TEXT origin "GitHub, Linear, or Lander"
+    TEXT fact "what happened"
+    TEXT action "the next step, or null for no delivery"
+    TEXT url
+    INTEGER wait_rung_id FK "the rung that the merge commit waits for, for a fact of the wait, or null for a change"
+    TEXT step "the step of the Lifecycle that the signal stands under"
+    TEXT head_sha "the head commit for delivery, or null"
+  }
+  pull_request |o--o{ signal : "pull_request_id"
+  issue |o--o{ signal : "issue_id"
+  rung |o--o{ signal : "wait_rung_id"
 ```
 
 ## Stages

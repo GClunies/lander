@@ -45,7 +45,7 @@ const stopLimit = 30_000;
  * the writes of the stage, the `status` of each rung where a merge commit got live on its Issue and the close of each landed Issue, and
  * sends each pending write. Every 5 minutes on its own schedule, the read of the review queue and the options reads the open PRs of each
  * GitHub repository of the config and the values that a user can pick for each source of the config.
- * It delivers each new signal to its agent, and it reads the agents again and sends the pending writes after each poll and after each
+ * It delivers signals that need action to their agents, and it reads the agents again and sends the pending writes after each poll and after each
  * commit of another process, for example an agent start or a write of the user on the board. A send that settles a move of a Linear Issue
  * ends the wait for the next poll, so the poll writes the moved Issue at once. Before each poll, it reads `config.toml` again when the
  * file changed, so a Repo that the setup adds gets polled with no restart. One process runs for each database file: it listens on the

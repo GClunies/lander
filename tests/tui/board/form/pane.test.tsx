@@ -176,7 +176,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
   setup.mockInput.pressKey("j");
   setup.mockInput.pressKey("k");
   await waitFor((lines) => !lines.some((line) => line.includes("Failed:")));
-  telemetry.run("INSERT INTO signal (source_id, step, observed_at, issue_id, fact, url) VALUES ('s1', 'opened', ?, 2, '#15 changed', 'https://github.com/acme/data/issues/15')", [Date.now()]);
+  telemetry.run("INSERT INTO signal (origin, source_id, step, observed_at, issue_id, fact, url) VALUES ('GitHub', 's1', 'opened', ?, 2, '#15 changed', 'https://github.com/acme/data/issues/15')", [Date.now()]);
   await Bun.sleep(300);
   await setup.renderOnce();
   expect(setup.captureCharFrame().includes("Failed:")).toBe(false);
@@ -229,7 +229,7 @@ test("a write of the board that telemetry settles as failed or skipped shows its
 test("the Lifecycle of an Issue is closed at first, and enter and a click on its heading open and close it for this run, and only for that Issue", async () => {
   using shown = await board();
   const { setup, db, waitFor } = shown;
-  const insert = db.query("INSERT INTO signal (source_id, observed_at, issue_id, fact, url, step) VALUES (?, ?, ?, ?, '', ?)");
+  const insert = db.query("INSERT INTO signal (origin, source_id, observed_at, issue_id, fact, url, step) VALUES ('GitHub', ?, ?, ?, ?, '', ?)");
   // The steps show the time zone of the machine.
   const opened = new Date(2026, 0, 1, 9, 5).getTime();
   insert.run("issue:github:i14:1", opened, 1, "#14 is open", "opened");

@@ -5,8 +5,8 @@ import { type CiState, type CommandEnd, type PullRequestRow, readWorkRows, rungN
 import { pullSourceId, recordSignal } from "./signal.ts";
 import { type FinalStage, isFinal, newestPullRequest, stage } from "./stage.ts";
 
-/** A row of `work` of an agent that has not ended: its ID, and the key of its Issue, or null for a request. */
-type RunningWork = { id: number; key: string | null };
+/** A row of work with the first Issue URL of its agent, in the same order as the first prompt. */
+type RunningWork = { id: number; key: string | null; issue_url: string | null; count: number };
 
 /** The final stage of a done Issue or request, and its newest PR, which merged. */
 type Done = { stage: FinalStage; merged: Extract<PullRequestRow, { state: "merged" }> & { github_repo: string } };
@@ -31,22 +31,26 @@ function doneOf(db: Database, workId: number): Done | undefined {
 export function recordDoneFacts(db: Database, now: () => number): void {
   const work = db
     .query<RunningWork, []>(
-      `SELECT work.id, issue.key FROM work LEFT JOIN issue ON issue.id = work.issue_id
+      `SELECT work.id, issue.key, first_value(issue.url) OVER (PARTITION BY work.agent_id ORDER BY work.id) AS issue_url,
+        count(*) OVER (PARTITION BY work.agent_id) AS count FROM work LEFT JOIN issue ON issue.id = work.issue_id
       WHERE NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = work.agent_id) ORDER BY work.id`,
     )
     .all();
-  for (const { id, key } of work) {
+  for (const { id, key, issue_url, count } of work) {
     const done = doneOf(db, id);
     if (done === undefined) continue;
     const { stage: result, merged } = done;
     const why = result.kind === "landed" ? `PR ${merged.number} merged, and ${result.reason}` : `PR ${merged.number} ${result.reason}`;
+    const url = `https://github.com/${merged.github_repo}/pull/${merged.number}`;
     recordSignal(db, {
       source_id: `done:${id}:${merged.merge_sha}`,
       observed_at: now(),
       pull_request_id: merged.id,
       issue_id: null,
+      origin: "Lander",
       fact: `${key ?? "The request"} is ${result.kind === "landed" ? "landed" : "done"}: ${why}`,
-      url: `https://github.com/${merged.github_repo}/pull/${merged.number}`,
+      action: `${count > 1 ? "When every Issue is done, run" : "Run"} the after-merge steps, write the closing report, and end with \`lander end ${issue_url ?? url}\`, as the first prompt says`,
+      url,
       step: "done",
     });
   }

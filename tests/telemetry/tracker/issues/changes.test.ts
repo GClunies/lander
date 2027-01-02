@@ -1,8 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { undeliveredSignals } from "../../../../src/core/agent.ts";
 import type { Config } from "../../../../src/core/config/load.ts";
 import { openDatabase } from "../../../../src/core/database.ts";
 import { RateLimited } from "../../../../src/telemetry/github.ts";
+import { signalMessage } from "../../../../src/telemetry/prompt.ts";
 import { pollIssues, sourceMarks } from "../../../../src/telemetry/tracker/issues.ts";
 import { linearBefore } from "../before.ts";
 import { fakeGitHub, githubComments, issueRepository, planningStatus, recording } from "../../fake-github.ts";
@@ -112,7 +114,35 @@ test("a new mark reads the source in full: its Issues, the rows that left the op
     { key: "#1", source: "acme/a", title: "A new title", state: "open" },
     { key: "#2", source: "acme/a", title: "Issue 2 of acme/a", state: "closed" },
   ]);
-  expect(signals(db).slice(-2)).toEqual(["#1 changed", "#2 is closed"]);
+  expect(signals(db).slice(-2)).toEqual(["the title of #1 changed", "#2 is closed"]);
+});
+
+test("closing the last blocker without a merge gives one ready signal, also after another poll", async () => {
+  const blocked = githubNode("acme/a", 1, { blockedBy: { nodes: [{ id: second.id }] } });
+  const { given, db, poll } = world({ "acme/a": [blocked, second] });
+  await poll(0);
+  startAgent(db, "#1");
+  const count = signals(db).length;
+  given.open["acme/a"] = [blocked];
+  given.answers.set(second.id, { ...second, state: "CLOSED" });
+  await poll(300_000);
+  await poll(600_000);
+  expect(signals(db).slice(count)).toEqual(["#2 is closed", "#1 is ready, because no Issue blocks it now"]);
+});
+
+test("GitHub deletes an Issue with no merge while its agent runs", async () => {
+  const { given, db, poll } = world({ "acme/a": [second] });
+  await poll(0);
+  startAgent(db, "#2");
+  db.run("UPDATE agent SET block = 'b', folder = '/agent', started_at = 1");
+  given.open["acme/a"] = [];
+  await poll(300_000);
+  const pending = undeliveredSignals(db, 1);
+  expect(signalMessage(pending)).toBe(`[Lander] Automatic message, not from the user.
+
+Signal 2 from GitHub, for #2: #2 was deleted.
+Do: Ask the user how to go on.
+Link: https://github.com/acme/a/issues/2`);
 });
 
 test("5 minutes after its last full read, the poll reads the source in full with the same mark", async () => {
@@ -248,7 +278,7 @@ test("the first read of an open Issue after migration 34 writes its status and i
   given.open["acme/a"] = [{ ...first, status: planningStatus("Todo") }, { ...second, title: "A new title", status: planningStatus("In review") }];
   await poll(300_000);
   expect(statusRows(db)).toEqual(["#1 open Todo 2 planned", "#2 open In review 4 started"]);
-  expect(signals(db).slice(count)).toEqual(["#2 changed"]);
+  expect(signals(db).slice(count)).toEqual(["the title of #2 changed"]);
 });
 
 test("the first poll of a run reads each closed Issue of its sources by ID, one that moved too, and writes only its status and its phase with no signal, and a deleted Issue keeps its row", async () => {
