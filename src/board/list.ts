@@ -121,7 +121,12 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
   const left = size - 1 - columnsWidth(fitted);
   const bar = title <= room(left) - 2 - barWidth;
   const most = Math.max(room(left), Math.min(projectFloor, room(size - 1)));
-  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed: new Set(items.flatMap((item) => (item.kind === "issue" ? [item.repo] : []))) };
+  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed: headedOf(items) };
+}
+
+/** The Repos whose line has the headings: each Repo with an Issue that shows under it. */
+function headedOf(rows: (Item | undefined)[]): ReadonlySet<string> {
+  return new Set(rows.flatMap((row) => (row?.kind === "issue" ? [row.repo] : [])));
 }
 
 /** The columns after the title, each with its gap before it, and with the parts that `partsOf` gives at their side of the column. */
@@ -282,6 +287,24 @@ export function spaced(items: Item[]): (Item | undefined)[] {
     const gap = above !== undefined && (item.kind === "owner" || (item.kind === "repo" && above !== "owner" && above !== "repo"));
     return gap ? [undefined, item] : [item];
   });
+}
+
+/**
+ * The lines of `rows` that show in a list `height` lines high, and the line `top` that they start from. The list moves from the line
+ * `seen` only as far as the line `selected` needs to show. The Repo line with the headings covers the top line while that is a line under
+ * it, so the selected line then needs the line below. A list with room for one line shows the selected line, and no Repo line covers it.
+ */
+export function shownRows(rows: (Item | undefined)[], selected: number, seen: number, height: number): { top: number; shown: (Item | undefined)[] } {
+  const headed = headedOf(rows);
+  /** The Repo line that covers the line `at` when it is the top line. */
+  const coverOf = (at: number) => {
+    const row = rows[at];
+    if (height === 1 || row === undefined || row.kind === "owner" || !headed.has(row.repo)) return undefined;
+    return rows.slice(0, at).find((above) => above?.kind === "repo" && above.repo === row.repo);
+  };
+  const highest = coverOf(selected) === undefined ? selected : selected - 1;
+  const top = Math.max(0, Math.min(Math.max(seen, selected - height + 1), highest, rows.length - height));
+  return { top, shown: rows.slice(top, top + height).map((row, at) => (at === 0 ? (coverOf(top) ?? row) : row)) };
 }
 
 /**

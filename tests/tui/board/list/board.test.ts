@@ -3,7 +3,7 @@ import { landerTheme } from "../../../../src/board/theme/theme.ts";
 import { openUserDatabase } from "../../../../src/core/database.ts";
 import { openScreen } from "../../screen.ts";
 import { row, titleRule } from "../scene.tsx";
-import { bothRepos, bottom, cols, list, listBottom, minute, ownerLine, rows, seededHome, shownList, trimmed, wheel } from "./seed.ts";
+import { bothRepos, bottom, cols, headings, list, listBottom, minute, ownerLine, rows, seededHome, shortRows, shownList, trimmed, walk, wheel } from "./seed.ts";
 
 test(
   "the first frame shows each owner, its Repos, their Projects, and their Issues, and the first key works, with the network denied",
@@ -353,6 +353,20 @@ test(
       "   lander · Lander · https://github.com/GClunies/lander/issues/11",
       "   ○ Backlog · Backlog · no agent",
     ]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "in a list taller than the screen, j and k keep the headings on the top line over each Project and Issue, and the selected line on the line under them or lower, until the Repo line is in its own place",
+  async () => {
+    const home = await seededHome(Date.now());
+    await using screen = await openScreen(home, { cols, rows: shortRows });
+    await screen.waitFor((l) => l[5]?.includes("Billing") === true);
+    await walk(screen, "j", [[1, 0], [2, 0], [3, 1], [4, 2, 1]]);
+    expect(screen.underlined(3)).toEqual(headings);
+    await walk(screen, "j", [[5, 3, 1], [6, 4, 1], [7, 5, 1], [9, 7, 1], [10, 8], [11, 9], [12, 10, 9]]);
+    await walk(screen, "k", [[11, 10, 9], [10, 9], [9, 9], [7, 6, 1], [6, 5, 1], [5, 4, 1], [4, 3, 1], [3, 2, 1], [2, 1], [1, 1], [0, 0]]);
   },
   { timeout: 20_000 },
 );

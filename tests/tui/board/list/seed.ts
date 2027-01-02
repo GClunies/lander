@@ -1,5 +1,6 @@
+import { expect } from "bun:test";
 import { openUserDatabase } from "../../../../src/core/database.ts";
-import { configureRepos } from "../../screen.ts";
+import { configureRepos, type openScreen } from "../../screen.ts";
 import { scratchFolder } from "../../../scratch.ts";
 
 export const minute = 60_000;
@@ -16,12 +17,12 @@ export const bothRepos = {
 /**
  * A home folder with a database of two Repos: Issues in four phases, two of them closed, and two Issues that no agent has. `opened` is the time of the
  * signal of #11. The default keeps the age of #11 at 59m for one minute after `now`, so a slow start of the board shows the same ages.
- * `config.toml` names the Repos of `configured`.
+ * `config.toml` names the Repos of `configured`, each with its `keys`. data names the Linear team of its Issues, so `n` on a line of data
+ * opens the form of a new Issue.
  */
-export async function seededHome(now: number, opened = now - 59 * minute, configured: Readonly<Record<string, string>> = bothRepos): Promise<string> {
+export async function seededHome(now: number, opened = now - 59 * minute, configured: Readonly<Record<string, string>> = bothRepos, keys: Readonly<Record<string, string>> = { data: 'linear = ["DATA"]\n' }): Promise<string> {
   const home = scratchFolder("lander-home-");
-  // data names the Linear team of its Issues, so `n` on a line of data opens the form of a new Issue.
-  await configureRepos(home, configured, { data: 'linear = ["DATA"]\n' });
+  await configureRepos(home, configured, keys);
   const db = openUserDatabase(home);
   db.exec(`
     INSERT INTO repo (id, name) VALUES (1, 'data'), (2, 'lander');
@@ -101,7 +102,27 @@ export const list = [
 export const bottom = (hints: string, width = cols) => ` ${"─".repeat(width - 6 - hints.length)} ${hints} ──`;
 /** The rule of the list, with the action of `enter` on the selected line. */
 export const listBottom = (enter = "open") => bottom(`enter ${enter}  / filter  d show closed  ? all keys  q quit`);
-/** The lines `from` up to `to` of the list, with the marker on its line `chosen`. Line 0 is the owner line, and line 1 is the Repo data. */
-export const shownList = (chosen: number, from: number, to: number) => list.slice(3 + from, 3 + to).map((line, at) => (line === "" ? line : ` ${from + at === chosen ? "›" : " "}${line.slice(2)}`));
+/**
+ * The lines `from` up to `to` of the list `lines`, with the marker on its line `chosen`. The Repo line `cover` takes the place of the line
+ * `from`. In the list of the seeded Repos, line 0 is the owner line, line 1 is the Repo data, and line 9 is the Repo lander.
+ */
+export const shownList = (chosen: number, from: number, to: number, { cover = from, lines = list.slice(3) } = {}) =>
+  [cover, ...Array.from({ length: to - from - 1 }, (_, at) => from + 1 + at)].map((at) => (lines[at] === "" ? "" : ` ${at === chosen ? "›" : " "}${lines[at]?.slice(2)}`));
+/** The headings of the seeded list, which are underlined on a Repo line. */
+export const headings = ["Phase", "Status", "Est", "Blockers", "PR", "Updated"];
+/** The height of a terminal with room for 3 lines of the list, on the lines 3 to 5 of the screen, and for no preview. */
+export const shortRows = 7;
+/**
+ * Sends `input` one time for each step to a board in a terminal of `shortRows`, and checks the 3 lines of the list after it. A step is the
+ * selected line, the line that the list shows from, and the Repo line that covers that line, if one does.
+ */
+export async function walk(screen: Awaited<ReturnType<typeof openScreen>>, input: string, steps: [chosen: number, from: number, cover?: number][], lines?: string[]) {
+  for (const [chosen, from, cover] of steps) {
+    const shown = shownList(chosen, from, from + 3, { cover, lines });
+    const marked = shown.findIndex((line) => line.startsWith(" ›"));
+    screen.press(input);
+    expect(trimmed(await screen.waitFor((l) => l.some((line) => line.trimEnd() === shown[marked]))).slice(3, 6)).toEqual(shown);
+  }
+}
 /** What a terminal in SGR mouse mode sends for one turn of the wheel over line `y` of the screen. */
 export const wheel = (direction: "up" | "down", y: number) => `\x1b[<${direction === "up" ? 64 : 65};10;${y + 1}M`;
