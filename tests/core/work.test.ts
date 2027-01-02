@@ -298,6 +298,5 @@ test("the detail of an Issue has its Repo and its URL, and its PRs and its signa
       { observed_at: 200, fact: "PR 12 closed", url: "https://github.com/GClunies/lander/pull/12" },
       { observed_at: 100, fact: "Issue #9 opened", url: "https://github.com/GClunies/lander/issues/9" },
     ],
-    end: undefined,
   });
 });

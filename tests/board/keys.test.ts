@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { ActionItem } from "../../src/board/form/action.ts";
 import { bottomLines, bottomOf } from "../../src/board/keys.ts";
 import type { Line } from "../../src/board/lines.ts";
 import type { Item } from "../../src/board/tree.ts";
@@ -11,7 +12,7 @@ const line: Item = {
   repo: "data",
   issue: issue(1, "Add invoice export", { kind: "ready", reason: "no agent yet" }),
 };
-const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: false, selected: line } as const;
+const list = { mode: { kind: "list" }, notice: undefined, filter: "", closed: false, selected: line, item: undefined } as const;
 /** The rule `size` wide with `keys` set into it at the right. */
 const rule = (keys: string, size: number) => ` ${"─".repeat(size - 6 - keys.length)} ${keys} ──`;
 
@@ -57,4 +58,11 @@ test("a question keeps its keys while a notice shows, shows the key of its answe
   const answer = (key: string, label: string) => ({ key, label, does: () => undefined });
   const start = { kind: "question", under: { kind: "list" }, text: "Start one agent for 3 Issues of Billing in data?", answers: [answer("y", "yes")], other: "no" } as const;
   expect(text(bottomLines(bottomOf({ ...list, mode: start, notice: { text: "ignored" } }), 50))).toEqual([" Start one agent for 3 Issues of Billing in data?", " y yes  other key no", ` ${"─".repeat(48)}`]);
+});
+
+test("the keys of the detail pane name the proposed action and the other actions of the selected item, and no edit on an item with no action", () => {
+  const view = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "follow-up:1" } } } as const;
+  const item: ActionItem = { id: "follow-up:1", title: "", text: "", proposal: "", proposed: { label: "Create the Issue", confirm: () => ({ kind: "list", title: "", choices: [], index: 0, filter: undefined }) }, others: [] };
+  expect(text(bottomLines(bottomOf({ ...view, item }), 84))).toEqual([rule("enter Create the Issue  a other actions  tab next  esc close", 84)]);
+  expect(text(bottomLines(bottomOf(view), 84))).toEqual([rule("tab field  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
 });

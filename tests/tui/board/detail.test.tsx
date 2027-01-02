@@ -22,7 +22,7 @@ test("the Markdown of the detail pane follows a switch of the theme, also in its
     () => (
       <Colors.Provider value={theme}>
         <Show when={open()}>
-          <DetailPane sections={sections} field={undefined} visible ref={() => undefined} />
+          <DetailPane sections={sections} field={undefined} visible onPress={() => undefined} ref={() => undefined} />
         </Show>
       </Colors.Provider>
     ),
@@ -55,7 +55,7 @@ test.each(["text", "accent"] as const)("the Markdown of the detail pane draws a 
   await using setup = await testRender(
     () => (
       <Colors.Provider value={() => light}>
-        <DetailPane sections={sections} field={undefined} visible ref={() => undefined} />
+        <DetailPane sections={sections} field={undefined} visible onPress={() => undefined} ref={() => undefined} />
       </Colors.Provider>
     ),
     { width: 40, height: 12 },

@@ -324,3 +324,35 @@ test("lander end with a closing report on stdin refuses while the work is not do
     world.stop();
   }
 }, 30_000);
+
+test("lander follow-up adds an item of the agent that runs on the Issue, with the body from stdin or a file, and adds none for an empty title, an unknown Issue, and an Issue with no agent that runs", () => {
+  const world = agentHome("flywheel");
+  const db = openDatabase(userDatabaseFile(world.folder));
+  const followUp = (reference: string, title: string, bodyFile: string, input = "") => {
+    const args = [lander, "follow-up", reference, "--title", title, "--body-file", bodyFile];
+    const result = Bun.spawnSync(args, { env: { ...process.env, HOME: world.folder, PATH: world.path }, stdin: Buffer.from(input) });
+    return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  };
+  const refused = (reason: string) => ({ exitCode: 1, stdout: "", stderr: `${reason}\n` });
+  const added = { exitCode: 0, stdout: "Lander added the follow-up to #14. The detail pane of #14 shows it after the end of its agent.\n", stderr: "" };
+  try {
+    db.exec("INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state) VALUES (2, 1, 'github', 'acme/data', 'i15', '#15', 'A second Issue', '', 'https://github.com/acme/data/issues/15', 'open')");
+    const file = join(world.folder, "open.md");
+    writeFileSync(file, "The export has no test.\n");
+    expect(followUp("https://github.com/acme/data/issues/14", "--json: describe the export", "-", "The guide does not describe the export.\n")).toEqual(added);
+    expect(followUp("#14", "Test the export", file)).toEqual(added);
+    expect(followUp("#14", " ", "-", "The export has no test.")).toEqual(refused("The title of a follow-up cannot be empty."));
+    expect(followUp("#14", "Test the export", join(world.folder, "none.md"))).toEqual(refused(`There is no file ${join(world.folder, "none.md")} for --body-file.`));
+    expect(followUp("#99", "Test the export", "-", "The export has no test.")).toEqual(refused("No Issue has the key or the URL #99."));
+    expect(followUp("#15", "Test the export", "-", "The export has no test.")).toEqual(refused("#15 has no agent that runs, so Lander added no follow-up."));
+    db.exec("INSERT INTO agent_end (agent_id, reason, ended_at) VALUES (1, 'upgrade', 2000)");
+    expect(followUp("#14", "Test the export", "-", "The export has no test.")).toEqual(refused("#14 has no agent that runs, so Lander added no follow-up."));
+    expect(db.query("SELECT issue_id, agent_id, title, body FROM follow_up ORDER BY id").all()).toEqual([
+      { issue_id: 1, agent_id: 1, title: "--json: describe the export", body: "The guide does not describe the export." },
+      { issue_id: 1, agent_id: 1, title: "Test the export", body: "The export has no test." },
+    ]);
+  } finally {
+    db.close();
+    world.stop();
+  }
+}, 30_000);

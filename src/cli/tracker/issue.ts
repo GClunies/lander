@@ -4,9 +4,10 @@ import type { Config, ConfigRepos } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import { type IssueRef, type Named, type OptionKind, readIssueValues, readOptions, type StoredIssue, type TrackerOption } from "../../core/sync/values.ts";
 import { type Change, kindWords, placeOf, priorities, trackerWords } from "../../core/sync/change.ts";
-import { addCreate, addEdit, type CreateTarget, moveNote, type NewIssue, readWrites, repoIdOf } from "../../core/sync/write.ts";
+import { addCreate, addEdit, type CreateTarget, moveNote, type NewIssue, readWrites, repoIdOf, unsetFields } from "../../core/sync/write.ts";
 import type { Control } from "../../telemetry/agent.ts";
 import type { TelemetryWatch } from "../../telemetry/process/background.ts";
+import { bodyOf } from "../flags.ts";
 import { deleteIssue } from "./delete.ts";
 import { changeFlags, type ChangeFlagName, trackersOf, usageOf } from "../usage.ts";
 import { refusing, settle, type Stopped, until, withTelemetry } from "./writes.ts";
@@ -75,14 +76,6 @@ function blockerOf({ db, repos, tracker, source }: Context, reference: string): 
     .find((issue) => issue.tracker === tracker && issue.source.toLowerCase() === source.toLowerCase());
   if (found === undefined) throw new Error(`No Issue of ${placeOf(tracker, source)} has the key or the URL ${reference}.`);
   return { id: found.source_id, key: found.key };
-}
-
-/** The text of the file, or of stdin for `-`. */
-export async function bodyOf(path: string): Promise<string> {
-  if (path === "-") return Bun.stdin.text();
-  const file = Bun.file(path);
-  if (!(await file.exists())) throw new Error(`There is no file ${path} for --body-file.`);
-  return file.text();
 }
 
 /** The change that the flag makes. A flag that the Tracker does not take, and a value that does not resolve, throw the reason. */
@@ -259,7 +252,7 @@ async function createIn(control: Control, target: CreateTarget, flags: Flags, st
     statusProject: null,
     milestoneParent: null,
   };
-  let fields: Omit<NewIssue, "id"> = { title: "", body: "", labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null };
+  let fields: Omit<NewIssue, "id"> = { title: "", body: "", ...unsetFields };
   // A Linear milestone is an option of the Project of the Issue, so the milestone resolves after the Project.
   const milestone = flags.changes.find(({ flag }) => flag === "--milestone");
   for (const given of flags.changes) if (given !== milestone) fields = withChange(fields, await changeOf(context, given));

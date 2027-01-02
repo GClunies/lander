@@ -1,22 +1,26 @@
+import type { Database } from "bun:sqlite";
+import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
 import type { DraftText } from "../../core/sync/draft.ts";
 import type { Named, StoredIssue } from "../../core/sync/values.ts";
 import type { Change } from "../../core/sync/change.ts";
 import type { CreateTarget } from "../../core/sync/write.ts";
-import { broken, fit, type Hint, type Line, line, type Part, plain } from "../lines.ts";
+import { broken, capital, fit, type Hint, type Line, line, type Part, plain } from "../lines.ts";
+import { buttonParts } from "./action.ts";
 
 /**
  * What the board does at the end of a form: add the write of a change, save the draft of a title, open the editor on a text of the target
  * `name` in its Tracker from the text of its draft, open the editor for the body of a new Issue, or add the writes of a delete. An edit carries the Issue
  * as the form read it, and a draft its base, so the write keeps the value that the user saw as its base, and a delete adds its writes with
- * the links that the user saw.
+ * the links that the user saw. An action of an item of the detail pane gives the IDs of the writes that it added, or none.
  */
 export type Act =
   | { kind: "edit"; issue: StoredIssue; change: Change }
   | { kind: "save"; draft: DraftText }
   | { kind: "editor"; draft: DraftText; name: string; tracker: TrackerName }
   | { kind: "create"; target: CreateTarget; title: string; projects: Named[] }
-  | { kind: "delete"; add: (now: number) => number[] };
+  | { kind: "delete"; add: (now: number) => number[] }
+  | { kind: "action"; run: (db: Database, repos: Config["repos"], now: number) => number[] };
 
 /**
  * A line of a list of the form: its label, the value of a field, whether it is the current value, what enter on it does, and the word
@@ -35,14 +39,18 @@ type About = { paragraphs: Paragraph[]; top: number };
  * with no filter moves with `j` and `k`, or with the arrows when it has a text, which `j` and `k` scroll. `about` holds the text above the
  * choices, and `empty` says why a list has no values. A text step holds the text that the user types, `done` names what enter does,
  * `refuse` gives the reason that enter keeps the form open, or undefined, and `draft` the field and the base of the session of a draft,
- * whose text each change stores.
+ * whose text each change stores. A text step with `confirms` asks the user before an action: it shows the label of the text, what Lander
+ * does after a yes, and a button for the yes and one for the no.
  */
 export type Step =
   | { kind: "list"; title: string; about?: About; choices: Choice[]; index: number; filter: string | undefined; empty?: string }
-  | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText };
+  | { kind: "text"; title: string; text: string; done: string; ends: (text: string) => Act; refuse?: (text: string) => string | undefined; draft?: DraftText; confirms?: Confirms };
+
+/** The label of the text of a confirm, and the sentence that says what Lander does. */
+type Confirms = { label: string; says: string };
 
 /**
- * The open field of an Issue, or the popup of `e` on a Project, of `n`, and of `x`: the step that it shows, the form that `esc` goes back
+ * The open field of an Issue, or the popup of `e` on a Project, of `n`, of `x`, and of an action of an item: the step that it shows, the form that `esc` goes back
  * to, and the reason that the board refused the last write.
  */
 export type Form = { step: Step; back: Form | undefined; error: string };
@@ -58,9 +66,19 @@ export type Source = Omit<CreateTarget, "repo"> & { projects: Named[] };
 
 const sourceWords: Record<TrackerName, string> = { github: "GitHub", linear: "Linear" };
 
+/** The title of the popup of a new Issue in the Repo. */
+export function newIssueTitle(repo: string): string {
+  return ` New Issue in ${plain(repo)} `;
+}
+
+/** The reason that the text cannot be the title of an Issue, or undefined. */
+export function emptyTitle(text: string): string | undefined {
+  return text.trim() === "" ? "The title of an Issue cannot be empty." : undefined;
+}
+
 /** The form of `n`: the source of the new Issue when the Repo has more than one, and then its title. The title names the Project of the new Issue. */
 export function createForm(repo: string, sources: readonly Source[]): Form {
-  const title = ` New Issue in ${plain(repo)} `;
+  const title = newIssueTitle(repo);
   const named = ({ tracker, source, projects }: Source): Step => {
     const [project] = projects;
     return {
@@ -69,7 +87,7 @@ export function createForm(repo: string, sources: readonly Source[]): Form {
       text: "",
       done: "write the body",
       ends: (text) => ({ kind: "create", target: { repo, tracker, source }, title: text, projects }),
-      refuse: (text) => (text.trim() === "" ? "The title of an Issue cannot be empty." : undefined),
+      refuse: emptyTitle,
     };
   };
   const [only] = sources;
@@ -127,10 +145,16 @@ export function formTitle(form: Form): string {
   return form.step.title;
 }
 
+/** What `esc` does in the form. */
+function backWord({ step, back }: Form): string {
+  if (back !== undefined) return "back";
+  return step.kind === "text" && step.confirms !== undefined ? "cancel" : "close";
+}
+
 /** The keys of the form, for the bottom line of the board. */
 export function formKeys(form: Form): Hint[] {
   const { step } = form;
-  const back: Hint = ["esc", form.back === undefined ? "close" : "back"];
+  const back: Hint = ["esc", backWord(form)];
   if (step.kind === "text") return [["enter", step.done], back];
   if (scrolled(step)) return [["↑ ↓", "move"], ["j k", "scroll"], ["enter", "choose"], back];
   if (step.filter === undefined) return [["j k", "move"], ["enter", "choose"], back];
@@ -213,6 +237,14 @@ function roomOf(form: Form, step: ListStep, size: number, height: number): numbe
   return Math.max(1, height - headLines(step, size).length - errorLines(form, size).length);
 }
 
+/** The lines of a text step: the end of the text with the cursor, and in a confirm the label over it, and what Lander does and the buttons under it. */
+function textLines(form: Form, { text, confirms, done }: Extract<Step, { kind: "text" }>, size: number): Line[] {
+  const input = line([{ text: tail(`${plain(text)}▏`, size) }], size);
+  if (confirms === undefined) return [input];
+  const buttons = [...buttonParts("enter", capital(done), { key: "return" }), { text: "  " }, ...buttonParts("esc", capital(backWord(form)), { key: "escape" })];
+  return [line([{ text: confirms.label, color: "muted" }], size), input, ...broken(confirms.says, size).map((says) => line([{ text: says }], size)), line(buttons, size)];
+}
+
 /**
  * The lines of the form, `size` cells wide and at most `height` lines high: the filter, then a page of the text above the choices and of
  * the choices of the step, with the selected choice on it, and the reason of a refused write.
@@ -220,7 +252,7 @@ function roomOf(form: Form, step: ListStep, size: number, height: number): numbe
 export function formLines(form: Form, size: number, height: number): Line[] {
   const { step } = form;
   const error = errorLines(form, size);
-  if (step.kind === "text") return [line([{ text: tail(`${plain(step.text)}▏`, size) }], size), ...error];
+  if (step.kind === "text") return [...textLines(form, step, size), ...error];
   const page = pageOf(step, size, roomOf(form, step, size, height));
   return [...headLines(step, size), ...page.text, ...(page.text.length === 0 ? [] : [line([], size)]), ...page.choices, ...error];
 }

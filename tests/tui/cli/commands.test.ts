@@ -35,6 +35,9 @@ const issueUsage = `Usage: lander issue edit <issue> <change>...
          An Issue with links needs --rewire, which re-wires them first, or --keep-links, which leaves them to you.
          A delete asks for a yes on a terminal, and --yes skips the question. Off a terminal a delete needs --yes.
 `;
+const followUpUsage = `Usage: lander follow-up <issue> --title <title> --body-file <file>|-
+         Adds what the agent of the Issue leaves open: the body says what is open, and the title is the title of the Issue that it proposes. The detail pane of the Issue shows it after the end of the agent.
+`;
 const projectUsage = `Usage: lander project edit <project> [--summary <text>] [--body-file <file>|-]
          Give one flag or both. For an empty text, GitHub keeps the summary and the body of a Project, and Linear keeps its body. An empty Linear summary clears it.
        lander project delete <project> [--move-to <project>|none | --keep-issues] [--yes]
@@ -58,6 +61,7 @@ const each = [
   '       lander start --repo <repo> "<text>"',
   "       lander start --project <project>",
   "       lander start --pr <PR>",
+  followUpUsage.trimEnd().replace("Usage: ", "       "),
   "       lander end <issue> [--yes]",
   "         The end asks for a yes on a terminal, and --yes skips the question. Off a terminal the end needs --yes.",
   "       lander end <issue>|<PR>, with the closing report on stdin",
@@ -158,6 +162,14 @@ test.each<[string, ...string[]]>([
   [startUsage, "start", "--project", "Billing", "data"],
   [startUsage, "start", "--pr"],
   [startUsage, "start", "--pr", "acme/data#7", "acme/data#8"],
+  [followUpUsage, "follow-up"],
+  [followUpUsage, "follow-up", "#14"],
+  [followUpUsage, "follow-up", "--title", "Describe the export", "--body-file", "-"],
+  [followUpUsage, "follow-up", "#14", "--title", "Describe the export"],
+  [followUpUsage, "follow-up", "#14", "--body-file", "-"],
+  [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--body-file"],
+  [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--title", "Test the export", "--body-file", "-"],
+  [followUpUsage, "follow-up", "#14", "--title", "Describe the export", "--body-file", "-", "--label", "docs"],
   [projectUsage, "project"],
   [projectUsage, "project", "delete"],
   [projectUsage, "project", "edit", "Billing"],

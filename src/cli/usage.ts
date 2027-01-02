@@ -59,6 +59,10 @@ const forms = {
   telemetry: ["lander telemetry", "lander telemetry status", "lander telemetry stop"],
   upgrade: ["lander upgrade"],
   start: ["lander start <issue>", 'lander start --repo <repo> "<text>"', "lander start --project <project>", "lander start --pr <PR>"],
+  "follow-up": [
+    "lander follow-up <issue> --title <title> --body-file <file>|-",
+    "  Adds what the agent of the Issue leaves open: the body says what is open, and the title is the title of the Issue that it proposes. The detail pane of the Issue shows it after the end of the agent.",
+  ],
   end: ["lander end <issue> [--yes]", yesLine("The end"), "lander end <issue>|<PR>, with the closing report on stdin", "  An agent at done ends itself so, with no --yes. Telemetry then removes its tab, its worktree, and its branch."],
   qa: ["lander qa report <issue> <rung> pass|fail, with the evidence on stdin"],
   merge: ["lander merge answer <PR> pr|repo|no"],

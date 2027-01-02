@@ -5,14 +5,16 @@ import { readDeleteSubject } from "../core/sync/delete.ts";
 import { discardDraft, saveDraft, storeDraft } from "../core/sync/draft.ts";
 import { type Named, readIssueValues, readOptions, readProjectValues, readTeams, type StoredIssue, type Target } from "../core/sync/values.ts";
 import { trackerWords } from "../core/sync/change.ts";
-import { addCreate, addEdit, moveNote, readWrites, type Write, writeText } from "../core/sync/write.ts";
+import { addCreate, addEdit, moveNote, readWrites, unsetFields, type Write, writeText } from "../core/sync/write.ts";
 import type { Work } from "../core/work.ts";
 import type { TelemetryState } from "../telemetry/process/background.ts";
 import { deletePrompt } from "./form/delete.ts";
+import { type ActionItem, actionsForm, type Button, confirmForm } from "./form/action.ts";
 import { type Drafted, draftsOf, draftState, issueTexts, projectForm, projectTexts } from "./form/draft.ts";
 import { type Act, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
-import { fieldsOf, fieldStep } from "./form/fields.ts";
-import { type Answer, answerOf, edited, type EditorAct, type IssuePane, type Key, type Mode, nameOf, type Notice, type Pane, paneOf } from "./keys.ts";
+import { fieldsOf, fieldStep, type Stop } from "./form/fields.ts";
+import { paneItems } from "./form/follow-up.ts";
+import { type Answer, answerOf, type EditorAct, type IssuePane, type Key, type Mode, type Notice, type Pane, paneOf } from "./keys.ts";
 import { capital } from "./lines.ts";
 import type { Item } from "./tree.ts";
 
@@ -58,8 +60,8 @@ type EditorPane = Extract<Mode, { kind: "editor" }>;
 type FormPane = Extract<Mode, { kind: "form" | "field" }>;
 
 /**
- * The keys `e`, `n`, `x`, `r`, and `v` of the board, and `tab` and `enter` on the fields of an Issue: the selected field of the detail pane
- * of an Issue and its edit, the form of an edit of a Project, the form of a new Issue in the Repo of the selected line, the editor of a
+ * The keys `e`, `n`, `x`, `r`, and `v` of the board, `tab` and `enter` on the fields and the items of an Issue, and `a` on an item: the
+ * selected field or item of the detail pane of an Issue, its edit or its actions, also with a click, the form of an edit of a Project, the form of a new Issue in the Repo of the selected line, the editor of a
  * text and of the body of a new Issue, the prompt of the delete of the Issue or Project of the line or of the detail pane, the keys and
  * the scroll of the form, the resend and the revert of a draft of the detail pane, and the notice of each write of this board that
  * telemetry settles as skipped or failed.
@@ -140,21 +142,48 @@ export function boardWrites(context: Context) {
     return { ...pane, target };
   };
 
-  /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field `delta` rows down, from the last field to the first and back. */
+  /** `tab` and `shift+tab` in the detail pane of an Issue: selects the field or the item `delta` places down, from the last to the first and back. The items are above the body, the last field. */
   const moveField = (delta: number) => {
     const pane = issuePane();
     if (pane === undefined) return;
-    const fields = fieldsOf(readIssueValues(db, pane.target.id).tracker);
-    const field = fields.at((fields.indexOf(pane.target.field) + delta) % fields.length);
+    const { id } = pane.target;
+    const fields = fieldsOf(readIssueValues(db, id).tracker);
+    const stops: Stop[] = [...fields.slice(0, -1), ...paneItems(db, id).map((item) => item.id), ...fields.slice(-1)];
+    const field = stops.at((stops.indexOf(pane.target.field) + delta) % stops.length);
     if (field !== undefined) context.setMode({ ...pane, target: { ...pane.target, field } });
   };
 
-  /** `enter` in the detail pane of an Issue: opens the text field or the list of the selected field in its row, or the editor on the body. */
+  /** The selected item of the detail pane of an Issue, while it offers actions. */
+  const item = (): ActionItem | undefined => {
+    const pane = issuePane();
+    return pane === undefined ? undefined : paneItems(db, pane.target.id).find(({ id }) => id === pane.target.field)?.actions;
+  };
+
+  /** Opens a form of the selected item over the detail pane. Gives false when no item that offers actions is selected. */
+  const openItem = (formOf: (item: ActionItem) => Form): boolean => {
+    const under = issuePane();
+    const chosen = item();
+    if (under === undefined || chosen === undefined) return false;
+    context.setMode({ kind: "form", under, form: formOf(chosen) });
+    return true;
+  };
+
+  /** `enter` in the detail pane of an Issue: opens the confirm of the proposed action of the selected item, or the selected field. */
+  const enter = () => {
+    if (!openItem(confirmForm)) openField();
+  };
+
+  /** `a` in the detail pane of an Issue: opens the list of each action of the selected item. */
+  const openActions = () => void openItem(actionsForm);
+
+  /** Opens the text field or the list of the selected field in its row, or the editor on the body. An item is no field, so it opens nothing. */
   const openField = () => {
     const pane = issuePane();
     if (pane === undefined) return;
     const issue = readIssueValues(db, pane.target.id);
-    const step = fieldStep(issue, pane.target.field, {
+    const field = fieldsOf(issue.tracker).find((other) => other === pane.target.field);
+    if (field === undefined) return;
+    const step = fieldStep(issue, field, {
       options: readOptions(db, issue.tracker, issue.source),
       teams: () => readTeams(db, context.repos()),
       blockers: () => candidates(issue),
@@ -216,9 +245,10 @@ export function boardWrites(context: Context) {
     context.setMode({ kind: "question", under, text: prompt.text, answers: [{ key: "y", label: "yes", does: yes }], other: "no" });
   };
 
-  /** Adds the writes of an edit, of the save of a draft, or of a delete, and gives their IDs, or the reason that the board or `src/core` refused them. */
-  const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" }>): number[] | string => {
+  /** Adds the writes of an edit, of the save of a draft, of a delete, or of an action of an item, and gives their IDs, or the reason that the board or `src/core` refused them. */
+  const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" | "action" }>): number[] | string => {
     if (done.kind === "edit") return attempt(() => [addEdit(db, done.issue, done.change, Date.now())]);
+    if (done.kind === "action") return attempt(() => done.run(db, context.repos(), Date.now()));
     if (done.kind === "save") return attempt(() => [saveDraft(db, done.draft, Date.now())]);
     return addDeletes(done.add);
   };
@@ -266,7 +296,7 @@ export function boardWrites(context: Context) {
     const add = () =>
       done.kind === "editor"
         ? saveDraft(db, { ...done.draft, text }, Date.now())
-        : addCreate(db, context.repos(), done.target, { title: done.title, body: text, labels: [], assignees: [], milestone: null, projects: done.projects, status: null, priority: null, due_date: null }, Date.now());
+        : addCreate(db, context.repos(), done.target, { ...unsetFields, title: done.title, body: text, projects: done.projects }, Date.now());
     const ids = attempt(() => [add()]);
     if (typeof ids === "string") return context.notify({ text: ids, color: "bad" });
     context.setMode(pane.under);
@@ -339,8 +369,9 @@ export function boardWrites(context: Context) {
     storeDraft(db, { ...after.draft, text: after.text }, Date.now());
   };
 
-  const press = (pane: FormPane, key: Key) => {
-    const pressed = pressForm(pane.form, nameOf(key), (text) => edited(text, key));
+  /** A key in the form, by its name. `typed` gives the text after the key in a text input. */
+  const press = (pane: FormPane, name: string, typed: (text: string) => string) => {
+    const pressed = pressForm(pane.form, name, typed);
     if (pressed.kind === "close") {
       context.setMode(pane.under);
       // A change of the title field can leave a draft that the list tags.
@@ -352,6 +383,21 @@ export function boardWrites(context: Context) {
     }
     if (pressed.kind === "scroll") scroll(pane, pressed.delta);
     if (pressed.kind === "act") act(pane, pressed.act);
+  };
+
+  /** A click on a button does what its key does: in the popup that shows, or on the item of the detail pane, which it selects first. */
+  const pressButton = (button: Button | undefined) => {
+    const pane = context.mode();
+    if (button === undefined) return;
+    if (!("item" in button)) {
+      if (pane.kind === "form") press(pane, button.key, (text) => text);
+      return;
+    }
+    const under = issuePane();
+    if (under === undefined) return;
+    context.setMode({ ...under, target: { ...under.target, field: button.item } });
+    if (button.key === "a") openActions();
+    else enter();
   };
 
   /**
@@ -400,5 +446,5 @@ export function boardWrites(context: Context) {
       context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
     });
 
-  return { edit, moveField, openField, create, remove, press, scroll, shown, editor, pressEditor, resend, revert };
+  return { edit, moveField, item, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
 }

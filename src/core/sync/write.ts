@@ -42,6 +42,9 @@ type Edit = { [F in Field]: { issue_id: number; field: F; base: Bases[F] } & Cha
 
 type Create = { field: "issue"; kind: "create"; base: null; value: NewIssue };
 
+/** The fields of a new Issue that has only a title and a body. */
+export const unsetFields: Omit<NewIssue, "id" | "title" | "body"> = { labels: [], assignees: [], milestone: null, projects: [], status: null, priority: null, due_date: null };
+
 /** The links of an Issue that its delete drops: its blockers, the Issues that it blocks, its parent, and its sub-issues. */
 export type IssueLinks = { blockers: IssueRef[]; blocking: IssueRef[]; parent: IssueRef | null; children: IssueRef[] };
 

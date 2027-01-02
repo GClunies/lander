@@ -14,24 +14,32 @@ const baseRule =
 const mergeRunsRule =
   "After a PR of yours merges, Lander waits for each workflow run of the event `push` on its merge commit, and tells you when one fails. Then find out why it failed, and run it again, open a fix PR, or ask the user in this tab what to do, with your question tool.";
 /**
- * What the agent does until done and at done, for the work `each` that gets a done fact, with the command that ends it, under the gate
- * end_agent "ask", which each Repo has by default, or "auto".
+ * What the agent does until done and at done, for the work `each` that gets a done fact, with the command that ends it and the Issue that
+ * its `lander follow-up` command names, or none for a request, under the gate end_agent "ask", which each Repo has by default, or "auto".
  */
-function endRules(each: string, command: string, gate: "ask" | "auto" = "ask"): string[] {
+function endRules(each: string, command: string, followUp: string | undefined, gate: "ask" | "auto" = "ask"): string[] {
   const end =
     gate === "ask"
-      ? `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no. Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. The user can go on in this chat first, for example to file a follow-up, and say yes later. Run \`${command}\` with the closing report on stdin only after a yes.`
+      ? `The gate end_agent of this Repo is "ask". So after the closing report, ask the user in this tab whether to end, with yes and no.${followUp === undefined ? "" : " In the question, name each thing that is still open."} Ask with your own tool that asks the user a question, so that the tab shows that you wait for the user. The user can go on in this chat first, for example to ask you for one more step, and say yes later. Run \`${command}\` with the closing report on stdin only after a yes.`
       : `The gate end_agent of this Repo is "auto". So right after the closing report, run \`${command}\` with the closing report on stdin.`;
   return [
     `Lander tells you when the work is done: one done fact for ${each}, when it is landed, or merged in a Repo with no QA rungs, and each workflow run that the merge started passed. Until then, end each turn with one line that states what the work waits for and on whom, for example CI, a reviewer, or the yes of the user.`,
-    "When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or Issue, because Lander removes the worktree and its branch after the end.",
-    "Then write a closing report in this tab: the first line is `Done`, then what landed, then what is left for the user, for example follow-ups and local steps, one line each. List each follow-up, and file no Issue for it unless the user asks.",
+    `When the work is done, run each step that the agent instructions of this Repo, for example AGENTS.md, name for after a merge. Make sure that nothing in your worktree must outlive it, and put what must into a new PR or ${followUp === undefined ? "Issue" : "a follow-up"}, because Lander removes the worktree and its branch after the end.`,
+    "Then do each step that is left and that you can do yourself.",
+    ...(followUp === undefined
+      ? ["Then write a closing report in this tab: the first line is `Done`, then what landed, then what is still open, one line each. File no Issue for what is still open unless the user asks."]
+      : ["Then write a closing report in this tab: the first line is `Done`, then what landed."]),
     end,
+    ...(followUp === undefined
+      ? []
+      : [
+          `${gate === "ask" ? "After the yes and before you run it" : "Before you run it"}, add each thing that is still open as one follow-up, because Lander takes no follow-up after the end. Run \`lander follow-up ${followUp} --title <title> --body-file -\` one time for each, with the body on stdin. The body says what is open, and the title is the title of the Issue that the follow-up proposes. Each follow-up proposes work for Lander or an agent, never a step for the user. File no Issue for it unless the user asks.`,
+        ]),
     "Lander refuses the end while some of the work is not done. After the end, when your turn ends, Lander closes this tab, removes your worktree, and deletes its branch, so do not do these yourself.",
   ];
 }
 /** The rules of each first prompt of work, with the end rules of `endRules`. */
-const rules = (each: string, command: string) => [
+const rules = (each: string, command: string, followUp?: string) => [
   "Only signals from GitHub and Linear move an Issue or request to its next stage. You cannot mark it merged, deployed, or landed. Lander delivers each new signal to you as one line with the ID of the signal, the fact, and a link, for example: [signal 7] check `test` failed on PR 12: https://github.com/acme/data/pull/12. A line that ends with (can be a repeat: telemetry stopped during its delivery) can give a fact that you got before.",
   "",
   "Answer each review thread on your PRs, from a person or a bot, with a change, a reply, or both. You need no approval of the user to reply in a thread on your PRs.",
@@ -42,14 +50,14 @@ const rules = (each: string, command: string) => [
   "",
   mergeRunsRule,
   "",
-  ...endRules(each, command),
+  ...endRules(each, command, followUp),
   "",
   "Split the work into as many parallel parts as possible, for speed and for a small context in each part.",
 ];
 /** The rules of the first prompt of #14 of the scene. */
-const issueRules = rules("the Issue", "lander end https://github.com/acme/data/issues/14");
-/** The rules of the first prompt of the Project Billing, which ends with its first Issue. */
-const projectRules = rules("each of your Issues", "lander end https://github.com/acme/data/issues/21");
+const issueRules = rules("the Issue", "lander end https://github.com/acme/data/issues/14", "https://github.com/acme/data/issues/14");
+/** The rules of the first prompt of the Project Billing, which ends with its first Issue, and whose follow-ups each name their own Issue. */
+const projectRules = rules("each of your Issues", "lander end https://github.com/acme/data/issues/21", "<the URL of the Issue that it belongs to>");
 /** The link that telemetry follows from a PR to its Issue. */
 const closing = "Lander follows a PR only when GitHub or Linear links it to its Issue as a PR that closes the Issue. For example, write `Closes #12` or `Closes DATA-12` in the PR body.";
 /** The rule that an Issue agent and a Project agent owe each of their Issues, and ask the user instead of dropping one. */
@@ -146,13 +154,13 @@ test.each([
   ["no [gates] table, the agent asks the user first", "", "rungs = []\n", "ask"],
   ['end_agent = "auto", it ends after its report', '[gates]\nend_agent = "auto"\n', "rungs = []\n", "auto"],
   ['an "ask" in .lander.toml over end_agent = "auto", it asks the user first', '[gates]\nend_agent = "auto"\n', 'rungs = []\nend_agent = "ask"\n', "ask"],
-] as const)("the first prompt states the done fact, the line that ends each turn before done, the after-merge steps, the closing report, and the end: with %s", async (_, toml, landerToml, gate) => {
-  const command = "lander end https://github.com/acme/data/issues/14";
+] as const)("the first prompt states the done fact, the line that ends each turn before done, the after-merge steps, the follow-ups, the closing report, and the end: with %s", async (_, toml, landerToml, gate) => {
+  const expected = endRules("the Issue", "lander end https://github.com/acme/data/issues/14", "https://github.com/acme/data/issues/14", gate);
   const { starts, control } = await scene(toml, landerToml);
   await startAgent(control, { kind: "issue", reference: "#14" });
   const lines = starts[0]?.prompt.split("\n") ?? [];
-  const first = lines.indexOf(endRules("the Issue", command)[0] ?? "");
-  expect(lines.slice(first, first + 5)).toEqual(endRules("the Issue", command, gate));
+  const first = lines.indexOf(expected[0] ?? "");
+  expect(lines.slice(first, first + expected.length)).toEqual(expected);
 });
 
 test("the first prompt names the writing skill of the config, with no command that installs it and no text of the writing skill of Lander", async () => {

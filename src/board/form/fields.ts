@@ -3,12 +3,16 @@ import type { Named, StoredIssue, Team, TrackerOption } from "../../core/sync/va
 import { type Change, editable, priorities } from "../../core/sync/change.ts";
 import { estimatesOff, type Write, writeText } from "../../core/sync/write.ts";
 import { type IssueTexts, openText, textLabels } from "./draft.ts";
+import type { ItemId } from "./action.ts";
 import { type Act, type Candidate, type Choice, type Form, formLines, type Step, tail } from "./edit.ts";
 import { broken, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
 import { phaseParts } from "../theme/phase.ts";
 
 /** A field of an Issue that the board edits. The state is not one, because a pick of the status opens or closes the Issue. */
 export type Field = Exclude<keyof (typeof editable)["github"] | keyof (typeof editable)["linear"], "state">;
+
+/** What `tab` selects in the detail pane of an Issue: a field, or an item that offers actions. */
+export type Stop = Field | ItemId;
 
 /** A field of an Issue that the detail pane shows: one that the board edits, or the phase, which follows the status and takes no edit. */
 type Shown = Field | "phase";
@@ -257,8 +261,8 @@ const markerWidth = 2;
 /** The cells from the left edge of a column to its values: the marker, and the labels with two spaces. */
 const valueColumn = markerWidth + 11;
 
-/** Lines of the detail pane that show together, with the fields that the user selects in them, and the outcomes of the lost writes of these fields under them. */
-export type Block = { fields: Field[]; lines: Line[]; outcomes: Line[] };
+/** Lines of the detail pane that show together, with the fields or the item that the user selects in them, and the outcomes of the lost writes of these fields under them. */
+export type Block = { fields: Stop[]; lines: Line[]; outcomes: Line[] };
 
 /**
  * The blocks of the fields of the Issue, `size` cells wide, in a pane `height` lines high: the title as the heading of the pane, each row of
@@ -268,7 +272,7 @@ export type Block = { fields: Field[]; lines: Line[]; outcomes: Line[] };
  * right edge. The writes of a field that were skipped or failed, each with its reason, are apart from the lines, so the lines of an open
  * list are fewer than the pane holds, and its selected choice shows. The title has each such write that changes no field of the pane.
  */
-export function fieldBlocks(issue: StoredIssue, writes: Write[], selected: Field, open: Form | undefined, size: number, height: number): { title: Block; rows: Block[]; body: Block } {
+export function fieldBlocks(issue: StoredIssue, writes: Write[], selected: Stop, open: Form | undefined, size: number, height: number): { title: Block; rows: Block[]; body: Block } {
   const lost = unsaved(writes);
   const [glyph] = outcomeParts("pending");
   const marker = (field: Shown): Part => (field === selected ? { text: "› ", color: "accent", bold: true } : { text: " ".repeat(markerWidth) });
@@ -310,7 +314,7 @@ export function fieldBlocks(issue: StoredIssue, writes: Write[], selected: Field
   const beside = (one: Part[][], other: Part[][]) => Array.from({ length: Math.max(one.length, other.length) }, (_, at) => line([...(one[at] ?? [{ text: " ".repeat(left) }]), ...(other[at] ?? [])], size));
   const rows = columns[issue.tracker].map((row): Block => {
     const lines = beside(cell(row[0], left), cell(row[1], size - left));
-    const fields: Field[] = editedIn(row);
+    const fields: Stop[] = editedIn(row);
     const under = fields.includes(selected) ? opened(row[0] === selected ? valueColumn : left + valueColumn, lines.length) : [];
     return { fields, lines: [...lines, ...under], outcomes: beside(cellOutcomes(row[0], left), cellOutcomes(row[1], size - left)) };
   });

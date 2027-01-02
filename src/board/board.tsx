@@ -151,7 +151,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   // The detail pane stays mounted while the help or the editor takes its place, so it keeps its scroll. A plain accessor and no memo, so
   // the pane reads its rows again at each change of the mode, also back to the same pane, and a draft that a form or the editor stores shows in it.
   const shownDetail = () => detailOf(mode());
-  // The selected field of the detail pane of an Issue, with its open field. The help, a question, and the editor over the pane keep both.
+  // The selected field or item of the detail pane of an Issue, with its open field. The help, a question, and the editor over the pane keep both.
   const field = createMemo(
     () => {
       const current = mode();
@@ -341,9 +341,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
     { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
     { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, open the Project or Issue in the detail pane, or edit the selected field there", list: enter, detail: writes.openField },
-    { keys: ["tab"], label: "tab", does: "select the next field of the Issue in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
-    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field of the Issue in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
+    { keys: ["return"], label: "enter", does: "open or close the selected owner or Repo, open the Project or Issue in the detail pane, or edit the selected field there", list: enter, detail: writes.enter },
+    { keys: ["a"], label: "a", does: "open each action of the selected follow-up, and enter starts the proposed one", detail: writes.openActions },
+    { keys: ["tab"], label: "tab", does: "select the next field or follow-up in the detail pane, and the first after the last", detail: () => writes.moveField(1) },
+    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field or follow-up in the detail pane, and the last before the first", detail: () => writes.moveField(-1) },
     { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
     { keys: ["/"], label: "/", does: "filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
     { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: () => setClosed(!closed()) },
@@ -364,7 +365,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
     { keys: ["u"], label: "u", does: "upgrade Lander to the release that the header names", list: upgrade.press, detail: upgrade.press },
     { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
-    { keys: [], label: "click", does: "select a line, and do what enter does on it" },
+    { keys: [], label: "click", does: "select a line, and do what enter does on it, or press a button" },
   ];
   const helpLines = () => keyLines(bindings, size().width);
 
@@ -386,7 +387,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     if (key.ctrl && key.name === "c") return quit();
     if (pane.kind === "filter") typeFilter(key);
     else if (pane.kind === "config") menu.press(pane, nameOf(key), (text) => edited(text, key));
-    else if (pane.kind === "form" || pane.kind === "field") writes.press(pane, key);
+    else if (pane.kind === "form" || pane.kind === "field") writes.press(pane, nameOf(key), (text) => edited(text, key));
     else if (pane.kind === "question") {
       setMode(pane.under);
       answerOf(pane.answers, key)?.does();
@@ -425,7 +426,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   /** The last lines of the board: the tip of the help, then the rule with the notice or the keys. */
   const bottom = createMemo((): Line[] => [
     ...tip(),
-    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected() }), size().width),
+    ...bottomLines(bottomOf({ mode: mode(), notice: notice(), filter: filter(), closed: closed(), selected: selected(), item: writes.item() }), size().width),
   ]);
   /** The preview of the selected line right above the rule, while the list shows and keeps at least as many lines as the preview. */
   const preview = createMemo((): Line[] => {
@@ -458,7 +459,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
         <Show when={shownDetail()}>
-          <DetailPane sections={detail()} field={field()} visible={place().kind === "detail"} ref={setPaneBox} />
+          <DetailPane sections={detail()} field={field()} visible={place().kind === "detail"} onPress={writes.pressButton} ref={setPaneBox} />
         </Show>
         <box flexDirection="column" flexGrow={1} visible={place().kind !== "detail"}>
           <Show when={writes.shown()} keyed fallback={<Index each={body()}>{(line, at) => <Row line={line()} onPress={() => click(at)} />}</Index>}>
@@ -466,7 +467,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
           </Show>
         </box>
         <Index each={[...preview(), ...bottom()]}>{(line) => <Row line={line()} />}</Index>
-        <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} />}</Show>
+        <Show when={popupOf(mode())}>{(shown: Accessor<PopupContent>) => <Popup content={shown()} top={header().length} height={popupHeight()} onPress={writes.pressButton} />}</Show>
       </box>
     </Colors.Provider>
   );
