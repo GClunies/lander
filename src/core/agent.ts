@@ -6,7 +6,7 @@ import type { ResumeStarter } from "./metrics/history.ts";
 import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
 import { followedId, readWorkRows } from "./rows.ts";
 import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal } from "./signal.ts";
-import { isFinal, stage } from "./stage.ts";
+import { isFinal, newestPullRequest, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */
 export type IssueRow = { id: number; repo: string; key: string; title: string; body: string; url: string; agent_id: number | null };
@@ -318,9 +318,9 @@ export function forgetAgent(db: Database, id: number): void {
 
 /**
  * The tables that an end that is not at done keeps with the row of the agent: its history, so `lander metrics` counts the agent, and its
- * follow-ups, which show after its end.
+ * follow-ups, which show after its end. The end handles work separately for each Issue.
  */
-const kept = ["agent_end", "agent_state", "agent_resume", "follow_up"];
+const kept = ["agent_end", "agent_state", "agent_resume", "follow_up", "work"];
 
 /** Why an agent ended: its Issue closed or was deleted in its Tracker, or the user ended it by hand. */
 export type EndReason = "closed" | "deleted" | "by_hand";
@@ -386,7 +386,7 @@ export type EndResult = "ended" | "gone" | "moved";
 /**
  * Ends the agent of Issues in one transaction, after the close of its tab `block`: it writes one `agent_end` row for each of its Issues with
  * the reason, by hand or the way that the Issue left its Tracker, and the time when the Issue was done for an Issue in a final stage, and it
- * removes each row that names the agent, apart from its history and its follow-ups, so an open Issue is ready or blocked again. The row of the agent stays
+ * keeps the work of an Issue whose newest merge still needs a read or has a push run that has not passed. Other Issues can start again. The row of the agent stays
  * with its history, and its end rows make it an agent that ended. Writes nothing unless the result is `ended`.
  */
 export function endAgent(db: Database, id: number, block: string | null, byHand: boolean, now: number): EndResult {
@@ -400,9 +400,15 @@ export function endAgent(db: Database, id: number, block: string | null, byHand:
       );
       // Telemetry ends only an agent whose Issues each left their Tracker with no PR, and only its poll of the Issues, which runs before the end,
       // changes the state of an Issue, so only an end by hand finds an open Issue or an Issue that is done.
+      const remove: number[] = [];
       for (const issue of agent.issues) {
         write.run({ $issue: issue.id, $agent: id, $now: now, $reason: byHand ? "by_hand" : (issue.gone ?? "by_hand"), $done: doneAt(db, issue.work_id) ?? null });
+        const rows = readWorkRows(db, issue.work_id);
+        const newest = newestPullRequest(rows.pullRequests);
+        if (newest?.state === "merged" && (newest.push_runs_read === 0 || rows.mergeRuns.some((run) => run.pull_request_id === newest.id && run.state !== "passed"))) continue;
+        remove.push(issue.work_id);
       }
+      removeWithDependents(db, "work", remove);
       removeDependents(db, "agent", [id], kept);
       return "ended";
     })
@@ -447,7 +453,7 @@ export function endAsDone(db: Database, agentId: number, report: string, now: nu
       )
       .all(agentId);
     if (work.length === 0) throw new Error(`Agent ${agentId} works on no Issue and no request.`);
-    if (readAgentEnd(db, agentId) !== undefined) throw new Error(`Agent ${agentId} ended already.`);
+    if (db.query("SELECT 1 FROM agent_end WHERE agent_id = ?").get(agentId) !== null) throw new Error(`Agent ${agentId} ended already.`);
     const open = work.flatMap(({ id, name }) => {
       const result = stage(readWorkRows(db, id));
       return isFinal(result) ? [] : [`${name} is not done yet: ${result.reason}`];

@@ -44,7 +44,8 @@ const deploymentPhrases = {
 
 export const short = (sha: string) => sha.slice(0, 7);
 
-function ciState({ status, conclusion }: shapes.CiProgress): CiState {
+/** The state that decides the stage for a check or workflow run. */
+export function ciState({ status, conclusion }: shapes.CiProgress): CiState {
   if (status === "in_progress") return "running";
   if (status !== "completed") return "queued";
   return conclusion === "success" || conclusion === "neutral" || conclusion === "skipped" ? "passed" : "failed";
@@ -73,7 +74,7 @@ function commitsOf(pr: PullCommits): string[] {
 }
 
 /** The step of a fact of one of the commits of `commitsOf`: CI for the head commit, and QA for a merge commit that is not the head commit. */
-function stepOf(pr: PullCommits, sha: string): SignalStep {
+function stepOf(pr: Pick<PullCommits, "head_sha">, sha: string): SignalStep {
   return sha === pr.head_sha ? "ci" : "qa";
 }
 
@@ -238,13 +239,19 @@ const conversation: Source = async (github, pr) => {
  * none. A new attempt keeps the ID of its run and can end before a poll sees it run, so each attempt and state gives its signal, also when
  * the state of the row stays.
  */
-function writeRuns(row: PullRow, pr: PullCommits, runs: z.output<typeof shapes.workflowRuns>["workflow_runs"]): void {
-  const upsert = row.db.query<never, { source_id: string; github_repo: string; workflow: string; event: string; branch: string; commit_sha: string; state: CiState }>(
-    "INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES ($source_id, $github_repo, $workflow, $event, $branch, $commit_sha, $state) ON CONFLICT (source_id) DO UPDATE SET state = excluded.state WHERE state IS NOT excluded.state",
+function writeRuns(row: PullRow, pr: Pick<PullCommits, "github_repo" | "head_sha">, runs: z.output<typeof shapes.workflowRun>[]): void {
+  const upsert = row.db.query<never, { source_id: string; github_repo: string; workflow: string; event: string; branch: string; commit_sha: string; state: CiState; attempt: number; url: string }>(
+    `INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state, attempt, url)
+     VALUES ($source_id, $github_repo, $workflow, $event, $branch, $commit_sha, $state, $attempt, $url)
+     ON CONFLICT (source_id) DO UPDATE SET state = excluded.state, attempt = excluded.attempt, url = excluded.url
+     WHERE excluded.attempt > workflow_run.attempt
+        OR (excluded.attempt = workflow_run.attempt
+          AND (state IN ('queued', 'running') OR excluded.state IN ('passed', 'failed'))
+          AND (state IS NOT excluded.state OR url IS NOT excluded.url))`,
   );
   for (const run of runs) {
     const state = ciState(run);
-    upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, event: run.event, branch: run.head_branch, commit_sha: run.head_sha, state });
+    upsert.run({ source_id: String(run.id), github_repo: pr.github_repo, workflow: run.path, event: run.event, branch: run.head_branch, commit_sha: run.head_sha, state, attempt: run.run_attempt, url: run.html_url });
     signal(row, 1, {
       source_id: `workflow_run:${run.id}:${run.run_attempt}:${state}`,
       fact: `workflow \`${run.path}\` ${ciPhrase(run)} on \`${run.head_branch}\` at ${short(run.head_sha)}`,
@@ -252,6 +259,12 @@ function writeRuns(row: PullRow, pr: PullCommits, runs: z.output<typeof shapes.w
       step: stepOf(pr, run.head_sha),
     });
   }
+}
+
+/** Records the run for each PR that still follows its commit, in the transaction that settles a re-run. */
+export function recordWorkflowRun(db: Database, now: () => number, githubRepo: string, run: z.output<typeof shapes.workflowRun>): void {
+  const pulls = db.query<{ id: number; head_sha: string }, [string, string]>("SELECT id, head_sha FROM pull_request WHERE github_repo = ? AND ? IN (head_sha, merge_sha)").all(githubRepo, run.head_sha);
+  for (const { id, head_sha } of pulls) writeRuns({ db, now, id }, { github_repo: githubRepo, head_sha }, [run]);
 }
 
 const workflowRuns: Source = async (github, pr) => {

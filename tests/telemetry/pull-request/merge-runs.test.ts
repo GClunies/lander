@@ -80,6 +80,8 @@ test("each attempt of a push run gives its own fact, also a second one that fail
   expect(totalChanges(db)).toBe(changes);
   world.runs = [started(1, "release.yml", "in_progress", { attempt: 3 })];
   expect(await poll(150)).toEqual({ stage: { kind: "merge-ci", failed: false, reason: "waiting for CI on the merge commit: workflow `.github/workflows/release.yml` is running" }, facts: [fact("is running")] });
+  world.runs = [started(1, "release.yml", "failure", { attempt: 2 })];
+  expect((await poll(165)).stage).toMatchObject({ kind: "merge-ci", failed: false });
   world.runs = [started(1, "release.yml", "success", { attempt: 3 })];
   expect(await poll(180)).toEqual({ stage: done, facts: [fact("passed")] });
 });

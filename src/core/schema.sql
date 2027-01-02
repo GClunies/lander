@@ -1127,3 +1127,40 @@ ALTER TABLE follow_up ADD COLUMN action TEXT NOT NULL DEFAULT 'create' CHECK (ac
 ALTER TABLE follow_up ADD COLUMN start_agent INTEGER NOT NULL DEFAULT 0 CHECK (start_agent IN (0, 1));
 
 PRAGMA user_version = 39;
+
+ALTER TABLE workflow_run ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1 CHECK (attempt >= 1);
+
+ALTER TABLE workflow_run ADD COLUMN url TEXT NOT NULL DEFAULT '';
+
+-- An older attempt can arrive last. Take the highest attempt and the URL of the last signal independently.
+UPDATE workflow_run SET url = 'https://github.com/' || github_repo || '/actions/runs/' || source_id;
+
+WITH runs AS (
+  SELECT substr(source_id, 14) AS rest, id FROM signal WHERE source_id GLOB 'workflow_run:*'
+), attempts AS (
+  SELECT substr(rest, 1, instr(rest, ':') - 1) AS run, substr(rest, instr(rest, ':') + 1) AS attempt, id FROM runs
+), latest AS (
+  SELECT run, max(id) AS id, max(CAST(substr(attempt, 1, instr(attempt, ':') - 1) AS INTEGER)) AS attempt
+  FROM attempts GROUP BY run
+)
+UPDATE workflow_run SET attempt = max(1, latest.attempt), url = signal.url
+FROM latest JOIN signal ON signal.id = latest.id WHERE workflow_run.source_id = latest.run;
+
+CREATE TABLE workflow_rerun (
+  id INTEGER PRIMARY KEY,
+  workflow_run_id INTEGER NOT NULL REFERENCES workflow_run (id),
+  attempt INTEGER NOT NULL CHECK (attempt >= 1),
+  made_at INTEGER NOT NULL,
+  sent_at INTEGER,
+  accepted_at INTEGER,
+  settled_at INTEGER,
+  outcome TEXT CHECK (outcome IN ('done', 'skipped', 'failed')),
+  reason TEXT,
+  CHECK ((outcome IS NULL) = (settled_at IS NULL)),
+  CHECK (accepted_at IS NULL OR sent_at IS NOT NULL),
+  CHECK ((outcome IS 'skipped' OR outcome IS 'failed') = (reason IS NOT NULL))
+) STRICT;
+
+CREATE UNIQUE INDEX workflow_rerun_pending ON workflow_rerun (workflow_run_id) WHERE outcome IS NULL;
+
+PRAGMA user_version = 40;

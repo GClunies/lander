@@ -28,6 +28,7 @@ const recording: Record<string, unknown> = {};
 const github = connectGitHub(ghToken, fetch, Date.now);
 const linear = connectLinear(linearToken, Date.now);
 const recordingGitHub: GitHub = {
+  ...github,
   async get(path, shape) {
     const body = await github.get(path, shape);
     recording[`GET ${path}`] = body;

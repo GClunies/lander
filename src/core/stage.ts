@@ -125,7 +125,7 @@ export function ciOf({ checkRuns, requiredChecks, workflowRuns }: ReviewRows, pu
 }
 
 /** The workflow runs of the PR, as runs that decide whether CI passed. */
-export function countedWorkflows(runs: WorkRows["workflowRuns"], pullRequest: PullRequestRow): Counted[] {
+function countedWorkflows(runs: WorkRows["workflowRuns"], pullRequest: PullRequestRow): Counted[] {
   return runs.filter((w) => w.pull_request_id === pullRequest.id).map(({ workflow, state }) => ({ kind: "workflow", name: workflow, state }));
 }
 

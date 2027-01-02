@@ -125,7 +125,7 @@ type Shows = { selected: Stop; open: Form | undefined; unfolded: boolean; follow
 export function issueSections({ followUps, writes, drafts, ...rows }: IssueRows, { selected, open, unfolded, followUp = emptyFollowUpLive }: Shows, now: number, size: { width: number; height: number }): Section[] {
   const { stored, detail } = rows;
   const { width } = size;
-  const lifecycle = lifecycleLines(rows, unfolded, selected === "lifecycle", now, width);
+  const lifecycle = lifecycleLines(rows, unfolded, selected, now, width);
   const { title, rows: columns, body } = fieldBlocks(stored, writes, selected, open, width, size.height);
   const lines = (shown: Line[]): Section => ({ kind: "lines", lines: shown });
   const block = ({ fields, lines: shown, outcomes }: Block): Section[] => [{ kind: "fields", fields, lines: shown }, ...(outcomes.length === 0 ? [] : [lines(outcomes)])];
@@ -134,6 +134,7 @@ export function issueSections({ followUps, writes, drafts, ...rows }: IssueRows,
     ...columns.flatMap(block),
     lines([blank(width)]),
     { kind: "fields", fields: ["lifecycle"], lines: lifecycle.head },
+    ...(lifecycle.item === undefined ? [] : [{ kind: "fields" as const, fields: [lifecycle.item], lines: lifecycle.now }]),
     lines(lifecycle.steps),
     ...followUpSections(followUps, stored, detail.repo, selected, size, followUp),
     lines([...draftLines(drafts, [], issueLook, width), blank(width)]),

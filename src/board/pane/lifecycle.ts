@@ -4,7 +4,10 @@ import { trackerWords } from "../../core/sync/change.ts";
 import type { StoredIssue } from "../../core/sync/values.ts";
 import type { IssueDetail, NamedRun } from "../../core/work.ts";
 import type { AgentState } from "../../telemetry/agent.ts";
-import { ago, capital, counted, type Hint, hintParts, type Line, line, needsMarks, type Part, plain, widthOf, wrapParts } from "../lines.ts";
+import { actionLines, type ItemId } from "../form/action.ts";
+import type { Stop } from "../form/fields.ts";
+import { lifecycleItemId, listed, type MergeFailure, rerunItem, runShortName } from "../form/rerun.ts";
+import { ago, capital, counted, type Hint, hintParts, type Line, line, needsMarks, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 
 /** A step of the Lifecycle: a step that signals stand under, or the start or the end of the agent, which give no signal. */
@@ -54,7 +57,7 @@ const currentSteps: Record<Stage["kind"], Step | null> = {
  */
 export type RunningAgent = { state: AgentState | undefined; session: boolean; allDone: boolean };
 /** What the Lifecycle of an Issue shows: the Issue, its rows, and its agent while the agent runs. */
-export type LifecycleRows = { stored: Pick<StoredIssue, "tracker" | "source" | "values">; detail: IssueDetail; agent: RunningAgent | undefined };
+export type LifecycleRows = { stored: Pick<StoredIssue, "id" | "key" | "tracker" | "source" | "values">; detail: IssueDetail; agent: RunningAgent | undefined };
 
 type StepState = "done" | "now" | "todo";
 type Mark = { glyph: string; color: Token };
@@ -93,20 +96,16 @@ function nowMark({ detail, agent }: LifecycleRows): Mark {
   if (agent?.state?.kind === "needs_you") return { glyph: needsMarks[agent.state.reason].glyph, color: "warn" };
   if (yoursOf(detail) !== undefined) return { glyph: needsMarks.permission.glyph, color: "warn" };
   if (isBad(detail.stage)) return { glyph: "✕", color: "bad" };
+  if (detail.stage.kind === "merge-ci" && agent === undefined) return { glyph: "◑", color: "muted" };
   if (agent === undefined && detail.agent_id !== null) return { glyph: "○", color: "muted" };
   return detail.stage.kind === "ready" ? { glyph: "◔", color: "accent" } : { glyph: "●", color: "good" };
 }
 
 const passedMark: Mark = { glyph: "✓", color: "good" };
 
-/** The names in a sentence, for example "checks, title and release". */
-function listed(words: readonly string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-}
-
 /** The name of a run as a person says it: a workflow by its file with no folder and no suffix. */
 function runName({ kind, name }: NamedRun): string {
-  return kind === "workflow" ? name.slice(name.lastIndexOf("/") + 1).replace(/\.ya?ml$/, "") : name;
+  return kind === "workflow" ? runShortName(name) : name;
 }
 
 /** The names of the runs by their state, failures first, for example "release failed, checks and title passed". */
@@ -319,19 +318,34 @@ function stepLines(rows: LifecycleRows, size: number): Line[] {
   });
 }
 
+function failureLines({ sentence, pending, runs }: MergeFailure, selected: boolean, size: number): Line[] {
+  const lead: Part[] = [selected ? { text: "› ", color: "accent", bold: true } : { text: "  " }, { text: "✕", color: "bad" }, { text: " " }];
+  const words: Part[] = [{ text: plain(sentence), color: "bad" }];
+  if (runs.length === 0) words.push({ text: "  " }, ...outcomeParts("pending"));
+  const parts = wrapParts(words, size - 5);
+  if (runs.length > 0 && pending.length > 0) parts.push(...wrapParts([{ text: `${plain(listed(pending.map(runName)))}  ` }, ...outcomeParts("pending")], size - 5));
+  for (const run of runs) {
+    if (!run.rerun?.reason) continue;
+    const name = runs.length + pending.length > 1 ? `${runName(run)}: ` : "";
+    parts.push(...wrapParts([...outcomeParts("failed"), { text: `  ${plain(name + run.rerun.reason)}`, color: "muted" }], size - 5));
+  }
+  return parts.map((row, at) => line([...(at === 0 ? lead : [{ text: "    " }]), ...row], size, selected));
+}
+
 /**
  * The Lifecycle of an Issue, `size` cells wide. The first line of `head` is its heading with the count of the steps that the work reached
  * and of the signals. Then comes the line of the steps with the marker of an open blocker, and the sentence of what happens now and who acts,
  * with its key beside it, or under it when it does not fit. `steps` has each step with its signals while the section is `open`. `selected`
- * shows the marker and the band of the heading, which a click presses as a button.
+ * marks the heading or the item. When QA offers a re-run, `now` holds its sentence and actions apart from the heading.
  */
-export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: boolean, now: number, size: number): { head: Line[]; steps: Line[] } {
+export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: Stop, now: number, size: number): { head: Line[]; now: Line[]; item: ItemId | undefined; steps: Line[] } {
   const { detail } = rows;
   const reached = steps.filter((step) => stateOf(step, detail) !== "todo").length;
   const count = `${reached === steps.length ? "" : `${reached} of `}${counted(steps.length, "step")} · ${counted(detail.signals.length, "signal")}`;
-  const title: Part[] = [selected ? { text: "› ", color: "accent", bold: true } : { text: "  " }, { text: open ? "▾" : "▸", color: "muted" }, { text: " Lifecycle", color: "accent", bold: true }];
+  const headingSelected = selected === "lifecycle";
+  const title: Part[] = [headingSelected ? { text: "› ", color: "accent", bold: true } : { text: "  " }, { text: open ? "▾" : "▸", color: "muted" }, { text: " Lifecycle", color: "accent", bold: true }];
   const headed: Part[] = [...title, { text: " ".repeat(Math.max(2, size - 1 - widthOf(title) - count.length)) }, { text: count, color: "faint" }];
-  const heading = line(headed.map((part) => ({ ...part, button: { key: "return", item: "lifecycle" } })), size, selected);
+  const heading = line(headed.map((part) => ({ ...part, button: { key: "return", item: "lifecycle" } })), size, headingSelected);
 
   const cells = folded.flatMap((step, at): Part[] => {
     const state = stateOf(step, detail);
@@ -342,6 +356,19 @@ export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: boo
   });
   const blocked: Part[] = detail.blockers.length > 0 ? [{ text: "  " }, { text: "blocked", color: "warn", whole: true }] : [];
   const strip = wrapParts([...cells, ...blocked], size - 3).map((parts) => line([{ text: "  " }, ...parts], size));
+  if (!open && detail.ended !== undefined && detail.newest !== null) {
+    const progress = runWords(detail.newest.merge_runs.filter(({ state }) => state !== "failed"));
+    if (progress !== "") strip.push(...wrapParts([{ text: `QA: ${plain(progress)}`, color: "muted" }], size - 5).map((parts) => line([{ text: "    " }, ...parts], size)));
+  }
+
+  const expanded = open ? [line([], size), ...stepLines(rows, size)] : [];
+  const rerun = rerunItem(rows.stored, detail, rows.agent);
+  if (rerun !== undefined) {
+    const itemSelected = selected === lifecycleItemId;
+    const itemLines = failureLines(rerun.failure, itemSelected, size);
+    if (rerun.actions !== undefined) itemLines.push(...actionLines(rerun.actions, itemSelected, size));
+    return { head: [heading, ...strip], now: itemLines, item: rerun.id, steps: expanded };
+  }
 
   const { mark, text, hint } = sentence(rows, now);
   const room = size - 5;
@@ -353,5 +380,5 @@ export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: boo
     line([...(at === 0 ? [{ text: "  " }, { text: mark.glyph, color: mark.color }, { text: " " }] : [{ text: "    " }]), ...parts, ...(beside && at === said.length - 1 ? [{ text: " ".repeat(gap) }, ...key] : [])], size),
   );
   const under = key.length > 0 && !beside ? [line([{ text: "    " }, ...key], size)] : [];
-  return { head: [heading, ...strip, ...words, ...under], steps: open ? [line([], size), ...stepLines(rows, size)] : [] };
+  return { head: [heading, ...strip, ...words, ...under], now: [], item: undefined, steps: expanded };
 }

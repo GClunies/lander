@@ -27,6 +27,9 @@ const values: StoredIssue["values"] = {
 };
 const newest: NonNullable<IssueDetail["newest"]> = { number: 52, head_sha: "aaaaaaa111", merge_sha: null, base_branch: "main", ci: [], merge_runs: [], rungs: [], threads: 0, qa_at: null };
 const merged: typeof newest = { ...newest, merge_sha: "ccccccc333" };
+type MergeRun = typeof merged.merge_runs[number];
+const checks: MergeRun = { kind: "workflow", id: 1, source_id: "101", github_repo: "acme/data", name: ".github/workflows/checks.yml", state: "passed", attempt: 1, url: "https://github.com/acme/data/actions/runs/101", rerun: null };
+const release: MergeRun = { ...checks, id: 2, source_id: "102", name: ".github/workflows/release.yml", state: "failed", url: "https://github.com/acme/data/actions/runs/102" };
 /** An Issue that agent 7 has since 30 December, 13:00. */
 const detail: IssueDetail = {
   repo: "data",
@@ -48,7 +51,7 @@ const climb = { pull_request_id: 1, commit: "ccccccc333", rung: { id: 3, name: "
 type Given = { detail?: Partial<IssueDetail>; agent?: LifecycleRows["agent"] | null; state?: "open" | "closed" };
 const works: LifecycleRows["agent"] = { state: { kind: "working" }, session: true, allDone: false };
 const rowsOf = ({ detail: more = {}, agent = works, state = "open" }: Given): LifecycleRows => ({
-  stored: { tracker: "github", source: "acme/data", values: { ...values, state } },
+  stored: { id: 1, key: "#14", tracker: "github", source: "acme/data", values: { ...values, state } },
   detail: { ...detail, ...more },
   agent: agent ?? undefined,
 });
@@ -123,7 +126,7 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
     "a run after the merge failed",
     {
       detail: {
-        newest: { ...merged, merge_runs: [{ kind: "workflow", name: ".github/workflows/checks.yml", state: "passed" }, { kind: "workflow", name: ".github/workflows/release.yml", state: "failed" }] },
+        newest: { ...merged, merge_runs: [checks, release] },
         stage: { kind: "merge-ci", failed: true, reason: "workflow `.github/workflows/release.yml` failed on the merge commit" },
       },
     },
@@ -211,14 +214,14 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
 ];
 
 test.each(cases)("the folded Lifecycle gives the line and the sentence of an Issue that is %s", (_, given, strip, sentence) => {
-  const { head, steps } = lifecycleLines(rowsOf(given), false, false, now, 84);
+  const { head, steps } = lifecycleLines(rowsOf(given), false, "title", now, 84);
   expect(text(head).slice(1)).toEqual([strip, ...sentence]);
   expect(steps).toEqual([]);
 });
 
 test("the line of the steps with a PR of six digits and the marker of a blocker fits in 84 columns", () => {
   const given: Given = { detail: { newest: { ...newest, number: 123456 }, blockers: ["#12"], stage: { kind: "ci", failed: true, reason: "check `test` failed" } } };
-  expect(text(lifecycleLines(rowsOf(given), false, false, now, 84).head)[1]).toBe("  ✓ Agent › ✓ PR 123456 › ✕ CI › · Review › · Merged › · QA › · Done  blocked");
+  expect(text(lifecycleLines(rowsOf(given), false, "title", now, 84).head)[1]).toBe("  ✓ Agent › ✓ PR 123456 › ✕ CI › · Review › · Merged › · QA › · Done  blocked");
 });
 
 /** One signal of each step, and two more of a check, in the order that telemetry saw them. */
@@ -235,13 +238,73 @@ const signals: IssueDetail["signals"] = [
 const failedRun: Given = {
   detail: {
     signals,
-    newest: { ...merged, threads: 1, ci: [{ kind: "check", name: "checks", state: "passed" }, { kind: "check", name: "title", state: "passed" }], merge_runs: [{ kind: "workflow", name: "checks.yml", state: "passed" }, { kind: "workflow", name: "release.yml", state: "failed" }] },
+    newest: { ...merged, threads: 1, ci: [{ kind: "check", name: "checks", state: "passed" }, { kind: "check", name: "title", state: "passed" }], merge_runs: [checks, release] },
     stage: { kind: "merge-ci", failed: true, reason: "workflow `release.yml` failed on the merge commit" },
   },
 };
 
+const afterEnd = (run: MergeRun) => rowsOf({
+  agent: null,
+  detail: {
+    ended: { reason: "done", ended_at: now },
+    newest: { ...merged, merge_runs: [checks, run] },
+    stage: { kind: "merge-ci", failed: run.state === "failed", reason: `release ${run.state}` },
+  },
+});
+const failure = "› ✕ CI failed on main at ccccccc after the merge: the release job.";
+const actions = ["    → Proposed: run the failed release job again", "       enter Re-run the failed jobs    a Other actions"];
+
+test.each([84, 120])("after the agent ends, QA offers to re-run only the failed jobs at %i columns", (width) => {
+  const shown = lifecycleLines(afterEnd(release), false, "lifecycle:0", now, width);
+  expect(shown.item).toBe("lifecycle:0");
+  expect(text(shown.now)).toEqual([failure, ...actions]);
+});
+
+test("QA hides the buttons while a re-run is pending, then shows them again with the refusal", () => {
+  const shown = (rerun: MergeRun["rerun"]) => lifecycleLines(afterEnd({ ...release, rerun }), false, "lifecycle:0", now, 84);
+  const pending = shown({ id: 3, outcome: null, reason: null });
+  expect(pending.item).toBe("lifecycle:0");
+  expect(text(pending.now)).toEqual([`${failure}  ◌ pending`]);
+  const reason = "GitHub refused the re-run: missing permission.";
+  expect(text(shown({ id: 3, outcome: "failed", reason }).now)).toEqual([failure, `    ✕ failed  ${reason}`, ...actions]);
+});
+
+test("QA shows the new attempt running after the agent ends", () => {
+  const shown = lifecycleLines(afterEnd({ ...release, state: "running", attempt: 2 }), true, "title", now, 84);
+  expect(text(shown.head)[1]).toContain("◑ QA");
+  expect(text(shown.steps).map((row) => row.trim().replace(/ +/g, " "))).toContain("◑ QA checks ✓ · release ◑");
+  expect(shown.item).toBeUndefined();
+});
+
+test.each(["running", "passed"] as const)("folded QA shows release %s alongside the wait for dev or another failure", (state) => {
+  const rows = afterEnd({ ...release, attempt: 2, state });
+  rows.detail.stage = { kind: "merged", next: { ...climb, rung: { id: 1, name: "dev" } }, waits: { kind: "agent" }, reason: "waiting for dev" };
+  const folded = () => text(lifecycleLines(rows, false, "title", now, 84).head).join("\n");
+  expect(folded()).toContain("waiting for dev");
+  expect(folded()).toContain(`release ${state}`);
+  rows.detail.stage = { kind: "merge-ci", failed: true, reason: "checks failed" };
+  if (rows.detail.newest !== null) rows.detail.newest.merge_runs[0] = { ...checks, state: "failed" };
+  expect(folded()).toContain(`release ${state}`);
+});
+
+test("a pending workflow leaves the refused workflow actionable and each refusal has its own line", () => {
+  const rows = afterEnd({ ...release, rerun: { id: 1, outcome: null, reason: null } });
+  const runs = rows.detail.newest?.merge_runs;
+  if (runs === undefined) throw new Error("Missing merge");
+  runs[0] = { ...checks, state: "failed", rerun: { id: 2, outcome: "failed", reason: "Too old." } };
+  const shown = () => text(lifecycleLines(rows, false, "lifecycle:0", now, 84).now);
+  expect(shown().join("\n")).toContain("release  ◌ pending");
+  expect(shown()).toContain("    ✕ failed  checks: Too old.");
+  expect(shown()).toContain("    → Proposed: run the failed checks job again");
+  runs[1] = { ...release, rerun: { id: 1, outcome: "failed", reason: "No access." } };
+  expect(shown()).toContain("    ✕ failed  checks: Too old.");
+  expect(shown()).toContain("    ✕ failed  release: No access.");
+});
+
 test("the open Lifecycle gives each step with its time and its summary, and each signal one time under its step, oldest first, with the date where the day changes", () => {
-  const { head, steps } = lifecycleLines(rowsOf(failedRun), true, true, now, 84);
+  const { head, steps, item, now: action } = lifecycleLines(rowsOf(failedRun), true, "lifecycle", now, 84);
+  expect(item).toBeUndefined();
+  expect(action).toEqual([]);
   expect(text(head)[0]).toBe("› ▾ Lifecycle                                             8 of 10 steps · 8 signals");
   expect(text(steps)).toEqual([
     "",
@@ -268,7 +331,7 @@ test("the open Lifecycle gives each step with its time and its summary, and each
 });
 
 test("the signals of a step that a fix PR has not reached again still show under it, with no time and no summary of the step", () => {
-  const { steps } = lifecycleLines(rowsOf({ detail: { signals, newest: { ...newest, number: 60 }, stage: { kind: "ci", failed: false, reason: "waiting for CI: check `checks` is running" } } }), true, false, now, 84);
+  const { steps } = lifecycleLines(rowsOf({ detail: { signals, newest: { ...newest, number: 60 }, stage: { kind: "ci", failed: false, reason: "waiting for CI: check `checks` is running" } } }), true, "title", now, 84);
   const shown = text(steps);
   expect(shown.slice(shown.indexOf("  ○ Merged"), shown.indexOf("  ○ Done"))).toEqual([
     "  ○ Merged",
@@ -282,7 +345,7 @@ test("the signals of a step that a fix PR has not reached again still show under
 
 /** The line of a step of the open Lifecycle, with one space between its parts. */
 const stepLine = (given: Given, name: string) =>
-  text(lifecycleLines(rowsOf(given), true, false, now, 120).steps)
+  text(lifecycleLines(rowsOf(given), true, "title", now, 120).steps)
     .map((line) => line.replace(/ +/g, " ").trim())
     .find((line) => line.slice(2).startsWith(name));
 
@@ -292,7 +355,7 @@ test("CI names each required check that has not started, QA shows each rung with
   const rungs: NonNullable<IssueDetail["newest"]>["rungs"] = [{ kind: "rung", name: "dev", state: "passed" }, { kind: "rung", name: "prod", state: "running" }];
   const qa: Given = {
     detail: {
-      newest: { ...merged, merge_runs: [{ kind: "workflow", name: "release.yml", state: "passed" }], rungs, qa_at: at(9, 30, 31) },
+      newest: { ...merged, merge_runs: [{ ...release, state: "passed" }], rungs, qa_at: at(9, 30, 31) },
       signals: [{ step: "qa", observed_at: at(9, 0, 31), fact: "ccccccc is live on dev", url: "" }],
       stage: { kind: "qa", rung: "prod", climb, reason: "live on prod, waiting for the QA report" },
     },

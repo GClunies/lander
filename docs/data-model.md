@@ -14,6 +14,7 @@ The database of the user is `~/.local/share/lander/lander.db`. The board and tel
 - The `delivery` row of a signal and an agent gives the state of that delivery. With no row, telemetry did not send the fact. With `finished = 0`, the send started and did not finish. With `finished = 1`, the harness has the fact. Telemetry writes the row with `finished = 0` before `deliver`, and sets `finished = 1` after `deliver` returns. A `deliver` that fails removes the rows that its send wrote, because the harness does not have the fact. When telemetry stops during the send, the row keeps `finished = 0`. Telemetry cannot know if the harness got the fact, so the next delivery sends the fact again with the mark of a repeat. A clean stop waits for each delivery that runs, so it leaves no row with `finished = 0`. Each delivery from before migration 12 has `finished = 1`, because telemetry wrote those rows after the harness had the fact.
 - A `workflow_run` row and a `github_deployment` row are facts of a commit, not of a PR, because one commit can be in two PRs. Telemetry writes them for the head commit and the merge commit of each PR. Telemetry also writes a `check_run` row for each check of the head commit and of the merge commit of each PR, with the commit that the check ran on. Only the rows of the head commit decide CI before the merge. After the merge, only the `workflow_run` rows of the merge commit with the event `push` change a stage, and no `check_run` row of the merge commit does. The `state` of a skipped run is `passed`, and its signal says that it was skipped. A `deployment` row is different: it is the proof that a commit is live on a rung. Telemetry writes it only when each `live` strategy of the rung holds for the commit.
 - `workflow_run.event` is the event that started the run, for example `push`. Telemetry writes it with the row and never changes it, so a row from before migration 35 has none, also after a new attempt of its run. A new attempt keeps the row of its run and changes its `state`, and each state of each attempt that telemetry reads gives one signal.
+- `workflow_run.attempt` and `workflow_run.url` hold the latest attempt number and the link to the run. A `workflow_rerun` row names the failed attempt that the user confirmed. Each run has at most one pending re-run. Telemetry records the send before it calls GitHub and the acceptance when GitHub accepts the request. After a restart it checks the run rather than sending the same request again.
 - `pull_request.push_runs_read` is 1 when a read of the push runs of the merge commit that started 60 seconds or more after `merged_at` succeeded, and 0 before that. GitHub starts the runs of a merge some seconds after it, so before such a read, no run can mean that no run has started yet. `stage` has no clock, so the row holds this fact. Migration 35 sets it to null for each PR that merged before it, and the runs of such a PR decide no stage, so no Issue that was done opens again.
 - Telemetry writes one `rung` row for each rung of the `.lander.toml` of each Repo of the config.
 - A promotion PR has the role `promotion` and the rung that it promotes to. A `promotion_work` row links it to each Issue or request whose merge commit is in the commits of the PR.
@@ -206,6 +207,8 @@ erDiagram
     TEXT commit_sha "the head commit of the run"
     TEXT state "queued, running, passed, or failed, from the newest attempt"
     TEXT event "the event that started the run, null before migration 35"
+    INTEGER attempt "the newest attempt that telemetry read"
+    TEXT url "the link to the run on GitHub"
   }
   github_deployment {
     INTEGER id PK
@@ -442,6 +445,18 @@ erDiagram
   pull_request |o--o{ signal : "pull_request_id"
   issue |o--o{ signal : "issue_id"
   rung |o--o{ signal : "wait_rung_id"
+  workflow_rerun {
+    INTEGER id PK
+    INTEGER workflow_run_id FK
+    INTEGER attempt "the failed attempt that the user saw"
+    INTEGER made_at
+    INTEGER sent_at "when telemetry began the send"
+    INTEGER accepted_at "when GitHub accepted the request"
+    INTEGER settled_at "when telemetry recorded the outcome"
+    TEXT outcome "done, skipped, or failed, null while pending"
+    TEXT reason "why the request was skipped or failed"
+  }
+  workflow_run ||--o{ workflow_rerun : "workflow_run_id"
 ```
 
 ## Stages

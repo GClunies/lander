@@ -177,6 +177,12 @@ test("lander metrics counts an Issue of a Project done at its merge while its ag
   // Telemetry writes the signal of the merge with its row, and the done time is when it saw the merge.
   const merge = { pull_request_id: 1, issue_id: null, fact: "PR 12 merged as m", url: "https://github.com/acme/data/pull/12", step: "merged" } as const;
   recordSignal(world.db, { ...merge, source_id: pullSourceId("acme/data", 12, "merged", "m"), observed_at: 1_500 });
+  world.db.exec(`
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, merged_at, push_runs_read)
+      VALUES ('acme/data', 13, 'change', (SELECT id FROM work WHERE issue_id = 22), 1000, 'h2', 1000, 'merged', 'm2', 1500, 1);
+    INSERT INTO workflow_run (source_id, github_repo, workflow, event, branch, commit_sha, state) VALUES ('17', 'acme/data', 'release.yml', 'push', 'main', 'm2', 'failed');
+  `);
+  recordSignal(world.db, { ...merge, pull_request_id: 2, source_id: pullSourceId("acme/data", 13, "merged", "m2"), observed_at: 1_500, fact: "PR 13 merged as m2", url: "https://github.com/acme/data/pull/13" });
   expect(outcomeOf(world)).toEqual(["1", "0", "2"]);
   await (await prepareEnd(world.control, agent.id, async () => undefined)).end();
   expect(world.db.query("SELECT issue_id, reason, done_at FROM agent_end ORDER BY issue_id").all()).toEqual([
@@ -184,6 +190,10 @@ test("lander metrics counts an Issue of a Project done at its merge while its ag
     { issue_id: 22, reason: "by_hand", done_at: null },
     { issue_id: 23, reason: "by_hand", done_at: null },
   ]);
+  expect(outcomeOf(world)).toEqual(["1", "2", "0"]);
+  expect(world.db.query("SELECT issue_id FROM work").all()).toEqual([{ issue_id: 22 }]);
+  expect(rowsOf(world)).toMatchObject({ running: [], broken: [] });
+  world.db.run("UPDATE workflow_run SET state = 'passed', attempt = 2");
   expect(outcomeOf(world)).toEqual(["1", "2", "0"]);
 });
 

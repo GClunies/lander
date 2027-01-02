@@ -170,7 +170,7 @@ describe("reviews, threads, and comments", () => {
     const { github } = fakeGitHub((request) => responses[request]);
     const recorded = { ...responses };
     const recorder: GitHub = {
-      get: github.get,
+      ...github,
       async graphql(query, variables, shape, options) {
         const data = await github.graphql(query, variables, shape, options);
         recorded[`POST /graphql ${JSON.stringify(variables)}`] = { data };

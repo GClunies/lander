@@ -6,6 +6,7 @@ import { readIssueDetail } from "../../core/work.ts";
 import { broken, fit, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
 import { type ActionItem, actionLines, type ItemId } from "./action.ts";
 import { type Choice, emptyTitle, newIssueTitle, type Step } from "./edit.ts";
+import { rerunItem } from "./rerun.ts";
 
 /** Follow-up IDs waiting for their create or starting an agent, and the reasons for failed starts in this board run. */
 export type FollowUpLive = { waiting: ReadonlySet<number>; starting: ReadonlySet<number>; failures: ReadonlyMap<number, string> };
@@ -31,7 +32,7 @@ export function followUpItem(followUp: FollowUp, { key, tracker, source }: Store
       kind: "action",
       run: (db, repos, now) => {
         const writeId = createFollowUp(db, repos, id, { repo, tracker, source }, text, now, startAgent);
-        return startAgent ? { writeId, followUpId: id } : [writeId];
+        return { kind: "writes", ids: [writeId], ...(startAgent ? { start: { writeId, followUpId: id } } : {}) };
       },
     }),
     refuse: emptyTitle,
@@ -43,7 +44,7 @@ export function followUpItem(followUp: FollowUp, { key, tracker, source }: Store
       kind: "action",
       run: (db, _, now) => {
         dismissFollowUp(db, id, now);
-        return [];
+        return { kind: "writes", ids: [] };
       },
     }),
   };
@@ -63,8 +64,11 @@ export function followUpItem(followUp: FollowUp, { key, tracker, source }: Store
 /** The items of the detail pane of the Issue, from the top, each with its actions, which a follow-up that the user used has not. */
 export function paneItems(db: Database, config: Config, issueId: number): { id: ItemId; actions: ActionItem | undefined }[] {
   const issue = readIssueValues(db, issueId);
-  const { repo } = readIssueDetail(db, config, issueId);
-  return readFollowUps(db, issueId).map((followUp) => ({ id: followUpId(followUp), actions: followUpItem(followUp, issue, repo) }));
+  const detail = readIssueDetail(db, config, issueId);
+  const rerun = rerunItem(issue, detail);
+  const items = readFollowUps(db, issueId).map((followUp) => ({ id: followUpId(followUp), actions: followUpItem(followUp, issue, detail.repo) }));
+  if (rerun !== undefined) items.unshift(rerun);
+  return items;
 }
 
 /** What became of a follow-up that the user used, for example `→ #57`. */

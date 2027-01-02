@@ -17,8 +17,8 @@ type AgentRow = Pick<AgentFacts, "id" | "repo" | "harness" | "started_at"> & { r
 /**
  * The facts of each agent of the Repo and the harness of the query, from SQLite only, in one read transaction, so a commit of telemetry
  * between two reads cannot tear them. An agent ended at its first end row. A review agent of a PR has no row of its end, so it runs while
- * `readAgents` gives it, and else its end is unknown. Each Issue or request that an agent keeps was
- * done when `doneAt` says, and each Issue of an end row was done when the row says, or the agent ended before it was done.
+ * `readAgents` gives it, and else its end is unknown. An Issue end records the outcome at that time, even if telemetry keeps
+ * its work to follow a merge run. Each other Issue or request was done when `doneAt` says.
  */
 function readFacts(db: Database, config: Pick<Config, "review_queue" | "repos">, { repo, harness }: MetricsQuery): AgentFacts[] {
   return db.transaction((): AgentFacts[] => {
@@ -27,14 +27,15 @@ function readFacts(db: Database, config: Pick<Config, "review_queue" | "repos">,
         `SELECT agent.id, repo.name AS repo, agent.harness, agent.started_at,
           EXISTS (SELECT 1 FROM review_agent WHERE review_agent.agent_id = agent.id) AS review,
           (SELECT min(ended_at) FROM agent_end WHERE agent_end.agent_id = agent.id) AS ended_at,
-          EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id AND agent_end.issue_id IS NOT NULL) AS removed
+          EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = agent.id AND agent_end.issue_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM work WHERE work.agent_id = agent.id AND work.issue_id = agent_end.issue_id)) AS removed
         FROM agent JOIN repo ON repo.id = agent.repo_id
         WHERE (?1 IS NULL OR repo.name = ?1) AND (?2 IS NULL OR agent.harness = ?2) ORDER BY agent.id`,
       )
       .all(repo ?? null, harness ?? null);
     const running = new Set(readAgents(db, config).map(({ id }) => id));
     const kept = db
-      .query<{ agent_id: number; id: number }, []>("SELECT agent_id, id FROM work ORDER BY id")
+      .query<{ agent_id: number; id: number }, []>("SELECT agent_id, id FROM work WHERE NOT EXISTS (SELECT 1 FROM agent_end WHERE agent_end.agent_id = work.agent_id AND agent_end.issue_id = work.issue_id) ORDER BY id")
       .all()
       .map(({ agent_id, id }) => ({ agent_id, done_at: doneAt(db, id) ?? null, given_up: false }));
     const ends = db

@@ -7,6 +7,7 @@ import { connectGitHub, RateLimited } from "../github.ts";
 import type { Control } from "../agent.ts";
 import type { Notification } from "../notify.ts";
 import { linkBranchPullRequests, pollPullRequests } from "../pull-request/pull-request.ts";
+import { sendReruns } from "../pull-request/rerun.ts";
 import { pollReviewQueue } from "../review/poll.ts";
 import { pollRungs } from "../rungs.ts";
 import { endAbandonedAgents } from "../end.ts";
@@ -114,9 +115,11 @@ export async function runTelemetry(start: Control): Promise<void> {
   // The two schedules run beside each other, so the read of the review queue never delays a poll. Their writes cannot overlap: each one
   // is one synchronous transaction, and the poll takes the options as they are stored and never waits for them.
   const schedules = { now: Date.now, sleep: Bun.sleep, signal: stop.signal };
-  // A settled move asks for the next poll at once, so the poll writes the moved Issue at once.
+  // Read a moved Issue or a newly accepted re-run without waiting for the next scheduled poll.
   const sendWrites = oneAtATime(async () => {
-    if (await turns(() => writeTrackers(poll, writers, config))) polls.wake();
+    const moved = await turns(() => writeTrackers(poll, writers, config));
+    const rerun = await sendReruns(poll);
+    if (moved || rerun) polls.wake();
   });
   const polls = schedule({
     ...schedules,

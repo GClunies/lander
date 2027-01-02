@@ -13,8 +13,8 @@ export type Item = { readonly done_at: number | null; readonly given_up: boolean
 /**
  * What Lander keeps of one agent for `lander metrics`. The end is the time of its end with whether the end removed the PRs and the QA runs
  * of its work, `running` while it runs, or `unknown` for a review agent of a PR that does not run, because Lander keeps no time of the end
- * of a review. The start is null for an agent from before migration 4. The items are its Issues and requests: one for each row of `work`
- * that it keeps, and one for each end row of an Issue. Its states are oldest first.
+ * of a review. The start is null for an agent from before migration 4. Each Issue or request gives one item, from its Issue end
+ * if it has one, otherwise from `work`. Its states are oldest first.
  */
 export type AgentFacts = {
   readonly id: number;
