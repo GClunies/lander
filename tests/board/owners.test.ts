@@ -72,7 +72,7 @@ test("an owner line has its name in the center and then its counts between two r
     rules(28, "GClunies  2 Repos · 1 Issue", 11),
     "   dotfiles  0 Issues",
     "   lander  1 Issue                               Phase  Status  Updated",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
     "       #21  Step 21                                ◔    Todo        now",
     "",
     rules(28, "No owner  1 Repo · 0 Issues", 11),
@@ -102,7 +102,7 @@ test("an owner line has its name in the center and then its counts between two r
   expect(screen(itemsOf(work, open), 72).slice(0, 6)).toEqual([
     rules(29, "crexi  2 Repos · 3 Issues", 12),
     "   data  1 Issue                                 Phase  Status  Updated",
-    "     No Project  ━━━━━━━━━━  1/1 closed",
+    "     No Project  ━━━━━━━━━━  1/1",
     "       #41  Step 41                                ✓    Done        now",
     "",
     "   web  2 Issues                                 Phase  Status  Updated",

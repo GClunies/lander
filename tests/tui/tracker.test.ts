@@ -34,7 +34,7 @@ test(
       "",
       ownerLine("1 Repo · 17 Issues", { chosen: true }),
       "   lander  17 Issues                                            Phase  Status     Blockers  Updated",
-      "     Lander  ━━━━━━━━━━  0/17 closed",
+      "     Lander  ━━━━━━━━━━  0/17",
     ]);
     expect(rowOf(frame, "#11")).toBe("       #11  Telemetry for Issues, Projects, and dependencies …    ○    No status  #7            now");
     expect(rowOf(frame, "#14")).toBe("       #14  One agent for one Issue: start, status, signal de…    ○    No status  #7 +1         now");
@@ -46,7 +46,7 @@ test(
     db.close();
     const next = await screen.waitFor((lines) => lines[1]?.includes("Completed") === true);
     expect(next[1]?.trimEnd()).toBe(" 17 Issues  ○ 9 Backlog  ✓ 8 Completed");
-    expect(next[5]?.trimEnd()).toBe("     Lander  ━━━━━━━━━━  8/17 closed");
+    expect(next[5]?.trimEnd()).toBe("     Lander  ━━━━━━━━━━  8/17");
     expect(rowOf(next, "#15")).toBe("       #15  Board chat input                                      ○    No status                now");
     expect(rowOf(next, "#20")).toBe("       #20  Rungs: the live and promote strategies, and promo…    ○    No status  #16           now");
     expect(github.warnings).toEqual([]);

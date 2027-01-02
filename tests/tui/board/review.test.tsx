@@ -115,7 +115,7 @@ test("with enabled = false, the board shows no review queue", async () => {
     "",
     ownerLine("1 Repo · 1 Issue", { chosen: true, name: "acme", width }),
     "   data  1 Issue",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
   ]);
   setup.renderer.destroy();
 });

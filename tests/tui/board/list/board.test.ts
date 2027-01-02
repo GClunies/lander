@@ -26,7 +26,7 @@ test(
     screen.press("j");
     const moved = trimmed(await screen.waitFor((l) => l[5]?.startsWith(" ›") === true));
     expect(moved.slice(4, 6)).toEqual(shownList(2, 1, 3));
-    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4 closed", "   https://linear.app/acme/project/billing"]);
+    expect(moved.slice(rows - 4, rows - 1)).toEqual(["   Billing", "   data · 1/4", "   https://linear.app/acme/project/billing"]);
   },
   { timeout: 20_000 },
 );
@@ -112,8 +112,8 @@ test(
     expect(closed.slice(3, 8)).toEqual([
       ownerLine("2 Repos · 6 Issues"),
       "   data  4 Issues                                            Phase  Status       PR         Updated",
-      " ›   Billing     ━━━━━━━━━━  1/4 closed …",
-      "     No Project  ━━━━━━━━━━  0/1 closed",
+      " ›   Billing     ━━━━━━━━━━  1/4 …",
+      "     No Project  ━━━━━━━━━━  0/1",
       "       DATA-9  Fix the typo in the footer                      ◑    In Review    can merge       3h",
     ]);
     screen.press("l");
@@ -122,12 +122,12 @@ test(
     // enter on a Repo line closes the Repo and opens it again, and the closed Billing stays closed. A closed Repo stacks on the next Repo.
     screen.press("hk\r");
     const closedRepo = trimmed(await screen.waitFor((l) => l[4]?.includes("4 Issues …") === true));
-    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3 closed"]);
+    expect(closedRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3"]);
     expect(closedRepo.some((line) => line.includes("Billing") || line.includes("DATA-"))).toBe(false);
     expect(closedRepo[rows - 1]).toBe(listBottom("open Repo"));
     screen.press("\r");
     const openRepo = trimmed(await screen.waitFor((l) => l[5]?.includes("Billing") === true));
-    expect(openRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues                                            Phase  Status       PR         Updated", "     Billing     ━━━━━━━━━━  1/4 closed …", "     No Project  ━━━━━━━━━━  0/1 closed"]);
+    expect(openRepo.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues"), " › data  4 Issues                                            Phase  Status       PR         Updated", "     Billing     ━━━━━━━━━━  1/4 …", "     No Project  ━━━━━━━━━━  0/1"]);
     expect(openRepo[rows - 1]).toBe(listBottom("close Repo"));
 
     // enter, h, and l on the owner line close it and open it, n creates nothing on it, and the closed Repo data stays closed.
@@ -140,7 +140,7 @@ test(
     screen.press("\r");
     const openOwner = trimmed(await screen.waitFor((l) => l[3]?.includes("6 Issues ─") === true));
     expect(openOwner.some((line) => line.includes("New Issue"))).toBe(false);
-    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues", { chosen: true }), "   data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3 closed"]);
+    expect(openOwner.slice(3, 7)).toEqual([ownerLine("2 Repos · 6 Issues", { chosen: true }), "   data  4 Issues …", "   lander  2 Issues                                                     Phase  Status       Updated", "     Lander  ━━━━━━━━━━  1/3"]);
     expect(openOwner[rows - 1]).toBe(listBottom("close owner"));
     screen.press("h");
     await screen.waitFor((l) => l[3]?.includes("6 Issues …") === true && l[4]?.trim() === "");
@@ -155,7 +155,7 @@ test(
     expect(done.slice(3, 18)).toEqual([
       ownerLine("2 Repos · 8 Issues"),
       "   data  5 Issues                             Phase  Status       Est  Blockers  PR         Updated",
-      " ›   Billing     ━━━━━━━━━━  1/4 closed",
+      " ›   Billing     ━━━━━━━━━━  1/4",
       ...list.slice(6, 9),
       "       DATA-1  Rate limit the login             ✓    Done                                        2d",
       ...list.slice(9, 12),
@@ -172,7 +172,7 @@ test(
     expect(filtered.slice(3, 8)).toEqual([
       ownerLine("2 Repos · 2 Issues"),
       "   data  2 Issues                             Phase  Status       Est  Blockers  PR         Updated",
-      " ›   Billing  ━━━━━━━━━━  1/4 closed",
+      " ›   Billing  ━━━━━━━━━━  1/4",
       ...list.slice(7, 9),
     ]);
     expect(filtered[rows - 1]).toBe(bottom("/invoice▏  enter keep  esc clear"));
@@ -245,11 +245,11 @@ test(
     expect(filtered.slice(3, 12)).toEqual([
       ownerLine("2 Repos · 2 Issues", { chosen: true }),
       "   data  1 Issue                                               Phase  Status     PR         Updated",
-      "     No Project  ━━━━━━━━━━  0/1 closed",
+      "     No Project  ━━━━━━━━━━  0/1",
       "       DATA-9  Fix the typo in the footer                        ◑    In Review  can merge       3h",
       "",
       "   lander  1 Issue                                             Phase  Status     PR         Updated",
-      "     Lander      ━━━━━━━━━━  1/3 closed",
+      "     Lander      ━━━━━━━━━━  1/3",
       "          #11  Review the signals                                ○    Backlog                   59m",
       "",
     ]);
@@ -262,7 +262,7 @@ test(
     expect(planned.slice(3, 8)).toEqual([
       ownerLine("2 Repos · 1 Issue", { chosen: true }),
       "   data  1 Issue                                                            Phase  Status  Blockers",
-      "     Billing  ━━━━━━━━━━  1/4 closed",
+      "     Billing  ━━━━━━━━━━  1/4",
       "       DATA-4  Email the invoice                                              ◔    Todo    DATA-3",
       "",
     ]);
@@ -271,24 +271,28 @@ test(
 );
 
 test(
-  "on a narrow board the titles, the estimate, the status, and the time give up their width, and the phase, the blockers, and the PR stay whole",
+  "on a narrow board Project titles shrink to keep counts before Phase, and the phase, the blockers, and the PR stay whole",
   async () => {
     await using screen = await openScreen(await seededHome(Date.now()), { cols: 49, rows });
     const frame = trimmed(await screen.waitFor((l) => l[15]?.includes("#11") === true));
     expect(frame.slice(4, 16)).toEqual([
       "   data  4 Issues     Phase  Blockers  PR",
-      "     Billing     1/4 closed",
+      "     Billing   1/4",
       "       DATA-2  Retr…    ◑",
       "       DATA-3  Show…    ◑              CI failed",
       "       DATA-4  Emai…    ◔    DATA-3",
-      "     No Project  0/1 closed",
+      "     No Proj…  0/1",
       "       DATA-9  Fix …    ◑              can merge",
       "",
       "   lander  2 Issues   Phase  Blockers  PR",
-      "     Lander      1/3 closed",
+      "     Lander    1/3",
       "           #9  Boar…    ◑",
       "          #11  Tele…    ○",
     ]);
+
+    screen.press("jjjjjjh");
+    const closed = trimmed(await screen.waitFor((l) => l[9]?.trimEnd().endsWith("…") === true));
+    expect(closed[9]).toBe(" ›   No Proj…  0/1 …");
   },
   { timeout: 20_000 },
 );

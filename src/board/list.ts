@@ -28,7 +28,8 @@ type Cells = { key: string; title: string; pending: boolean; cells: Record<Colum
 
 /**
  * The width of each part of the list. `widths` holds the chosen columns from left to right, and a column of width 0 does not show. `mark` is
- * the column of the mark of a pending write, `project` is the width of the titles of the Project lines, `bar` tells that their bar shows,
+ * the column of the mark of a pending write, `project` is the width of Project titles with their draft tags, or 0 when only the count
+ * and the mark of a closed group stay. `bar` tells whether the bar fits before the headings with the full title and count,
  * and `headed` holds the Repos whose line has the headings: each Repo with an Issue that shows under it, and none when no column shows.
  */
 type Columns = { key: number; mark: number; widths: ReadonlyMap<ColumnName, number>; project: number; bar: boolean; headed: ReadonlySet<string> };
@@ -37,8 +38,6 @@ type Columns = { key: number; mark: number; widths: ReadonlyMap<ColumnName, numb
 const titleFloor = 20;
 /** The cells that the status keeps while the time of the last change shows. */
 const statusFloor = 7;
-/** The cells that the title of a Project keeps, also when its line then goes on under the headings. */
-const projectFloor = 30;
 /** The cells of the bar of a Project line. */
 const barWidth = 10;
 
@@ -72,7 +71,7 @@ function cellsOf(item: Extract<Item, { kind: "create" | "issue" | "request" }>, 
 }
 
 function closedText({ closed, total }: { closed: number; total: number }): string {
-  return `${closed}/${total} closed`;
+  return `${closed}/${total}`;
 }
 
 /** The width of the columns after the title, each with its gap before it. */
@@ -92,7 +91,7 @@ function fixedWidth(columns: Pick<Columns, "key" | "mark" | "widths">): number {
  * to their heading and leave, the assignees shrink to their heading and leave, the mark of a write keeps only its glyph, the time shows
  * under its short heading, the estimate leaves, the status shrinks, the time leaves, and the status leaves. The phase, the blockers, the
  * PR, and the agent stay, so on a board that is narrower still the title shrinks again. The bar of the Projects leaves when it would stand
- * under a heading.
+ * under a heading. Then the Project title and its draft tag shrink before the headings, down to 0 cells to keep the count visible.
  */
 export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>, tags: ReadonlyMap<string, Token>, shown: readonly ColumnName[], now: number, size: number): Columns {
   const rows = items.flatMap((item) => (item.kind === "create" || item.kind === "issue" || item.kind === "request" ? [cellsOf(item, states.get(item.id), now)] : []));
@@ -134,13 +133,12 @@ export function columnsOf(items: Item[], states: ReadonlyMap<string, AgentState>
   const title = widest(projects.map((item) => Bun.stringWidth(plain(item.title) + (tags.has(`project:${item.projectId}`) ? draftTag : ""))));
   // Each tail counts the mark of a closed group, so that to close a group does not move the bars.
   const tail = widest(projects.map((item) => widthOf(projectTail({ ...item, open: false }))));
-  /** The cells for the title of a Project on a line that ends at `end`. */
-  const room = (end: number) => end - 3 - 2 - tail;
   const left = size - 1 - columnsWidth(fitted);
-  const bar = title <= room(left) - 2 - barWidth;
-  const most = Math.max(room(left), Math.min(projectFloor, room(size - 1)));
+  /** The cells for the title of a Project before the headings. */
+  const room = left - 3 - 2 - tail;
+  const bar = title <= room - 2 - barWidth;
   const headed = new Set(columnsWidth(fitted) === 0 ? [] : items.flatMap((item) => (item.kind === "issue" ? [item.repo] : [])));
-  return { ...fitted, project: Math.max(1, Math.min(title, most)), bar, headed };
+  return { ...fitted, project: Math.max(0, Math.min(title, room)), bar, headed };
 }
 
 /** The columns after the title, each with its gap before it, and with the parts that `partsOf` gives for its width at their side of the column. */
@@ -224,19 +222,13 @@ function projectTail(item: Extract<Item, { kind: "project" }>): Part[] {
 }
 
 function projectLine(item: Extract<Item, { kind: "project" }>, columns: Columns, size: number, selected: boolean, tag: Token | undefined): Line {
-  const [title, ...rest] = titleParts(plain(item.title), columns.project, selected, tag);
-  return line(
-    [
-      ...marker(selected),
-      { text: "  " },
-      { ...title, ...(item.projectId === null ? { color: "muted" as const } : {}) },
-      ...rest,
-      ...(columns.bar ? [{ text: "  " }, ...barParts(item.closed, item.total)] : []),
-      ...projectTail(item),
-    ],
-    size,
-    selected,
-  );
+  const parts = marker(selected);
+  if (columns.project > 0) {
+    const [title, ...rest] = titleParts(plain(item.title), columns.project, selected, tag);
+    parts.push({ text: "  " }, item.projectId === null ? { ...title, color: "muted" } : title, ...rest);
+  }
+  if (columns.bar) parts.push({ text: "  " }, ...barParts(item.closed, item.total));
+  return line([...parts, ...projectTail(item)], size, selected);
 }
 
 /**

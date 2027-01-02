@@ -63,7 +63,7 @@ test("shift+enter starts an agent for the selected Issue, its line shows the sta
     "",
     ownerLine("1 Repo · 1 Issue", { width }),
     "   data  1 Issue                                                                        Agent",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
     " ›     #14  One agent for one Issue                                                     ■ needs you",
   ]);
   expect(stuck[9]).toBe(notice("Agent 1 runs for #14."));
@@ -174,7 +174,7 @@ test("a request shows last in No Project with its text as the title and no phase
     "",
     ownerLine("1 Repo · 1 Issue", { chosen: true, width }),
     "   data  1 Issue                                                         Phase  Status  Agent",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
     "       #14  One agent for one Issue                                        ◔    Todo",
     "            Fix the typo in the README                                                  ■ needs you",
   ]);
