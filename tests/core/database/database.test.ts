@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { connectDatabase, lacksMigration, NewerDatabase, openDatabase, openUserDatabase, userDatabaseFile, watchDatabase } from "../../../src/core/database.ts";
+import { connectDatabase, lacksMigration, NewerDatabase, openDatabase, openReadOnlyDatabase, openUserDatabase, userDatabaseFile, watchDatabase } from "../../../src/core/database.ts";
 import schema from "../../../src/core/schema.sql" with { type: "text" };
 import { recordSignal } from "../../../src/core/signal.ts";
 import { scratchFolder } from "../../scratch.ts";
@@ -59,14 +59,26 @@ test("the database refuses a row that names a row that does not exist", () => {
   expect(() => db.run("INSERT INTO rung (repo_id, name) VALUES (99, 'dev')")).toThrow(expect.objectContaining({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" }));
 });
 
-test("a second open of the same file keeps the rows and does not migrate again", () => {
+test("a new database uses WAL on disk and keeps its memory journal in memory", () => {
+  const file = openDatabase(join(scratchFolder("lander-db-"), "lander.db"));
+  const memory = openDatabase(":memory:");
+  expect(file.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+  expect(memory.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "memory" });
+  file.close();
+  memory.close();
+});
+
+test("a second open switches a current database from delete to WAL and keeps its rows and schema version", () => {
   const path = join(scratchFolder("lander-db-"), "lander.db");
   const first = openDatabase(path);
+  expect(first.query("PRAGMA journal_mode = DELETE").get()).toEqual({ journal_mode: "delete" });
   first.run("INSERT INTO repo (name) VALUES ('lander')");
   first.close();
   const second = openDatabase(path);
+  expect(second.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
   expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
+  expect(second.query("PRAGMA foreign_key_check").all()).toEqual([]);
   second.close();
 });
 
@@ -183,6 +195,7 @@ test("an open and the check for a missing migration refuse a database of a newer
   const home = scratchFolder("lander-home-");
   const db = openUserDatabase(home);
   const latest = latestVersion();
+  db.exec("PRAGMA journal_mode = DELETE");
   db.run("INSERT INTO repo (name) VALUES ('lander')");
   db.exec(`PRAGMA user_version = ${latest + 1}`);
   db.close();
@@ -195,27 +208,96 @@ test("an open and the check for a missing migration refuse a database of a newer
   expect(readFileSync(file).equals(before)).toBe(true);
 });
 
-test("a read waits for the write of another process to end", async () => {
+test("a writer waits for another process to commit before taking the write lock", async () => {
   const home = scratchFolder("lander-home-");
   const board = openUserDatabase(home);
-  const file = join(home, ".local", "share", "lander", "lander.db");
-  const writer = await holdLock(file, "BEGIN EXCLUSIVE; INSERT INTO repo (name) VALUES ('lander')", 500);
-  expect(board.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  expect(board.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5000 });
+  const writer = await holdLock(userDatabaseFile(home), "BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('lander')", 500);
+  board.exec("BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('data'); COMMIT");
   expect(await writer.exited).toBe(0);
+  expect(board.query("SELECT name FROM repo ORDER BY id").all()).toEqual([{ name: "lander" }, { name: "data" }]);
+  board.close();
 });
 
-test("the commit of a write of another process waits while this process reads, so the write does not fail with database is locked", async () => {
+test("a read-only connection reads a freshly opened WAL database, sees committed rows, and never checkpoints or writes", () => {
   const file = join(scratchFolder("lander-db-"), "lander.db");
-  const db = openDatabase(file);
-  // A read in a transaction holds the read lock until the transaction ends, and the commit of a write needs each read lock to end.
-  db.exec("BEGIN");
-  db.query("SELECT count(*) FROM repo").get();
-  const writer = await holdLock(file, "BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('lander')", 100);
-  await Bun.sleep(300);
-  db.exec("COMMIT");
-  expect(await writer.exited).toBe(0);
-  expect(db.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  db.close();
+  openDatabase(file).close();
+  expect(existsSync(`${file}-wal`)).toBe(true);
+  expect(existsSync(`${file}-shm`)).toBe(true);
+  const idle = openReadOnlyDatabase(file);
+  expect(idle?.query("SELECT name FROM repo").all()).toEqual([]);
+  expect(() => idle?.run("INSERT INTO repo (name) VALUES ('nope')")).toThrow(expect.objectContaining({ code: "SQLITE_READONLY" }));
+  idle?.close();
+  expect(lacksMigration(file)).toBe(false);
+
+  const writer = openDatabase(file);
+  const reader = openReadOnlyDatabase(file);
+  writer.run("INSERT INTO repo (name) VALUES ('lander')");
+  expect(reader?.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  reader?.close();
+  writer.close();
+
+  // A writer that exits abruptly leaves committed frames in the WAL; read-only opens read them without checkpointing `lander.db`.
+  Bun.spawnSync([
+    process.execPath,
+    "-e",
+    `
+      import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../../src/core/database.ts"))};
+      const db = openDatabase(${JSON.stringify(file)});
+      db.exec("PRAGMA wal_autocheckpoint = 0");
+      db.run("INSERT INTO repo (name) VALUES ('crashed')");
+      process.kill(process.pid, "SIGKILL");
+    `,
+  ]);
+  const before = readFileSync(file);
+  const afterCrash = openReadOnlyDatabase(file);
+  expect(afterCrash?.query("SELECT name FROM repo ORDER BY id").all()).toEqual([{ name: "lander" }, { name: "crashed" }]);
+  afterCrash?.close();
+  expect(lacksMigration(file)).toBe(false);
+  expect(readFileSync(file).equals(before)).toBe(true);
+});
+
+test("processes that open a current delete-mode database at the same time all switch to WAL without SQLITE_BUSY", async () => {
+  const file = join(scratchFolder("lander-db-"), "lander.db");
+  const initial = openDatabase(file);
+  expect(initial.query("PRAGMA journal_mode = DELETE").get()).toEqual({ journal_mode: "delete" });
+  initial.run("INSERT INTO repo (name) VALUES ('lander')");
+  initial.close();
+  const script = `
+    import { readSync } from "node:fs";
+    import { openDatabase } from ${JSON.stringify(join(import.meta.dir, "../../../src/core/database.ts"))};
+    console.log("ready");
+    readSync(0, Buffer.alloc(1));
+    const db = openDatabase(${JSON.stringify(file)});
+    db.close();
+  `;
+  const openers = [0, 1, 2].map(() => Bun.spawn([process.execPath, "-e", script], { stdin: "pipe", stdout: "pipe", stderr: "pipe" }));
+  await Promise.all(openers.map((opener) => opener.stdout.getReader().read()));
+  for (const opener of openers) {
+    opener.stdin.write("\n");
+    opener.stdin.end();
+  }
+  const results = await Promise.all(openers.map(async (opener) => ({ code: await opener.exited, stderr: await new Response(opener.stderr).text() })));
+  expect(results.map(({ code }) => code), results.map(({ stderr }) => stderr).join("\n")).toEqual([0, 0, 0]);
+  const db = openReadOnlyDatabase(file);
+  expect(db?.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+  expect(db?.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
+  db?.close();
+});
+
+test("a read transaction keeps its snapshot while a writer commits without waiting", () => {
+  const file = join(scratchFolder("lander-db-"), "lander.db");
+  const reader = openDatabase(file);
+  const writer = openDatabase(file);
+  const repos = reader.query("SELECT name FROM repo");
+  reader.exec("BEGIN");
+  expect(repos.all()).toEqual([]);
+  writer.exec("PRAGMA busy_timeout = 0; BEGIN IMMEDIATE; INSERT INTO repo (name) VALUES ('lander'); COMMIT");
+  expect(repos.all()).toEqual([]);
+  reader.exec("COMMIT");
+  expect(repos.all()).toEqual([{ name: "lander" }]);
+  reader.close();
+  writer.close();
 });
 
 /** Makes a database file at version 12, which has migrations still to run. */
@@ -277,7 +359,6 @@ test("a process that finds the migrations done under the write lock opens the da
   const file = databaseOfVersion12();
   const opener = await pausedOpener(file);
   const db = openDatabase(file);
-  // A read in a transaction holds the read lock until the transaction ends. A commit waits for each read lock to end, and a rollback does not.
   db.exec("BEGIN");
   db.query("SELECT count(*) FROM repo").get();
   opener.goOn();
