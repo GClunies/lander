@@ -134,7 +134,7 @@ test(
       const frame = await screen.waitFor((lines) => lines[6]?.includes("● working") === true);
       expect(frame.slice(4, 8).map((line) => line.trimEnd())).toEqual([
         "   data  2 Issues                    Phase  Status   Blockers  PR         Agent",
-        "     No Project  0/2 closed",
+        "     No Project  ━━━━━━━━━━  0/2",
         "       #14  One agent for one Issue    ◑    In pro…            CI failed  ● working",
         "       #15  A second Issue             ◔    Todo     #14",
       ]);

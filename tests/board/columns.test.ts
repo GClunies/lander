@@ -54,11 +54,11 @@ test("each Repo line with an Issue under it holds the headings, and each value s
   expect(rows(work, 120)).toEqual([
     `   ${"─".repeat(52)} GClunies  1 Repo · 3 Issues ${"─".repeat(35)}`,
     "   lander  3 Issues                                  Phase  Status       Est  Blockers  PR         Agent        Updated",
-    "     Search      ━━━━━━━━━━  1/4 closed",
+    "     Search      ━━━━━━━━━━  1/4",
     "       #41  Search by label in each list of the bo…    ◑    In review                   CI failed  ● working        now",
     "       #42  Search by status                           ◑    In progress                 can merge  ■ needs you      now",
     "       #38  Search by owner                            ◔    Todo           3  #41 +1                                now",
-    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "     No Project  ━━━━━━━━━━  0/0",
     "            Bump the lockfile                                                                                       now",
   ]);
 });
@@ -85,11 +85,11 @@ test("the list shows only the chosen columns in the chosen order, and each of th
   const people: Work = { ...work, issues: work.issues.map((row) => (row.id === 42 ? { ...row, assignees: ["alice", "bob"], labels: ["bug", "good\nfirst"] } : row)) };
   expect(rows(people, 100, { columns: ["labels", "status", "assignees", "phase"] }).slice(1)).toEqual([
     "   lander  3 Issues                                 Labels           Status       Assignees   Phase",
-    "     Search      ━━━━━━━━━━  1/4 closed",
+    "     Search      ━━━━━━━━━━  1/4",
     "       #41  Search by label in each list of the b…                   In review                  ◑",
     "       #42  Search by status                        bug, good first  In progress  alice, bob    ◑",
     "       #38  Search by owner                                          Todo                       ◔",
-    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "     No Project  ━━━━━━━━━━  0/0",
     "            Bump the lockfile",
   ]);
 });
@@ -98,11 +98,11 @@ test("with no column the list shows only the ID and the title with the mark of a
   const writing: Work = { ...work, issues: work.issues.map((row) => (row.id === 42 ? { ...row, write_pending: true } : row)) };
   expect(rows(writing, 71, { columns: [], tags: new Map([["issue:38", "warn"]]) }).slice(1)).toEqual([
     "   lander  3 Issues",
-    "     Search      ━━━━━━━━━━  1/4 closed",
+    "     Search      ━━━━━━━━━━  1/4",
     "       #41  Search by label in each list of the board",
     "       #42  Search by status                           ◌ write pending",
     "       #38  Search by owner  draft",
-    "     No Project  ━━━━━━━━━━  0/0 closed",
+    "     No Project  ━━━━━━━━━━  0/0",
     "            Bump the lockfile",
   ]);
 });
@@ -119,15 +119,42 @@ test("a status with a short name shows it in the list and its full name in the p
   expect(previewLines(item, named, states, 120).map(text)[2]).toContain("◑ Started · Waiting for the customer · CI failed");
 });
 
-test("at each width each line is as wide as the board, also with each choice of columns, a pending write, a draft, and long texts", () => {
+test("each line fits the board and Project lines keep their counts and cut titles before the first column at every width", () => {
   const word = fc.string({ minLength: 1, maxLength: 40 });
   const words = fc.array(word, { maxLength: 3 });
   const shape = fc.record({ title: word, status: fc.option(word), short_status: fc.option(word), assignees: words, labels: words, estimate: fc.option(fc.constantFrom("3", "XL")), write_pending: fc.boolean(), blockers: fc.constantFrom<string[]>([], ["#1"], ["DATA-1000", "#2"]) });
   fc.assert(
-    fc.property(fc.array(shape, { maxLength: 4 }), fc.integer({ min: 20, max: 200 }), word, fc.shuffledSubarray([...columnNames]), (shapes, size, project, columns) => {
+    fc.property(fc.array(shape, { maxLength: 4 }), fc.integer({ min: 20, max: 200 }), word, fc.shuffledSubarray([...columnNames]), fc.boolean(), fc.boolean(), (shapes, size, project, columns, draft, folded) => {
       const issues = shapes.map((fields, at): IssueWork => ({ ...issue(at + 41, "", ready), ...fields, project_id: 3 }));
-      const drawn = screen({ ...work, projects: [{ id: 3, title: project, url: "" }], issues }, size, { view: { ...open, closed: true }, columns, tags: new Map([["issue:41", "warn"], ["project:3", "warn"]]) });
+      issues.push(issue(50, "Export", ready));
+      const view = { closed: true, filter: "", folded: new Set(folded ? ["project:1:3"] : []) };
+      const tags = new Map<string, "warn">([["issue:41", "warn"]]);
+      if (draft) tags.set("project:3", "warn");
+      const shown = { ...work, projects: [{ id: 3, title: project, url: "" }], issues };
+      const items = itemsOf(shown, view);
+      const layout = columnsOf(items, states, tags, columns, now, size);
+      const drawn = items.map((item) => ({ item, line: itemLine(item, states, tags, layout, now, size, false) }));
       expect(drawn.map(({ line }) => Bun.stringWidth(text(line)))).toEqual(drawn.map(() => size));
+      const repo = drawn.find(({ item }) => item.kind === "repo");
+      if (repo === undefined) throw new Error("The list has no Repo.");
+      const parts = repo.line.parts;
+      const heading = parts.findIndex((part) => part.underline);
+      const columnsWidth = [...layout.widths.values()].reduce((sum, width) => sum + (width === 0 ? 0 : 2 + width), 0);
+      const left = size - 1 - columnsWidth;
+      if (heading >= 0) {
+        const headingStart = Bun.stringWidth(parts.slice(0, heading).map((part) => part.text).join(""));
+        expect(headingStart).toBeGreaterThanOrEqual(Math.max(0, left) + 2);
+      }
+      for (const { item, line } of drawn) {
+        if (item.kind !== "project") continue;
+        const count = `${item.closed}/${item.total}`;
+        const tail = count + (item.open ? "" : " …");
+        const row = text(line).trimEnd();
+        expect(row).toEndWith(tail);
+        // Five cells of indent, one title cell, two spaces, the count and room for the closed mark.
+        if (left >= 5 + 1 + 2 + count.length + 2) expect(Bun.stringWidth(row)).toBeLessThanOrEqual(left);
+        else expect(row).toBe(`     ${tail}`);
+      }
     }),
   );
 });
@@ -153,7 +180,7 @@ test("a column with no value in the list takes no room, and its heading goes too
   const plainWork: Work = { ...work, issues: [{ ...issue(5, "Export", ready), status: null, changed_at: null }], closed: [], requests: [] };
   expect(rows(plainWork, 60).slice(1)).toEqual([
     "   lander  1 Issue                         Phase  Status",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
     "       #5  Export                            ◔    No status",
   ]);
 });
@@ -265,17 +292,38 @@ test("the name of each owner is in the center of the width, whatever its counts 
 test("the bar of a Project leaves when it would stand under a heading, and then a long title is cut before the headings", () => {
   const long: Work = { ...work, projects: [{ id: 3, title: "Search each list of the board by its words", url: "" }] };
   const line = (size: number) => rows(long, size)[2];
-  expect(line(160)).toBe("     Search each list of the board by its words  ━━━━━━━━━━  1/4 closed");
-  expect(line(130)).toBe("     Search each list of the board by its words  1/4 closed");
-  expect(line(120)).toBe("     Search each list of the board b…  1/4 closed");
+  expect(line(160)).toBe("     Search each list of the board by its words  ━━━━━━━━━━  1/4");
+  expect(line(130)).toBe("     Search each list of the board by its words  1/4");
+  expect(line(113)).toBe("     Search each list of the board b…  1/4");
+  expect(line(60)).toBe("     Searc…  1/4");
+  expect(line(55)).toBe("     …  1/4");
+  expect(line(54)).toBe("     1/4");
+  expect(line(20)).toBe("     1/4");
+  const tags = new Map<string, "warn">([["project:3", "warn"]]);
+  expect(rows(long, 64, { tags })[2]).toBe("     Se…  draft  1/4");
+  expect(rows(long, 54, { tags })[2]).toBe("     1/4");
+  const view = { ...open, folded: new Set(["project:1:3"]) };
+  expect(rows(long, 25, { columns: [], view })[2]).toBe("     Search each…  1/4 …");
 });
 
-test("the preview of an Issue names its phase, its status, its estimate, its PR, each blocker, and its agent in full words, and the reason of its stage", () => {
+test("when only the count fits, a selected closed Project keeps its mark and count without a draft tag or extra gap", () => {
+  const items = itemsOf({ ...work, issues: [...work.issues, issue(50, "Export", ready)] }, { ...open, folded: new Set(["project:1:3"]) });
+  const project = items.find((item) => item.id === "project:1:3");
+  if (project === undefined) throw new Error("The list has no Search Project.");
+  const tags = new Map<string, "warn">([["project:3", "warn"]]);
+  const columns = columnsOf(items, states, tags, ["phase"], now, 20);
+  const selected = itemLine(project, states, tags, columns, now, 20, true);
+  expect(text(selected).trimEnd()).toBe(" ›   1/4 …");
+  expect(selected.parts.slice(3, 6)).toEqual([{ text: "  " }, { text: "1/4", color: "muted" }, { text: " …", color: "faint" }]);
+});
+
+test("the preview shows the Repo and count of a Project and the full facts of an Issue or request", () => {
   const preview = (id: string) => {
     const item = itemsOf(work, { ...open, closed: true }).find((shown) => shown.id === id);
     if (item === undefined) throw new Error(`The list has no line ${id}.`);
     return previewLines(item, work, states, 120).map((line) => text(line).trim());
   };
+  expect(preview("project:1:3")[1]).toBe("lander · 1/4");
   expect(preview("issue:38")).toEqual(["#38  Search by owner", "lander · Search · https://github.com/acme/data/issues/38", "◔ Planned · Todo · estimate 3 · blocked by #41, #42 · no agent"]);
   expect(preview("issue:41")[2]).toBe("◑ Started · In review · CI failed · ● working · check `test` failed");
   expect(preview("issue:42")[2]).toBe("◑ Started · In progress · PR can merge · ■ needs you · stuck · approved by alice");

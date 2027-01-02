@@ -52,11 +52,11 @@ test("shift+enter on a Project line asks for a yes with the count of Issues, ano
     "",
     ownerLine("1 Repo · 4 Issues", { width }),
     "   data  4 Issues                                                             Blockers  Agent",
-    " ›   Billing     ━━━━━━━━━━  0/3 closed",
+    " ›   Billing     ━━━━━━━━━━  0/3",
     "       #21  Invoice table                                                               ■ needs you",
     "       #22  Invoice export                                                              ■ needs you",
     "       #23  Invoice email                                                     #21       ● working",
-    "     No Project  ━━━━━━━━━━  0/1 closed",
+    "     No Project  ━━━━━━━━━━  0/1",
     "       #14  One agent for one Issue",
   ]);
   expect(starts).toHaveLength(1);
