@@ -1,4 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
+import { closeChanges } from "../../../src/core/sync/change.ts";
+import { readIssueValues } from "../../../src/core/sync/values.ts";
+import { addEdit } from "../../../src/core/sync/write.ts";
 import { GitHubError } from "../../../src/telemetry/github.ts";
 import { type FieldChange, WriteRefused } from "../../../src/telemetry/tracker/send.ts";
 import { connectWriters, inTurn, oneAtATime, writeTrackers } from "../../../src/telemetry/tracker/write.ts";
@@ -11,8 +14,8 @@ import { inStatus, syncWorld, trackerIssue } from "./model.ts";
  * The Repo data of the scene, with dev as its one rung, and the Issues of the sync world: #14, DATA-7, #15, and DATA-8, each with an agent.
  * Each one merged as its commit, and its commit is live on dev. #14 and DATA-7 passed QA on dev, so they landed.
  */
-async function writing(status = "") {
-  const { db, control } = await scene("", `[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\nstatus = "${status}"\n`);
+async function writing(status = "", gates = "") {
+  const { db, control } = await scene(gates, `[[rungs]]\nname = "dev"\nlive = [{ kind = "branch", branch = "develop" }]\npromote = { kind = "none" }\nstatus = "${status}"\n`);
   const world = syncWorld(db);
   const [i14, d7, i15, d8] = ["#14", "DATA-7", "#15", "DATA-8"].map(world.idOf);
   db.exec(`
@@ -31,8 +34,52 @@ async function writing(status = "") {
   return { ...world, write };
 }
 
+test("the default waits after QA and the end of the agent, then sends each confirmed close and sets Done only after the close", async () => {
+  const { db, sent, write, writes, idOf } = await writing("QA");
+  db.run("DELETE FROM qa_run WHERE work_id = 1");
+  await write();
+  db.run("INSERT INTO qa_run (work_id, rung_id, commit_sha, result, reported_at) VALUES (1, 1, 'm1', 'pass', 0)");
+  await write();
+  db.run("INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (1, 3, 'done', 'Done')");
+  await write();
+  expect(sent).toEqual(["github #14 status Billing QA"]);
+  expect(writes().filter(({ source_id }) => !source_id?.startsWith("status:"))).toEqual([]);
+
+  const close = (key: string) => {
+    const issue = readIssueValues(db, idOf(key));
+    return addEdit(db, issue, closeChanges[issue.tracker], 1_000);
+  };
+  close("#14");
+  close("DATA-7");
+  await write();
+  await write();
+  expect(sent).toEqual(["github #14 status Billing QA", 'github #14 state set "closed"', "linear DATA-7 status Done", "github #14 status Billing Done"]);
+  for (const key of ["#14", "DATA-7"]) expect(() => close(key)).toThrow(`${key} is closed already.`);
+});
+
+test("without QA rungs the default waits, and a Repo set to auto closes both Trackers once after the merge runs pass", async () => {
+  const { db, control } = await scene("", "rungs = []", ["acme/data"]);
+  const { poll, writers, sent, writes, idOf } = syncWorld(db);
+  db.exec(`
+    INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
+    INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, ${idOf("#14")}), (2, 1, ${idOf("DATA-7")});
+    INSERT INTO pull_request (github_repo, number, role, work_id, opened_at, head_sha, head_committed_at, state, merge_sha, push_runs_read) VALUES
+      ('acme/data', 12, 'change', 1, 0, 'h1', 0, 'merged', 'm1', 1),
+      ('acme/data', 13, 'change', 2, 0, 'h2', 0, 'merged', 'm2', 1);
+    INSERT INTO agent_end (agent_id, ended_at, reason, report) VALUES (1, 3, 'done', 'Done');
+  `);
+  await writeTrackers(poll, writers, control.config);
+  expect(writes()).toEqual([]);
+  const auto = await scene('[gates."acme/data"]\nclose_issue = "auto"', "rungs = []", ["acme/data"]);
+  await writeTrackers(poll, writers, auto.control.config);
+  await writeTrackers(poll, writers, auto.control.config);
+  expect(sent).toEqual(['github #14 state set "closed"', "linear DATA-7 status Done"]);
+});
+
+const autoClose = '[gates]\nclose_issue = "auto"';
+
 test("Lander closes each landed Issue that its Tracker did not close one time, and an Issue that the user opens again stays open", async () => {
-  const { writers, sent, warnings, write, writes, read, github } = await writing();
+  const { writers, sent, warnings, write, writes, read, github } = await writing("", autoClose);
   const { current } = writers.github;
   let fails = true;
   writers.github.current = (ids) => (fails ? Promise.reject(new GitHubError("POST /graphql", "GitHub answered 502.", "unavailable")) : current(ids));
@@ -56,7 +103,7 @@ test("Lander closes each landed Issue that its Tracker did not close one time, a
 });
 
 test("Lander closes no Issue that its Tracker closed, and no Issue that is not landed", async () => {
-  const { db, sent, write, writes, read, github } = await writing();
+  const { db, sent, write, writes, read, github } = await writing("", autoClose);
   const issue14 = github.world.get("i14");
   if (issue14 !== undefined) issue14.state = "closed";
   read("github", "i14");
@@ -138,7 +185,7 @@ test("the status of a rung goes to no Project of an Issue when a person changed 
 });
 
 test("the close of a landed Linear Issue that a person moved to another workflow state after the last read of Lander is skipped, and the Issue keeps the state", async () => {
-  const { db, sent, write, writes, linear } = await writing();
+  const { db, sent, write, writes, linear } = await writing("", autoClose);
   db.run("DELETE FROM qa_run WHERE work_id = 1");
   const data7 = linear.world.get("lin-7");
   if (data7 === undefined) throw new Error("The world has DATA-7.");
@@ -152,7 +199,7 @@ test("the close of a landed Linear Issue that a person moved to another workflow
 });
 
 test("when an Issue lands, Lander sets the status Done one time on each GitHub Issue that got the status of a rung, and on no Linear Issue", async () => {
-  const { db, sent, write, writes, github } = await writing("In QA (dev)");
+  const { db, sent, write, writes, github } = await writing("In QA (dev)", autoClose);
   db.run("DELETE FROM qa_run");
   github.statuses.p1?.push({ id: "st4", name: "In QA (dev)" });
   await write();

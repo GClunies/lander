@@ -37,7 +37,7 @@ async function loadError(files: { config?: string; repo?: string }): Promise<str
 }
 
 const noSkills = { work_skill: undefined, qa_skill: undefined, review_skill: undefined, writing_skill: "lander-writing" };
-const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined };
+const noRepoGates = { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined, close_issue: undefined };
 /** A `[gates]` table that sets no gate, so each gate has its default. */
 const noGates = { each: noRepoGates, tables: new Map() };
 const defaultHarnesses = {
@@ -174,17 +174,17 @@ test("loads the .lander.toml of Lander", async () => {
   expect<unknown>((await config).repos).toEqual([{ name: basename(lander), path: lander, github: [], linear: [], rungs: [], ...noRepoGates }]);
 });
 
-test('merge = "ask" in .lander.toml makes the merge of the Repo ask, over an auto of config.toml', async () => {
-  const { config } = await load({ config: '[gates."crexi/*"]\nmerge = "auto"\n[[repos]]\npath = "<root>/repo"\n', repo: 'rungs = []\nmerge = "ask"\n' });
+test.each(["merge", "close_issue"] as const)('%s = "ask" in .lander.toml wins over an auto of config.toml', async (gate) => {
+  const { config } = await load({ config: `[gates."crexi/*"]\n${gate} = "auto"\n[[repos]]\npath = "<root>/repo"\n`, repo: `rungs = []\n${gate} = "ask"\n` });
   const { gates, repos: [repo] } = await config;
-  expect(repo === undefined ? undefined : gatesOf(gates, "crexi/data", repo).merge).toBe("ask");
+  expect(repo === undefined ? undefined : gatesOf(gates, "crexi/data", repo)[gate]).toBe("ask");
 });
 
 test("the gates example in docs/configuration.md gives the Repos of work more stops than personal Repos", () => {
   const { gates } = userFile.parse(Bun.TOML.parse(docsExample("Work gates and personal gates")), { file: "config.toml", key: "" });
-  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask", end_agent: "auto" });
-  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" });
-  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask" });
+  expect(gatesOf(gates, "octocat/dotfiles", noRepoGates)).toEqual({ merge: "auto", promote_prod: "auto", start_project: "auto", post_review: "ask", end_agent: "auto", close_issue: "auto" });
+  expect(gatesOf(gates, "crexi/web", noRepoGates)).toEqual({ merge: "ask", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask", close_issue: "ask" });
+  expect(gatesOf(gates, "crexi/data", noRepoGates)).toEqual({ merge: "auto", promote_prod: "ask", start_project: "ask", post_review: "ask", end_agent: "ask", close_issue: "ask" });
   expect(gatesOf(gates, "crexi/data", { ...noRepoGates, merge: "ask" }).merge).toBe("ask");
 });
 
@@ -368,7 +368,7 @@ test.each([
   {
     config: '[gates]\nmerj = "ask"\n',
     message:
-      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", "end_agent", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
+      '<root>/config.toml: gates.merj must be one of the keys "merge", "promote_prod", "start_project", "post_review", "end_agent", "close_issue", or a table for the Repos of one owner or for one Repo, for example [gates."crexi/*"] or [gates."crexi/data"].',
   },
   {
     config: '[gates."crexi/*"]\nmerge = "yes"\n',
@@ -439,6 +439,10 @@ test.each([
   {
     repo: 'rungs = []\nend_agent = "auto"\n',
     message: '<root>/repo/.lander.toml: end_agent must be "ask", because only config.toml can set a gate to "auto".',
+  },
+  {
+    repo: 'rungs = []\nclose_issue = "auto"\n',
+    message: '<root>/repo/.lander.toml: close_issue must be "ask", because only config.toml can set a gate to "auto".',
   },
 ])("a bad file gives one error: $message", async ({ message, ...files }) => {
   expect(await loadError(files)).toBe(message);

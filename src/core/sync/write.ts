@@ -180,6 +180,7 @@ function milestoneParent(tracker: TrackerName, projects: Named[]): string | null
 function statusRefusal({ tracker, key, values }: StoredIssue, options: TrackerOption[], place: string, { project, name }: StatusChange): string | undefined {
   if (project === "each") return `A status of ${key} is its own, or is in one GitHub Project. Name the Project.`;
   if (project !== null && tracker === "linear") return `A Linear Issue has its status in no Project.`;
+  if (name === null && tracker === "linear") return values.state === "closed" ? `${key} is closed already.` : undefined;
   // A write made now would have no status as its base, so the send would take the status of the Issue for a change of a person.
   if (project === null && tracker === "github" && values.phase === null) return `Lander has not read the status of ${key} yet. Try again after the next poll.`;
   const status = values.status.find((each) => each.project?.id === project?.id);

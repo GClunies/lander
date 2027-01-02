@@ -11,6 +11,7 @@ import type { TelemetryState } from "../telemetry/process/background.ts";
 import { boardEditor } from "./editor/writes.ts";
 import { deletePrompt } from "./form/delete.ts";
 import { type ActionItem, actionsForm, type Button, confirmForm } from "./form/action.ts";
+import { closeItemId } from "./form/close.ts";
 import { issueTexts, projectForm, projectTexts } from "./form/draft.ts";
 import { type Act, type ActionResult, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { fieldsOf, fieldStep, type Stop } from "./form/fields.ts";
@@ -213,11 +214,13 @@ export function boardWrites(context: Context) {
   };
 
   /** Opens a form of the selected item over the detail pane. Gives false when no item that offers actions is selected. */
-  const openItem = (formOf: (item: ActionItem) => Form): boolean => {
+  const openItem = (formOf: (item: ActionItem) => Form | undefined): boolean => {
     const under = issuePane();
     const chosen = item();
     if (under === undefined || chosen === undefined) return false;
-    context.setMode({ kind: "form", under, form: formOf(chosen) });
+    const form = formOf(chosen);
+    if (form === undefined) return false;
+    context.setMode({ kind: "form", under, form });
     return true;
   };
 
@@ -232,7 +235,7 @@ export function boardWrites(context: Context) {
   };
 
   /** `a` in the detail pane of an Issue: opens the list of each action of the selected item. */
-  const openActions = () => void openItem(actionsForm);
+  const openActions = () => void openItem((chosen) => chosen.others.length === 0 ? undefined : actionsForm(chosen));
 
   /** Opens the text field or the list of the selected field in its row, or the editor on the body. An item and the heading of the Lifecycle are no fields, so they open nothing. */
   const openField = () => {
@@ -324,7 +327,10 @@ export function boardWrites(context: Context) {
     if (done.kind === "editor" || done.kind === "create") return context.setMode({ kind: "editor", under: pane.under, act: done, question: undefined });
     const result = added(done);
     if (typeof result === "string") return context.setMode({ ...pane, form: { ...pane.form, error: result } });
-    context.setMode(pane.under);
+    const { under } = pane;
+    if (done.kind === "edit" && under.kind === "detail" && under.target.kind === "issue" && under.target.field === closeItemId(done.issue)) {
+      context.setMode({ ...under, target: { ...under.target, field: "lifecycle" } });
+    } else context.setMode(under);
     if (result.kind === "reruns") madeReruns(result.ids);
     else made(result.ids);
   };

@@ -5,9 +5,10 @@ import type { StoredIssue } from "../../core/sync/values.ts";
 import type { IssueDetail, NamedRun } from "../../core/work.ts";
 import type { AgentState } from "../../telemetry/agent.ts";
 import { actionLines, type ItemId } from "../form/action.ts";
+import type { IssueClose } from "../form/close.ts";
 import type { Stop } from "../form/fields.ts";
 import { lifecycleItemId, listed, type MergeFailure, rerunItem, runShortName } from "../form/rerun.ts";
-import { ago, capital, counted, type Hint, hintParts, type Line, line, needsMarks, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
+import { ago, capital, counted, type Hint, hintParts, type Line, line, needsMarks, outcomeParts, type Part, plain, popupMarker, widthOf, wrapParts } from "../lines.ts";
 import type { Token } from "../theme/theme.ts";
 
 /** A step of the Lifecycle: a step that signals stand under, or the start or the end of the agent, which give no signal. */
@@ -57,7 +58,7 @@ const currentSteps: Record<Stage["kind"], Step | null> = {
  */
 export type RunningAgent = { state: AgentState | undefined; session: boolean; allDone: boolean };
 /** What the Lifecycle of an Issue shows: the Issue, its rows, and its agent while the agent runs. */
-export type LifecycleRows = { stored: Pick<StoredIssue, "id" | "key" | "tracker" | "source" | "values">; detail: IssueDetail; agent: RunningAgent | undefined };
+export type LifecycleRows = { stored: Pick<StoredIssue, "id" | "key" | "tracker" | "source" | "values">; detail: IssueDetail; agent: RunningAgent | undefined } & IssueClose;
 
 type StepState = "done" | "now" | "todo";
 type Mark = { glyph: string; color: Token };
@@ -66,19 +67,20 @@ type Mark = { glyph: string; color: Token };
 type Staged = Extract<IssueDetail, { stage: Stage }>;
 
 /** The state of a step, from the stage of the Issue, its agent, and the end of its agent. */
-function stateOf(step: Step, { stage, agent_id, ended }: IssueDetail): StepState {
+function stateOf(step: Step, { detail: { stage, agent_id, ended }, close }: LifecycleRows): StepState {
   if (step === "opened") return "done";
   if (step === "ended") return ended === undefined ? "todo" : "done";
   if (stage === null) return "todo";
-  if (isFinal(stage)) return "done";
+  if (isFinal(stage)) return step === "done" && close !== undefined ? "now" : "done";
   const current = currentSteps[stage.kind];
   if (current === null) return step === "agent" && agent_id !== null ? "done" : "todo";
   const ahead = steps.indexOf(step) - steps.indexOf(current);
   return ahead < 0 ? "done" : ahead === 0 ? "now" : "todo";
 }
 
-/** What only the user can do on a stage, apart from what the agent asks: merge the PR, or allow or approve the promotion to prod. */
-function yoursOf({ stage, merge, newest }: Staged): string | undefined {
+/** What only the user can do on a stage, apart from what the agent asks. */
+function yoursOf({ stage, merge, newest }: Staged, close: LifecycleRows["close"]): string | undefined {
+  if (close !== undefined) return "close the Issue.";
   if (merge === "leave") return `merge PR ${newest?.number} on GitHub.`;
   if (stage.kind !== "merged" && stage.kind !== "qa-passed") return undefined;
   if (stage.waits?.kind === "yes") return `press y on its line in the list to allow the promotion to ${stage.next.rung.name}.`;
@@ -91,10 +93,10 @@ function isBad(stage: Stage): boolean {
 }
 
 /** The mark of what happens now, which tells who acts: nobody on a closed Issue that no agent has, the user, the agent after a failure, nobody when its agent does not run, the user who can start an agent, or else the agent or an outside fact. */
-function nowMark({ detail, agent }: LifecycleRows): Mark {
+function nowMark({ detail, agent, close }: LifecycleRows): Mark {
   if (detail.stage === null) return { glyph: "⊘", color: "muted" };
   if (agent?.state?.kind === "needs_you") return { glyph: needsMarks[agent.state.reason].glyph, color: "warn" };
-  if (yoursOf(detail) !== undefined) return { glyph: needsMarks.permission.glyph, color: "warn" };
+  if (yoursOf(detail, close) !== undefined) return { glyph: needsMarks.permission.glyph, color: "warn" };
   if (isBad(detail.stage)) return { glyph: "✕", color: "bad" };
   if (detail.stage.kind === "merge-ci" && agent === undefined) return { glyph: "◑", color: "muted" };
   if (agent === undefined && detail.agent_id !== null) return { glyph: "○", color: "muted" };
@@ -214,16 +216,20 @@ function sentence(rows: LifecycleRows, now: number): { mark: Mark; text: Part[];
   const final = isFinal(stage);
   // Telemetry ends the agent of such an Issue, so nobody works on it.
   const left = stored.values.state === "closed" && newest === null;
-  const waits: Mark | undefined = final ? passedMark : left ? { glyph: "⊘", color: "muted" } : stage.kind === "blocked" ? { glyph: "○", color: "warn" } : undefined;
+  const waits: Mark | undefined = final && rows.close === undefined ? passedMark : left ? { glyph: "⊘", color: "muted" } : stage.kind === "blocked" ? { glyph: "○", color: "warn" } : undefined;
   const mark = need === undefined && waits !== undefined ? waits : nowMark(rows);
   const age = ago(done_at, now);
   const what = plain(final ? `Done${age === "" ? "" : age === "now" ? " now" : ` ${age} ago`}. ${happened(detail)}` : left ? `${closed} with no PR.` : happened(detail));
   const does = need === undefined ? "go to the agent tab" : need === "lost" && agent?.session === false ? "remove the agent, which has no session" : needs[need].does;
   const hint: Hint | undefined = agent !== undefined ? ["t", does] : stage.kind === "ready" ? ["⇧enter", "start an agent"] : undefined;
-  const yours = need === undefined ? yoursOf(detail) : needs[need].text;
-  if (yours !== undefined) return { mark, text: [{ text: `Needs you: ${yours}`, color: "warn" }, { text: ` ${what}` }], hint };
-  const who = left ? "" : actor(detail, agent);
-  return { mark, text: [{ text: what, color: isBad(stage) ? "bad" : "text" }, { text: who === "" ? "" : ` ${who}` }], hint };
+  const yours = need === undefined ? yoursOf(detail, rows.close) : needs[need].text;
+  const who = left || yours !== undefined ? "" : actor(detail, agent);
+  const text: Part[] = yours === undefined
+    ? [{ text: what, color: isBad(stage) ? "bad" : "text" }, { text: who === "" ? "" : ` ${who}` }]
+    : [{ text: `Needs you: ${yours}`, color: "warn" }, { text: ` ${what}` }];
+  if (rows.closing !== undefined) text.push({ text: " Lander closes the Issue." });
+  if (rows.closing === "pending") text.push({ text: "  " }, ...outcomeParts("pending"));
+  return { mark, text, hint };
 }
 
 /** The name of a step, with the number of the newest PR on the PR step. */
@@ -307,7 +313,7 @@ function stepLines(rows: LifecycleRows, size: number): Line[] {
   const row = (lead: Part[], parts: Part[]) => wrapParts(parts, size - nameWidth - whenWidth - 1).map((shown, at) => line([...(at === 0 ? lead : [{ text: " ".repeat(nameWidth + whenWidth) }]), ...shown], size));
   return steps.flatMap((step) => {
     const own = detail.signals.filter((signal) => signal.step === step);
-    const state = stateOf(step, detail);
+    const state = stateOf(step, rows);
     const todo = state === "todo";
     const { glyph, color } = state === "now" ? nowMark(rows) : todo ? { glyph: "○", color: "faint" as const } : passedMark;
     const head: Part[] = [{ text: "  " }, { text: glyph, color }, { text: ` ${nameOf(step, detail)}`.padEnd(nameWidth - 3), color: todo ? "faint" : "text" }];
@@ -336,19 +342,19 @@ function failureLines({ sentence, pending, runs }: MergeFailure, selected: boole
  * The Lifecycle of an Issue, `size` cells wide. The first line of `head` is its heading with the count of the steps that the work reached
  * and of the signals. Then comes the line of the steps with the marker of an open blocker, and the sentence of what happens now and who acts,
  * with its key beside it, or under it when it does not fit. `steps` has each step with its signals while the section is `open`. `selected`
- * marks the heading or the item. When QA offers a re-run, `now` holds its sentence and actions apart from the heading.
+ * marks the heading or the item. When QA offers a re-run or Done offers a close, `now` holds its sentence and actions apart from the heading.
  */
 export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: Stop, now: number, size: number): { head: Line[]; now: Line[]; item: ItemId | undefined; steps: Line[] } {
-  const { detail } = rows;
-  const reached = steps.filter((step) => stateOf(step, detail) !== "todo").length;
+  const { detail, close } = rows;
+  const reached = steps.filter((step) => stateOf(step, rows) !== "todo").length;
   const count = `${reached === steps.length ? "" : `${reached} of `}${counted(steps.length, "step")} · ${counted(detail.signals.length, "signal")}`;
   const headingSelected = selected === "lifecycle";
-  const title: Part[] = [headingSelected ? { text: "› ", color: "accent", bold: true } : { text: "  " }, { text: open ? "▾" : "▸", color: "muted" }, { text: " Lifecycle", color: "accent", bold: true }];
+  const title: Part[] = [popupMarker(headingSelected), { text: open ? "▾" : "▸", color: "muted" }, { text: " Lifecycle", color: "accent", bold: true }];
   const headed: Part[] = [...title, { text: " ".repeat(Math.max(2, size - 1 - widthOf(title) - count.length)) }, { text: count, color: "faint" }];
   const heading = line(headed.map((part) => ({ ...part, button: { key: "return", item: "lifecycle" } })), size, headingSelected);
 
   const cells = folded.flatMap((step, at): Part[] => {
-    const state = stateOf(step, detail);
+    const state = stateOf(step, rows);
     const name = nameOf(step, detail);
     const { glyph, color } = state === "now" ? nowMark(rows) : passedMark;
     const cell: Part = state === "todo" ? { text: `· ${name}`, color: "faint", whole: true } : state === "now" ? { text: `${glyph} ${name}`, color, bold: true, whole: true } : { text: ` ${name}`, whole: true };
@@ -376,9 +382,12 @@ export function lifecycleLines(rows: LifecycleRows, open: boolean, selected: Sto
   const key = hint === undefined ? [] : hintParts([hint]);
   const gap = room - widthOf(said.at(-1) ?? []) - widthOf(key);
   const beside = key.length > 0 && gap >= 2;
+  const chosen = selected === close?.id;
+  const lead = [popupMarker(chosen), { text: mark.glyph, color: mark.color }, { text: " " }];
   const words = said.map((parts, at) =>
-    line([...(at === 0 ? [{ text: "  " }, { text: mark.glyph, color: mark.color }, { text: " " }] : [{ text: "    " }]), ...parts, ...(beside && at === said.length - 1 ? [{ text: " ".repeat(gap) }, ...key] : [])], size),
+    line([...(at === 0 ? lead : [{ text: "    " }]), ...parts, ...(beside && at === said.length - 1 ? [{ text: " ".repeat(gap) }, ...key] : [])], size, chosen),
   );
-  const under = key.length > 0 && !beside ? [line([{ text: "    " }, ...key], size)] : [];
-  return { head: [heading, ...strip, ...words, ...under], now: [], item: undefined, steps: expanded };
+  if (key.length > 0 && !beside) words.push(line([{ text: "    " }, ...key], size, chosen));
+  if (close === undefined) return { head: [heading, ...strip, ...words], now: [], item: undefined, steps: expanded };
+  return { head: [heading, ...strip], now: [...words, ...actionLines(close, chosen, size)], item: close.id, steps: expanded };
 }

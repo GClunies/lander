@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { closeOf } from "../../src/board/form/close.ts";
 import { type Line, needsMarks } from "../../src/board/lines.ts";
 import { lifecycleLines, type LifecycleRows } from "../../src/board/pane/lifecycle.ts";
 import type { StoredIssue } from "../../src/core/sync/values.ts";
@@ -32,6 +33,7 @@ const checks: MergeRun = { kind: "workflow", id: 1, source_id: "101", github_rep
 const release: MergeRun = { ...checks, id: 2, source_id: "102", name: ".github/workflows/release.yml", state: "failed", url: "https://github.com/acme/data/actions/runs/102" };
 /** An Issue that agent 7 has since 30 December, 13:00. */
 const detail: IssueDetail = {
+  close_issue: "ask",
   repo: "data",
   url: "https://github.com/acme/data/issues/14",
   stage: { kind: "started", reason: "the agent has opened no PR" },
@@ -50,11 +52,11 @@ const climb = { pull_request_id: 1, commit: "ccccccc333", rung: { id: 3, name: "
 
 type Given = { detail?: Partial<IssueDetail>; agent?: LifecycleRows["agent"] | null; state?: "open" | "closed" };
 const works: LifecycleRows["agent"] = { state: { kind: "working" }, session: true, allDone: false };
-const rowsOf = ({ detail: more = {}, agent = works, state = "open" }: Given): LifecycleRows => ({
-  stored: { id: 1, key: "#14", tracker: "github", source: "acme/data", values: { ...values, state } },
-  detail: { ...detail, ...more },
-  agent: agent ?? undefined,
-});
+const rowsOf = ({ detail: more = {}, agent = works, state = "open" }: Given): LifecycleRows => {
+  const stored: StoredIssue = { id: 14, repo_id: 1, key: "#14", source_id: "i14", tracker: "github", source: "acme/data", values: { ...values, state } };
+  const issue = { ...detail, ...more };
+  return { stored, detail: issue, agent: agent ?? undefined, ...closeOf(stored, issue, []) };
+};
 const text = (lines: Line[]) => lines.map(({ parts }) => parts.map((part) => part.text).join("").trimEnd());
 const unstarted: Given = { agent: null };
 const noAgent = { agent_id: null, started_at: null } as const;
@@ -140,16 +142,28 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
     ["  ! Needs you: press y on its line in the list to allow the promotion to prod. QA", "    passed on staging.                                        t go to the agent tab"],
   ],
   [
-    "done",
-    { ...unstarted, detail: { newest: merged, done_at: now - 3 * 60 * minute, stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" } } },
+    "done and closed",
+    { ...unstarted, state: "closed", detail: { newest: merged, done_at: now - 3 * 60 * minute, stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ✓ Done",
     ["  ✓ Done 3h ago. PR 52 merged, and the Repo has no QA rungs."],
   ],
   [
     "done, and the agent asks to end",
     { agent: { session: true, allDone: true, state: { kind: "needs_you", reason: "question" } }, detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
+    "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ? Done",
+    ["  ? Needs you: the agent asks a question. Done now. PR 52 merged, and QA passed on", "    prod.                                                 t answer in the agent tab", "       Close the Issue"],
+  ],
+  [
+    "done while the agent runs and waits for the user to close the Issue",
+    { detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
+    "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ! Done",
+    ["  ! Needs you: close the Issue. Done now. PR 52 merged, and QA passed on prod.", goTo, "       Close the Issue"],
+  ],
+  [
+    "done and Lander closes it",
+    { ...unstarted, detail: { close_issue: "auto", newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ✓ Done",
-    ["  ? Needs you: the agent asks a question. Done now. PR 52 merged, and QA passed on", "    prod.                                                 t answer in the agent tab"],
+    ["  ✓ Done now. PR 52 merged, and QA passed on prod. Lander closes the Issue."],
   ],
   [
     "closed with no agent",
@@ -207,15 +221,15 @@ const cases: [name: string, given: Given, line: string, sentence: string[]][] = 
   ],
   [
     "done while its Project agent has other Issues",
-    { detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
+    { state: "closed", detail: { newest: merged, done_at: now, stage: { kind: "landed", reason: "QA passed on prod" } } },
     "  ✓ Agent › ✓ PR 52 › ✓ CI › ✓ Review › ✓ Merged › ✓ QA › ✓ Done",
     ["  ✓ Done now. PR 52 merged, and QA passed on prod. The agent works on its other", "    Issues.                                                   t go to the agent tab"],
   ],
 ];
 
 test.each(cases)("the folded Lifecycle gives the line and the sentence of an Issue that is %s", (_, given, strip, sentence) => {
-  const { head, steps } = lifecycleLines(rowsOf(given), false, "title", now, 84);
-  expect(text(head).slice(1)).toEqual([strip, ...sentence]);
+  const { head, now: words, steps } = lifecycleLines(rowsOf(given), false, "title", now, 84);
+  expect(text([...head, ...words]).slice(1)).toEqual([strip, ...sentence]);
   expect(steps).toEqual([]);
 });
 

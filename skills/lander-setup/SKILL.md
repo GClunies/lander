@@ -31,12 +31,13 @@ Then offer stage 2: "Your Linear or GitHub Project can move each Issue as its wo
 
 ## Stage 2: let the team see work move
 
-Lander moves an Issue or request only on a signal from GitHub or Linear, and the team sees the work move in its tracker. Help the user turn on the automations of the tracker of each Repo:
+Lander moves an Issue or request only on a signal from GitHub or Linear, and the team sees the work move in its tracker. Help the user set the automations of the tracker of each Repo:
 
+- GitHub Issues: to keep linked Issues open until QA passes, ask the user to clear **Auto-close issues with merged linked pull requests** under **Settings > General > Issues** in each repository. Check the setting with the user. `Closes #<n>` still links the PR to the Issue.
 - GitHub Projects: the built-in workflows that set the status of an item when its Issue or PR opens, closes, or merges. See https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations.
-- Linear: the GitHub integration, which links each PR to its Issue and moves the status of the Issue as the PR moves. See https://linear.app/docs/github and https://linear.app/docs/configuring-workflows.
+- Linear: the GitHub integration, which links each PR to its Issue and moves the status of the Issue as the PR moves. Choose an open status for a merged PR to keep the Issue open through QA. See https://linear.app/docs/github and https://linear.app/docs/configuring-workflows.
 
-These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check with them that each one is on.
+These automations live in the tracker, not in `config.toml`. Walk the user through the screens, and check each choice with them.
 
 Then offer stage 3: "Lander can follow each deploy, check QA, auto-merge the PRs of the Repos that you choose, and queue the PRs that ask for your review. Shall we set that up now? You can also come back later: ask your agent to tune Lander."
 
@@ -47,7 +48,7 @@ Go through these parts in order, and let the user skip any part. When the next s
 1. Rungs: the `[[rungs]]` of the `.lander.toml` of each Repo: how Lander sees that a merge commit is live on each rung, and how the commit goes to the next rung.
 2. QA: the `qa` part of each rung, or `harness.<harness>.qa_skill` for each rung with no `qa` part.
 3. Skills: the work, review, and writing skills of the harness.
-4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories. Tell the user where each gate with `ask` waits for the yes, from the reference: for `merge`, `post_review`, and `end_agent`, the agent asks the user in its tab, not the board. With `end_agent = "auto"`, an agent ends by itself after its closing report, and Lander removes its worktree and its branch.
+4. Gates: `[gates]`, and a table of gates for a pattern of GitHub repositories when the user wants other gates for work and for personal repositories. Tell the user where each gate with `ask` waits for the yes, from the reference: for `merge`, `post_review`, and `end_agent`, the agent asks the user in its tab, not the board. With `end_agent = "auto"`, an agent ends by itself after its closing report, and Lander removes its worktree and its branch. With `close_issue = "ask"`, the user confirms `Close the Issue` under `Lifecycle` in the detail pane on the board, even after the agent ends. With `close_issue = "auto"`, Lander closes an open Issue once when it is done, with or without QA rungs.
 5. Notifications: `[notifications]`.
 6. The review queue: `[review_queue]` and its rules.
 7. The theme of the board: `theme`, `"lander"` for the built-in colors or `"system"` for the colors of the terminal theme. Write it above the first table of the file.

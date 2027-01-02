@@ -83,7 +83,10 @@ test("a question keeps its keys while a notice shows, shows the key of its answe
 
 test("the keys of the detail pane name the proposed action and the other actions of the selected item, and no edit on an item with no action", () => {
   const view = { ...list, mode: { kind: "detail", target: { kind: "issue", id: 1, field: "follow-up:1" } } } as const;
-  const item: ActionItem = { id: "follow-up:1", title: "", text: "", proposal: "", proposed: { label: "Create the Issue", confirm: () => ({ kind: "list", title: "", choices: [], index: 0, filter: undefined }) }, others: [] };
+  const item: ActionItem = { id: "follow-up:1", title: "", text: "", proposal: "", proposed: { label: "Create the Issue", confirm: () => ({ kind: "list", title: "", choices: [], index: 0, filter: undefined }) }, others: [{ label: "Dismiss", current: false, choose: () => ({ kind: "close" }) }] };
   expect(text(bottomLines(bottomOf({ ...view, item }), 84))).toEqual([rule("enter Create the Issue  a other actions  tab next  esc close", 84)]);
+  const close: ActionItem = { ...item, id: "lifecycle:1", proposed: { ...item.proposed, label: "Close the Issue" }, others: [] };
+  const mode = { ...view.mode, target: { ...view.mode.target, field: close.id } };
+  expect(text(bottomLines(bottomOf({ ...view, mode, item: close }), 84))).toEqual([rule("enter Close the Issue  tab next  esc close", 84)]);
   expect(text(bottomLines(bottomOf(view), 84))).toEqual([rule("tab field  j k wheel scroll  esc close  ? all keys  q quit", 84)]);
 });

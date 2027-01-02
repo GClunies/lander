@@ -56,6 +56,7 @@ test("the settings are the keys of config.toml in the order of the definition, w
     gate("start_project", "ask"),
     gate("post_review", "ask"),
     gate("end_agent", "ask"),
+    gate("close_issue", "ask"),
     { key: "review_queue.enabled", text: "true", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.only_matching", text: "false", isDefault: true, options: ["true", "false"] },
     { key: "review_queue.rules", text: "[]", isDefault: true, options: [] },
@@ -76,11 +77,13 @@ test("the menu shows each gate table of config.toml after the fixed keys, and a 
     "gates.start_project",
     "gates.post_review",
     "gates.end_agent",
+    "gates.close_issue",
     'gates."crexi/*".merge',
     'gates."crexi/*".promote_prod',
     'gates."crexi/*".start_project',
     'gates."crexi/*".post_review',
     'gates."crexi/*".end_agent',
+    'gates."crexi/*".close_issue',
   ]);
   expect(find(settings, 'gates."crexi/*".merge')).toMatchObject({ text: "ask", isDefault: false, options: ["ask", "auto", ""] });
   await change(file, 'gates."crexi/*".post_review', "auto");

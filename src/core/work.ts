@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { gateSettingOf, type Gates } from "./config/gates.ts";
 import { type Config, repoNames } from "./config/load.ts";
 import { ownerOf, type TrackerName } from "./config/user-file.ts";
 import { type AgentEnd, type AgentRow, type EndReason, readAgents, undeliveredSignals } from "./agent.ts";
@@ -97,6 +98,7 @@ export type NamedRun = Counted | { kind: "rung"; name: RungName; state: CiState 
 export type IssueDetail = (Progress | Pick<ClosedIssue, keyof Progress>) & {
   agent_id: number | null;
   repo: string;
+  close_issue: Gates["close_issue"];
   url: string;
   pullRequests: { number: number; url: string; state: "open" | "closed" | "merged" }[];
   /** The keys of the open blockers of an open Issue, oldest first. */
@@ -279,6 +281,7 @@ export function readIssueDetail(db: Database, config: Config, issueId: number): 
     const rows = readIssueRows(db, issueId);
     return {
       repo: issue.repo,
+      close_issue: gateSettingOf(config.gates, config.repos.find(({ name }) => name === issue.repo) ?? { github: [] }, "close_issue").mode,
       url: issue.url,
       ...(issue.state === "closed" && work === null ? { stage: null, older_open: false, merge: null } : progressOf(db, config, rows)),
       pullRequests: db

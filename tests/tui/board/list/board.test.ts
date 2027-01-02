@@ -189,11 +189,11 @@ test(
       "   k ↑     move up, or scroll the detail pane or the help up",
       "   h ←     close the group of the selected line",
       "   l →     open the selected group",
-      "   enter   open or close the selected owner or Repo, open the Project or Issue in the detail pane,",
-      "           or edit a field or open Lifecycle there",
-      "   a       open each action of the selected item, and enter starts the proposed one",
-      "   tab     in the detail pane, select the next field, Lifecycle, or item, and wrap around",
-      "   ⇧tab    in the detail pane, select the previous field, Lifecycle, or item, and wrap around",
+      "   enter   open or close an owner or Repo, open a Project or Issue, edit a field, show or hide",
+      "           Lifecycle steps, or start the selected action",
+      "   a       show all actions for a follow-up or a failed workflow run in Lifecycle",
+      "   tab     select the next field, Lifecycle heading, re-run, Close the Issue, or follow-up",
+      "   ⇧tab    select the previous field, Lifecycle heading, re-run, Close the Issue, or follow-up",
       "   esc     close the detail pane, or clear the filter",
       "   /       filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it",
       "   d       show or hide the closed Issues",
@@ -304,7 +304,7 @@ test(
     screen.press("?");
     const first = trimmed(await screen.waitFor((l) => l[3]?.startsWith(" Keys") === true));
     // An action wider than the screen wraps under its column.
-    expect(first.slice(8, 10)).toEqual(["   enter   open or close the selected owner or Repo, open the Project or Issue", "           in the detail pane, or edit a field or open Lifecycle there"]);
+    expect(first.slice(8, 10)).toEqual(["   enter   open or close an owner or Repo, open a Project or Issue, edit a", "           field, show or hide Lifecycle steps, or start the selected action"]);
     expect(first[23]).toBe(hints);
 
     // The twenty-third j shows the last line, on the line above the next setup step.

@@ -117,7 +117,7 @@ function rulesGitHub(world: { merged?: boolean; rules?: unknown; protection?: un
 }
 
 /** A config whose gates have their defaults. */
-const config = { repos: [], gates: { each: { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined }, tables: new Map() } };
+const config = { repos: [], gates: { each: { merge: undefined, promote_prod: undefined, start_project: undefined, post_review: undefined, end_agent: undefined, close_issue: undefined }, tables: new Map() } };
 const required = (db: Database) => db.query("SELECT pull_request_id, name FROM required_check ORDER BY pull_request_id, name").all();
 
 test("each check that a ruleset or the classic branch protection of the base branch requires is a required check of each open PR on the branch before any run of it, and a poll reads the rules of the branch one time", async () => {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { endAgent } from "../../../../src/core/agent.ts";
 import { openUserDatabase } from "../../../../src/core/database.ts";
 import { readWrites } from "../../../../src/core/sync/write.ts";
-import { board, github, inside, keys, select, type Shown } from "../scene.tsx";
+import { board, click, github, inside, keys, select, type Shown } from "../scene.tsx";
 
 const workflow = ".github/workflows/checks.yml";
 const sha = "abcdef0123456789abcdef0123456789abcdef01";
@@ -35,13 +35,6 @@ async function selectFailure(shown: Shown) {
   const pane = await waitFor((lines) => lines.at(-1) === rule);
   expect(pane).toContain(buttons);
   expect(pane).toContain("› ✕ CI failed on main at abcdef0 after the merge: the checks job.");
-}
-
-/** Clicks the first button with this label. */
-async function click({ setup, waitFor }: Shown, label: string) {
-  const lines = await waitFor((pane) => pane.some((line) => line.includes(label)));
-  const y = lines.findIndex((line) => line.includes(label));
-  await setup.mockMouse.click(Bun.stringWidth(lines[y]?.slice(0, lines[y].indexOf(label)) ?? "") + 1, y);
 }
 
 test("QA offers one re-run after the agent ends, restores it on refusal and follows the next attempt without a key", async () => {
@@ -84,12 +77,16 @@ test("QA offers one re-run after the agent ends, restores it on refusal and foll
   })();
   await waitFor((lines) => lines.some((line) => line.includes("◑ QA")));
   other.run("UPDATE workflow_run SET state = 'passed' WHERE id = 7");
-  const done = await waitFor((lines) => lines.some((line) => line.includes("✓ QA") && line.includes("✓ Done")));
+  const done = await waitFor((lines) => lines.some((line) => line.includes("✓ QA") && line.includes("! Done")));
   expect(done.join("\n")).toContain("› ▸ Lifecycle");
+  expect(done.join("\n")).not.toContain("Re-run the failed jobs");
   input.pressEnter();
   await waitFor((lines) => lines.some((line) => line.startsWith("› ▾ Lifecycle")));
   input.pressTab();
+  await waitFor((lines) => lines.some((line) => line.includes("enter Close the Issue")));
+  input.pressTab();
   await waitFor((lines) => lines.includes("› Description"));
+  input.pressTab({ shift: true });
   input.pressTab({ shift: true });
   input.pressTab({ shift: true });
   await waitFor((lines) => lines.some((line) => line.includes("› Milestone")));

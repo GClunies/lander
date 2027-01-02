@@ -140,8 +140,8 @@ status = "In QA (staging)"
 - The name must be the same, also in upper case and lower case. `lander doctor` reports each `status` that the Linear team of the Repo does not have, or that no open GitHub Project linked to the repository has.
 - Lander sets the status one time for each merge commit and rung. If a person moves the card after that, the card stays there. After a QA failure, the merge commit of the fix PR climbs again, and Lander sets each status again.
 - The stage of an Issue is not its status or its phase. Lander computes the stage and reads neither of them for it. A status that Lander or a person sets changes the work in Lander only when it closes or opens the Issue.
-- A rung with no `status` writes nothing to the Issue. Lander closes the Issue when it is landed.
-- When a GitHub Issue is landed, and a rung of its Repo has a `status`, Lander sets the status "Done" on the Issue one time, also when the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
+- A rung with no `status` writes nothing to the Issue.
+- When a GitHub Issue is landed and a rung set a `status`, Lander sets the Status of its Project items to "Done" once. With `close_issue = "ask"`, Lander waits until the Issue is closed. "Done" is the default option of the Status field of a GitHub Project. `lander doctor` reports each open GitHub Project that has an option of a `status` and no option "Done".
 
 To set the Status field of a GitHub Project, the sign-in of `gh` needs the scope `project`:
 
@@ -149,18 +149,24 @@ To set the Status field of a GitHub Project, the sign-in of `gh` needs the scope
 gh auth refresh --hostname github.com --scopes project
 ```
 
+### Who closes an Issue
+
+By default, you close an Issue when it is done. This means it passed QA on the last rung, or its PR merged in a Repo with no QA rungs. In both cases, each workflow run that the merge started must also pass. To let Lander close an open Issue once, set `close_issue = "auto"` under [`[gates]`](docs/configuration.md#gates) in `config.toml`. If you reopen it, Lander leaves it open. Both choices close a GitHub Issue as Completed and move a Linear Issue to the first completed status of its team.
+
+GitHub can close an Issue at merge, before QA. To keep it open, go to the GitHub repository, open **Settings > General > Issues**, and clear **Auto-close issues with merged linked pull requests** ([GitHub docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-auto-closing-issues)). GitHub has no API for this setting. `Closes #<n>` in the PR body still links the PR to the open Issue. If GitHub already closed the Issue, Lander offers no close action.
+
 Turn on these automations of Linear, in Team settings > Issues > Rules > Pull request and commit automations of each team ([Linear docs](https://linear.app/docs/github-integration)):
 
 - The rules for a PR that is drafted, opened, has a review requested, and is ready for merge, for example to "In Progress" and "In Review".
-- The rule for a merged PR. Set it to a state such as "Merged" or "In QA", not "Done". Lander closes the Issue when it is landed, and Linear moves the Issue to "Done" at the merge by default.
+- The rule for a merged PR. Linear moves the Issue to "Done" at merge by default. Choose an open status such as "Merged" or "In QA" to keep it open until QA passes.
 - The branch-specific rules, if the PRs of a Repo merge to a branch such as `develop` that is not the default branch.
 
 Turn on these built-in workflows of a GitHub Project, in the Workflows menu of the Project ([GitHub docs](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations)):
 
 - "Item added to project", for example to "Todo".
 - "Pull request linked to issue", "Code changes requested", and "Code review approved", for example to "In Progress" and "In Review".
-- "Item closed", to "Done". GitHub closes an Issue when its PR merges to the default branch, so the card shows "Done" from the merge until the merge commit is live on a rung with a `status`. Lander sets the `status` of each rung on the closed Issue, and it sets "Done" when the Issue is landed.
-- "Sync with issue status", if you want the Status of a Project item to follow the built-in status of its Issue. The sync works in both directions ([GitHub docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses#syncing-statuses-with-projects)): a `status` of a rung with the same name as a built-in status, in any case, also changes the status of the Issue, for example "Done" closes the Issue. Give each rung a name of its own as its `status`, for example "In QA (staging)".
+- "Item closed", to "Done". If GitHub closes an Issue at merge, Lander still sets the `status` of each rung on its Project items and restores "Done" when the Issue is landed.
+- "Sync with issue status", if you want the Status of a Project item to follow the built-in status of its Issue. The sync works in both directions ([GitHub docs](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses#syncing-statuses-with-projects)): a `status` of a rung with the same name as a built-in status, in any case, also changes the status of the Issue, for example "Done" closes the Issue even when `close_issue = "ask"`. Give each rung a name of its own as its `status`, for example "In QA (staging)".
 
 ## Start Lander
 
@@ -246,6 +252,8 @@ Lander also computes a stage for each Issue, which `lander status` shows, and th
 
 The detail pane of an Issue shows the same in its `Lifecycle` section: one line with the steps from the agent to done, and one sentence that says what happens now and who acts, for example `The release job failed on main after the merge. The agent works on it.` To see each step with its time and its signals, press `enter` on the heading or click it.
 
+With `close_issue = "ask"` (the default), `Lifecycle` offers `Close the Issue` when the Issue is done and still open, even after the agent ends. Click it or select it with `tab` and press `enter`. Confirm with `Close` or `enter`, or cancel with `Cancel` or `esc`. While the close is pending, `◌ pending` replaces the button.
+
 Or start an agent from a shell:
 
 ```sh
@@ -298,10 +306,10 @@ The board has these keys. Press `?` on the board to see the same list. The last 
 | `k ↑` | Move up, or scroll the detail pane or the help up. |
 | `h ←` | Close the group of the selected line. |
 | `l →` | Open the selected group. |
-| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, shows or hides the steps on the heading `Lifecycle`, or starts the proposed action of the selected follow-up, and a click with `cmd` on the key or on a PR opens it in the browser. |
-| `a` | Open each action of the selected follow-up in the detail pane. |
-| `tab` | Select the next field, `Lifecycle`, or the next follow-up of the Issue in the detail pane. |
-| `⇧tab` | Select the previous field, `Lifecycle`, or the previous follow-up of the Issue in the detail pane. |
+| `enter` | Open the selected Project or Issue in the detail pane. In the detail pane of an Issue, `enter` edits the selected field, first the title, shows or hides the steps on the heading `Lifecycle`, or starts the selected action under `Lifecycle` or a follow-up. A click with `cmd` on the key or on a PR opens it in the browser. |
+| `a` | List the actions of the selected follow-up in the detail pane. |
+| `tab` | Select the next field, `Lifecycle` heading, `Close the Issue` button, or follow-up of the Issue in the detail pane. |
+| `⇧tab` | Select the previous field, `Lifecycle` heading, `Close the Issue` button, or follow-up of the Issue in the detail pane. |
 | `esc` | Close the detail pane, or clear the filter. |
 | `/` | Filter the Issues by ID, title, status, the short name of the status, phase, and Project, closed Issues too. A match on a Project shows all of its Issues. `enter` keeps the filter, and `esc` clears it. |
 | `d` | Show or hide the closed Issues: Completed, Cancelled, and Duplicate. An Issue whose agent runs always shows. |

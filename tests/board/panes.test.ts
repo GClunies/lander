@@ -5,6 +5,7 @@ import { issueSections, keyLines, type Section, textsLines } from "../../src/boa
 import type { Stop } from "../../src/board/form/fields.ts";
 import type { FollowUp } from "../../src/core/sync/follow-up.ts";
 import type { StoredIssue } from "../../src/core/sync/values.ts";
+import type { Write } from "../../src/core/sync/write.ts";
 import type { IssueDetail } from "../../src/core/work.ts";
 
 const now = 1_000_000_000;
@@ -37,6 +38,7 @@ const stored: StoredIssue = {
   },
 };
 const detail: IssueDetail = {
+  close_issue: "ask",
   repo: "data",
   url: "https://github.com/acme/data/issues/1",
   stage: { kind: "ready", reason: "no agent yet" },
@@ -61,6 +63,49 @@ const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: 
   );
 
 const pull = (number: number, state: "open" | "merged") => ({ number, url: `https://github.com/acme/data/pull/${number}`, state });
+
+const done: IssueDetail = {
+  ...detail,
+  agent_id: 7,
+  done_at: now,
+  stage: { kind: "no-qa-rungs", reason: "merged, and the Repo has no QA rungs" },
+  ended: { reason: "done", ended_at: now },
+  newest: { number: 52, head_sha: "aaaaaaa111", merge_sha: "ccccccc333", base_branch: "main", ci: [], merge_runs: [], rungs: [], threads: 0, qa_at: null },
+};
+
+test.each([84, 120])("after the agent ends, Close the Issue is a separate stop after Lifecycle and before follow-ups at %i columns", (width) => {
+  const follow: FollowUp = { id: 2, action: "create", title: "Retry", body: "The export does not retry.", result: { kind: "open", failure: null } };
+  const sections = pane(width, {}, done, [follow], "lifecycle:1");
+  const stops = sections.flatMap((section) => section.kind === "fields" ? section.fields : []);
+  expect(stops.slice(-4)).toEqual(["lifecycle", "lifecycle:1", "follow-up:2", "body"]);
+  const selected = sections.flatMap((section) => section.kind === "markdown" ? [] : section.lines.filter((row) => row.band));
+  expect(text(selected)[0]).toStartWith("› ! Needs you: close the Issue. Done now.");
+  expect(text(selected).at(-1)).toBe("       enter Close the Issue");
+  expect(selected.at(-1)?.parts.find((part) => part.chip)?.button).toEqual({ key: "return", item: "lifecycle:1" });
+  expect(paneRows(pane(width, {}, done))).toContain("       Close the Issue");
+});
+
+test("a pending close replaces the action and a settled automatic close leaves no promise to close again, for both Trackers", () => {
+  const pending = { id: 1, source_id: "edit:1", made_at: now, sent_at: null, issue_id: 1, repo_id: 1, kind: "set", outcome: null, settled_at: null, reason: null } as const;
+  const writes = [
+    { ...pending, tracker: "github", source: "acme/data", field: "state", base: "open", value: "closed" },
+    { ...pending, tracker: "linear", source: "DATA", field: "status", base: stored.values.status, value: { project: null, name: null } },
+  ] satisfies Write[];
+  for (const write of writes) {
+    const issue = { ...stored, tracker: write.tracker, source: write.source };
+    const render = (detail: IssueDetail, change: Write) => {
+      const sections = issueSections({ stored: issue, detail, agent: undefined, writes: [change], drafts: [], followUps: [] }, { selected: "title", open: undefined, unfolded: false }, now, { width: 120, height: 40 });
+      return paneRows(sections).join("\n");
+    };
+    const shown = render(done, write);
+    expect(shown).toContain("Lander closes the Issue.  ◌ pending");
+    expect(shown).not.toContain("Close the Issue");
+    const auto = { ...done, close_issue: "auto" } as const;
+    const settled = { ...write, outcome: "done", settled_at: now } as const;
+    expect(render(auto, settled)).toContain("Lander closes the Issue.");
+    expect(render(auto, { ...settled, source_id: `closed:${issue.tracker}:i1` })).not.toMatch(/Lander closes the Issue|Close the Issue/);
+  }
+});
 
 test.each([84, 120])("the detail pane of an Issue shows its key with its PRs, its title, its fields, its Lifecycle, and its body, in %i columns", (width) => {
   const column = (left: string, right: string) => `${left.padEnd(width / 2)}${right}`;

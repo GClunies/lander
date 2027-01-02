@@ -8,7 +8,7 @@ import type { IssueRef, Named, OptionKind } from "./values.ts";
  * A status to set: the exact name of the option. With no Project, it is the status of the Issue itself: its GitHub issue status, or its
  * Linear workflow state. A Project is the GitHub Project of an item, and `each` is each item of a GitHub Issue in an open Project whose
  * Status field has the option, as the status of a rung. The name null is the first done state of the team of a Linear Issue, which closes
- * it when it lands, so the close keeps the workflow state as its base.
+ * it, so the close keeps the workflow state as its base.
  */
 export type StatusChange = { project: Named | "each" | null; name: string | null };
 
@@ -38,10 +38,19 @@ export type Field = keyof Changes;
 /** One change of one field of an Issue. */
 export type Change = { [F in Field]: { field: F } & Changes[F] }[Field];
 
+/** The edit that closes a done Issue, whether the user confirms it or telemetry derives it. */
+export const closeChanges = {
+  github: { field: "state", kind: "set", value: "closed" },
+  linear: { field: "status", kind: "set", value: { project: null, name: null } },
+} as const satisfies Record<TrackerName, Change>;
+
+/** The source ID prefix of the one automatic close write of an Issue. */
+export const automaticClosePrefix = "closed:";
+
 /**
  * The kinds of change that the user can make, from the board or the CLI, to each field of an Issue of each Tracker. A GitHub Issue has
  * many Projects and many assignees, and a Linear Issue has one of each. An Issue opens and closes by its status, and only GitHub takes
- * the state too, from the CLI. Only telemetry closes a Linear Issue when it lands.
+ * the state too.
  */
 export const editable = {
   github: { projects: ["add", "remove"], title: ["set"], status: ["set"], body: ["set"], state: ["set"], labels: ["add", "remove"], blockers: ["add", "remove"], assignees: ["add", "remove"], milestone: ["set"] },

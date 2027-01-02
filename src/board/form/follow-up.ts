@@ -2,9 +2,11 @@ import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import { createFollowUp, dismissFollowUp, type FollowUp, readFollowUps } from "../../core/sync/follow-up.ts";
 import { readIssueValues, type StoredIssue } from "../../core/sync/values.ts";
+import { readWrites } from "../../core/sync/write.ts";
 import { readIssueDetail } from "../../core/work.ts";
 import { broken, fit, type Line, line, outcomeParts, type Part, plain, widthOf, wrapParts } from "../lines.ts";
 import { type ActionItem, actionLines, type ItemId } from "./action.ts";
+import { closeOf } from "./close.ts";
 import { type Choice, emptyTitle, newIssueTitle, type Step } from "./edit.ts";
 import { rerunItem } from "./rerun.ts";
 
@@ -66,7 +68,9 @@ export function paneItems(db: Database, config: Config, issueId: number): { id: 
   const issue = readIssueValues(db, issueId);
   const detail = readIssueDetail(db, config, issueId);
   const rerun = rerunItem(issue, detail);
+  const { close } = closeOf(issue, detail, readWrites(db, { issue: issueId }));
   const items = readFollowUps(db, issueId).map((followUp) => ({ id: followUpId(followUp), actions: followUpItem(followUp, issue, detail.repo) }));
+  if (close !== undefined) items.unshift({ id: close.id, actions: close });
   if (rerun !== undefined) items.unshift(rerun);
   return items;
 }
