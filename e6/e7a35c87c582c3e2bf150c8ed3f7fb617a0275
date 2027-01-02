@@ -170,6 +170,8 @@ src/core/schema.sql
   s_e2fd949d83edc4::t_f54be398a6893c 1167-1302
 tests/core/promote.test.ts
   s_7a3ff50da7a840::t_c2108664aa4a9c 6,26,74,94,108-143
+tests/tui/board/form/close-issue.test.tsx
+  s_e2fd949d83edc4::t_cc7b00bfde72da 14
 ---
 {
   "schema_version": "authorship/3.0.0",
