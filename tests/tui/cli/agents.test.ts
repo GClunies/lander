@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, userDatabaseFile } from "../../../src/core/database.ts";
+import { perfRecordSchema } from "../../../src/core/perf/schema.ts";
 import { gitAuthor, repoWithOrigin } from "../../telemetry/scene.ts";
 import { scratchFolder } from "../../scratch.ts";
 import { ends, openScreen } from "../screen.ts";
@@ -94,7 +95,7 @@ async function exitAfter(process: { exited: Promise<number> }, end: () => void) 
 }
 
 test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as const)))(
-  "a board that watches a %s agent exits with 0 in 2 seconds after %s, and leaves no process",
+  "a board that watches a %s agent exits with a perf summary in 2 seconds after %s, and leaves no process",
   async (harness, end) => {
     const world = agentHome(harness);
     await using screen = await openScreen(world.folder, { wrapper: ["env", `PATH=${world.path}`] });
@@ -104,6 +105,15 @@ test.each(harnesses.flatMap((harness) => ends.map((end) => [harness, end] as con
       expect(world.processes()).not.toEqual([]);
       expect(await exitAfter(screen.board, () => (end === "q" ? screen.press("q") : screen.board.kill(end)))).toEqual({ code: 0, fast: true });
       expect(await world.left()).toEqual([]);
+      const log = join(world.folder, ".local", "share", "lander", "board-perf.jsonl");
+      const records = readFileSync(log, "utf8").trimEnd().split("\n").map((line) => perfRecordSchema.parse(JSON.parse(line)));
+      const summary = records.at(-1);
+      expect(summary).toMatchObject({ kind: "summary", reason: "exit", pid: screen.board.pid, build: expect.stringMatching(/^[0-9a-f]{12}$/) });
+      if (summary?.kind !== "summary") throw new Error("Missing exit summary.");
+      expect(summary.renderer.native_frame_count).toBeGreaterThan(0);
+      for (const span of ["db.reload", "db.data_version", "memo.items", "memo.states", "memo.detail", "memo.column_widths"] as const) {
+        expect(summary.spans[span]?.count).toBeGreaterThan(0);
+      }
     } finally {
       // A board that still runs would hold the end of the screen.
       screen.board.kill("SIGKILL");

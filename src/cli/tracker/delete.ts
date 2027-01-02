@@ -1,5 +1,5 @@
 import { findIssue } from "../../core/agent.ts";
-import { findProject } from "../../core/project.ts";
+import { findProject } from "../../core/work.ts";
 import { addDelete, deleteEffect, type DeleteSubject, hasLinks, type IssueChoice, linkLines, moveChoices, type ProjectChoice, readDeleteSubject, rewireLines } from "../../core/sync/delete.ts";
 import type { Named } from "../../core/sync/values.ts";
 import type { Control } from "../../telemetry/agent.ts";

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { blockerAction, recordUnblocked } from "../../core/project.ts";
-import { recordSignal, type Signal } from "../../core/signal.ts";
+import { blockerAction, recordSignal, recordUnblocked, type Signal } from "../../core/signal.ts";
 import type { Named } from "../../core/sync/values.ts";
 import type { Poll } from "../pull-request/pull-request.ts";
 import type { TrackerIssue, TrackerProject, TrackerProjectText } from "./tracker.ts";

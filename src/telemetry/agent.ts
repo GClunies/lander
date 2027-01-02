@@ -6,7 +6,7 @@ import { type HarnessName, rexSessionOf } from "../core/config/user-file.ts";
 import type { MergeAction } from "../core/merge.ts";
 import { claimIssues, claimTakeover, findIssue, type AgentRow, forgetAgent, isAlive, moveAgent, type NewWork, releaseIssues, releaseTakeover } from "../core/agent.ts";
 import type { NeedsYouReason, ResumeStarter } from "../core/metrics/history.ts";
-import { findProject, projectIssues } from "../core/project.ts";
+import { findProject, projectIssues } from "../core/work.ts";
 import { followedId, readIssueRows } from "../core/rows.ts";
 import { openBlockers, type Stage } from "../core/stage.ts";
 import type { HarnessAdapter, Agent, RexBlockId, SessionId, Status, Tab } from "../harness/contract.ts";

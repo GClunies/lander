@@ -1,6 +1,9 @@
+import { dlopen } from "bun:ffi";
+import { rmSync } from "node:fs";
+import { basename } from "node:path";
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { render, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid";
-import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show } from "solid-js";
+import { type Accessor, createEffect, createMemo, createSignal, from, Index, onCleanup, Show, untrack } from "solid-js";
 import { followConfig } from "../core/config/load.ts";
 import { nextStep } from "../core/config/next-step.ts";
 import { watchDatabase } from "../core/database.ts";
@@ -25,29 +28,29 @@ import { detailSections, keyLines } from "./pane/panes.ts";
 import { Colors, Popup, Row } from "./rows.tsx";
 import { Editor } from "./editor/editor.tsx";
 import { draftTags } from "./form/draft.ts";
-import { answerOf, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
+import { answerOf, boardBindings, bottomLines, bottomOf, edited, detailOf, type Key, type Mode, nameOf, type Notice, paneOf, placeOf, popupOf, type PopupContent, popupRoom } from "./keys.ts";
 import { followTheme } from "./theme/follow-theme.ts";
-import { removeLibraryCopies } from "./library.ts";
+import { type BoardPerf, boardPerf } from "./perf/monitor.ts";
 import { NewerFrame, upgradeKey } from "./header/newer.tsx";
 import { boardReviews } from "./review.ts";
 import { groupOf, itemsOf, agentIdOf, type Opened, openedOf, reviewItems, startOf } from "./tree.ts";
 import { boardWrites, type StartHooks } from "./writes.ts";
 
-/** One key of the board, with its action in the list, in the detail pane, and in the help. `?` lists each binding. */
-type Binding = { keys: string[]; label: string; does: string; list?: () => void; detail?: () => void; help?: () => void };
 /** What the board needs: the config file, the control of the agents, the ways to focus and to close a Rex tab, and the watch of telemetry, which the first frame does not wait for. */
 type BoardProps = { configFile: string; control: Control; focus: (block: RexBlockId) => Promise<void>; close: (block: RexBlockId) => Promise<void>; telemetry: TelemetryWatch };
 
 /** The board on a database whose version this build knows. `onNewer` runs when another build migrates the database to a newer version. */
-function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
+function CurrentBoard(props: BoardProps & { perf: BoardPerf; onNewer: () => void }) {
   const renderer = useRenderer();
   const size = useTerminalDimensions();
   const { db } = props.control;
+  const { perf } = props;
+  onCleanup(() => perf.setContext({ mode: () => "newer", itemCount: () => 0 }));
   const [control, setControl] = createSignal(props.control);
-  const read = () => {
+  const read = () => perf.span("db.reload", () => {
     const { config } = control();
     return { work: readWork(db, config), review: readReviewQueue(db, config.review_queue, config.repos), drafts: draftTags(readDraftWrites(db)), now: Date.now() };
-  };
+  });
   const [data, setData] = createSignal(read());
   // A late callback must not read a database that a newer build has migrated.
   let open = true;
@@ -55,7 +58,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const reload = () => {
     if (open) setData(read());
   };
-  onCleanup(watchDatabase(db, reload, props.onNewer));
+  onCleanup(watchDatabase(db, reload, props.onNewer, (read) => perf.span("db.data_version", read)));
   const telemetry = from<TelemetryState>((set) => props.telemetry(set, ({ title, message }) => void renderer.triggerNotification(alertBody(title, message), title)), { kind: "waiting" });
   const [notice, setNotice] = createSignal<Notice>();
   const fail = (error: Error) => setNotice({ text: error.message, color: "bad" });
@@ -73,11 +76,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   };
   readConfig().catch(fail);
   // Resizing back to the terminal's current size makes OpenTUI repaint every cell without losing a pending resize.
-  const repaint = () => {
+  const repaint = () => perf.span("board.repaint", () => {
     const { columns = renderer.terminalWidth, rows = renderer.terminalHeight } = process.stdout;
     renderer.requestResize(columns, rows + 1);
     renderer.requestResize(columns, rows);
-  };
+  });
   renderer.on("focus", repaint);
   onCleanup(() => renderer.off("focus", repaint));
   // The header tells how long ago the board read the database, so the time moves on with no read. The same tick reads the config.
@@ -88,7 +91,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     repaint();
   }, 15_000);
   onCleanup(() => clearInterval(tick));
-  const theme = followTheme(() => control().config.theme);
+  const theme = followTheme(() => control().config.theme, (ask) => perf.spanAsync("theme.palette", ask));
   const upgrade = upgradeKey(telemetry, renderer);
   const header = () => headerLines(data().work, telemetry(), props.control.home, { at: data().now, now: clock() }, size(), upgrade.state());
   // The contact of each agent that runs, from the status of its harness. A resume gives an agent a new tab, so its watch starts again.
@@ -111,12 +114,17 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   // The line at the top of the list that the user last saw. The list moves from it only as far as the selected line needs to show.
   const [seenTop, setSeenTop] = createSignal(0);
 
-  const items = createMemo(() => {
+  // A slow items span can finish before Solid publishes its value. Never read the memo from its own span.
+  let itemCount = 0;
+  perf.setContext({ mode: () => untrack(mode).kind, itemCount: () => itemCount });
+  const items = createMemo(() => perf.span("memo.items", () => {
     const view = { folded: folded(), filter: filter(), closed: closed() };
-    return [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
-  });
+    const result = [...reviewItems(data().review, view), ...itemsOf(data().work, view)];
+    itemCount = result.length;
+    return result;
+  }));
   const inputs = createMemo(() => agentInputsOf(data().work, contacts(), control().config, telemetry()));
-  const states = createMemo(() => agentStatesOf(items(), inputs()));
+  const states = createMemo(() => perf.span("memo.states", () => agentStatesOf(items(), inputs())));
   // A selected line that leaves the list gives the selection to the line at its place.
   const index = createMemo<number>((last) => {
     const found = items().findIndex((item) => item.id === selectedId());
@@ -136,10 +144,10 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
     undefined,
     { equals: (a, b) => a?.name === b?.name && a?.open === b?.open },
   );
-  const detail = createMemo(() => {
+  const detail = createMemo(() => perf.span("memo.detail", () => {
     const shown = shownDetail();
     return shown === undefined ? [] : detailSections({ db, config: control().config, work: data().work, inputs: inputs(), now: data().now, followUp: writes.followUpLive() }, shown.target, field()?.open, writes.unfolded(), { width: size().width, height: popupHeight() });
-  });
+  }));
 
   const selected = () => items()[index()];
   const quit = () => renderer.destroy();
@@ -334,38 +342,11 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const menu = boardMenu({ db, configFile: props.configFile, config: rereadConfig, reload, mode, setMode });
   const columns = boardColumns({ configFile: props.configFile, config: rereadConfig, mode, setMode, fail });
 
-  const bindings: Binding[] = [
-    { keys: ["j", "down"], label: "j ↓", does: "move down, or scroll the detail pane or the help down", list: () => move(1), detail: () => scroll(1), help: () => scroll(1) },
-    { keys: ["k", "up"], label: "k ↑", does: "move up, or scroll the detail pane or the help up", list: () => move(-1), detail: () => scroll(-1), help: () => scroll(-1) },
-    { keys: ["h", "left"], label: "h ←", does: "close the group of the selected line", list: closeGroup },
-    { keys: ["l", "right"], label: "l →", does: "open the selected group", list: openGroup },
-    { keys: ["return"], label: "enter", does: "open or close an owner or Repo, open a Project or Issue, edit a field, show or hide Lifecycle steps, or start the selected action", list: enter, detail: writes.enter },
-    { keys: ["a"], label: "a", does: "show all actions for a follow-up or a failed workflow run in Lifecycle", detail: writes.openActions },
-    { keys: ["tab"], label: "tab", does: "select the next field, Lifecycle heading, re-run, Close the Issue, or follow-up", detail: () => writes.moveField(1) },
-    { keys: ["shift+tab"], label: "⇧tab", does: "select the previous field, Lifecycle heading, re-run, Close the Issue, or follow-up", detail: () => writes.moveField(-1) },
-    { keys: ["escape"], label: "esc", does: "close the detail pane, or clear the filter", list: () => setFilter(""), detail: () => setMode({ kind: "list" }) },
-    { keys: ["/"], label: "/", does: "filter by ID, title, status, phase, and Project. enter keeps the filter, esc clears it", list: () => setMode({ kind: "filter" }) },
-    { keys: ["d"], label: "d", does: "show or hide the closed Issues", list: () => setClosed(!closed()) },
-    { keys: ["c"], label: "c", does: "choose the columns of the board and their order", list: columns.open },
-    { keys: ["R"], label: "R", does: "read the database again", list: reload, detail: reload },
-    { keys: [","], label: ",", does: "open the config menu, to change config.toml or clear a merge answer", list: menu.open, detail: menu.open },
-    { keys: ["?"], label: "?", does: "show all keys", list: help, detail: help },
-    { keys: ["q"], label: "q", does: "quit", list: quit, detail: quit, help: quit },
-    { keys: ["shift+return"], label: "⇧enter", does: "start an agent for the selected Issue or Project, also in the detail pane, or the review of the PR of the review queue", list: startSelected, detail: startShown },
-    { keys: ["t"], label: "t", does: "go to the Rex tab of the agent, and resume a lost agent first", list: () => goToTab(selectedAgent()), detail: () => goToTab(paneIssue().agent?.row) },
-    { keys: ["s"], label: "s", does: "skip the PR of the review queue and load the next PR, or end a review by hand and close its tab", list: reviews.skip },
-    { keys: ["y"], label: "y", does: "say yes to the promotion to prod when its Repo asks for the yes", list: promote },
-    { keys: ["E"], label: "E", does: "end the agent of the selected Issue and close its tab, after a yes", list: endSelected },
-    { keys: ["w"], label: "w", does: "show the last texts that the agent of the selected line wrote", list: showTexts },
-    { keys: ["e"], label: "e", does: "open the selected Issue in the detail pane with its first field selected, edit the selected field there, or edit the summary or the body of the selected Project", list: writes.edit, detail: writes.edit },
-    { keys: ["n"], label: "n", does: "create an Issue in the selected Repo or Project", list: writes.create },
-    { keys: ["x"], label: "x", does: "delete the selected Issue or Project in its Tracker, after a prompt", list: writes.remove, detail: writes.remove },
-    { keys: ["r"], label: "r", does: "resend your text of a draft in the detail pane", detail: writes.resend },
-    { keys: ["v"], label: "v", does: "revert a draft of the detail pane to the text of its Tracker", detail: writes.revert },
-    { keys: ["u"], label: "u", does: "upgrade Lander to the release that the header names", list: upgrade.press, detail: upgrade.press },
-    { keys: [], label: "wheel", does: "move the selection with the scroll of the list, or scroll the detail pane, the help, or the text of a popup" },
-    { keys: [], label: "click", does: "select a line and do what enter does, or press a button or Lifecycle" },
-  ];
+  const bindings = boardBindings({
+    move, scroll, closeGroup, openGroup, enter, writes, reload, help, quit, startSelected, startShown, promote, endSelected, showTexts,
+    clearFilter: () => setFilter(""), closePane: () => setMode({ kind: "list" }), filter: () => setMode({ kind: "filter" }), toggleClosed: () => setClosed(!closed()),
+    columns: columns.open, menu: menu.open, selectedTab: () => goToTab(selectedAgent()), paneTab: () => goToTab(paneIssue().agent?.row), skip: reviews.skip, upgrade: upgrade.press,
+  });
   const helpLines = () => keyLines(bindings, size().width);
 
   const typeFilter = (key: Key) => {
@@ -378,6 +359,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   };
 
   useKeyboard((key) => {
+    perf.markInput();
     setNotice(undefined);
     const pane = mode();
     if (pane.kind === "editor") return writes.pressEditor(pane, key);
@@ -441,7 +423,7 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
   const rows = createMemo(() => spaced(items()));
   const at = () => rows().indexOf(items()[index()]);
   const height = () => Math.max(1, size().height - header().length - preview().length - bottom().length);
-  const columnWidths = createMemo(() => columnsOf(items(), states(), data().drafts, control().config.board.columns, data().now, size().width));
+  const columnWidths = createMemo(() => perf.span("memo.column_widths", () => columnsOf(items(), states(), data().drafts, control().config.board.columns, data().now, size().width)));
   const view = createMemo(() => shownRows(rows(), columnWidths().headed, at(), seenTop(), height()));
   const top = () => view().top;
 
@@ -453,7 +435,9 @@ function CurrentBoard(props: BoardProps & { onNewer: () => void }) {
         height="100%"
         backgroundColor={theme().bg}
         onMouseScroll={({ scroll }) => {
-          if (scroll?.direction === "up" || scroll?.direction === "down") wheel(scroll.direction === "up" ? -scroll.delta : scroll.delta);
+          if (scroll?.direction !== "up" && scroll?.direction !== "down") return;
+          perf.markInput();
+          wheel(scroll.direction === "up" ? -scroll.delta : scroll.delta);
         }}
       >
         <Index each={header()}>{(line) => <Row line={line()} />}</Index>
@@ -483,9 +467,11 @@ export const boardRenderer = { exitOnCtrlC: false, environment: { OPENTUI_NOTIFI
  * know. The end of the board ends each of its timers and watches, its keys, and its reads, so no SQL of this build runs on the new schema.
  */
 export function Board(props: BoardProps) {
+  const perf = boardPerf({ renderer: useRenderer(), databaseFile: props.control.db.filename });
+  onCleanup(() => perf.dispose());
   const [newer, setNewer] = createSignal(false);
   return (
-    <Show when={newer()} fallback={<CurrentBoard {...props} onNewer={() => setNewer(true)} />}>
+    <Show when={newer()} fallback={<CurrentBoard {...props} perf={perf} onNewer={() => setNewer(true)} />}>
       <NewerFrame theme={props.control.config.theme} />
     </Show>
   );
@@ -493,6 +479,16 @@ export function Board(props: BoardProps) {
 
 /** Draws the board from the rows of the database, and draws it again after each change of the rows. */
 export function openBoard(props: BoardProps): Promise<void> {
-  removeLibraryCopies();
+  // Bun caches embedded libraries as .bun-{uid}-{hash}.dylib. macOS keeps them loaded after unlinking.
+  // A board that started at the same time may have removed the copy already.
+  const copyName = /^\.bun-\d+-[0-9a-f]+\.dylib$/;
+  const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
+    _dyld_image_count: { returns: "u32" },
+    _dyld_get_image_name: { args: ["u32"], returns: "cstring" },
+  });
+  for (let index = 0; index < symbols._dyld_image_count(); index++) {
+    const path = String(symbols._dyld_get_image_name(index));
+    if (copyName.test(basename(path))) rmSync(path, { force: true });
+  }
   return render(() => <Board {...props} />, boardRenderer);
 }

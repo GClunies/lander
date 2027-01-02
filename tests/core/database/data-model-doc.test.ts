@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { openDatabase } from "../../src/core/database.ts";
+import { openDatabase } from "../../../src/core/database.ts";
 
 type Column = { name: string; type: string; notnull: number; pk: number };
 
@@ -40,7 +40,7 @@ function diagram(): string[] {
 }
 
 test("the diagram in docs/data-model.md is the schema", async () => {
-  const doc = await Bun.file(`${import.meta.dir}/../../docs/data-model.md`).text();
+  const doc = await Bun.file(`${import.meta.dir}/../../../docs/data-model.md`).text();
   const block = /```mermaid\n(?<lines>[\s\S]*?)\n```/.exec(doc)?.groups?.lines ?? "";
   const withoutComments = block.split("\n").map((line) => line.replace(/^(\s+[A-Z]+ \w+(?: [A-Z, ]+)?) "[^"]*"$/, "$1"));
   expect(withoutComments).toEqual(diagram());

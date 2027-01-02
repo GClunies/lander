@@ -3,11 +3,10 @@ import { type Config, type ConfigRepos, repoNames } from "./config/load.ts";
 import type { AbsolutePath, HarnessName } from "./config/user-file.ts";
 import { doneAt } from "./done.ts";
 import { currentMergeStage } from "./merge.ts";
-import { currentBlockerAction } from "./project.ts";
 import type { ResumeStarter } from "./metrics/history.ts";
 import { type PullRequestName, readReviewQueue } from "./review-queue.ts";
 import { followedId, readWorkRows } from "./rows.ts";
-import { baseSignal, deletedIssueSignal, hasSignal, mergeableSignal, type SignalOrigin, unansweredSignal } from "./signal.ts";
+import { baseSignal, currentBlockerAction, deletedIssueSignal, hasSignal, mergeableSignal, type SignalOrigin, unansweredSignal } from "./signal.ts";
 import { isFinal, newestPullRequest, stage } from "./stage.ts";
 
 /** An Issue that an agent can execute, with the name of its Repo, and the agent that has it, if one has it. */

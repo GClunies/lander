@@ -1,9 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Config } from "../../core/config/load.ts";
 import type { TrackerName } from "../../core/config/user-file.ts";
-import { recordUnblocked } from "../../core/project.ts";
 import { followedId, readWorkRows } from "../../core/rows.ts";
-import { deletedIssueSignal } from "../../core/signal.ts";
+import { deletedIssueSignal, recordUnblocked } from "../../core/signal.ts";
 import { isFinal, stage } from "../../core/stage.ts";
 import { shownIssue, shownProject } from "../../core/work.ts";
 import { type GitHub, GitHubError } from "../github.ts";
