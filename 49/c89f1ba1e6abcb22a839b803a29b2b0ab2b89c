@@ -1,0 +1,35 @@
+src/harness/rex.ts
+  s_dbfcaa45009a0a::t_ab80623783e942 149-167,169-174,179-182
+docs/architecture-intent/harness.md
+  s_dbfcaa45009a0a::t_58bd32fb76e26f 26
+tests/harness/bin/rex
+  s_dbfcaa45009a0a::t_b061257407694c 5-10,41-56
+tests/harness/rex.test.ts
+  s_dbfcaa45009a0a::t_14b4da4c981e73 256-261,263-264,268-269,271-282,285-289,291,293-294
+  s_dbfcaa45009a0a::t_2e1ffb8b0bcd16 254
+  s_7a3ff50da7a840::t_ce6f9eac26975e 45-47,50,52-53,248-253,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "49c89f1ba1e6abcb22a839b803a29b2b0ab2b89c",
+  "prompts": {},
+  "sessions": {
+    "s_7a3ff50da7a840": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82b6c2dd-6e41-430f-912d-86a59a7702d6",
+        "model": "unknown"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    },
+    "s_dbfcaa45009a0a": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "737b985c814d",
+        "model": "gemini-4-neon"
+      },
+      "human_author": "Gregory Clunies <greg.clunies@gmail.com>"
+    }
+  }
+}
