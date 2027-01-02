@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Line } from "../../src/board/lines.ts";
+import { emptyFollowUpLive, type FollowUpLive } from "../../src/board/form/follow-up.ts";
 import { issueSections, keyLines, type Section, textsLines } from "../../src/board/pane/panes.ts";
 import type { Stop } from "../../src/board/form/fields.ts";
 import type { FollowUp } from "../../src/core/sync/follow-up.ts";
@@ -51,10 +52,10 @@ const detail: IssueDetail = {
   ended: undefined,
 };
 /** The sections of the pane of #1, `width` cells wide, with the changes of its values and of its detail. */
-const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: Partial<IssueDetail> = {}, followUps: FollowUp[] = [], selected: Stop = "title") =>
+const pane = (width: number, values: Partial<StoredIssue["values"]> = {}, more: Partial<IssueDetail> = {}, followUps: FollowUp[] = [], selected: Stop = "title", followUp: FollowUpLive = emptyFollowUpLive) =>
   issueSections(
     { stored: { ...stored, values: { ...stored.values, ...values } }, detail: { ...detail, ...more }, agent: undefined, followUps, writes: [], drafts: [] },
-    { selected, open: undefined, unfolded: false },
+    { selected, open: undefined, unfolded: false, followUp },
     now,
     { width, height: 40 },
   );
@@ -119,9 +120,9 @@ test("the texts pane of an agent shows the closing report of a done end with its
 });
 
 test("the detail pane of an Issue shows its follow-ups between its Lifecycle and its description, with the keys on the buttons of the selected one, the reason of a failed create, and one line with its result for a used one", () => {
-  const open = (id: number, failure: string | null): FollowUp => ({ id, title: "Name the export limit", body: "The guide does not name the limit of an export.", result: { kind: "open", failure } });
-  const used = (id: number, result: FollowUp["result"]): FollowUp => ({ id, title: "Retry", body: "The export does not retry after a timeout of the network, and it shows no reason.", result });
-  const followUps = [open(1, "HTTP 403: no access"), open(2, null), used(3, { kind: "created", key: "#57", url: "https://github.com/acme/data/issues/57" }), used(4, { kind: "pending" }), used(5, { kind: "dismissed" })];
+  const open = (id: number, failure: string | null): FollowUp => ({ id, action: "create", title: "Name the export limit", body: "The guide does not name the limit of an export.", result: { kind: "open", failure } });
+  const used = (id: number, result: FollowUp["result"]): FollowUp => ({ id, action: "create", title: "Retry", body: "The export does not retry after a timeout of the network, and it shows no reason.", result });
+  const followUps = [open(1, "HTTP 403: no access"), open(2, null), used(3, { kind: "created", key: "#57", url: "https://github.com/acme/data/issues/57", startAgent: false, hasAgent: false }), used(4, { kind: "pending" }), used(5, { kind: "dismissed" })];
   const sections = pane(84, {}, {}, followUps, "follow-up:1");
   const rows = paneRows(sections);
   const proposed = '    → Proposed: create an Issue, "Name the export limit"';
@@ -146,4 +147,23 @@ test("the detail pane of an Issue shows its follow-ups between its Lifecycle and
     "",
   ]);
   expect(paneRows(pane(84))).not.toContain("  Follow-up");
+});
+
+test("a follow-up in 84 columns shows its proposed start, progress, and failure under the link until an agent starts", () => {
+  const show = (result: FollowUp["result"], live?: FollowUpLive) => {
+    const followUp: FollowUp = { id: 1, action: "start", title: "Retry", body: "The export stops.", result };
+    const rows = paneRows(pane(84, {}, {}, [followUp], "follow-up:1", live));
+    return rows.slice(rows.indexOf("  Follow-up") + 1, rows.indexOf("  Description") - 1);
+  };
+  expect(show({ kind: "open", failure: null })).toEqual(["› · The export stops.", '    → Proposed: start an agent on a new Issue, "Retry"', "       enter Start an agent    a Other actions"]);
+  const pending = { kind: "pending" } as const;
+  expect(show(pending, { ...emptyFollowUpLive, waiting: new Set([1]) })).toEqual(["› · The export stops.  ◌ pending, agent starts"]);
+  expect(show(pending)).toEqual(["› · The export stops.  ◌ pending"]);
+  const created = { kind: "created", key: "#57", url: "https://github.com/acme/data/issues/57", startAgent: true, hasAgent: false } as const;
+  const link = "› · The export stops.  → #57";
+  expect(show(created, { ...emptyFollowUpLive, starting: new Set([1]) })).toEqual([`${link}  ◌ starting`]);
+  expect(show(created)).toEqual([`${link}  no agent`]);
+  const failed = { ...emptyFollowUpLive, failures: new Map([[1, "The agent did not start. Rex does not run. Repair: rex server start and try again."]]) };
+  expect(show(created, failed)).toEqual([link, "    ✕ failed  The agent did not start. Rex does not run. Repair: rex server start", "    and try again."]);
+  expect(show({ ...created, hasAgent: true }, failed)).toEqual([link]);
 });

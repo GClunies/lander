@@ -77,7 +77,7 @@ test("a second open switches a current database from delete to WAL and keeps its
   const second = openDatabase(path);
   expect(second.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
   expect(second.query("SELECT name FROM repo").all()).toEqual([{ name: "lander" }]);
-  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
+  expect(second.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
   expect(second.query("PRAGMA foreign_key_check").all()).toEqual([]);
   second.close();
 });

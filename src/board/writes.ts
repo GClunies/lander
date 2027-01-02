@@ -11,12 +11,15 @@ import type { TelemetryState } from "../telemetry/process/background.ts";
 import { deletePrompt } from "./form/delete.ts";
 import { type ActionItem, actionsForm, type Button, confirmForm } from "./form/action.ts";
 import { type Drafted, draftsOf, draftState, issueTexts, projectForm, projectTexts } from "./form/draft.ts";
-import { type Act, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
+import { type Act, type ActionResult, type Candidate, createForm, type Form, type Source, pressForm, scrollForm } from "./form/edit.ts";
 import { fieldsOf, fieldStep, type Stop } from "./form/fields.ts";
-import { paneItems } from "./form/follow-up.ts";
+import { type FollowUpLive, paneItems } from "./form/follow-up.ts";
 import { type Answer, answerOf, type EditorAct, type IssuePane, type Key, type Mode, type Notice, type Pane, paneOf } from "./keys.ts";
 import { capital } from "./lines.ts";
 import type { Item } from "./tree.ts";
+
+/** A start pauses at a question, resumes on yes, and can fail even after the tab opens. */
+export type StartHooks = { onFail: (error: Error) => void; onStart: () => void; onEnd: () => void };
 
 /** What the keys `e`, `enter` and `tab` on a field, `n`, `x`, `r`, and `v` need from the board: with the state of telemetry, and the room inside the popup for a scroll of its text. */
 type Context = {
@@ -30,6 +33,7 @@ type Context = {
   reload: () => void;
   telemetry: Accessor<TelemetryState>;
   room: () => { width: number; height: number };
+  startIssue: (issueId: number, hooks: StartHooks) => void;
 };
 
 type Settled = Write & { outcome: "skipped" | "failed"; reason: string };
@@ -44,8 +48,8 @@ function otherBuild(state: TelemetryState): string | undefined {
   return state.kind === "restarting" ? `${why} Press x again when the header shows telemetry live.` : undefined;
 }
 
-/** Adds the writes, and gives their IDs, or the reason that `src/core` refused them. */
-function attempt(add: () => number[]): number[] | string {
+/** Gives the write IDs or action result, or the reason that `src/core` refused the writes. */
+function attempt<T extends ActionResult>(add: () => T): T | string {
   try {
     return add();
   } catch (error) {
@@ -81,6 +85,24 @@ export function boardWrites(context: Context) {
   };
   // The writes of this board that telemetry has not settled.
   const [mine, setMine] = createSignal<ReadonlySet<number>>(new Set());
+  // Only the board that added the create can start its agent.
+  const [pendingStarts, setPendingStarts] = createSignal<ReadonlyMap<number, number>>(new Map());
+  const [startingFollowUps, setStartingFollowUps] = createSignal<ReadonlySet<number>>(new Set());
+  const [followUpFailures, setFollowUpFailures] = createSignal<ReadonlyMap<number, string>>(new Map());
+  const followUpLive = createMemo<FollowUpLive>(() => ({ waiting: new Set(pendingStarts().values()), starting: startingFollowUps(), failures: followUpFailures() }));
+  const start = (followUpId: number, issueId: number) => {
+    const onStart = () => setStartingFollowUps(new Set([...startingFollowUps(), followUpId]));
+    onStart();
+    context.startIssue(issueId, {
+      onStart,
+      onEnd: () => setStartingFollowUps(new Set([...startingFollowUps()].filter((id) => id !== followUpId))),
+      onFail: (error) => {
+        setFollowUpFailures(new Map(followUpFailures()).set(followUpId, error.message));
+        context.notify({ text: error.message, color: "bad" });
+        context.reload();
+      },
+    });
+  };
   /**
    * The notice of the writes that the board added: the last one, after `rewire` writes that re-wire its links. A move to a team that no
    * Repo names says that the Issue leaves the board.
@@ -106,6 +128,14 @@ export function boardWrites(context: Context) {
         const settled = ids.length === 0 ? [] : readWrites(db, { ids }).filter((write) => write.outcome !== null);
         if (settled.length === 0) return;
         setMine(new Set(ids.filter((id) => !settled.some((write) => write.id === id))));
+        const waiting = new Map(pendingStarts());
+        for (const write of settled) {
+          const followUpId = waiting.get(write.id);
+          if (followUpId === undefined) continue;
+          waiting.delete(write.id);
+          if (write.outcome === "done" && write.issue_id !== null) start(followUpId, write.issue_id);
+        }
+        if (waiting.size !== pendingStarts().size) setPendingStarts(waiting);
         const shown = settled.findLast((write): write is Settled => write.outcome === "skipped" || write.outcome === "failed");
         if (shown !== undefined) context.notify({ text: `${shown.outcome === "skipped" ? "Skipped" : "Failed"}: ${described(shown)}. ${shown.reason}`, color: shown.outcome === "skipped" ? "warn" : "bad" });
       },
@@ -253,9 +283,12 @@ export function boardWrites(context: Context) {
   /** Adds the writes of an edit, of the save of a draft, of a delete, or of an action of an item, and gives their IDs, or the reason that the board or `src/core` refused them. */
   const added = (done: Extract<Act, { kind: "edit" | "save" | "delete" | "action" }>): number[] | string => {
     if (done.kind === "edit") return attempt(() => [addEdit(db, done.issue, done.change, Date.now())]);
-    if (done.kind === "action") return attempt(() => done.run(db, context.config().repos, Date.now()));
     if (done.kind === "save") return attempt(() => [saveDraft(db, done.draft, Date.now())]);
-    return addDeletes(done.add);
+    if (done.kind === "delete") return addDeletes(done.add);
+    const result = attempt(() => done.run(db, context.config().repos, Date.now()));
+    if (typeof result === "string" || Array.isArray(result)) return result;
+    setPendingStarts(new Map(pendingStarts()).set(result.writeId, result.followUpId));
+    return [result.writeId];
   };
 
   /**
@@ -451,5 +484,5 @@ export function boardWrites(context: Context) {
       context.setMode({ kind: "question", under, text: "Discard your text?", answers: [{ key: "y", label: "yes", does: discard }], other: "no" });
     });
 
-  return { edit, moveField, item, unfolded, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
+  return { edit, moveField, item, unfolded, followUpLive, enter, openActions, create, remove, press, pressButton, scroll, shown, editor, pressEditor, resend, revert };
 }

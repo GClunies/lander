@@ -24,7 +24,7 @@ test("a database of version 35 keeps its agents, their work, and its options, an
   `);
   first.close();
   const db = openDatabase(path);
-  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 38 });
+  expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 39 });
   expect(db.query("SELECT id, session, branch, project_id FROM agent").all()).toEqual([{ id: 3, session: "s3", branch: "lander/14", project_id: null }]);
   expect(db.query("SELECT id, issue_id, request, start_status FROM work ORDER BY id").all()).toEqual([
     { id: 1, issue_id: 1, request: null, start_status: null },

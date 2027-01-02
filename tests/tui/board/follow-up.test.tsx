@@ -1,18 +1,23 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { readAgents } from "../../../src/core/agent.ts";
+import type { AbsolutePath } from "../../../src/core/config/user-file.ts";
+import { dataFolder, openUserDatabase } from "../../../src/core/database.ts";
 import { type FollowUp, readFollowUps } from "../../../src/core/sync/follow-up.ts";
 import { readWrites } from "../../../src/core/sync/write.ts";
+import { agentOf } from "../../../src/telemetry/agent.ts";
 import { board, github, keys, select, type Shown } from "./scene.tsx";
 
 const open = "The guide does not name the limit of an export.";
 const rule = keys("enter Create the Issue  a other actions  tab next  esc close");
 
 /** The board on the pane of #14, whose agent left two follow-ups and ended. */
-async function ended(): Promise<Shown> {
-  const shown = await board();
+async function ended(action: FollowUp["action"] = "create", options?: Parameters<typeof board>[0]): Promise<Shown> {
+  const shown = await board(options);
   shown.db.exec(`
     INSERT INTO agent (id, repo_id, harness) VALUES (1, 1, 'fake');
     INSERT INTO work (id, agent_id, issue_id) VALUES (1, 1, 1);
-    INSERT INTO follow_up (id, issue_id, agent_id, title, body) VALUES (1, 1, 1, 'Name the limit', '${open}'), (2, 1, 1, 'Retry the export', 'The export does not retry.');
+    INSERT INTO follow_up (id, issue_id, agent_id, title, body, action) VALUES (1, 1, 1, 'Name the limit', '${open}', '${action}'), (2, 1, 1, 'Retry the export', 'The export does not retry.', 'create');
   `);
   shown.setup.mockInput.pressKey("R");
   select(shown, github);
@@ -114,14 +119,172 @@ test("the other actions of a follow-up go back from the confirm of the create wi
   await click(shown, "Other actions");
   const popup = await waitFor((lines) => lines.some((line) => line.includes("#14 › Follow-up")));
   const top = popup.findIndex((line) => line.includes("#14 › Follow-up"));
-  expect(inside(popup.slice(top + 1, top + 5))).toEqual([open, "", "› Create the Issue  proposed", "  Dismiss"]);
+  expect(inside(popup.slice(top + 1, top + 6))).toEqual([open, "", "› Create an Issue only  proposed", "  Create an Issue and start an agent", "  Dismiss"]);
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.some((line) => line.includes("enter Create    esc Back")));
   setup.mockInput.pressEscape();
   await waitFor((lines) => lines.some((line) => line.includes("#14 › Follow-up")));
   setup.mockInput.pressArrow("down");
+  setup.mockInput.pressArrow("down");
   setup.mockInput.pressEnter();
   await waitFor((lines) => lines.includes(`› · ${open}  dismissed`));
   expect(results(shown)).toEqual([{ kind: "dismissed" }, { kind: "open", failure: null }]);
   expect(readWrites(shown.db, "pending")).toEqual([]);
+}, 20_000);
+
+/** Confirm the proposed start once, leaving the create for telemetry. */
+async function confirmStart(shown: Shown) {
+  const { setup, waitFor } = shown;
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
+  const pane = await waitFor((lines) => lines.includes(`› · ${open}`));
+  expect(pane).toContain("       enter Start an agent    a Other actions");
+  setup.mockInput.pressEnter();
+  const popup = await waitFor((lines) => lines.some((line) => line.includes("New Issue in data")));
+  const top = popup.findIndex((line) => line.includes("New Issue in data"));
+  expect(inside(popup.slice(top + 1, top + 5))).toEqual(["Title", "Name the limit▏", "Lander creates this Issue in acme/data, then starts an agent on it.", " enter Create and start    esc Cancel"]);
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.includes(`› · ${open}  ◌ pending, agent starts`));
+  expect(creates(shown)).toEqual([["acme/data", "Name the limit", `${open}\n\nFound during the work on #14.`]]);
+  expect(shown.starts).toHaveLength(0);
+}
+
+/** Telemetry links the create to #57. The older #15 has the same title. */
+function settle({ db }: Pick<Shown, "db">) {
+  db.exec(`
+    UPDATE issue SET title = 'Name the limit' WHERE id = 2;
+    INSERT INTO issue (id, repo_id, tracker, source, source_id, key, title, body, url, state, phase)
+      VALUES (5, 1, 'github', 'acme/data', 'i57', '#57', 'Name the limit', '${open}', 'https://github.com/acme/data/issues/57', 'open', 'backlog');
+    UPDATE write SET issue_id = 5, outcome = 'done', settled_at = 5 WHERE kind = 'create';
+  `);
+}
+
+test("one confirm starts one agent on the Issue of the create, not another Issue with the same title", async () => {
+  using shown = await ended("start");
+  await confirmStart(shown);
+  settle(shown);
+  shown.setup.mockInput.pressKey("R");
+  await shown.waitFor((lines) => lines.includes(`› · ${open}  → #57`));
+  shown.setup.mockInput.pressKey("R");
+  await shown.setup.renderOnce();
+  expect(shown.starts).toHaveLength(1);
+  expect(shown.openTabs()).toHaveLength(1);
+  expect(readAgents(shown.db, shown.control.config)).toHaveLength(1);
+  expect(shown.db.query("SELECT issue_id FROM work WHERE agent_id <> 1").all()).toEqual([{ issue_id: 5 }]);
+}, 20_000);
+
+test("a failed create starts no agent and offers the proposal again with the reason", async () => {
+  using shown = await ended("start");
+  await confirmStart(shown);
+  shown.db.exec("UPDATE write SET outcome = 'failed', reason = 'HTTP 403: no access', settled_at = 5");
+  shown.setup.mockInput.pressKey("R");
+  const lines = await shown.waitFor((pane) => pane.includes("    ✕ failed  HTTP 403: no access"));
+  expect(lines).toContain("       enter Start an agent    a Other actions");
+  expect(shown.starts).toHaveLength(0);
+}, 20_000);
+
+test("a closed Issue stays with its link and the reason no agent started", async () => {
+  using shown = await ended("start");
+  await confirmStart(shown);
+  settle(shown);
+  shown.db.exec("UPDATE issue SET state = 'closed', phase = 'completed' WHERE id = 5");
+  shown.setup.mockInput.pressKey("R");
+  const lines = await shown.waitFor((pane) => pane.includes("    ✕ failed  The Issue #57 is closed, so Lander started no agent."));
+  expect(lines).toContain(`› · ${open}  → #57`);
+  expect(shown.db.query("SELECT key, state FROM issue WHERE id = 5").get()).toEqual({ key: "#57", state: "closed" });
+  expect(shown.starts).toHaveLength(0);
+}, 20_000);
+
+test("a doctor fault leaves the new Issue and shows the failure under its link", async () => {
+  using shown = await ended("start", { faultsOf: async () => [{ fault: "Rex does not run.", repair: "rex server start" }] });
+  await confirmStart(shown);
+  settle(shown);
+  shown.setup.mockInput.pressKey("R");
+  const lines = await shown.waitFor((pane) => pane.includes("    ✕ failed  The agent did not start. Rex does not run. Repair: rex server start"));
+  expect(lines).toContain(`› · ${open}  → #57`);
+  expect(shown.starts).toHaveLength(0);
+  expect(shown.openTabs()).toHaveLength(0);
+}, 20_000);
+
+test("a restart before the create settles leaves the new Issue with no agent, also after a second restart", async () => {
+  using shown = await ended("start");
+  await confirmStart(shown);
+  const restarted = await shown.restart();
+  // The pending create has its own line above Billing.
+  select({ ...shown, ...restarted }, github + 1);
+  restarted.setup.mockInput.pressEnter();
+  await restarted.waitFor((lines) => lines.includes(`  · ${open}  ◌ pending`));
+  settle(shown);
+  restarted.setup.mockInput.pressKey("R");
+  const noAgent = (lines: string[]) => lines.includes(`  · ${open}  → #57  no agent`);
+  await restarted.waitFor(noAgent);
+  const again = await shown.restart();
+  select({ ...shown, ...again }, github);
+  again.setup.mockInput.pressEnter();
+  await again.waitFor(noAgent);
+  expect(shown.db.query("SELECT issue_id FROM write WHERE kind = 'create'").all()).toEqual([{ issue_id: 5 }]);
+  expect(shown.starts).toHaveLength(0);
+}, 20_000);
+
+test("a on a proposed start offers both actions and Dismiss, and create only starts nothing", async () => {
+  using shown = await ended("start");
+  const { setup, waitFor } = shown;
+  for (let step = 0; step < 8; step += 1) setup.mockInput.pressTab();
+  setup.mockInput.pressKey("a");
+  const popup = await waitFor((lines) => lines.some((line) => line.includes("#14 › Follow-up")));
+  const top = popup.findIndex((line) => line.includes("#14 › Follow-up"));
+  expect(inside(popup.slice(top + 1, top + 6))).toEqual([open, "", "› Create an Issue and start an agent  proposed", "  Create an Issue only", "  Dismiss"]);
+  setup.mockInput.pressArrow("down");
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.some((line) => line.includes("enter Create    esc Back")));
+  setup.mockInput.pressEnter();
+  await waitFor((lines) => lines.includes(`› · ${open}  ◌ pending`));
+  settle(shown);
+  setup.mockInput.pressKey("R");
+  await waitFor((lines) => lines.includes(`› · ${open}  → #57`));
+  expect(shown.starts).toHaveLength(0);
+}, 20_000);
+
+test("a blocker question waits for the edited confirm of another follow-up to close", async () => {
+  using shown = await ended("start");
+  await confirmStart(shown);
+  const { setup, waitFor } = shown;
+  setup.mockInput.pressTab();
+  setup.mockInput.pressEnter();
+  setup.mockInput.pressKey("!");
+  const edited = "Retry the export!▏";
+  await waitFor((lines) => inside(lines).includes(edited));
+  using db = openUserDatabase(shown.home);
+  db.transaction(() => {
+    settle({ db });
+    db.exec("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (5, 2)");
+  })();
+  const popup = await waitFor((lines) => lines.some((line) => line.includes("→ #57  no agent")));
+  expect(inside(popup)).toContain(edited);
+  expect(shown.starts).toHaveLength(0);
+  setup.mockInput.pressEscape();
+  await waitFor((lines) => lines.join(" ").includes("#57 is blocked by #15. Start an agent for #57 anyway?"));
+  setup.mockInput.pressKey("y");
+  await waitFor((lines) => lines.includes(`  · ${open}  → #57`));
+  expect(shown.starts).toHaveLength(1);
+  expect(creates(shown)).toEqual([]);
+}, 20_000);
+
+test("an open blocker needs a yes and a tab that exits before its session leaves the failure on the item", async () => {
+  using shown = await ended("start");
+  const { db, setup, waitFor, fake, home, control } = shown;
+  fake.distrust(join(dataFolder(home), "worktrees", "data", "57") as AbsolutePath);
+  await confirmStart(shown);
+  settle(shown);
+  db.exec("INSERT INTO blocked_by (issue_id, blocker_id) VALUES (5, 2)");
+  setup.mockInput.pressKey("R");
+  await waitFor((lines) => lines.join(" ").includes("#57 is blocked by #15. Start an agent for #57 anyway?"));
+  expect(shown.starts).toHaveLength(0);
+  setup.mockInput.pressKey("y");
+  await waitFor((lines) => lines.includes(`› · ${open}  → #57`));
+  const [row] = readAgents(db, control.config);
+  if (row === undefined) throw new Error("No agent runs.");
+  fake.exit(agentOf(row));
+  const failed = await waitFor((lines) => lines.some((line) => line.startsWith("    ✕ failed  Agent 2 did not start, because its harness gave no session.")));
+  expect(failed).toContain(`› · ${open}  → #57`);
+  expect(readAgents(db, control.config)).toHaveLength(0);
 }, 20_000);
